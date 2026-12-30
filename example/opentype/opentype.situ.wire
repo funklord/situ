@@ -1,0 +1,1209 @@
+# situ wire signature v4
+# schema: opentype.situ
+#
+# What the bytes mean, and nothing about what they cost. Committed and
+# checked so that a change here is a change somebody reviews.
+#
+# One line per member: where it starts, how wide it is, and every
+# constraint a sender has to satisfy or a receiver may rely on.
+# Positions are byte offsets, or byte:bit off a boundary; `~` marks one
+# the data decides rather than the schema.
+#
+# A construct whose contract is a list rather than an extent -- a
+# variant's arms, a tlv region's grammar, an indexed region's offset
+# table, the bytes a tag covers -- states it on `name what: value`
+# lines below the members, one line per entry so that a diff names the
+# entry that moved.
+
+bit_order msb_first
+endian big
+target buffer
+
+enum sfnt_kind : u32 unknown=error
+  truetype=65536 cff=1330926671 apple_true=1953658213 apple_typ1=1954115633
+
+enum table_tag : u8[4] unknown=pass
+  cmap="cmap" head="head" hhea="hhea" vhea="vhea" maxp="maxp" name="name" os_2="OS/2" post="post" gsub="GSUB" gpos="GPOS"
+
+struct byte_text size=0
+  parameter -         u64        name_table_start [stream]
+  parameter -         u16        length [stream]
+  parameter -         u32        at_byte [stream]
+  ~         0..65535  u8         text  sized-by=length at=name_table_start+at_byte
+
+struct char_group size=12
+  @0x0000   4         u32        start_char  big
+  @0x0004   4         u32        end_char  big
+  @0x0008   4         u32        glyph  big
+
+struct class_def size=4..393214
+  @0x0000   2         u16        format  big
+  @0x0002   2..393212 variant    body
+  body switch: format
+  body case 1: glyphs class_glyphs -
+  body case 2: ranges class_ranges -
+  body case default: error
+
+struct class_glyphs size=4..131074
+  @0x0000   2         u16        first  big
+  @0x0002   2         u16        count  big
+  @0x0004   0..131070 u16        classes  sized-by=count
+
+struct class_ranges size=2..393212
+  @0x0000   2         u16        count  big
+  @0x0002   0..393210 glyph_range ranges  sized-by=count ascending=first
+
+struct class_value size=0..64
+  parameter -         u16        format1 [stream]
+  parameter -         u16        format2 [stream]
+  @0x0000   0..32     value_record first  args format=format1
+  ~         0..32     value_record second  args format=format2
+
+struct cmap_array size=18..8589934608
+  @0x0000   2         u16        <reserved0>  big must_be_zero
+  @0x0002   4         u32        length  big
+  @0x0006   4         u32        language  big
+  @0x000a   4         u32        start_char  big
+  @0x000e   4         u32        num_chars  big
+  @0x0012   0..8589934590 u16        glyphs  sized-by=num_chars
+
+struct cmap_byte_array size=260
+  @0x0000   2         u16        length  big must_eq=262
+  @0x0002   2         u16        language  big
+  @0x0004   256       u8         glyphs  big
+
+struct cmap_bytes size=0..4294967295
+  parameter -         u32        length [stream]
+  @0x0000   0..4294967295 u8         data  sized-by=length holds=cmap_table
+
+struct cmap_groups size=14..51539607554
+  @0x0000   2         u16        <reserved0>  big must_be_zero
+  @0x0002   4         u32        length  big
+  @0x0006   4         u32        language  big
+  @0x000a   4         u32        num_groups  big
+  @0x000e   0..51539607540 char_group groups  sized-by=num_groups
+
+struct cmap_mixed size=516..65533
+  @0x0000   2         u16        length  big min=518
+  @0x0002   2         u16        language  big
+  @0x0004   512       u16        sub_header_keys  big
+  @0x0204   0..65017  u8         rest  sized-by=length-518
+
+struct cmap_segments size=14..524290
+  @0x0000   2         u16        length  big min=16
+  @0x0002   2         u16        language  big
+  @0x0004   2         u16        seg_count_x2  big
+  @0x0006   2         u16        search_range  big
+  @0x0008   2         u16        entry_selector  big
+  @0x000a   2         u16        range_shift  big
+  @0x000c   0..65534  u16        end_code  sized-by=seg_count_x2/2
+  ~         2         u16        <reserved0>  big must_be_zero
+  ~         0..65534  u16        start_code  sized-by=seg_count_x2/2
+  ~         0..65534  i16        id_delta  sized-by=seg_count_x2/2
+  ~         0..65534  u16        id_range_offset  sized-by=seg_count_x2/2
+  ~         0..262140 u16        glyphs  sized-by=(max(length,16+seg_count_x2*4)-16-seg_count_x2*4)/2
+
+struct cmap_subtable size=10..51539607556
+  @0x0000   2         u16        format  big
+  @0x0002   8..51539607554 variant    body
+  body switch: format
+  body case 0: bytes cmap_byte_array -
+  body case 2: mixed cmap_mixed -
+  body case 4: segments cmap_segments -
+  body case 6: trimmed cmap_trimmed -
+  body case 10: array cmap_array -
+  body case 12: groups cmap_groups -
+  body case 13: many_to_one cmap_groups -
+  body case 14: variations cmap_variations -  args cmap_subtable_start=offset(cmap_subtable)
+  body case default: error
+  body.variations.selectors[].defaults switch: default_offset
+  body.variations.selectors[].defaults case 0: no_defaults nothing -
+  body.variations.selectors[].defaults case default: some_defaults default_uvs_at -  args place=default_offset args cmap_subtable_start=cmap_subtable_start
+  body.variations.selectors[].non_defaults switch: non_default_offset
+  body.variations.selectors[].non_defaults case 0: no_glyphs nothing -
+  body.variations.selectors[].non_defaults case default: some_glyphs non_default_uvs_at -  args place=non_default_offset args cmap_subtable_start=cmap_subtable_start
+
+struct cmap_table size=4..524284
+  @0x0000   2         u16        version  big must_eq=0
+  @0x0002   2         u16        num_tables  big
+  @0x0004   0..524280 encoding_record encodings  args cmap_table_start=offset(cmap_table) sized-by=num_tables
+  encodings[].subtable.body switch: format
+  encodings[].subtable.body case 0: bytes cmap_byte_array -
+  encodings[].subtable.body case 2: mixed cmap_mixed -
+  encodings[].subtable.body case 4: segments cmap_segments -
+  encodings[].subtable.body case 6: trimmed cmap_trimmed -
+  encodings[].subtable.body case 10: array cmap_array -
+  encodings[].subtable.body case 12: groups cmap_groups -
+  encodings[].subtable.body case 13: many_to_one cmap_groups -
+  encodings[].subtable.body case 14: variations cmap_variations -  args cmap_subtable_start=offset(cmap_subtable)
+  encodings[].subtable.body case default: error
+  encodings[].subtable.body.variations.selectors[].defaults switch: default_offset
+  encodings[].subtable.body.variations.selectors[].defaults case 0: no_defaults nothing -
+  encodings[].subtable.body.variations.selectors[].defaults case default: some_defaults default_uvs_at -  args place=default_offset args cmap_subtable_start=cmap_subtable_start
+  encodings[].subtable.body.variations.selectors[].non_defaults switch: non_default_offset
+  encodings[].subtable.body.variations.selectors[].non_defaults case 0: no_glyphs nothing -
+  encodings[].subtable.body.variations.selectors[].non_defaults case default: some_glyphs non_default_uvs_at -  args place=non_default_offset args cmap_subtable_start=cmap_subtable_start
+
+struct cmap_trimmed size=8..131078
+  @0x0000   2         u16        length  big
+  @0x0002   2         u16        language  big
+  @0x0004   2         u16        first_code  big
+  @0x0006   2         u16        entry_count  big
+  @0x0008   0..131070 u16        glyphs  sized-by=entry_count
+
+struct cmap_variations size=8..47244640253
+  parameter -         u64        cmap_subtable_start [stream]
+  @0x0000   4         u32        length  big
+  @0x0004   4         u32        count  big
+  @0x0008   0..47244640245 variation_selector selectors  args cmap_subtable_start=cmap_subtable_start sized-by=count
+  selectors[].defaults switch: default_offset
+  selectors[].defaults case 0: no_defaults nothing -
+  selectors[].defaults case default: some_defaults default_uvs_at -  args place=default_offset args cmap_subtable_start=cmap_subtable_start
+  selectors[].non_defaults switch: non_default_offset
+  selectors[].non_defaults case 0: no_glyphs nothing -
+  selectors[].non_defaults case default: some_glyphs non_default_uvs_at -  args place=non_default_offset args cmap_subtable_start=cmap_subtable_start
+
+struct coverage size=4..393214
+  @0x0000   2         u16        format  big
+  @0x0002   2..393212 variant    body
+  body switch: format
+  body case 1: glyphs coverage_glyphs -
+  body case 2: ranges coverage_ranges -
+  body case default: error
+
+struct coverage_glyphs size=2..131072
+  @0x0000   2         u16        count  big
+  @0x0002   0..131070 u16        glyphs  sized-by=count ascending
+
+struct coverage_ranges size=2..393212
+  @0x0000   2         u16        count  big
+  @0x0002   0..393210 glyph_range ranges  sized-by=count ascending=first
+
+struct default_uvs size=4..17179869184
+  @0x0000   4         u32        count  big
+  @0x0004   0..17179869180 unicode_range ranges  sized-by=count
+
+struct default_uvs_at size=0
+  parameter -         u64        cmap_subtable_start [stream]
+  parameter -         u32        place [stream]
+  ~         4..17179869184 default_uvs table  big at=cmap_subtable_start+place
+
+struct encoding_record size=8
+  parameter -         u64        cmap_table_start [stream]
+  @0x0000   2         u16        platform_id  big
+  @0x0002   2         u16        encoding_id  big
+  @0x0004   4         u32        subtable_offset  big
+  ~         10..51539607556 cmap_subtable subtable  big at=cmap_table_start+subtable_offset
+  subtable.body switch: format
+  subtable.body case 0: bytes cmap_byte_array -
+  subtable.body case 2: mixed cmap_mixed -
+  subtable.body case 4: segments cmap_segments -
+  subtable.body case 6: trimmed cmap_trimmed -
+  subtable.body case 10: array cmap_array -
+  subtable.body case 12: groups cmap_groups -
+  subtable.body case 13: many_to_one cmap_groups -
+  subtable.body case 14: variations cmap_variations -  args cmap_subtable_start=offset(cmap_subtable)
+  subtable.body case default: error
+  subtable.body.variations.selectors[].defaults switch: default_offset
+  subtable.body.variations.selectors[].defaults case 0: no_defaults nothing -
+  subtable.body.variations.selectors[].defaults case default: some_defaults default_uvs_at -  args place=default_offset args cmap_subtable_start=cmap_subtable_start
+  subtable.body.variations.selectors[].non_defaults switch: non_default_offset
+  subtable.body.variations.selectors[].non_defaults case 0: no_glyphs nothing -
+  subtable.body.variations.selectors[].non_defaults case default: some_glyphs non_default_uvs_at -  args place=non_default_offset args cmap_subtable_start=cmap_subtable_start
+
+struct extension_pos size=8 depth=3
+  @0x0000   2         u16        format  big must_eq=1
+  @0x0002   2         u16        lookup_type  big max=9
+  @0x0004   4         u32        place  big
+  ~         0..       positioning table  args lookup_type=lookup_type at=place at_from=struct
+
+struct extension_subst size=8 depth=3
+  @0x0000   2         u16        format  big must_eq=1
+  @0x0002   2         u16        lookup_type  big max=8
+  @0x0004   4         u32        place  big
+  ~         0..       substitution table  args lookup_type=lookup_type at=place at_from=struct
+
+struct feature size=4..131074
+  @0x0000   2         u16        params_place  big
+  @0x0002   2         u16        lookup_count  big
+  @0x0004   0..131070 u16        lookups  sized-by=lookup_count
+
+struct feature_list size=2..393212
+  @0x0000   2         u16        count  big
+  @0x0002   0..393210 feature_record features  args feature_list_start=offset(feature_list) sized-by=count
+
+struct feature_record size=6
+  parameter -         u64        feature_list_start [stream]
+  @0x0000   4         u8         tag  big
+  @0x0004   2         u16        place  big
+  ~         4..131074 feature    table  big at=feature_list_start+place
+
+struct font size=12..1048572
+  @0x0000   4         sfnt_kind  kind  big
+  @0x0004   2         u16        num_tables  big
+  @0x0006   2         u16        search_range  big
+  @0x0008   2         u16        entry_selector  big
+  @0x000a   2         u16        range_shift  big
+  @0x000c   0..1048560 table_record tables  sized-by=num_tables ascending=tag
+  tables[].table switch: tag
+  tables[].table case "GPOS": gpos gpos_bytes -  args length=length at=offset
+  tables[].table case "GSUB": gsub gsub_bytes -  args length=length at=offset
+  tables[].table case "OS/2": os_2 os_2_bytes -  args length=length at=offset
+  tables[].table case "cmap": cmap cmap_bytes -  args length=length at=offset
+  tables[].table case "head": head head_bytes -  args length=length at=offset
+  tables[].table case "hhea": hhea metrics_bytes -  args length=length at=offset
+  tables[].table case "maxp": maxp maxp_bytes -  args length=length at=offset
+  tables[].table case "name": name name_bytes -  args length=length at=offset
+  tables[].table case "post": post post_bytes -  args length=length at=offset
+  tables[].table case "vhea": vhea metrics_bytes -  args length=length at=offset
+  tables[].table case default: other other_bytes -  args length=length at=offset
+
+struct glyph_offsets_long size=0..
+  @0x0000   0..       u32        offsets  sized-by=remaining
+
+struct glyph_offsets_short size=0..
+  @0x0000   0..       u16        half_offsets  sized-by=remaining
+
+struct glyph_range size=6
+  @0x0000   2         u16        first  big
+  @0x0002   2         u16        last  big
+  @0x0004   2         u16        value  big
+
+struct glyph_sequence size=2..131072
+  @0x0000   2         u16        count  big
+  @0x0002   0..131070 u16        glyphs  sized-by=count
+
+struct gpos_bytes size=0..4294967295
+  parameter -         u32        length [stream]
+  @0x0000   0..4294967295 u8         data  sized-by=length holds=gpos_table
+
+struct gpos_table size=10..14 version=minor_version
+  @0x0000   2         u16        major_version  big must_eq=1
+  @0x0002   2         u16        minor_version  big max=1
+  @0x0004   2         u16        scripts_place  big
+  @0x0006   2         u16        features_place  big
+  @0x0008   2         u16        lookups_place  big
+  @0x000a   4         u32        variations_place  big since=1
+  @0x000e   0         variant    script_part
+  @0x000e   0         variant    feature_part
+  @0x000e   0         variant    lookup_part
+  script_part switch: scripts_place
+  script_part case 0: no_scripts nothing -
+  script_part case default: scripts script_list -  at=scripts_place at_from=struct
+  script_part.scripts.scripts[].table.default_system switch: default_place
+  script_part.scripts.scripts[].table.default_system case 0: no_default nothing -
+  script_part.scripts.scripts[].table.default_system case default: system language_system -  at=default_place at_from=struct
+  feature_part switch: features_place
+  feature_part case 0: no_features nothing -
+  feature_part case default: features feature_list -  at=features_place at_from=struct
+  lookup_part switch: lookups_place
+  lookup_part case 0: no_lookups nothing -
+  lookup_part case default: lookups positioning_lookups -  at=lookups_place at_from=struct
+  lookup_part.lookups.lookups[].table.subtables[].table.body switch: lookup_type
+  lookup_part.lookups.lookups[].table.subtables[].table.body case 1: single single_pos -
+  lookup_part.lookups.lookups[].table.subtables[].table.body case 2: pair pair_pos -
+  lookup_part.lookups.lookups[].table.subtables[].table.body case 9: extended extension_pos -
+  lookup_part.lookups.lookups[].table.subtables[].table.body case default: undescribed nothing -
+  lookup_part.lookups.lookups[].table.subtables[].table.body.single.body switch: format
+  lookup_part.lookups.lookups[].table.subtables[].table.body.single.body case 1: same value_record -  args format=value_format
+  lookup_part.lookups.lookups[].table.subtables[].table.body.single.body case 2: each single_pos_each -  args format=value_format
+  lookup_part.lookups.lookups[].table.subtables[].table.body.single.body case default: error
+  lookup_part.lookups.lookups[].table.subtables[].table.body.single.covered.body switch: format
+  lookup_part.lookups.lookups[].table.subtables[].table.body.single.covered.body case 1: glyphs coverage_glyphs -
+  lookup_part.lookups.lookups[].table.subtables[].table.body.single.covered.body case 2: ranges coverage_ranges -
+  lookup_part.lookups.lookups[].table.subtables[].table.body.single.covered.body case default: error
+  lookup_part.lookups.lookups[].table.subtables[].table.body.pair.body switch: format
+  lookup_part.lookups.lookups[].table.subtables[].table.body.pair.body case 1: glyphs pair_glyphs -  args format1=value_format1 args format2=value_format2 args pair_pos_start=offset(pair_pos)
+  lookup_part.lookups.lookups[].table.subtables[].table.body.pair.body case 2: classes pair_classes -  args format1=value_format1 args format2=value_format2 args pair_pos_start=offset(pair_pos)
+  lookup_part.lookups.lookups[].table.subtables[].table.body.pair.body case default: error
+  lookup_part.lookups.lookups[].table.subtables[].table.body.pair.body.classes.classes1.body switch: format
+  lookup_part.lookups.lookups[].table.subtables[].table.body.pair.body.classes.classes1.body case 1: glyphs class_glyphs -
+  lookup_part.lookups.lookups[].table.subtables[].table.body.pair.body.classes.classes1.body case 2: ranges class_ranges -
+  lookup_part.lookups.lookups[].table.subtables[].table.body.pair.body.classes.classes1.body case default: error
+  lookup_part.lookups.lookups[].table.subtables[].table.body.pair.body.classes.classes2.body switch: format
+  lookup_part.lookups.lookups[].table.subtables[].table.body.pair.body.classes.classes2.body case 1: glyphs class_glyphs -
+  lookup_part.lookups.lookups[].table.subtables[].table.body.pair.body.classes.classes2.body case 2: ranges class_ranges -
+  lookup_part.lookups.lookups[].table.subtables[].table.body.pair.body.classes.classes2.body case default: error
+  lookup_part.lookups.lookups[].table.subtables[].table.body.pair.covered.body switch: format
+  lookup_part.lookups.lookups[].table.subtables[].table.body.pair.covered.body case 1: glyphs coverage_glyphs -
+  lookup_part.lookups.lookups[].table.subtables[].table.body.pair.covered.body case 2: ranges coverage_ranges -
+  lookup_part.lookups.lookups[].table.subtables[].table.body.pair.covered.body case default: error
+  lookup_part.lookups.lookups[].table.mark_filter switch: use_mark_filtering_set
+  lookup_part.lookups.lookups[].table.mark_filter case 0: no_filter nothing -
+  lookup_part.lookups.lookups[].table.mark_filter case default: mark_filtering_set u16 2  big
+
+struct gsub_bytes size=0..4294967295
+  parameter -         u32        length [stream]
+  @0x0000   0..4294967295 u8         data  sized-by=length holds=gsub_table
+
+struct gsub_table size=10..14 version=minor_version
+  @0x0000   2         u16        major_version  big must_eq=1
+  @0x0002   2         u16        minor_version  big max=1
+  @0x0004   2         u16        scripts_place  big
+  @0x0006   2         u16        features_place  big
+  @0x0008   2         u16        lookups_place  big
+  @0x000a   4         u32        variations_place  big since=1
+  @0x000e   0         variant    script_part
+  @0x000e   0         variant    feature_part
+  @0x000e   0         variant    lookup_part
+  script_part switch: scripts_place
+  script_part case 0: no_scripts nothing -
+  script_part case default: scripts script_list -  at=scripts_place at_from=struct
+  script_part.scripts.scripts[].table.default_system switch: default_place
+  script_part.scripts.scripts[].table.default_system case 0: no_default nothing -
+  script_part.scripts.scripts[].table.default_system case default: system language_system -  at=default_place at_from=struct
+  feature_part switch: features_place
+  feature_part case 0: no_features nothing -
+  feature_part case default: features feature_list -  at=features_place at_from=struct
+  lookup_part switch: lookups_place
+  lookup_part case 0: no_lookups nothing -
+  lookup_part case default: lookups substitution_lookups -  at=lookups_place at_from=struct
+  lookup_part.lookups.lookups[].table.subtables[].table.body switch: lookup_type
+  lookup_part.lookups.lookups[].table.subtables[].table.body case 1: single single_subst -
+  lookup_part.lookups.lookups[].table.subtables[].table.body case 2: multiple sequence_subst -
+  lookup_part.lookups.lookups[].table.subtables[].table.body case 3: alternate sequence_subst -
+  lookup_part.lookups.lookups[].table.subtables[].table.body case 4: ligatures ligature_subst -
+  lookup_part.lookups.lookups[].table.subtables[].table.body case 7: extended extension_subst -
+  lookup_part.lookups.lookups[].table.subtables[].table.body case default: undescribed nothing -
+  lookup_part.lookups.lookups[].table.subtables[].table.body.single.body switch: format
+  lookup_part.lookups.lookups[].table.subtables[].table.body.single.body case 1: delta single_delta -
+  lookup_part.lookups.lookups[].table.subtables[].table.body.single.body case 2: glyphs single_glyphs -
+  lookup_part.lookups.lookups[].table.subtables[].table.body.single.body case default: error
+  lookup_part.lookups.lookups[].table.subtables[].table.body.single.covered.body switch: format
+  lookup_part.lookups.lookups[].table.subtables[].table.body.single.covered.body case 1: glyphs coverage_glyphs -
+  lookup_part.lookups.lookups[].table.subtables[].table.body.single.covered.body case 2: ranges coverage_ranges -
+  lookup_part.lookups.lookups[].table.subtables[].table.body.single.covered.body case default: error
+  lookup_part.lookups.lookups[].table.subtables[].table.body.multiple.covered.body switch: format
+  lookup_part.lookups.lookups[].table.subtables[].table.body.multiple.covered.body case 1: glyphs coverage_glyphs -
+  lookup_part.lookups.lookups[].table.subtables[].table.body.multiple.covered.body case 2: ranges coverage_ranges -
+  lookup_part.lookups.lookups[].table.subtables[].table.body.multiple.covered.body case default: error
+  lookup_part.lookups.lookups[].table.subtables[].table.body.alternate.covered.body switch: format
+  lookup_part.lookups.lookups[].table.subtables[].table.body.alternate.covered.body case 1: glyphs coverage_glyphs -
+  lookup_part.lookups.lookups[].table.subtables[].table.body.alternate.covered.body case 2: ranges coverage_ranges -
+  lookup_part.lookups.lookups[].table.subtables[].table.body.alternate.covered.body case default: error
+  lookup_part.lookups.lookups[].table.subtables[].table.body.ligatures.covered.body switch: format
+  lookup_part.lookups.lookups[].table.subtables[].table.body.ligatures.covered.body case 1: glyphs coverage_glyphs -
+  lookup_part.lookups.lookups[].table.subtables[].table.body.ligatures.covered.body case 2: ranges coverage_ranges -
+  lookup_part.lookups.lookups[].table.subtables[].table.body.ligatures.covered.body case default: error
+  lookup_part.lookups.lookups[].table.mark_filter switch: use_mark_filtering_set
+  lookup_part.lookups.lookups[].table.mark_filter case 0: no_filter nothing -
+  lookup_part.lookups.lookups[].table.mark_filter case default: mark_filtering_set u16 2  big
+
+struct head_bytes size=0..4294967295
+  parameter -         u32        length [stream]
+  @0x0000   0..4294967295 u8         data  sized-by=length holds=head_table
+
+struct head_table size=54
+  @0x0000   2         u16        major_version  big must_eq=1
+  @0x0002   2         u16        minor_version  big
+  @0x0004   4         q16_16     font_revision  big
+  @0x0008   4         u32        checksum_adjustment  big
+  @0x000c   4         u32        magic  big must_eq=1594834165
+  @0x0010   2         u16        flags  big
+  @0x0012   2         u16        units_per_em  big min=16 max=16384
+  @0x0014   8         i64        created  big time=s@1904-01-01T00:00:00Z
+  @0x001c   8         i64        modified  big time=s@1904-01-01T00:00:00Z
+  @0x0024   2         i16        x_min  big
+  @0x0026   2         i16        y_min  big
+  @0x0028   2         i16        x_max  big
+  @0x002a   2         i16        y_max  big
+  @0x002c   2         u16        mac_style  big
+  @0x002e   2         u16        lowest_rec_ppem  big
+  @0x0030   2         i16        font_direction_hint  big
+  @0x0032   2         i16        index_to_loc_format  big min=0 max=1
+  @0x0034   2         i16        glyph_data_format  big must_eq=0
+
+struct language_record size=6
+  parameter -         u64        script_start [stream]
+  @0x0000   4         u8         tag  big
+  @0x0004   2         u16        place  big
+  ~         6..131076 language_system system  big at=script_start+place
+
+struct language_system size=6..131076
+  @0x0000   2         u16        <reserved0>  big unknown
+  @0x0002   2         u16        required_feature  big
+  @0x0004   2         u16        feature_count  big
+  @0x0006   0..131070 u16        features  sized-by=feature_count
+
+struct language_tag size=4
+  parameter -         u64        name_table_start [stream]
+  parameter -         u16        storage [stream]
+  @0x0000   2         u16        length  big
+  @0x0002   2         u16        tag_offset  big
+  ~         0..65534  u16        units  sized-by=length/2 at=name_table_start+(storage+tag_offset) encoding=utf16be
+
+struct ligature size=4..131072
+  @0x0000   2         u16        glyph  big
+  @0x0002   2         u16        component_count  big min=1
+  @0x0004   0..131068 u16        components  sized-by=component_count-1
+
+struct ligature_at size=2
+  parameter -         u64        ligature_set_start [stream]
+  @0x0000   2         u16        place  big
+  ~         4..131072 ligature   table  big at=ligature_set_start+place
+
+struct ligature_set size=2..131072
+  @0x0000   2         u16        count  big
+  @0x0002   0..131070 ligature_at ligatures  args ligature_set_start=offset(ligature_set) sized-by=count
+
+struct ligature_set_at size=2
+  parameter -         u64        ligature_subst_start [stream]
+  @0x0000   2         u16        place  big
+  ~         2..131072 ligature_set table  big at=ligature_subst_start+place
+
+struct ligature_subst size=6..131076
+  @0x0000   2         u16        format  big must_eq=1
+  @0x0002   2         u16        coverage_place  big
+  @0x0004   2         u16        count  big
+  @0x0006   0..131070 ligature_set_at sets  args ligature_subst_start=offset(ligature_subst) sized-by=count
+  ~         4..393214 coverage   covered  big at=coverage_place at_from=struct
+  covered.body switch: format
+  covered.body case 1: glyphs coverage_glyphs -
+  covered.body case 2: ranges coverage_ranges -
+  covered.body case default: error
+
+struct long_metric size=4
+  @0x0000   2         u16        advance  big
+  @0x0002   2         i16        bearing  big
+
+struct maxp_bytes size=0..4294967295
+  parameter -         u32        length [stream]
+  @0x0000   0..4294967295 u8         data  sized-by=length holds=maxp_table
+
+struct maxp_table size=6..32
+  @0x0000   4         u32        version  big
+  @0x0004   2         u16        num_glyphs  big
+  @0x0006   0..26     variant    profile
+  profile switch: version
+  profile case 20480: cff nothing -
+  profile case 65536: truetype maxp_truetype -
+  profile case default: error
+
+struct maxp_truetype size=26
+  @0x0000   2         u16        max_points  big
+  @0x0002   2         u16        max_contours  big
+  @0x0004   2         u16        max_composite_points  big
+  @0x0006   2         u16        max_composite_contours  big
+  @0x0008   2         u16        max_zones  big
+  @0x000a   2         u16        max_twilight_points  big
+  @0x000c   2         u16        max_storage  big
+  @0x000e   2         u16        max_function_defs  big
+  @0x0010   2         u16        max_instruction_defs  big
+  @0x0012   2         u16        max_stack_elements  big
+  @0x0014   2         u16        max_size_of_instructions  big
+  @0x0016   2         u16        max_component_elements  big
+  @0x0018   2         u16        max_component_depth  big
+
+struct metrics_bytes size=0..4294967295
+  parameter -         u32        length [stream]
+  @0x0000   0..4294967295 u8         data  sized-by=length holds=metrics_header
+
+struct metrics_header size=36
+  @0x0000   2         u16        major_version  big
+  @0x0002   2         u16        minor_version  big
+  @0x0004   2         i16        ascender  big
+  @0x0006   2         i16        descender  big
+  @0x0008   2         i16        line_gap  big
+  @0x000a   2         u16        advance_max  big
+  @0x000c   2         i16        min_leading_bearing  big
+  @0x000e   2         i16        min_trailing_bearing  big
+  @0x0010   2         i16        max_extent  big
+  @0x0012   2         i16        caret_slope_rise  big
+  @0x0014   2         i16        caret_slope_run  big
+  @0x0016   2         i16        caret_offset  big
+  @0x0018   8         i16        <reserved0>  big unknown
+  @0x0020   2         i16        metric_data_format  big
+  @0x0022   2         u16        long_metrics_count  big
+
+struct metrics_table size=0..
+  parameter -         u16        long_metrics_count [stream]
+  @0x0000   0..262140 long_metric long_metrics  sized-by=long_metrics_count
+  ~         0..       i16        bearings  sized-by=remaining
+
+struct name_bytes size=0..4294967295
+  parameter -         u32        length [stream]
+  @0x0000   0..4294967295 u8         data  sized-by=length holds=name_table
+
+struct name_record size=12
+  parameter -         u64        name_table_start [stream]
+  parameter -         u16        storage [stream]
+  @0x0000   2         u16        platform_id  big
+  @0x0002   2         u16        encoding_id  big
+  @0x0004   2         u16        language_id  big
+  @0x0006   2         u16        name_id  big
+  @0x0008   2         u16        length  big
+  @0x000a   2         u16        string_offset  big
+  @0x000c   0         variant    value
+  value switch: platform_id
+  value case 0: unicode utf16_text -  args length=length args at_byte=storage+string_offset args name_table_start=name_table_start
+  value case 3: windows utf16_text -  args length=length args at_byte=storage+string_offset args name_table_start=name_table_start
+  value case default: other byte_text -  args length=length args at_byte=storage+string_offset args name_table_start=name_table_start
+
+struct name_table size=6..1048568 version=version
+  @0x0000   2         u16        version  big max=1
+  @0x0002   2         u16        count  big
+  @0x0004   2         u16        storage_offset  big
+  @0x0006   0..786420 name_record records  args storage=storage_offset args name_table_start=offset(name_table) sized-by=count
+  ~         2         u16        language_count  big since=1
+  ~         0..262140 language_tag languages  args storage=storage_offset args name_table_start=offset(name_table) sized-by=language_count since=1
+  records[].value switch: platform_id
+  records[].value case 0: unicode utf16_text -  args length=length args at_byte=storage+string_offset args name_table_start=name_table_start
+  records[].value case 3: windows utf16_text -  args length=length args at_byte=storage+string_offset args name_table_start=name_table_start
+  records[].value case default: other byte_text -  args length=length args at_byte=storage+string_offset args name_table_start=name_table_start
+
+struct non_default_uvs size=4..21474836479
+  @0x0000   4         u32        count  big
+  @0x0004   0..21474836475 uvs_mapping mappings  sized-by=count
+
+struct non_default_uvs_at size=0
+  parameter -         u64        cmap_subtable_start [stream]
+  parameter -         u32        place [stream]
+  ~         4..21474836479 non_default_uvs table  big at=cmap_subtable_start+place
+
+struct nothing size=0
+
+struct os_2_bytes size=0..4294967295
+  parameter -         u32        length [stream]
+  @0x0000   0..4294967295 u8         data  sized-by=length holds=os_2_table
+
+struct os_2_table size=78..100 version=version
+  @0x0000   2         u16        version  big max=5
+  @0x0002   2         i16        avg_char_width  big
+  @0x0004   2         u16        weight_class  big
+  @0x0006   2         u16        width_class  big
+  @0x0008   2         u16        embedding  big
+  @0x000a   2         i16        subscript_x_size  big
+  @0x000c   2         i16        subscript_y_size  big
+  @0x000e   2         i16        subscript_x_offset  big
+  @0x0010   2         i16        subscript_y_offset  big
+  @0x0012   2         i16        superscript_x_size  big
+  @0x0014   2         i16        superscript_y_size  big
+  @0x0016   2         i16        superscript_x_offset  big
+  @0x0018   2         i16        superscript_y_offset  big
+  @0x001a   2         i16        strikeout_size  big
+  @0x001c   2         i16        strikeout_position  big
+  @0x001e   2         i16        family_class  big
+  @0x0020   10        u8         panose  big
+  @0x002a   16        u32        unicode_range  big
+  @0x003a   4         u8         vendor  big
+  @0x003e   2         u16        selection  big
+  @0x0040   2         u16        first_char  big
+  @0x0042   2         u16        last_char  big
+  @0x0044   2         i16        typo_ascender  big
+  @0x0046   2         i16        typo_descender  big
+  @0x0048   2         i16        typo_line_gap  big
+  @0x004a   2         u16        win_ascent  big
+  @0x004c   2         u16        win_descent  big
+  @0x004e   8         u32        code_page_range  big since=1
+  @0x0056   2         i16        x_height  big since=2
+  @0x0058   2         i16        cap_height  big since=2
+  @0x005a   2         u16        default_char  big since=2
+  @0x005c   2         u16        break_char  big since=2
+  @0x005e   2         u16        max_context  big since=2
+  @0x0060   2         u16        lower_optical_size  big since=5
+  @0x0062   2         u16        upper_optical_size  big since=5
+
+struct other_bytes size=0..4294967295
+  parameter -         u32        length [stream]
+  @0x0000   0..4294967295 u8         data  sized-by=length
+
+struct pair_classes size=8..274869518408
+  parameter -         u64        pair_pos_start [stream]
+  parameter -         u16        format1 [stream]
+  parameter -         u16        format2 [stream]
+  @0x0000   2         u16        class_def1_place  big
+  @0x0002   2         u16        class_def2_place  big
+  @0x0004   2         u16        class1_count  big
+  @0x0006   2         u16        class2_count  big
+  @0x0008   0..274869518400 class_value values  args format1=format1 args format2=format2 sized-by=class1_count*class2_count
+  ~         4..393214 class_def  classes1  big at=pair_pos_start+class_def1_place
+  ~         4..393214 class_def  classes2  big at=pair_pos_start+class_def2_place
+  classes1.body switch: format
+  classes1.body case 1: glyphs class_glyphs -
+  classes1.body case 2: ranges class_ranges -
+  classes1.body case default: error
+  classes2.body switch: format
+  classes2.body case 1: glyphs class_glyphs -
+  classes2.body case 2: ranges class_ranges -
+  classes2.body case default: error
+
+struct pair_glyphs size=2..131072
+  parameter -         u64        pair_pos_start [stream]
+  parameter -         u16        format1 [stream]
+  parameter -         u16        format2 [stream]
+  @0x0000   2         u16        count  big
+  @0x0002   0..131070 pair_set_at sets  args format1=format1 args format2=format2 args pair_pos_start=pair_pos_start sized-by=count
+
+struct pair_pos size=10..274869518416
+  @0x0000   2         u16        format  big
+  @0x0002   2         u16        coverage_place  big
+  @0x0004   2         u16        value_format1  big
+  @0x0006   2         u16        value_format2  big
+  @0x0008   2..274869518408 variant    body
+  ~         4..393214 coverage   covered  big at=coverage_place at_from=struct
+  body switch: format
+  body case 1: glyphs pair_glyphs -  args format1=value_format1 args format2=value_format2 args pair_pos_start=offset(pair_pos)
+  body case 2: classes pair_classes -  args format1=value_format1 args format2=value_format2 args pair_pos_start=offset(pair_pos)
+  body case default: error
+  body.classes.classes1.body switch: format
+  body.classes.classes1.body case 1: glyphs class_glyphs -
+  body.classes.classes1.body case 2: ranges class_ranges -
+  body.classes.classes1.body case default: error
+  body.classes.classes2.body switch: format
+  body.classes.classes2.body case 1: glyphs class_glyphs -
+  body.classes.classes2.body case 2: ranges class_ranges -
+  body.classes.classes2.body case default: error
+  covered.body switch: format
+  covered.body case 1: glyphs coverage_glyphs -
+  covered.body case 2: ranges coverage_ranges -
+  covered.body case default: error
+
+struct pair_set size=2..4325312
+  parameter -         u16        format1 [stream]
+  parameter -         u16        format2 [stream]
+  @0x0000   2         u16        count  big
+  @0x0002   0..4325310 pair_value pairs  args format1=format1 args format2=format2 sized-by=count
+
+struct pair_set_at size=2
+  parameter -         u64        pair_pos_start [stream]
+  parameter -         u16        format1 [stream]
+  parameter -         u16        format2 [stream]
+  @0x0000   2         u16        place  big
+  ~         2..4325312 pair_set   table  args format1=format1 args format2=format2 big at=pair_pos_start+place
+
+struct pair_value size=2..66
+  parameter -         u16        format1 [stream]
+  parameter -         u16        format2 [stream]
+  @0x0000   2         u16        second_glyph  big
+  @0x0002   0..32     value_record first  args format=format1
+  ~         0..32     value_record second  args format=format2
+
+struct pascal_string size=1..256
+  @0x0000   1         u8         length
+  @0x0001   0..255    u8         text  sized-by=length
+
+struct positioning size=0..274869518416 depth=3
+  parameter -         u16        lookup_type [stream]
+  @0x0000   0..274869518416 variant    body
+  body switch: lookup_type
+  body case 1: single single_pos -
+  body case 2: pair pair_pos -
+  body case 9: extended extension_pos -
+  body case default: undescribed nothing -
+  body.single.body switch: format
+  body.single.body case 1: same value_record -  args format=value_format
+  body.single.body case 2: each single_pos_each -  args format=value_format
+  body.single.body case default: error
+  body.single.covered.body switch: format
+  body.single.covered.body case 1: glyphs coverage_glyphs -
+  body.single.covered.body case 2: ranges coverage_ranges -
+  body.single.covered.body case default: error
+  body.pair.body switch: format
+  body.pair.body case 1: glyphs pair_glyphs -  args format1=value_format1 args format2=value_format2 args pair_pos_start=offset(pair_pos)
+  body.pair.body case 2: classes pair_classes -  args format1=value_format1 args format2=value_format2 args pair_pos_start=offset(pair_pos)
+  body.pair.body case default: error
+  body.pair.body.classes.classes1.body switch: format
+  body.pair.body.classes.classes1.body case 1: glyphs class_glyphs -
+  body.pair.body.classes.classes1.body case 2: ranges class_ranges -
+  body.pair.body.classes.classes1.body case default: error
+  body.pair.body.classes.classes2.body switch: format
+  body.pair.body.classes.classes2.body case 1: glyphs class_glyphs -
+  body.pair.body.classes.classes2.body case 2: ranges class_ranges -
+  body.pair.body.classes.classes2.body case default: error
+  body.pair.covered.body switch: format
+  body.pair.covered.body case 1: glyphs coverage_glyphs -
+  body.pair.covered.body case 2: ranges coverage_ranges -
+  body.pair.covered.body case default: error
+
+struct positioning_at size=2
+  parameter -         u64        positioning_lookup_start [stream]
+  parameter -         u16        lookup_type [stream]
+  @0x0000   2         u16        place  big
+  ~         0..274869518416 positioning table  args lookup_type=lookup_type at=positioning_lookup_start+place
+  table.body switch: lookup_type
+  table.body case 1: single single_pos -
+  table.body case 2: pair pair_pos -
+  table.body case 9: extended extension_pos -
+  table.body case default: undescribed nothing -
+  table.body.single.body switch: format
+  table.body.single.body case 1: same value_record -  args format=value_format
+  table.body.single.body case 2: each single_pos_each -  args format=value_format
+  table.body.single.body case default: error
+  table.body.single.covered.body switch: format
+  table.body.single.covered.body case 1: glyphs coverage_glyphs -
+  table.body.single.covered.body case 2: ranges coverage_ranges -
+  table.body.single.covered.body case default: error
+  table.body.pair.body switch: format
+  table.body.pair.body case 1: glyphs pair_glyphs -  args format1=value_format1 args format2=value_format2 args pair_pos_start=offset(pair_pos)
+  table.body.pair.body case 2: classes pair_classes -  args format1=value_format1 args format2=value_format2 args pair_pos_start=offset(pair_pos)
+  table.body.pair.body case default: error
+  table.body.pair.body.classes.classes1.body switch: format
+  table.body.pair.body.classes.classes1.body case 1: glyphs class_glyphs -
+  table.body.pair.body.classes.classes1.body case 2: ranges class_ranges -
+  table.body.pair.body.classes.classes1.body case default: error
+  table.body.pair.body.classes.classes2.body switch: format
+  table.body.pair.body.classes.classes2.body case 1: glyphs class_glyphs -
+  table.body.pair.body.classes.classes2.body case 2: ranges class_ranges -
+  table.body.pair.body.classes.classes2.body case default: error
+  table.body.pair.covered.body switch: format
+  table.body.pair.covered.body case 1: glyphs coverage_glyphs -
+  table.body.pair.covered.body case 2: ranges coverage_ranges -
+  table.body.pair.covered.body case default: error
+
+struct positioning_lookup size=6..131078
+  @0x0000   2         u16        lookup_type  big min=1 max=9
+  @0x0002   1         u8         mark_attachment_class
+  @0x0003   3bit      u3         <reserved0>  msb_first unknown
+  @0x0003:3 1bit      bit        use_mark_filtering_set  msb_first
+  @0x0003:4 1bit      bit        ignore_marks  msb_first
+  @0x0003:5 1bit      bit        ignore_ligatures  msb_first
+  @0x0003:6 1bit      bit        ignore_base_glyphs  msb_first
+  @0x0003:7 1bit      bit        right_to_left  msb_first
+  @0x0004   2         u16        count  big
+  @0x0006   0..131070 positioning_at subtables  args lookup_type=lookup_type args positioning_lookup_start=offset(positioning_lookup) sized-by=count
+  ~         0..2      variant    mark_filter
+  subtables[].table.body switch: lookup_type
+  subtables[].table.body case 1: single single_pos -
+  subtables[].table.body case 2: pair pair_pos -
+  subtables[].table.body case 9: extended extension_pos -
+  subtables[].table.body case default: undescribed nothing -
+  subtables[].table.body.single.body switch: format
+  subtables[].table.body.single.body case 1: same value_record -  args format=value_format
+  subtables[].table.body.single.body case 2: each single_pos_each -  args format=value_format
+  subtables[].table.body.single.body case default: error
+  subtables[].table.body.single.covered.body switch: format
+  subtables[].table.body.single.covered.body case 1: glyphs coverage_glyphs -
+  subtables[].table.body.single.covered.body case 2: ranges coverage_ranges -
+  subtables[].table.body.single.covered.body case default: error
+  subtables[].table.body.pair.body switch: format
+  subtables[].table.body.pair.body case 1: glyphs pair_glyphs -  args format1=value_format1 args format2=value_format2 args pair_pos_start=offset(pair_pos)
+  subtables[].table.body.pair.body case 2: classes pair_classes -  args format1=value_format1 args format2=value_format2 args pair_pos_start=offset(pair_pos)
+  subtables[].table.body.pair.body case default: error
+  subtables[].table.body.pair.body.classes.classes1.body switch: format
+  subtables[].table.body.pair.body.classes.classes1.body case 1: glyphs class_glyphs -
+  subtables[].table.body.pair.body.classes.classes1.body case 2: ranges class_ranges -
+  subtables[].table.body.pair.body.classes.classes1.body case default: error
+  subtables[].table.body.pair.body.classes.classes2.body switch: format
+  subtables[].table.body.pair.body.classes.classes2.body case 1: glyphs class_glyphs -
+  subtables[].table.body.pair.body.classes.classes2.body case 2: ranges class_ranges -
+  subtables[].table.body.pair.body.classes.classes2.body case default: error
+  subtables[].table.body.pair.covered.body switch: format
+  subtables[].table.body.pair.covered.body case 1: glyphs coverage_glyphs -
+  subtables[].table.body.pair.covered.body case 2: ranges coverage_ranges -
+  subtables[].table.body.pair.covered.body case default: error
+  mark_filter switch: use_mark_filtering_set
+  mark_filter case 0: no_filter nothing -
+  mark_filter case default: mark_filtering_set u16 2  big
+
+struct positioning_lookup_at size=2
+  parameter -         u64        positioning_lookups_start [stream]
+  @0x0000   2         u16        place  big
+  ~         6..131078 positioning_lookup table  big at=positioning_lookups_start+place
+  table.subtables[].table.body switch: lookup_type
+  table.subtables[].table.body case 1: single single_pos -
+  table.subtables[].table.body case 2: pair pair_pos -
+  table.subtables[].table.body case 9: extended extension_pos -
+  table.subtables[].table.body case default: undescribed nothing -
+  table.subtables[].table.body.single.body switch: format
+  table.subtables[].table.body.single.body case 1: same value_record -  args format=value_format
+  table.subtables[].table.body.single.body case 2: each single_pos_each -  args format=value_format
+  table.subtables[].table.body.single.body case default: error
+  table.subtables[].table.body.single.covered.body switch: format
+  table.subtables[].table.body.single.covered.body case 1: glyphs coverage_glyphs -
+  table.subtables[].table.body.single.covered.body case 2: ranges coverage_ranges -
+  table.subtables[].table.body.single.covered.body case default: error
+  table.subtables[].table.body.pair.body switch: format
+  table.subtables[].table.body.pair.body case 1: glyphs pair_glyphs -  args format1=value_format1 args format2=value_format2 args pair_pos_start=offset(pair_pos)
+  table.subtables[].table.body.pair.body case 2: classes pair_classes -  args format1=value_format1 args format2=value_format2 args pair_pos_start=offset(pair_pos)
+  table.subtables[].table.body.pair.body case default: error
+  table.subtables[].table.body.pair.body.classes.classes1.body switch: format
+  table.subtables[].table.body.pair.body.classes.classes1.body case 1: glyphs class_glyphs -
+  table.subtables[].table.body.pair.body.classes.classes1.body case 2: ranges class_ranges -
+  table.subtables[].table.body.pair.body.classes.classes1.body case default: error
+  table.subtables[].table.body.pair.body.classes.classes2.body switch: format
+  table.subtables[].table.body.pair.body.classes.classes2.body case 1: glyphs class_glyphs -
+  table.subtables[].table.body.pair.body.classes.classes2.body case 2: ranges class_ranges -
+  table.subtables[].table.body.pair.body.classes.classes2.body case default: error
+  table.subtables[].table.body.pair.covered.body switch: format
+  table.subtables[].table.body.pair.covered.body case 1: glyphs coverage_glyphs -
+  table.subtables[].table.body.pair.covered.body case 2: ranges coverage_ranges -
+  table.subtables[].table.body.pair.covered.body case default: error
+  table.mark_filter switch: use_mark_filtering_set
+  table.mark_filter case 0: no_filter nothing -
+  table.mark_filter case default: mark_filtering_set u16 2  big
+
+struct positioning_lookups size=2..131072
+  @0x0000   2         u16        count  big
+  @0x0002   0..131070 positioning_lookup_at lookups  args positioning_lookups_start=offset(positioning_lookups) sized-by=count
+  lookups[].table.subtables[].table.body switch: lookup_type
+  lookups[].table.subtables[].table.body case 1: single single_pos -
+  lookups[].table.subtables[].table.body case 2: pair pair_pos -
+  lookups[].table.subtables[].table.body case 9: extended extension_pos -
+  lookups[].table.subtables[].table.body case default: undescribed nothing -
+  lookups[].table.subtables[].table.body.single.body switch: format
+  lookups[].table.subtables[].table.body.single.body case 1: same value_record -  args format=value_format
+  lookups[].table.subtables[].table.body.single.body case 2: each single_pos_each -  args format=value_format
+  lookups[].table.subtables[].table.body.single.body case default: error
+  lookups[].table.subtables[].table.body.single.covered.body switch: format
+  lookups[].table.subtables[].table.body.single.covered.body case 1: glyphs coverage_glyphs -
+  lookups[].table.subtables[].table.body.single.covered.body case 2: ranges coverage_ranges -
+  lookups[].table.subtables[].table.body.single.covered.body case default: error
+  lookups[].table.subtables[].table.body.pair.body switch: format
+  lookups[].table.subtables[].table.body.pair.body case 1: glyphs pair_glyphs -  args format1=value_format1 args format2=value_format2 args pair_pos_start=offset(pair_pos)
+  lookups[].table.subtables[].table.body.pair.body case 2: classes pair_classes -  args format1=value_format1 args format2=value_format2 args pair_pos_start=offset(pair_pos)
+  lookups[].table.subtables[].table.body.pair.body case default: error
+  lookups[].table.subtables[].table.body.pair.body.classes.classes1.body switch: format
+  lookups[].table.subtables[].table.body.pair.body.classes.classes1.body case 1: glyphs class_glyphs -
+  lookups[].table.subtables[].table.body.pair.body.classes.classes1.body case 2: ranges class_ranges -
+  lookups[].table.subtables[].table.body.pair.body.classes.classes1.body case default: error
+  lookups[].table.subtables[].table.body.pair.body.classes.classes2.body switch: format
+  lookups[].table.subtables[].table.body.pair.body.classes.classes2.body case 1: glyphs class_glyphs -
+  lookups[].table.subtables[].table.body.pair.body.classes.classes2.body case 2: ranges class_ranges -
+  lookups[].table.subtables[].table.body.pair.body.classes.classes2.body case default: error
+  lookups[].table.subtables[].table.body.pair.covered.body switch: format
+  lookups[].table.subtables[].table.body.pair.covered.body case 1: glyphs coverage_glyphs -
+  lookups[].table.subtables[].table.body.pair.covered.body case 2: ranges coverage_ranges -
+  lookups[].table.subtables[].table.body.pair.covered.body case default: error
+  lookups[].table.mark_filter switch: use_mark_filtering_set
+  lookups[].table.mark_filter case 0: no_filter nothing -
+  lookups[].table.mark_filter case default: mark_filtering_set u16 2  big
+
+struct post_bytes size=0..4294967295
+  parameter -         u32        length [stream]
+  @0x0000   0..4294967295 u8         data  sized-by=length holds=post_table
+
+struct post_names size=2..
+  @0x0000   2         u16        num_glyphs  big
+  @0x0002   0..131070 u16        glyph_name_index  sized-by=num_glyphs
+  ~         0..       pascal_string names  sized-by=remaining
+
+struct post_offsets size=2..65537
+  @0x0000   2         u16        num_glyphs  big
+  @0x0002   0..65535  i8         offset  sized-by=num_glyphs
+
+struct post_table size=32..
+  @0x0000   4         u32        version  big
+  @0x0004   4         q16_16     italic_angle  big
+  @0x0008   2         i16        underline_position  big
+  @0x000a   2         i16        underline_thickness  big
+  @0x000c   4         u32        is_fixed_pitch  big
+  @0x0010   4         u32        min_mem_type42  big
+  @0x0014   4         u32        max_mem_type42  big
+  @0x0018   4         u32        min_mem_type1  big
+  @0x001c   4         u32        max_mem_type1  big
+  @0x0020   0..       variant    names
+  names switch: version
+  names case 65536: standard nothing -
+  names case 131072: listed post_names -
+  names case 151552: shifted post_offsets -
+  names case 196608: none nothing -
+  names case default: other u8 0..  sized-by=remaining
+
+struct script size=4..393214
+  @0x0000   2         u16        default_place  big
+  @0x0002   2         u16        count  big
+  @0x0004   0..393210 language_record languages  args script_start=offset(script) sized-by=count
+  ~         0         variant    default_system
+  default_system switch: default_place
+  default_system case 0: no_default nothing -
+  default_system case default: system language_system -  at=default_place at_from=struct
+
+struct script_list size=2..393212
+  @0x0000   2         u16        count  big
+  @0x0002   0..393210 script_record scripts  args script_list_start=offset(script_list) sized-by=count
+  scripts[].table.default_system switch: default_place
+  scripts[].table.default_system case 0: no_default nothing -
+  scripts[].table.default_system case default: system language_system -  at=default_place at_from=struct
+
+struct script_record size=6
+  parameter -         u64        script_list_start [stream]
+  @0x0000   4         u8         tag  big
+  @0x0004   2         u16        place  big
+  ~         4..393214 script     table  big at=script_list_start+place
+  table.default_system switch: default_place
+  table.default_system case 0: no_default nothing -
+  table.default_system case default: system language_system -  at=default_place at_from=struct
+
+struct sequence_at size=2
+  parameter -         u64        sequence_subst_start [stream]
+  @0x0000   2         u16        place  big
+  ~         2..131072 glyph_sequence table  big at=sequence_subst_start+place
+
+struct sequence_subst size=6..131076
+  @0x0000   2         u16        format  big must_eq=1
+  @0x0002   2         u16        coverage_place  big
+  @0x0004   2         u16        count  big
+  @0x0006   0..131070 sequence_at sequences  args sequence_subst_start=offset(sequence_subst) sized-by=count
+  ~         4..393214 coverage   covered  big at=coverage_place at_from=struct
+  covered.body switch: format
+  covered.body case 1: glyphs coverage_glyphs -
+  covered.body case 2: ranges coverage_ranges -
+  covered.body case default: error
+
+struct single_delta size=2
+  @0x0000   2         i16        delta  big
+
+struct single_glyphs size=2..131072
+  @0x0000   2         u16        count  big
+  @0x0002   0..131070 u16        glyphs  sized-by=count
+
+struct single_pos size=6..2097128
+  @0x0000   2         u16        format  big
+  @0x0002   2         u16        coverage_place  big
+  @0x0004   2         u16        value_format  big
+  @0x0006   0..2097122 variant    body
+  ~         4..393214 coverage   covered  big at=coverage_place at_from=struct
+  body switch: format
+  body case 1: same value_record -  args format=value_format
+  body case 2: each single_pos_each -  args format=value_format
+  body case default: error
+  covered.body switch: format
+  covered.body case 1: glyphs coverage_glyphs -
+  covered.body case 2: ranges coverage_ranges -
+  covered.body case default: error
+
+struct single_pos_each size=2..2097122
+  parameter -         u16        format [stream]
+  @0x0000   2         u16        count  big
+  @0x0002   0..2097120 value_record values  args format=format sized-by=count
+
+struct single_subst size=6..131076
+  @0x0000   2         u16        format  big
+  @0x0002   2         u16        coverage_place  big
+  @0x0004   2..131072 variant    body
+  ~         4..393214 coverage   covered  big at=coverage_place at_from=struct
+  body switch: format
+  body case 1: delta single_delta -
+  body case 2: glyphs single_glyphs -
+  body case default: error
+  covered.body switch: format
+  covered.body case 1: glyphs coverage_glyphs -
+  covered.body case 2: ranges coverage_ranges -
+  covered.body case default: error
+
+struct substitution size=0..131076 depth=3
+  parameter -         u16        lookup_type [stream]
+  @0x0000   0..131076 variant    body
+  body switch: lookup_type
+  body case 1: single single_subst -
+  body case 2: multiple sequence_subst -
+  body case 3: alternate sequence_subst -
+  body case 4: ligatures ligature_subst -
+  body case 7: extended extension_subst -
+  body case default: undescribed nothing -
+  body.single.body switch: format
+  body.single.body case 1: delta single_delta -
+  body.single.body case 2: glyphs single_glyphs -
+  body.single.body case default: error
+  body.single.covered.body switch: format
+  body.single.covered.body case 1: glyphs coverage_glyphs -
+  body.single.covered.body case 2: ranges coverage_ranges -
+  body.single.covered.body case default: error
+  body.multiple.covered.body switch: format
+  body.multiple.covered.body case 1: glyphs coverage_glyphs -
+  body.multiple.covered.body case 2: ranges coverage_ranges -
+  body.multiple.covered.body case default: error
+  body.alternate.covered.body switch: format
+  body.alternate.covered.body case 1: glyphs coverage_glyphs -
+  body.alternate.covered.body case 2: ranges coverage_ranges -
+  body.alternate.covered.body case default: error
+  body.ligatures.covered.body switch: format
+  body.ligatures.covered.body case 1: glyphs coverage_glyphs -
+  body.ligatures.covered.body case 2: ranges coverage_ranges -
+  body.ligatures.covered.body case default: error
+
+struct substitution_at size=2
+  parameter -         u64        substitution_lookup_start [stream]
+  parameter -         u16        lookup_type [stream]
+  @0x0000   2         u16        place  big
+  ~         0..131076 substitution table  args lookup_type=lookup_type at=substitution_lookup_start+place
+  table.body switch: lookup_type
+  table.body case 1: single single_subst -
+  table.body case 2: multiple sequence_subst -
+  table.body case 3: alternate sequence_subst -
+  table.body case 4: ligatures ligature_subst -
+  table.body case 7: extended extension_subst -
+  table.body case default: undescribed nothing -
+  table.body.single.body switch: format
+  table.body.single.body case 1: delta single_delta -
+  table.body.single.body case 2: glyphs single_glyphs -
+  table.body.single.body case default: error
+  table.body.single.covered.body switch: format
+  table.body.single.covered.body case 1: glyphs coverage_glyphs -
+  table.body.single.covered.body case 2: ranges coverage_ranges -
+  table.body.single.covered.body case default: error
+  table.body.multiple.covered.body switch: format
+  table.body.multiple.covered.body case 1: glyphs coverage_glyphs -
+  table.body.multiple.covered.body case 2: ranges coverage_ranges -
+  table.body.multiple.covered.body case default: error
+  table.body.alternate.covered.body switch: format
+  table.body.alternate.covered.body case 1: glyphs coverage_glyphs -
+  table.body.alternate.covered.body case 2: ranges coverage_ranges -
+  table.body.alternate.covered.body case default: error
+  table.body.ligatures.covered.body switch: format
+  table.body.ligatures.covered.body case 1: glyphs coverage_glyphs -
+  table.body.ligatures.covered.body case 2: ranges coverage_ranges -
+  table.body.ligatures.covered.body case default: error
+
+struct substitution_lookup size=6..131078
+  @0x0000   2         u16        lookup_type  big min=1 max=8
+  @0x0002   1         u8         mark_attachment_class
+  @0x0003   3bit      u3         <reserved0>  msb_first unknown
+  @0x0003:3 1bit      bit        use_mark_filtering_set  msb_first
+  @0x0003:4 1bit      bit        ignore_marks  msb_first
+  @0x0003:5 1bit      bit        ignore_ligatures  msb_first
+  @0x0003:6 1bit      bit        ignore_base_glyphs  msb_first
+  @0x0003:7 1bit      bit        right_to_left  msb_first
+  @0x0004   2         u16        count  big
+  @0x0006   0..131070 substitution_at subtables  args lookup_type=lookup_type args substitution_lookup_start=offset(substitution_lookup) sized-by=count
+  ~         0..2      variant    mark_filter
+  subtables[].table.body switch: lookup_type
+  subtables[].table.body case 1: single single_subst -
+  subtables[].table.body case 2: multiple sequence_subst -
+  subtables[].table.body case 3: alternate sequence_subst -
+  subtables[].table.body case 4: ligatures ligature_subst -
+  subtables[].table.body case 7: extended extension_subst -
+  subtables[].table.body case default: undescribed nothing -
+  subtables[].table.body.single.body switch: format
+  subtables[].table.body.single.body case 1: delta single_delta -
+  subtables[].table.body.single.body case 2: glyphs single_glyphs -
+  subtables[].table.body.single.body case default: error
+  subtables[].table.body.single.covered.body switch: format
+  subtables[].table.body.single.covered.body case 1: glyphs coverage_glyphs -
+  subtables[].table.body.single.covered.body case 2: ranges coverage_ranges -
+  subtables[].table.body.single.covered.body case default: error
+  subtables[].table.body.multiple.covered.body switch: format
+  subtables[].table.body.multiple.covered.body case 1: glyphs coverage_glyphs -
+  subtables[].table.body.multiple.covered.body case 2: ranges coverage_ranges -
+  subtables[].table.body.multiple.covered.body case default: error
+  subtables[].table.body.alternate.covered.body switch: format
+  subtables[].table.body.alternate.covered.body case 1: glyphs coverage_glyphs -
+  subtables[].table.body.alternate.covered.body case 2: ranges coverage_ranges -
+  subtables[].table.body.alternate.covered.body case default: error
+  subtables[].table.body.ligatures.covered.body switch: format
+  subtables[].table.body.ligatures.covered.body case 1: glyphs coverage_glyphs -
+  subtables[].table.body.ligatures.covered.body case 2: ranges coverage_ranges -
+  subtables[].table.body.ligatures.covered.body case default: error
+  mark_filter switch: use_mark_filtering_set
+  mark_filter case 0: no_filter nothing -
+  mark_filter case default: mark_filtering_set u16 2  big
+
+struct substitution_lookup_at size=2
+  parameter -         u64        substitution_lookups_start [stream]
+  @0x0000   2         u16        place  big
+  ~         6..131078 substitution_lookup table  big at=substitution_lookups_start+place
+  table.subtables[].table.body switch: lookup_type
+  table.subtables[].table.body case 1: single single_subst -
+  table.subtables[].table.body case 2: multiple sequence_subst -
+  table.subtables[].table.body case 3: alternate sequence_subst -
+  table.subtables[].table.body case 4: ligatures ligature_subst -
+  table.subtables[].table.body case 7: extended extension_subst -
+  table.subtables[].table.body case default: undescribed nothing -
+  table.subtables[].table.body.single.body switch: format
+  table.subtables[].table.body.single.body case 1: delta single_delta -
+  table.subtables[].table.body.single.body case 2: glyphs single_glyphs -
+  table.subtables[].table.body.single.body case default: error
+  table.subtables[].table.body.single.covered.body switch: format
+  table.subtables[].table.body.single.covered.body case 1: glyphs coverage_glyphs -
+  table.subtables[].table.body.single.covered.body case 2: ranges coverage_ranges -
+  table.subtables[].table.body.single.covered.body case default: error
+  table.subtables[].table.body.multiple.covered.body switch: format
+  table.subtables[].table.body.multiple.covered.body case 1: glyphs coverage_glyphs -
+  table.subtables[].table.body.multiple.covered.body case 2: ranges coverage_ranges -
+  table.subtables[].table.body.multiple.covered.body case default: error
+  table.subtables[].table.body.alternate.covered.body switch: format
+  table.subtables[].table.body.alternate.covered.body case 1: glyphs coverage_glyphs -
+  table.subtables[].table.body.alternate.covered.body case 2: ranges coverage_ranges -
+  table.subtables[].table.body.alternate.covered.body case default: error
+  table.subtables[].table.body.ligatures.covered.body switch: format
+  table.subtables[].table.body.ligatures.covered.body case 1: glyphs coverage_glyphs -
+  table.subtables[].table.body.ligatures.covered.body case 2: ranges coverage_ranges -
+  table.subtables[].table.body.ligatures.covered.body case default: error
+  table.mark_filter switch: use_mark_filtering_set
+  table.mark_filter case 0: no_filter nothing -
+  table.mark_filter case default: mark_filtering_set u16 2  big
+
+struct substitution_lookups size=2..131072
+  @0x0000   2         u16        count  big
+  @0x0002   0..131070 substitution_lookup_at lookups  args substitution_lookups_start=offset(substitution_lookups) sized-by=count
+  lookups[].table.subtables[].table.body switch: lookup_type
+  lookups[].table.subtables[].table.body case 1: single single_subst -
+  lookups[].table.subtables[].table.body case 2: multiple sequence_subst -
+  lookups[].table.subtables[].table.body case 3: alternate sequence_subst -
+  lookups[].table.subtables[].table.body case 4: ligatures ligature_subst -
+  lookups[].table.subtables[].table.body case 7: extended extension_subst -
+  lookups[].table.subtables[].table.body case default: undescribed nothing -
+  lookups[].table.subtables[].table.body.single.body switch: format
+  lookups[].table.subtables[].table.body.single.body case 1: delta single_delta -
+  lookups[].table.subtables[].table.body.single.body case 2: glyphs single_glyphs -
+  lookups[].table.subtables[].table.body.single.body case default: error
+  lookups[].table.subtables[].table.body.single.covered.body switch: format
+  lookups[].table.subtables[].table.body.single.covered.body case 1: glyphs coverage_glyphs -
+  lookups[].table.subtables[].table.body.single.covered.body case 2: ranges coverage_ranges -
+  lookups[].table.subtables[].table.body.single.covered.body case default: error
+  lookups[].table.subtables[].table.body.multiple.covered.body switch: format
+  lookups[].table.subtables[].table.body.multiple.covered.body case 1: glyphs coverage_glyphs -
+  lookups[].table.subtables[].table.body.multiple.covered.body case 2: ranges coverage_ranges -
+  lookups[].table.subtables[].table.body.multiple.covered.body case default: error
+  lookups[].table.subtables[].table.body.alternate.covered.body switch: format
+  lookups[].table.subtables[].table.body.alternate.covered.body case 1: glyphs coverage_glyphs -
+  lookups[].table.subtables[].table.body.alternate.covered.body case 2: ranges coverage_ranges -
+  lookups[].table.subtables[].table.body.alternate.covered.body case default: error
+  lookups[].table.subtables[].table.body.ligatures.covered.body switch: format
+  lookups[].table.subtables[].table.body.ligatures.covered.body case 1: glyphs coverage_glyphs -
+  lookups[].table.subtables[].table.body.ligatures.covered.body case 2: ranges coverage_ranges -
+  lookups[].table.subtables[].table.body.ligatures.covered.body case default: error
+  lookups[].table.mark_filter switch: use_mark_filtering_set
+  lookups[].table.mark_filter case 0: no_filter nothing -
+  lookups[].table.mark_filter case default: mark_filtering_set u16 2  big
+
+struct table_record size=16
+  @0x0000   4         table_tag  tag  big
+  @0x0004   4         u32        checksum  big
+  @0x0008   4         u32        offset  big
+  @0x000c   4         u32        length  big
+  @0x0010   0         variant    table
+  table switch: tag
+  table case "GPOS": gpos gpos_bytes -  args length=length at=offset
+  table case "GSUB": gsub gsub_bytes -  args length=length at=offset
+  table case "OS/2": os_2 os_2_bytes -  args length=length at=offset
+  table case "cmap": cmap cmap_bytes -  args length=length at=offset
+  table case "head": head head_bytes -  args length=length at=offset
+  table case "hhea": hhea metrics_bytes -  args length=length at=offset
+  table case "maxp": maxp maxp_bytes -  args length=length at=offset
+  table case "name": name name_bytes -  args length=length at=offset
+  table case "post": post post_bytes -  args length=length at=offset
+  table case "vhea": vhea metrics_bytes -  args length=length at=offset
+  table case default: other other_bytes -  args length=length at=offset
+
+struct unicode_range size=4
+  @0x0000   3         u24        start  big
+  @0x0003   1         u8         additional
+
+struct utf16_text size=0
+  parameter -         u64        name_table_start [stream]
+  parameter -         u16        length [stream]
+  parameter -         u32        at_byte [stream]
+  ~         0..65534  u16        units  sized-by=length/2 at=name_table_start+at_byte encoding=utf16be
+
+struct uvs_mapping size=5
+  @0x0000   3         u24        character  big
+  @0x0003   2         u16        glyph  big
+
+struct value_record size=0..32
+  parameter -         u16        format [stream]
+  @0x0000   0..32     i16        words  sized-by=popcount(format)
+
+struct variation_selector size=11
+  parameter -         u64        cmap_subtable_start [stream]
+  @0x0000   3         u24        selector  big
+  @0x0003   4         u32        default_offset  big
+  @0x0007   4         u32        non_default_offset  big
+  @0x000b   0         variant    defaults
+  @0x000b   0         variant    non_defaults
+  defaults switch: default_offset
+  defaults case 0: no_defaults nothing -
+  defaults case default: some_defaults default_uvs_at -  args place=default_offset args cmap_subtable_start=cmap_subtable_start
+  non_defaults switch: non_default_offset
+  non_defaults case 0: no_glyphs nothing -
+  non_defaults case default: some_glyphs non_default_uvs_at -  args place=non_default_offset args cmap_subtable_start=cmap_subtable_start

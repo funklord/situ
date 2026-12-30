@@ -605,6 +605,11 @@ READS_LATE: dict[tuple[str, str], str] = {
 	# chooses between them is whole (26.1773).
 	("zstd.situ", "situ_frame_required"): "a width counted at its member",
 	("zstd.situ", "situ_any_frame_required"): "the least of any arm",
+	# OpenType's version is two bytes, and a first byte of 0xFF is past
+	# every version a member came with: netlink's shape, with `[since]` for
+	# the variant (26.1923).
+	("opentype.situ", "situ_name_table_required"): "version settled by one byte",
+	("opentype.situ", "situ_os_2_table_required"): "version settled by one byte",
 }
 
 

@@ -209,6 +209,12 @@ RUST_CENSUS = {
 	"http2.situ": 2,
 	# Read 2026-11-27 (26.1186): `adaptation`'s bound behind `len() < at`.
 	"mpegts.situ": 1,
+	# Read 2026-12-30 (26.1923): a placed member's `msg.len() - n` behind
+	# `n > msg.len()`, 9 of gettext's, 44 of OpenType's and 1 of TZif's, and
+	# an arm's or a nested struct's `len() - at` behind `len() < at`.
+	"gettext.situ": 11,
+	"opentype.situ": 53,
+	"tzif.situ": 7,
 	"keystore.situ": 2,
 	"message.situ": 2,
 	"modbus.situ": 22,

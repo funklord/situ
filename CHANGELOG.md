@@ -200,6 +200,11 @@ of every file: regenerate when you take one.
 - C: a fuzz harness under UBSan no longer stops at a negative float. (26.1892)
 - Compiling a schema of many structs takes half the time. (26.1891)
 
+### Corpus
+
+- `example/opentype`, `example/tzif` and `example/gettext`: fonts, compiled time zones and
+  message catalogues, each held to another reader over the files a machine has. (26.1923)
+
 ### The dissector
 
 - What a struct held in another places past its own bytes, `at place from inner`, is read in

@@ -277,10 +277,12 @@ def test_an_opaque_arm_is_declined_by_all_four() -> None:
 #: message counts, and a byte, each at its variant's place, on a byte.
 #: And 180 -> 181, 218 -> 220 with `flagged_lengths` (26.1896): a length, a
 #: struct with one in it and a struct of nothing, each at its variant's place.
+#: And 181 -> 185, 220 -> 251 and 233 -> 276 with OpenType and TZif (26.1923):
+#: its lookup subtables, coverage tables and `cmap` formats, a struct each.
 ARM_SHAPES = {
-	("scalar", "not-struct", ""):                181,
-	("no-scalar", "struct", "fixed"):            220,
-	("no-scalar", "struct", "unmeasurable"):     233,
+	("scalar", "not-struct", ""):                185,
+	("no-scalar", "struct", "fixed"):            251,
+	("no-scalar", "struct", "unmeasurable"):     276,
 	("no-scalar", "not-struct", ""):              2,
 }
 
@@ -296,6 +298,10 @@ ARM_SHAPES = {
 #: repeated block, one stream and the checksum; 6 fixed, the window and five
 #: of `nothing`; and 26 unmeasurable, the sixteen forms of literals and what
 #: they and the frames hold (26.1773).
+#: `example/opentype`, `example/tzif` and `example/gettext` added 4 scalar
+#: arms, 31 fixed and 43 unmeasurable: a font's tables, cmap's and the
+#: layout tables' subtables by format, and the `nothing` of an offset of
+#: nought and of a catalogue's or a zone's first version (26.1923).
 
 #: `example/dhcp`'s option values, typed by the option's code inside the
 #: length that frames them, added 13 scalar arms, 6 fixed structs and 4

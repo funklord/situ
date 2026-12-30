@@ -1,0 +1,889 @@
+// OpenType and TrueType fonts: ISO/IEC 14496-22, which is Microsoft's
+// OpenType specification 1.9. Table names below are its chapters.
+//
+// What it demonstrates: a directory whose records each place a table, its
+// type chosen by a four-byte tag, at an offset from the file and for a
+// length the record states; and inside a table, offsets that count from the
+// table, the subtable or the string storage they stand in.
+//
+// What it does not describe:
+//   - The whole-file sum. `head.checksum_adjustment` makes the file's
+//     32-bit words sum to 0xB1B0AFBA, and each record's checksum is such a
+//     sum over its table; no kernel adds words of 32 bits.
+//   - `hmtx` and `loca` in place: their layout is a count in `hhea` and a
+//     format in `head`, other elements of the same run. `metrics_table` and
+//     `glyph_offsets_*` are for a caller who has read both.
+//   - A simple glyph's points. Its flags run until they have named as many
+//     points as the last contour ends at, a flag repeating by a count: a
+//     parse, and the bytes are left as they are.
+//   - `CFF `, which is a format of its own, and hinting programs.
+
+target buffer;
+endian big;
+bit_order msb_first;
+
+enum sfnt_kind : u32 {
+	truetype   = 0x00010000,
+	cff        = 0x4F54544F,        // 'OTTO'
+	apple_true = 0x74727565,        // 'true'
+	apple_typ1 = 0x74797031,        // 'typ1'
+}
+
+enum table_tag : u8[4] {
+	cmap = "cmap",
+	head = "head",
+	hhea = "hhea",
+	vhea = "vhea",
+	maxp = "maxp",
+	name = "name",
+	os_2 = "OS/2",
+	post = "post",
+	gsub = "GSUB",
+	gpos = "GPOS",
+	default = pass,
+}
+
+// ---- head: font header ----------------------------------------------------
+
+struct head_table {
+	u16     major_version        [must_eq = 1];
+	u16     minor_version;
+	q16_16  font_revision;
+	u32     checksum_adjustment;
+	u32     magic                [must_eq = 0x5F0F3CF5];
+	u16     flags;
+	u16     units_per_em         [min = 16, max = 16384];
+	i64     created              [time = s, epoch = "1904-01-01"];
+	i64     modified             [time = s, epoch = "1904-01-01"];
+	i16     x_min;
+	i16     y_min;
+	i16     x_max;
+	i16     y_max;
+	u16     mac_style;
+	u16     lowest_rec_ppem;
+	i16     font_direction_hint;
+	i16     index_to_loc_format  [min = 0, max = 1];
+	i16     glyph_data_format    [must_eq = 0];
+}
+
+require size(head_table) == 54;
+require absolute_static(head_table);
+
+// ---- hhea and vhea: the header of each metrics table ----------------------
+
+struct metrics_header {
+	u16  major_version;
+	u16  minor_version;
+	i16  ascender;
+	i16  descender;
+	i16  line_gap;
+	u16  advance_max;
+	i16  min_leading_bearing;
+	i16  min_trailing_bearing;
+	i16  max_extent;
+	i16  caret_slope_rise;
+	i16  caret_slope_run;
+	i16  caret_offset;
+	reserved i16[4]          [unknown];
+	i16  metric_data_format;
+	u16  long_metrics_count;
+}
+
+require size(metrics_header) == 36;
+
+// The metrics themselves, for a caller holding `long_metrics_count`: the
+// glyphs past the last long one keep a bearing alone and its advance.
+struct long_metric {
+	u16  advance;
+	i16  bearing;
+}
+
+struct metrics_table {
+	parameter u16 long_metrics_count [stream];
+	long_metric  long_metrics[long_metrics_count];
+	i16          bearings[remaining];
+}
+
+// `loca`: where each glyph stands in `glyf`, and one past the last. The
+// short form is the offset halved.
+struct glyph_offsets_short {
+	u16  half_offsets[remaining];
+}
+
+struct glyph_offsets_long {
+	u32  offsets[remaining];
+}
+
+// ---- maxp: maximum profile ------------------------------------------------
+
+struct maxp_truetype {
+	u16  max_points;
+	u16  max_contours;
+	u16  max_composite_points;
+	u16  max_composite_contours;
+	u16  max_zones;
+	u16  max_twilight_points;
+	u16  max_storage;
+	u16  max_function_defs;
+	u16  max_instruction_defs;
+	u16  max_stack_elements;
+	u16  max_size_of_instructions;
+	u16  max_component_elements;
+	u16  max_component_depth;
+}
+
+struct nothing { }
+
+struct maxp_table {
+	u32  version;
+	u16  num_glyphs;
+	variant profile switch (version) {
+		case 0x00005000: nothing        cff;
+		case 0x00010000: maxp_truetype  truetype;
+		default:         error;
+	}
+}
+
+// ---- name: naming table ---------------------------------------------------
+
+struct utf16_text {
+	parameter u16 length [stream];
+	parameter u32 at_byte [stream];
+	u16  units[length / 2]  at at_byte from name_table  [encoding = utf16be];
+}
+
+struct byte_text {
+	parameter u16 length [stream];
+	parameter u32 at_byte [stream];
+	u8  text[length]  at at_byte from name_table;
+}
+
+struct name_record {
+	parameter u16 storage [stream];
+	u16  platform_id;
+	u16  encoding_id;
+	u16  language_id;
+	u16  name_id;
+	u16  length;
+	u16  string_offset;
+	// Platforms 0 (Unicode) and 3 (Windows) are UTF-16BE whatever their
+	// encoding says; 1 is a Macintosh script's own encoding.
+	variant value switch (platform_id) {
+		case 0:  utf16_text(length = length, at_byte = storage + string_offset) unicode;
+		case 3:  utf16_text(length = length, at_byte = storage + string_offset) windows;
+		default: byte_text(length = length, at_byte = storage + string_offset)  other;
+	}
+}
+
+struct language_tag {
+	parameter u16 storage [stream];
+	u16  length;
+	u16  tag_offset;
+	u16  units[length / 2]  at storage + tag_offset from name_table  [encoding = utf16be];
+}
+
+struct name_table [version = version] {
+	u16  version         [max = 1];
+	u16  count;
+	u16  storage_offset;
+	name_record(storage = storage_offset)   records[count];
+	u16  language_count  [since = 1];
+	language_tag(storage = storage_offset)  languages[language_count]  [since = 1];
+}
+
+// ---- OS/2 -----------------------------------------------------------------
+
+struct os_2_table [version = version] {
+	u16  version             [max = 5];
+	i16  avg_char_width;
+	u16  weight_class;
+	u16  width_class;
+	u16  embedding;
+	i16  subscript_x_size;
+	i16  subscript_y_size;
+	i16  subscript_x_offset;
+	i16  subscript_y_offset;
+	i16  superscript_x_size;
+	i16  superscript_y_size;
+	i16  superscript_x_offset;
+	i16  superscript_y_offset;
+	i16  strikeout_size;
+	i16  strikeout_position;
+	i16  family_class;
+	u8   panose[10];
+	u32  unicode_range[4];
+	u8   vendor[4];
+	u16  selection;
+	u16  first_char;
+	u16  last_char;
+	i16  typo_ascender;
+	i16  typo_descender;
+	i16  typo_line_gap;
+	u16  win_ascent;
+	u16  win_descent;
+	u32  code_page_range[2]  [since = 1];
+	i16  x_height            [since = 2];
+	i16  cap_height          [since = 2];
+	u16  default_char        [since = 2];
+	u16  break_char          [since = 2];
+	u16  max_context         [since = 2];
+	u16  lower_optical_size  [since = 5];
+	u16  upper_optical_size  [since = 5];
+}
+
+// ---- post: PostScript names -----------------------------------------------
+
+struct pascal_string {
+	u8  length;
+	u8  text[length];
+}
+
+struct post_names {
+	u16  num_glyphs;
+	u16  glyph_name_index[num_glyphs];
+	pascal_string  names[remaining];
+}
+
+struct post_offsets {
+	u16  num_glyphs;
+	i8   offset[num_glyphs];
+}
+
+struct post_table {
+	u32     version;
+	q16_16  italic_angle;
+	i16     underline_position;
+	i16     underline_thickness;
+	u32     is_fixed_pitch;
+	u32     min_mem_type42;
+	u32     max_mem_type42;
+	u32     min_mem_type1;
+	u32     max_mem_type1;
+	variant names switch (version) {
+		case 0x00010000: nothing       standard;
+		case 0x00020000: post_names    listed;
+		case 0x00025000: post_offsets  shifted;
+		case 0x00030000: nothing       none;
+		default:         u8            other[remaining];
+	}
+}
+
+// ---- cmap: characters to glyphs -------------------------------------------
+
+struct cmap_byte_array {
+	u16  length    [must_eq = 262];
+	u16  language;
+	u8   glyphs[256];
+}
+
+struct cmap_mixed {
+	u16  length    [min = 518];
+	u16  language;
+	u16  sub_header_keys[256];
+	u8   rest[length - 518];
+}
+
+struct cmap_segments {
+	u16  length          [min = 16];
+	u16  language;
+	u16  seg_count_x2;
+	u16  search_range;
+	u16  entry_selector;
+	u16  range_shift;
+	u16  end_code[seg_count_x2 / 2];
+	reserved u16         [must_be_zero];
+	u16  start_code[seg_count_x2 / 2];
+	i16  id_delta[seg_count_x2 / 2];
+	u16  id_range_offset[seg_count_x2 / 2];
+	u16  glyphs[(max(length, 16 + seg_count_x2 * 4) - 16 - seg_count_x2 * 4) / 2];
+}
+
+struct cmap_trimmed {
+	u16  length;
+	u16  language;
+	u16  first_code;
+	u16  entry_count;
+	u16  glyphs[entry_count];
+}
+
+struct char_group {
+	u32  start_char;
+	u32  end_char;
+	u32  glyph;
+}
+
+struct cmap_groups {
+	reserved u16         [must_be_zero];
+	u32  length;
+	u32  language;
+	u32  num_groups;
+	char_group  groups[num_groups];
+}
+
+struct cmap_array {
+	reserved u16         [must_be_zero];
+	u32  length;
+	u32  language;
+	u32  start_char;
+	u32  num_chars;
+	u16  glyphs[num_chars];
+}
+
+struct unicode_range {
+	u24  start;
+	u8   additional;
+}
+
+struct default_uvs {
+	u32  count;
+	unicode_range  ranges[count];
+}
+
+struct uvs_mapping {
+	u24  character;
+	u16  glyph;
+}
+
+struct non_default_uvs {
+	u32  count;
+	uvs_mapping  mappings[count];
+}
+
+struct default_uvs_at {
+	parameter u32 place [stream];
+	default_uvs  table  at place from cmap_subtable;
+}
+
+struct non_default_uvs_at {
+	parameter u32 place [stream];
+	non_default_uvs  table  at place from cmap_subtable;
+}
+
+struct variation_selector {
+	u24  selector;
+	u32  default_offset;
+	u32  non_default_offset;
+	variant defaults switch (default_offset) {
+		case 0:  nothing  no_defaults;
+		default: default_uvs_at(place = default_offset)  some_defaults;
+	}
+	variant non_defaults switch (non_default_offset) {
+		case 0:  nothing  no_glyphs;
+		default: non_default_uvs_at(place = non_default_offset)  some_glyphs;
+	}
+}
+
+struct cmap_variations {
+	u32  length;
+	u32  count;
+	variation_selector  selectors[count];
+}
+
+struct cmap_subtable {
+	u16  format;
+	variant body switch (format) {
+		case 0:  cmap_byte_array  bytes;
+		case 2:  cmap_mixed       mixed;
+		case 4:  cmap_segments    segments;
+		case 6:  cmap_trimmed     trimmed;
+		case 10: cmap_array       array;
+		case 12: cmap_groups      groups;
+		case 13: cmap_groups      many_to_one;
+		case 14: cmap_variations  variations;
+		default: error;
+	}
+}
+
+struct encoding_record {
+	u16  platform_id;
+	u16  encoding_id;
+	u32  subtable_offset;
+	cmap_subtable  subtable  at subtable_offset from cmap_table;
+}
+
+struct cmap_table {
+	u16  version     [must_eq = 0];
+	u16  num_tables;
+	encoding_record  encodings[num_tables];
+}
+
+// ---- the layout tables: GSUB and GPOS -------------------------------------
+//
+// "Offsets count from the start of the table that holds them", so each
+// offset below names the struct it is counted from. An offset of zero is
+// NULL where the specification says it may be.
+
+struct glyph_range {
+	u16  first;
+	u16  last;
+	u16  value;          // a coverage index, or a class
+}
+
+struct coverage_glyphs {
+	u16  count;
+	u16  glyphs[count]  [ascending];
+}
+
+struct coverage_ranges {
+	u16  count;
+	glyph_range  ranges[count]  [ascending = first];
+}
+
+struct coverage {
+	u16  format;
+	variant body switch (format) {
+		case 1:  coverage_glyphs  glyphs;
+		case 2:  coverage_ranges  ranges;
+		default: error;
+	}
+}
+
+struct class_glyphs {
+	u16  first;
+	u16  count;
+	u16  classes[count];
+}
+
+struct class_ranges {
+	u16  count;
+	glyph_range  ranges[count]  [ascending = first];
+}
+
+struct class_def {
+	u16  format;
+	variant body switch (format) {
+		case 1:  class_glyphs  glyphs;
+		case 2:  class_ranges  ranges;
+		default: error;
+	}
+}
+
+struct language_system {
+	reserved u16                   [unknown];
+	u16  required_feature;
+	u16  feature_count;
+	u16  features[feature_count];
+}
+
+struct language_record {
+	u8   tag[4];
+	u16  place;
+	language_system  system  at place from script;
+}
+
+struct script {
+	u16  default_place;
+	u16  count;
+	language_record  languages[count];
+	variant default_system switch (default_place) {
+		case 0:  nothing  no_default;
+		default: language_system  system  at default_place from script;
+	}
+}
+
+struct script_record {
+	u8   tag[4];
+	u16  place;
+	script  table  at place from script_list;
+}
+
+struct script_list {
+	u16  count;
+	script_record  scripts[count];
+}
+
+struct feature {
+	u16  params_place;
+	u16  lookup_count;
+	u16  lookups[lookup_count];
+}
+
+struct feature_record {
+	u8   tag[4];
+	u16  place;
+	feature  table  at place from feature_list;
+}
+
+struct feature_list {
+	u16  count;
+	feature_record  features[count];
+}
+
+// Substitutions, by lookup type. 5, 6 and 8 match a context around the
+// glyphs, and are left as bytes.
+struct single_delta  { i16 delta; }
+struct single_glyphs { u16 count; u16 glyphs[count]; }
+
+struct single_subst {
+	u16  format;
+	u16  coverage_place;
+	variant body switch (format) {
+		case 1:  single_delta   delta;
+		case 2:  single_glyphs  glyphs;
+		default: error;
+	}
+	coverage  covered  at coverage_place from single_subst;
+}
+
+// Type 2 replaces a glyph by a sequence, type 3 by a choice of one: the
+// same bytes.
+struct glyph_sequence {
+	u16  count;
+	u16  glyphs[count];
+}
+
+struct sequence_at {
+	u16  place;
+	glyph_sequence  table  at place from sequence_subst;
+}
+
+struct sequence_subst {
+	u16  format           [must_eq = 1];
+	u16  coverage_place;
+	u16  count;
+	sequence_at  sequences[count];
+	coverage     covered  at coverage_place from sequence_subst;
+}
+
+struct ligature {
+	u16  glyph;
+	u16  component_count       [min = 1];
+	u16  components[component_count - 1];
+}
+
+struct ligature_at {
+	u16  place;
+	ligature  table  at place from ligature_set;
+}
+
+struct ligature_set {
+	u16  count;
+	ligature_at  ligatures[count];
+}
+
+struct ligature_set_at {
+	u16  place;
+	ligature_set  table  at place from ligature_subst;
+}
+
+struct ligature_subst {
+	u16  format           [must_eq = 1];
+	u16  coverage_place;
+	u16  count;
+	ligature_set_at  sets[count];
+	coverage         covered  at coverage_place from ligature_subst;
+}
+
+// An extension puts a subtable past what 16 bits reach.
+struct extension_subst [depth = 3] {
+	u16  format           [must_eq = 1];
+	u16  lookup_type      [max = 8];
+	u32  place;
+	substitution(lookup_type = lookup_type)  table  at place from extension_subst;
+}
+
+struct substitution [depth = 3] {
+	parameter u16 lookup_type [stream];
+	variant body switch (lookup_type) {
+		case 1:  single_subst     single;
+		case 2:  sequence_subst   multiple;
+		case 3:  sequence_subst   alternate;
+		case 4:  ligature_subst   ligatures;
+		case 7:  extension_subst  extended;
+		default: nothing          undescribed;
+	}
+}
+
+struct substitution_at {
+	parameter u16 lookup_type [stream];
+	u16  place;
+	substitution(lookup_type = lookup_type)  table  at place from substitution_lookup;
+}
+
+struct substitution_lookup {
+	u16  lookup_type      [min = 1, max = 8];
+	u8   mark_attachment_class;
+	reserved u3           [unknown];
+	bit  use_mark_filtering_set;
+	bit  ignore_marks;
+	bit  ignore_ligatures;
+	bit  ignore_base_glyphs;
+	bit  right_to_left;
+	u16  count;
+	substitution_at(lookup_type = lookup_type)  subtables[count];
+	variant mark_filter switch (use_mark_filtering_set) {
+		case 0:  nothing  no_filter;
+		default: u16      mark_filtering_set;
+	}
+}
+
+struct substitution_lookup_at {
+	u16  place;
+	substitution_lookup  table  at place from substitution_lookups;
+}
+
+struct substitution_lookups {
+	u16  count;
+	substitution_lookup_at  lookups[count];
+}
+
+// Positions, by lookup type: a value record holds as many 16-bit words as
+// its format has bits.
+struct value_record {
+	parameter u16 format [stream];
+	i16  words[popcount(format)];
+}
+
+struct single_pos_each {
+	parameter u16 format [stream];
+	u16  count;
+	value_record(format = format)  values[count];
+}
+
+struct single_pos {
+	u16  format;
+	u16  coverage_place;
+	u16  value_format;
+	variant body switch (format) {
+		case 1:  value_record(format = value_format)     same;
+		case 2:  single_pos_each(format = value_format)  each;
+		default: error;
+	}
+	coverage  covered  at coverage_place from single_pos;
+}
+
+struct pair_value {
+	parameter u16 format1 [stream];
+	parameter u16 format2 [stream];
+	u16  second_glyph;
+	value_record(format = format1)  first;
+	value_record(format = format2)  second;
+}
+
+struct pair_set {
+	parameter u16 format1 [stream];
+	parameter u16 format2 [stream];
+	u16  count;
+	pair_value(format1 = format1, format2 = format2)  pairs[count];
+}
+
+struct pair_set_at {
+	parameter u16 format1 [stream];
+	parameter u16 format2 [stream];
+	u16  place;
+	pair_set(format1 = format1, format2 = format2)  table  at place from pair_pos;
+}
+
+struct pair_glyphs {
+	parameter u16 format1 [stream];
+	parameter u16 format2 [stream];
+	u16  count;
+	pair_set_at(format1 = format1, format2 = format2)  sets[count];
+}
+
+struct class_value {
+	parameter u16 format1 [stream];
+	parameter u16 format2 [stream];
+	value_record(format = format1)  first;
+	value_record(format = format2)  second;
+}
+
+struct pair_classes {
+	parameter u16 format1 [stream];
+	parameter u16 format2 [stream];
+	u16  class_def1_place;
+	u16  class_def2_place;
+	u16  class1_count;
+	u16  class2_count;
+	class_value(format1 = format1, format2 = format2)  values[class1_count * class2_count];
+	class_def  classes1  at class_def1_place from pair_pos;
+	class_def  classes2  at class_def2_place from pair_pos;
+}
+
+struct pair_pos {
+	u16  format;
+	u16  coverage_place;
+	u16  value_format1;
+	u16  value_format2;
+	variant body switch (format) {
+		case 1:  pair_glyphs(format1 = value_format1, format2 = value_format2)   glyphs;
+		case 2:  pair_classes(format1 = value_format1, format2 = value_format2)  classes;
+		default: error;
+	}
+	coverage  covered  at coverage_place from pair_pos;
+}
+
+struct extension_pos [depth = 3] {
+	u16  format           [must_eq = 1];
+	u16  lookup_type      [max = 9];
+	u32  place;
+	positioning(lookup_type = lookup_type)  table  at place from extension_pos;
+}
+
+struct positioning [depth = 3] {
+	parameter u16 lookup_type [stream];
+	variant body switch (lookup_type) {
+		case 1:  single_pos     single;
+		case 2:  pair_pos       pair;
+		case 9:  extension_pos  extended;
+		default: nothing        undescribed;
+	}
+}
+
+struct positioning_at {
+	parameter u16 lookup_type [stream];
+	u16  place;
+	positioning(lookup_type = lookup_type)  table  at place from positioning_lookup;
+}
+
+struct positioning_lookup {
+	u16  lookup_type      [min = 1, max = 9];
+	u8   mark_attachment_class;
+	reserved u3           [unknown];
+	bit  use_mark_filtering_set;
+	bit  ignore_marks;
+	bit  ignore_ligatures;
+	bit  ignore_base_glyphs;
+	bit  right_to_left;
+	u16  count;
+	positioning_at(lookup_type = lookup_type)  subtables[count];
+	variant mark_filter switch (use_mark_filtering_set) {
+		case 0:  nothing  no_filter;
+		default: u16      mark_filtering_set;
+	}
+}
+
+struct positioning_lookup_at {
+	u16  place;
+	positioning_lookup  table  at place from positioning_lookups;
+}
+
+struct positioning_lookups {
+	u16  count;
+	positioning_lookup_at  lookups[count];
+}
+
+struct gsub_table [version = minor_version] {
+	u16  major_version    [must_eq = 1];
+	u16  minor_version    [max = 1];
+	u16  scripts_place;
+	u16  features_place;
+	u16  lookups_place;
+	u32  variations_place [since = 1];
+	variant script_part switch (scripts_place) {
+		case 0:  nothing      no_scripts;
+		default: script_list  scripts  at scripts_place from gsub_table;
+	}
+	variant feature_part switch (features_place) {
+		case 0:  nothing       no_features;
+		default: feature_list  features  at features_place from gsub_table;
+	}
+	variant lookup_part switch (lookups_place) {
+		case 0:  nothing  no_lookups;
+		default: substitution_lookups  lookups  at lookups_place from gsub_table;
+	}
+}
+
+struct gpos_table [version = minor_version] {
+	u16  major_version    [must_eq = 1];
+	u16  minor_version    [max = 1];
+	u16  scripts_place;
+	u16  features_place;
+	u16  lookups_place;
+	u32  variations_place [since = 1];
+	variant script_part switch (scripts_place) {
+		case 0:  nothing      no_scripts;
+		default: script_list  scripts  at scripts_place from gpos_table;
+	}
+	variant feature_part switch (features_place) {
+		case 0:  nothing       no_features;
+		default: feature_list  features  at features_place from gpos_table;
+	}
+	variant lookup_part switch (lookups_place) {
+		case 0:  nothing  no_lookups;
+		default: positioning_lookups  lookups  at lookups_place from gpos_table;
+	}
+}
+
+// ---- the directory --------------------------------------------------------
+
+// Each table is held to the length its record states, wherever the record
+// puts it, and whatever that length has past what is described is its own.
+struct head_bytes {
+	parameter u32 length [stream];
+	u8  data[length]  [holds = head_table];
+}
+
+struct metrics_bytes {
+	parameter u32 length [stream];
+	u8  data[length]  [holds = metrics_header];
+}
+
+struct maxp_bytes {
+	parameter u32 length [stream];
+	u8  data[length]  [holds = maxp_table];
+}
+
+struct name_bytes {
+	parameter u32 length [stream];
+	u8  data[length]  [holds = name_table];
+}
+
+struct os_2_bytes {
+	parameter u32 length [stream];
+	u8  data[length]  [holds = os_2_table];
+}
+
+struct post_bytes {
+	parameter u32 length [stream];
+	u8  data[length]  [holds = post_table];
+}
+
+struct cmap_bytes {
+	parameter u32 length [stream];
+	u8  data[length]  [holds = cmap_table];
+}
+
+struct gsub_bytes {
+	parameter u32 length [stream];
+	u8  data[length]  [holds = gsub_table];
+}
+
+struct gpos_bytes {
+	parameter u32 length [stream];
+	u8  data[length]  [holds = gpos_table];
+}
+
+struct other_bytes {
+	parameter u32 length [stream];
+	u8  data[length];
+}
+
+struct table_record {
+	table_tag  tag;
+	u32        checksum;
+	u32        offset;
+	u32        length;
+	variant table switch (tag) {
+		case table_tag.head: head_bytes(length = length)  head at offset;
+		case table_tag.hhea: metrics_bytes(length = length)  hhea at offset;
+		case table_tag.vhea: metrics_bytes(length = length)  vhea at offset;
+		case table_tag.maxp: maxp_bytes(length = length)  maxp at offset;
+		case table_tag.name: name_bytes(length = length)  name at offset;
+		case table_tag.os_2: os_2_bytes(length = length)  os_2 at offset;
+		case table_tag.post: post_bytes(length = length)  post at offset;
+		case table_tag.cmap: cmap_bytes(length = length)  cmap at offset;
+		case table_tag.gsub: gsub_bytes(length = length)  gsub at offset;
+		case table_tag.gpos: gpos_bytes(length = length)  gpos at offset;
+		default:             other_bytes(length = length)  other at offset;
+	}
+}
+
+struct font {
+	sfnt_kind  kind;
+	u16        num_tables;
+	u16        search_range;
+	u16        entry_selector;
+	u16        range_shift;
+	table_record  tables[num_tables]  [ascending = tag];
+}

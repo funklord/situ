@@ -1,0 +1,39 @@
+# Written from RFC 9636 and read back by Python's zoneinfo, which reads the
+# second block, and by dateutil, which reads the first.
+
+# Central European time cut to three transitions: one before 1901, which
+# only the 64-bit block can hold, and each block with its indicators. The
+# designation of the second type stands at 4.
+tzif central_europe 54 5A 69 66 32 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 02 00 00 00 02 00 00 00 00 00 00 00 02 00 00 00 02 00 00 00 09 99 A8 2A D0 67 E8 97 90 01 00 00 00 0E 10 00 00 00 00 1C 20 01 04 43 45 54 00 43 45 53 54 00 00 00 00 00 54 5A 69 66 32 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 02 00 00 00 02 00 00 00 00 00 00 00 03 00 00 00 02 00 00 00 09 FF FF FF FD E7 8E E6 00 FF FF FF FF 99 A8 2A D0 00 00 00 00 67 E8 97 90 01 01 00 00 00 0E 10 00 00 00 00 1C 20 01 04 43 45 54 00 43 45 53 54 00 00 00 00 00 0A 43 45 54 2D 31 43 45 53 54 2C 4D 33 2E 35 2E 30 2C 4D 31 30 2E 35 2E 30 2F 33 0A
+	first.header.version  = 0x32
+	first.header.timecnt  = 2
+	first.header.typecnt  = 2
+	first.header.charcnt  = 9
+	rest.second.block.header.timecnt = 3
+	rest.second.block.header.isutcnt = 2
+	rest.second.opening   = 0x0A
+	rest.second.rule      = 43 45 54 2D 31 43 45 53 54 2C 4D 33 2E 35 2E 30 2C 4D 31 30 2E 35 2E 30 2F 33
+
+# 3.3.1: hours past a day and below nought, from version 3 on; a name of
+# digits stands in angle brackets; and a first block with nothing in it but
+# the type and the character it may not lack.
+tzif west_greenland 54 5A 69 66 33 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 01 00 00 00 00 00 00 00 54 5A 69 66 33 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 04 FF FF D5 D0 00 00 2D 30 33 00 0A 3C 2D 30 33 3E 33 3C 2D 30 32 3E 2C 4D 33 2E 35 2E 30 2F 2D 32 2C 4D 31 30 2E 35 2E 30 2F 2D 31 0A
+	first.header.version  = 0x33
+	first.header.timecnt  = 0
+	rest.second.block.local.characters = 2D 30 33 00
+	rest.second.rule      = 3C 2D 30 33 3E 33 3C 2D 30 32 3E 2C 4D 33 2E 35 2E 30 2F 2D 32 2C 4D 31 30 2E 35 2E 30 2F 2D 31
+
+# Version 1, which has one block and no footer, with the first three leap
+# seconds: each occurrence counts those before it.
+tzif utc_with_leap_seconds 54 5A 69 66 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 03 00 00 00 00 00 00 00 01 00 00 00 04 00 00 00 00 00 00 55 54 43 00 04 B2 58 00 00 00 00 01 05 A4 EC 01 00 00 00 02 07 86 1F 82 00 00 00 03
+	first.header.version  = 0
+	first.header.leapcnt  = 3
+	first.header.isstdcnt = 0
+	first.local.characters = 55 54 43 00
+
+leap_second_64 newest 00 00 00 00 58 68 46 9A 00 00 00 1B
+	occurrence = 1483228826
+	correction = 27
+
+zone_name cest 43 45 53 54 00
+	text = 43 45 53 54

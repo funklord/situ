@@ -1590,13 +1590,14 @@ def test_the_two_descriptions_overlap_enough_to_be_a_differential() -> None:
 	# a sealed region waived `[allow_unverified_read]`. `example/bgp`
 	# (26.1772) 84, measured 2026-12-27, 2669 of 2671; `example/zstd`
 	# (26.1773) 85, the same day, 2748 of 2750; `bit_runs` (26.1837) 86,
-	# measured 2026-12-28, 2804 of 2806, 27 of them its own.
-	assert len(SCHEMAS) == 86, (
+	# measured 2026-12-28, 2804 of 2806, 27 of them its own; OpenType,
+	# TZif and gettext (26.1923) 89, measured 2026-12-30, 3179 of 3181.
+	assert len(SCHEMAS) == 89, (
 		f"the corpus holds {len(SCHEMAS)} schemas and the floors below were "
-		f"measured over 86; re-measure and re-pin both")
+		f"measured over 89; re-measure and re-pin both")
 
-	assert both >= 2800, (
-		f"the differential compares {both} members, down from 2804; "
+	assert both >= 3175, (
+		f"the differential compares {both} members, down from 3179; "
 		f"C asks about {asked} and the walker renders {walked}")
 	assert both * 1000 >= asked * 998, (
 		f"only {1000 * both // asked / 10}% of what C asks is compared, "

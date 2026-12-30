@@ -1,0 +1,143 @@
+// The compiled message catalogue, `.mo`: GNU gettext's manual, 11.3, "The
+// Format of GNU MO Files", and its gettext runtime's gmo.h for revision 1.
+//
+// What it demonstrates: a file in the byte order of the machine that wrote
+// it, said by its first four bytes, whose every table and string is where an
+// offset from the file says; and a string whose length leaves out the NUL
+// that must stand behind it.
+//
+// What it does not describe:
+//   - That the originals stand in order, which is what a reader's binary
+//     search needs: the keys are strings placed by the entries, and an
+//     ordered run compares members of its own.
+//   - That a string hashes to the slot that names it: hashpjw is no kernel.
+//   - That a slot's number is one of the strings: `slots` is placed, and a
+//     rule reads what stands in its own struct's frame.
+//   - A context and its message apart (EOT between them), or the plural
+//     forms (NUL between them): they are bytes of the string.
+
+target file;
+endian little;
+
+endian_marker byte_order : u32 {
+	little = 0xDE120495,
+	big    = 0x950412DE,
+}
+
+struct nothing { }
+
+struct string {
+	parameter u32 length [stream];
+	u8  text[length];
+	u8  terminator       [must_eq = 0];
+}
+
+struct string_entry [endian = from(order)] {
+	parameter byte_order order [stream];
+	u32  length          [max = 0x7FFFFFFF];
+	u32  offset;
+	string(length = length)  held  at offset;
+}
+
+struct string_table [endian = from(order)] {
+	parameter byte_order order [stream];
+	parameter u32 count [stream];
+	string_entry(order = order)  entries[count];
+}
+
+// A slot names a string by its number, counted from 1, and 0 is empty; those
+// past `count` are the system-dependent ones.
+struct hash_slot [endian = from(order)] {
+	parameter byte_order order [stream];
+	u32  number;
+}
+
+struct hash_table [endian = from(order)] {
+	parameter byte_order order [stream];
+	parameter u32 count [stream];
+	hash_slot(order = order)  slots[count];
+}
+
+// ---- revision 1: strings with a piece the reader's own machine decides ----
+
+// `PRIu64` and its like by name, its length counting the NUL.
+struct segment_name [endian = from(order)] {
+	parameter byte_order order [stream];
+	u32  length          [min = 1, max = 256];
+	u32  offset;
+	string(length = length - 1)  name  at offset;
+}
+
+// So many bytes of the static text, and then the segment `name` numbers. The
+// last names none.
+struct piece [endian = from(order)] {
+	parameter byte_order order [stream];
+	u32  size;
+	u32  name;
+}
+
+struct system_string [endian = from(order)] {
+	parameter byte_order order [stream];
+	u32  text_offset;
+	piece(order = order)  pieces[]  while (name != 0xFFFFFFFF);
+}
+
+struct system_entry [endian = from(order)] {
+	parameter byte_order order [stream];
+	u32  offset;
+	system_string(order = order)  held  at offset;
+}
+
+struct segment_table [endian = from(order)] {
+	parameter byte_order order [stream];
+	parameter u32 count [stream];
+	segment_name(order = order)  entries[count];
+}
+
+struct system_table [endian = from(order)] {
+	parameter byte_order order [stream];
+	parameter u32 count [stream];
+	system_entry(order = order)  entries[count];
+}
+
+struct system_dependent [endian = from(order)] {
+	parameter byte_order order [stream];
+	u32  segment_count;
+	u32  segments_offset;
+	u32  count;
+	u32  originals_offset;
+	u32  translations_offset;
+	segment_table(order = order, count = segment_count)  segments  at segments_offset;
+	system_table(order = order, count = count)  originals  at originals_offset;
+	system_table(order = order, count = count)  translations  at translations_offset;
+}
+
+require size(system_dependent) == 20;
+
+// ---- the file -------------------------------------------------------------
+
+struct catalogue [endian = from(byte_order)] {
+	endian_marker  byte_order;
+	u32  revision;
+	u32  count;
+	u32  originals_offset;
+	u32  translations_offset;
+	u32  hash_size;
+	u32  hash_offset;
+	// The high half is the major revision, 0 or 1, and the low half the minor.
+	// A major of 1 has a string only a reader of revision 1 can put together.
+	variant system switch (revision) {
+		case 0:           nothing  none;
+		case 0x00000001:  system_dependent(order = byte_order)  minor;
+		case 0x00010001:  system_dependent(order = byte_order)  major;
+		default:          error;
+	}
+	string_table(order = byte_order, count = count)  originals  at originals_offset;
+	string_table(order = byte_order, count = count)  translations  at translations_offset;
+	hash_table(order = byte_order, count = hash_size)  slots  at hash_offset;
+}
+
+identify gettext(f: catalogue) [media = "application/x-gettext-translation"] {
+	sufficient f.byte_order;
+	supporting extension "mo", "gmo";
+}

@@ -124,13 +124,15 @@ def magics(parsed: object, resolved: object,
 	# the signature's last four bytes, so no draw carried the signature.
 	chosen_arms: list[tuple[int, bytes]] = []
 
-	# A variant names its discriminant by the member's own name, so the
-	# placement has to be looked up rather than carried.
-	by_name = {entry.placement.name: entry.placement
-	           for struct in resolved.structs.values()	# type: ignore[attr-defined]
-	           for entry in struct.entries}
-
 	for struct in resolved.structs.values():            # type: ignore[attr-defined]
+		# A variant names its discriminant by the member's own name, so the
+		# placement has to be looked up rather than carried -- in its own
+		# struct, whose own member goes before a nested one's: the last of
+		# the name in the schema was taken, and OpenType's `maxp` has a
+		# `version` of four bytes where its other tables have two (26.1923).
+		by_name = {entry.placement.name: entry.placement
+		           for entry in sorted(struct.entries, key=lambda held:
+		                               -held.placement.path.count("."))}
 		for entry in struct.entries:
 			placement = entry.placement
 			if placement.offset_bits is None:

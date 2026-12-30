@@ -1,0 +1,157 @@
+// TZif, the compiled time zone file: RFC 9636. Every /usr/share/zoneinfo
+// is a tree of them.
+//
+// What it demonstrates: a file that says everything twice, once in 32-bit
+// times and, from version 2, again in 64, each half under six counts of its
+// own; designations a record finds by an index into characters further on;
+// and a footer in text, held to the grammar POSIX gives a TZ string.
+//
+// What it does not describe:
+//   - That a UT indicator of 1 stands beside a standard-time indicator of 1
+//     (3.2): the two are elements of two runs at one index.
+//   - What the footer's rule means, or that it agrees with the last
+//     transition: that is an evaluation.
+
+target file;
+endian big;
+
+// Version 1 is a NUL, and each later one its digit.
+enum tzif_version : u8 {
+	v1      = 0x00,
+	v2      = 0x32,
+	v3      = 0x33,
+	v4      = 0x34,
+}
+
+// 3.1. The counts of what follows, in an order that is not the order they
+// follow in.
+struct nothing { }
+
+struct tzif_header {
+	preamble u8[4] = "TZif";
+	tzif_version  version;
+	reserved u8[15]      [unknown];
+	u32  isutcnt;
+	u32  isstdcnt;
+	u32  leapcnt;
+	u32  timecnt;
+	u32  typecnt         [min = 1, max = 256];	// an octet names one
+	u32  charcnt         [min = 1];
+}
+
+require size(tzif_header) == 44;
+require absolute_static(tzif_header);
+
+struct zone_name {
+	u8  text[] until "\0"  max 32;
+}
+
+// "A 32-bit signed integer and two one-octet values". The designation stands
+// among the characters that follow the records, and two records may share the
+// tail of one.
+struct local_time_type {
+	parameter u32 names [stream];
+	i32  utoff           [min = -2147483647];
+	u8   isdst           [max = 1];
+	u8   idx;
+	zone_name  designation  at names + idx from local_times;
+}
+
+struct local_times {
+	parameter u32 typecnt [stream, max = 256];
+	parameter u32 charcnt [stream];
+	local_time_type(names = typecnt * 6)  types[typecnt];
+	u8   characters[charcnt];
+}
+
+struct transition_type {
+	u8  index;
+}
+
+// 3.2. An indicator run is there for every type or not at all.
+struct indicator {
+	u8  is_set           [max = 1];
+}
+
+struct leap_second_32 {
+	i32  occurrence      [time = s, epoch = unix];
+	i32  correction;
+}
+
+struct leap_second_64 {
+	i64  occurrence      [time = s, epoch = unix];
+	i32  correction;
+}
+
+struct block_32 {
+	tzif_header  header;
+	i32          transition_times[header.timecnt]   [ascending];
+	transition_type  transition_types[header.timecnt];
+	local_times(typecnt = header.typecnt, charcnt = header.charcnt)  local;
+	leap_second_32   leaps[header.leapcnt]          [ascending = occurrence];
+	indicator    standard[header.isstdcnt];
+	indicator    universal[header.isutcnt];
+}
+
+struct block_64 {
+	tzif_header  header;
+	i64          transition_times[header.timecnt]   [ascending];
+	transition_type  transition_types[header.timecnt];
+	local_times(typecnt = header.typecnt, charcnt = header.charcnt)  local;
+	leap_second_64   leaps[header.leapcnt]          [ascending = occurrence];
+	indicator    standard[header.isstdcnt];
+	indicator    universal[header.isutcnt];
+}
+
+// 3.3. The rule for every time after the last transition: POSIX's TZ, its
+// hours let out to 167 and signed from version 3 on. An empty one says there
+// is no such rule.
+grammar tz_name   = "[A-Za-z]{3,}|\\<[A-Za-z0-9+-]{3,}\\>";
+grammar tz_minute = ":[0-5][0-9]";
+grammar tz_offset = "[+-]?([01]?[0-9]|2[0-4])(<tz_minute>(<tz_minute>)?)?";
+grammar tz_date   = "J[1-9][0-9]{0,2}|[0-9]{1,3}|M([1-9]|1[0-2])\\.[1-5]\\.[0-6]";
+grammar tz_time   = "[+-]?[0-9]{1,3}(<tz_minute>(<tz_minute>)?)?";
+grammar tz_rule   = ",<tz_date>(/<tz_time>)?";
+grammar tz_string = "(<tz_name><tz_offset>(<tz_name>(<tz_offset>)?(<tz_rule><tz_rule>)?)?)?";
+
+struct second_half {
+	block_64  block;
+	u8        opening        [must_eq = 0x0A];
+	u8        rule[] until "\n"  max 256  [matches = tz_string];
+}
+
+// A reader of version 1 stops after the first block; the rest is there for
+// one that knows it.
+struct tzif {
+	block_32  first;
+	variant rest switch (first.header.version) {
+		case tzif_version.v1:  nothing      none;
+		default:               second_half  second;
+	}
+}
+
+when block_32.header.isutcnt != 0 && block_32.header.isutcnt != block_32.header.typecnt
+	refuse universal_count_32 "an indicator for each local time type, or none";
+when block_32.header.isstdcnt != 0 && block_32.header.isstdcnt != block_32.header.typecnt
+	refuse standard_count_32 "an indicator for each local time type, or none";
+when !all(t in block_32.transition_types: t.index < block_32.header.typecnt)
+	refuse no_such_type_32 "a transition is to one of the types listed";
+when !all(a, b in block_32.leaps: b.correction >= a.correction - 1
+	&& b.correction <= a.correction + 1)
+	refuse leap_step_32 "a leap second is one second";
+
+when block_64.header.isutcnt != 0 && block_64.header.isutcnt != block_64.header.typecnt
+	refuse universal_count_64 "an indicator for each local time type, or none";
+when block_64.header.isstdcnt != 0 && block_64.header.isstdcnt != block_64.header.typecnt
+	refuse standard_count_64 "an indicator for each local time type, or none";
+when !all(t in block_64.transition_types: t.index < block_64.header.typecnt)
+	refuse no_such_type_64 "a transition is to one of the types listed";
+when !all(a, b in block_64.leaps: b.correction >= a.correction - 1
+	&& b.correction <= a.correction + 1)
+	refuse leap_step_64 "a leap second is one second";
+when !all(t in local_times.types: t.idx < local_times.charcnt)
+	refuse name_outside "a designation starts among the characters";
+
+identify tzif(f: tzif) [media = "application/tzif"] {
+	required f.first.header;
+}

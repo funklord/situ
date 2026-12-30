@@ -1,0 +1,106 @@
+# situ wire signature v4
+# schema: gettext.situ
+#
+# What the bytes mean, and nothing about what they cost. Committed and
+# checked so that a change here is a change somebody reviews.
+#
+# One line per member: where it starts, how wide it is, and every
+# constraint a sender has to satisfy or a receiver may rely on.
+# Positions are byte offsets, or byte:bit off a boundary; `~` marks one
+# the data decides rather than the schema.
+#
+# A construct whose contract is a list rather than an extent -- a
+# variant's arms, a tlv region's grammar, an indexed region's offset
+# table, the bytes a tag covers -- states it on `name what: value`
+# lines below the members, one line per entry so that a diff names the
+# entry that moved.
+
+endian little
+target file
+
+struct catalogue size=28..48
+  @0x0000   4         byte_order byte_order  little=0xde120495 big=0x950412de
+  @0x0004   4         u32        revision  endian-from=byte_order
+  @0x0008   4         u32        count  endian-from=byte_order
+  @0x000c   4         u32        originals_offset  endian-from=byte_order
+  @0x0010   4         u32        translations_offset  endian-from=byte_order
+  @0x0014   4         u32        hash_size  endian-from=byte_order
+  @0x0018   4         u32        hash_offset  endian-from=byte_order
+  @0x001c   0..20     variant    system
+  ~         0..34359738360 string_table originals  args order=byte_order args count=count endian-from=byte_order at=originals_offset
+  ~         0..34359738360 string_table translations  args order=byte_order args count=count endian-from=byte_order at=translations_offset
+  ~         0..17179869180 hash_table slots  args order=byte_order args count=hash_size endian-from=byte_order at=hash_offset
+  system switch: revision
+  system case 0: none nothing -  endian-from=byte_order
+  system case 1: minor system_dependent -  args order=byte_order endian-from=byte_order
+  system case 65537: major system_dependent -  args order=byte_order endian-from=byte_order
+  system case default: error
+
+struct hash_slot size=4
+  parameter -         byte_order order [stream]
+  @0x0000   4         u32        number  endian-from=order
+
+struct hash_table size=0..17179869180
+  parameter -         byte_order order [stream]
+  parameter -         u32        count [stream]
+  @0x0000   0..17179869180 hash_slot  slots  args order=order endian-from=order sized-by=count
+
+struct nothing size=0
+
+struct piece size=8
+  parameter -         byte_order order [stream]
+  @0x0000   4         u32        size  endian-from=order
+  @0x0004   4         u32        name  endian-from=order
+
+struct segment_name size=8
+  parameter -         byte_order order [stream]
+  @0x0000   4         u32        length  endian-from=order min=1 max=256
+  @0x0004   4         u32        offset  endian-from=order
+  ~         1..4294967296 string     name  args length=length-1 endian-from=order at=offset
+
+struct segment_table size=0..34359738360
+  parameter -         byte_order order [stream]
+  parameter -         u32        count [stream]
+  @0x0000   0..34359738360 segment_name entries  args order=order endian-from=order sized-by=count
+
+struct string size=1..4294967296
+  parameter -         u32        length [stream]
+  @0x0000   0..4294967295 u8         text  sized-by=length
+  ~         1         u8         terminator  must_eq=0
+
+struct string_entry size=8
+  parameter -         byte_order order [stream]
+  @0x0000   4         u32        length  endian-from=order max=2147483647
+  @0x0004   4         u32        offset  endian-from=order
+  ~         1..4294967296 string     held  args length=length endian-from=order at=offset
+
+struct string_table size=0..34359738360
+  parameter -         byte_order order [stream]
+  parameter -         u32        count [stream]
+  @0x0000   0..34359738360 string_entry entries  args order=order endian-from=order sized-by=count
+
+struct system_dependent size=20
+  parameter -         byte_order order [stream]
+  @0x0000   4         u32        segment_count  endian-from=order
+  @0x0004   4         u32        segments_offset  endian-from=order
+  @0x0008   4         u32        count  endian-from=order
+  @0x000c   4         u32        originals_offset  endian-from=order
+  @0x0010   4         u32        translations_offset  endian-from=order
+  ~         0..34359738360 segment_table segments  args order=order args count=segment_count endian-from=order at=segments_offset
+  ~         0..17179869180 system_table originals  args order=order args count=count endian-from=order at=originals_offset
+  ~         0..17179869180 system_table translations  args order=order args count=count endian-from=order at=translations_offset
+
+struct system_entry size=4
+  parameter -         byte_order order [stream]
+  @0x0000   4         u32        offset  endian-from=order
+  ~         12..      system_string held  args order=order endian-from=order at=offset
+
+struct system_string size=12..
+  parameter -         byte_order order [stream]
+  @0x0000   4         u32        text_offset  endian-from=order
+  @0x0004   8..       piece      pieces  args order=order endian-from=order while=name!=4294967295
+
+struct system_table size=0..17179869180
+  parameter -         byte_order order [stream]
+  parameter -         u32        count [stream]
+  @0x0000   0..17179869180 system_entry entries  args order=order endian-from=order sized-by=count

@@ -1,0 +1,268 @@
+# situ capability map v1
+# schema: tzif.situ
+# core:   offset size align repr atomic
+#
+# Core axes are always shown. Any other axis appears only where it has
+# been weakened below its strongest value.
+#
+# Offsets are byte values, or byte:bit where a field does not start on
+# a byte boundary. Sizes are bytes unless suffixed with `bit`.
+#
+# A struct's size is a bare number where it is fixed, `min..max` where
+# it is bounded, and `min..` where nothing bounds it.
+
+struct block_32 size=44..68719478300 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical effect=EffectOnWrite
+  block_32.header                        offset=AbsoluteStatic(0x00) size=Fixed(44) align=Aligned(8) repr=ValueConverted atomic=NonAtomic canonical=NonCanonical effect=EffectOnWrite
+  block_32.header.<reserved0>            offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
+  block_32.header.version                offset=AbsoluteStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
+  block_32.header.<reserved1>            offset=AbsoluteStatic(0x05) size=Fixed(15) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic canonical=NonCanonical effect=EffectOnWrite
+  block_32.header.isutcnt                offset=AbsoluteStatic(0x14) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  block_32.header.isstdcnt               offset=AbsoluteStatic(0x18) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  block_32.header.leapcnt                offset=AbsoluteStatic(0x1C) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  block_32.header.timecnt                offset=AbsoluteStatic(0x20) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  block_32.header.typecnt                offset=AbsoluteStatic(0x24) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  block_32.header.charcnt                offset=AbsoluteStatic(0x28) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  block_32.transition_times              offset=AbsoluteStatic(0x2C) size=Bounded(0, 17179869180) align=Aligned(4) repr=ValueConverted atomic=AtomicWord mutate=Shifting effect=EffectOnWrite
+  block_32.transition_types              offset=Dynamic size=Bounded(0, 4294967295) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  block_32.transition_types[]            offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  block_32.transition_types[].index      offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  block_32.local                         offset=Dynamic size=Bounded(0, 4294968831) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  block_32.local.typecnt                 parameter
+  block_32.local.charcnt                 parameter
+  block_32.local.types                   offset=FrameStatic(0x00) size=Bounded(0, 1536) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
+  block_32.local.types[]                 offset=FrameStatic(0x00) size=Fixed(6) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  block_32.local.types[].local_times_start parameter
+  block_32.local.types[].names           parameter
+  block_32.local.types[].utoff           offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  block_32.local.types[].isdst           offset=FrameStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  block_32.local.types[].idx             offset=FrameStatic(0x05) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  block_32.local.types[].designation     offset=DataPlaced size=Bounded(1, 32) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  block_32.local.types[].designation.text offset=FrameStatic(0x00) size=Bounded(1, 32) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable effect=EffectOnWrite
+  block_32.local.characters              offset=Dynamic size=Bounded(0, 4294967295) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
+  block_32.leaps                         offset=Dynamic size=Bounded(0, 34359738360) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  block_32.leaps[]                       offset=FrameStatic(0x00) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  block_32.leaps[].occurrence            offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  block_32.leaps[].correction            offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  block_32.standard                      offset=Dynamic size=Bounded(0, 4294967295) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  block_32.standard[]                    offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  block_32.standard[].is_set             offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  block_32.universal                     offset=Dynamic size=Bounded(0, 4294967295) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  block_32.universal[]                   offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  block_32.universal[].is_set            offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+
+struct block_64 size=44..103079216660 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical effect=EffectOnWrite
+  block_64.header                        offset=AbsoluteStatic(0x00) size=Fixed(44) align=Aligned(8) repr=ValueConverted atomic=NonAtomic canonical=NonCanonical effect=EffectOnWrite
+  block_64.header.<reserved0>            offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
+  block_64.header.version                offset=AbsoluteStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
+  block_64.header.<reserved1>            offset=AbsoluteStatic(0x05) size=Fixed(15) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic canonical=NonCanonical effect=EffectOnWrite
+  block_64.header.isutcnt                offset=AbsoluteStatic(0x14) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  block_64.header.isstdcnt               offset=AbsoluteStatic(0x18) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  block_64.header.leapcnt                offset=AbsoluteStatic(0x1C) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  block_64.header.timecnt                offset=AbsoluteStatic(0x20) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  block_64.header.typecnt                offset=AbsoluteStatic(0x24) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  block_64.header.charcnt                offset=AbsoluteStatic(0x28) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  block_64.transition_times              offset=AbsoluteStatic(0x2C) size=Bounded(0, 34359738360) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting effect=EffectOnWrite
+  block_64.transition_types              offset=Dynamic size=Bounded(0, 4294967295) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  block_64.transition_types[]            offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  block_64.transition_types[].index      offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  block_64.local                         offset=Dynamic size=Bounded(0, 4294968831) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  block_64.local.typecnt                 parameter
+  block_64.local.charcnt                 parameter
+  block_64.local.types                   offset=FrameStatic(0x00) size=Bounded(0, 1536) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
+  block_64.local.types[]                 offset=FrameStatic(0x00) size=Fixed(6) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  block_64.local.types[].local_times_start parameter
+  block_64.local.types[].names           parameter
+  block_64.local.types[].utoff           offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  block_64.local.types[].isdst           offset=FrameStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  block_64.local.types[].idx             offset=FrameStatic(0x05) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  block_64.local.types[].designation     offset=DataPlaced size=Bounded(1, 32) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  block_64.local.types[].designation.text offset=FrameStatic(0x00) size=Bounded(1, 32) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable effect=EffectOnWrite
+  block_64.local.characters              offset=Dynamic size=Bounded(0, 4294967295) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
+  block_64.leaps                         offset=Dynamic size=Bounded(0, 51539607540) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  block_64.leaps[]                       offset=FrameStatic(0x00) size=Fixed(12) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  block_64.leaps[].occurrence            offset=FrameStatic(0x00) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  block_64.leaps[].correction            offset=FrameStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  block_64.standard                      offset=Dynamic size=Bounded(0, 4294967295) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  block_64.standard[]                    offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  block_64.standard[].is_set             offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  block_64.universal                     offset=Dynamic size=Bounded(0, 4294967295) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  block_64.universal[]                   offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  block_64.universal[].is_set            offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+
+struct indicator size=1 effect=EffectOnWrite
+  indicator.is_set                       offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
+
+struct leap_second_32 size=8 repr=ValueConverted effect=EffectOnWrite
+  leap_second_32.occurrence              offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  leap_second_32.correction              offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+
+struct leap_second_64 size=12 repr=ValueConverted effect=EffectOnWrite
+  leap_second_64.occurrence              offset=AbsoluteStatic(0x00) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  leap_second_64.correction              offset=AbsoluteStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+
+struct local_time_type size=6 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical effect=EffectOnWrite
+  local_time_type.local_times_start      parameter
+  local_time_type.names                  parameter
+  local_time_type.utoff                  offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  local_time_type.isdst                  offset=AbsoluteStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
+  local_time_type.idx                    offset=AbsoluteStatic(0x05) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
+  local_time_type.designation            offset=DataPlaced size=Bounded(1, 32) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  local_time_type.designation.text       offset=FrameStatic(0x00) size=Bounded(1, 32) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable effect=EffectOnWrite
+
+struct local_times size=0..4294968831 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical effect=EffectOnWrite
+  local_times.typecnt                    parameter
+  local_times.charcnt                    parameter
+  local_times.types                      offset=AbsoluteStatic(0x00) size=Bounded(0, 1536) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnWrite
+  local_times.types[]                    offset=FrameStatic(0x00) size=Fixed(6) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  local_times.types[].local_times_start  parameter
+  local_times.types[].names              parameter
+  local_times.types[].utoff              offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  local_times.types[].isdst              offset=FrameStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
+  local_times.types[].idx                offset=FrameStatic(0x05) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
+  local_times.types[].designation        offset=DataPlaced size=Bounded(1, 32) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  local_times.types[].designation.text   offset=FrameStatic(0x00) size=Bounded(1, 32) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable effect=EffectOnWrite
+  local_times.characters                 offset=Dynamic size=Bounded(0, 4294967295) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
+
+struct nothing size=0
+
+struct second_half size=46..103079216917 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical effect=EffectOnWrite
+  second_half.block                      offset=AbsoluteStatic(0x00) size=Bounded(44, 103079216660) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  second_half.block.header               offset=AbsoluteStatic(0x00) size=Fixed(44) align=Aligned(8) repr=ValueConverted atomic=NonAtomic canonical=NonCanonical effect=EffectOnWrite
+  second_half.block.header.<reserved0>   offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
+  second_half.block.header.version       offset=AbsoluteStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
+  second_half.block.header.<reserved1>   offset=AbsoluteStatic(0x05) size=Fixed(15) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic canonical=NonCanonical effect=EffectOnWrite
+  second_half.block.header.isutcnt       offset=AbsoluteStatic(0x14) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  second_half.block.header.isstdcnt      offset=AbsoluteStatic(0x18) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  second_half.block.header.leapcnt       offset=AbsoluteStatic(0x1C) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  second_half.block.header.timecnt       offset=AbsoluteStatic(0x20) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  second_half.block.header.typecnt       offset=AbsoluteStatic(0x24) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  second_half.block.header.charcnt       offset=AbsoluteStatic(0x28) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  second_half.block.transition_times     offset=AbsoluteStatic(0x2C) size=Bounded(0, 34359738360) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting effect=EffectOnWrite
+  second_half.block.transition_types     offset=Dynamic size=Bounded(0, 4294967295) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  second_half.block.transition_types[]   offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  second_half.block.transition_types[].index offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  second_half.block.local                offset=Dynamic size=Bounded(0, 4294968831) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  second_half.block.local.typecnt        parameter
+  second_half.block.local.charcnt        parameter
+  second_half.block.local.types          offset=FrameStatic(0x00) size=Bounded(0, 1536) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
+  second_half.block.local.types[]        offset=FrameStatic(0x00) size=Fixed(6) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  second_half.block.local.types[].local_times_start parameter
+  second_half.block.local.types[].names  parameter
+  second_half.block.local.types[].utoff  offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  second_half.block.local.types[].isdst  offset=FrameStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  second_half.block.local.types[].idx    offset=FrameStatic(0x05) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  second_half.block.local.types[].designation offset=DataPlaced size=Bounded(1, 32) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  second_half.block.local.types[].designation.text offset=FrameStatic(0x00) size=Bounded(1, 32) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable effect=EffectOnWrite
+  second_half.block.local.characters     offset=Dynamic size=Bounded(0, 4294967295) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
+  second_half.block.leaps                offset=Dynamic size=Bounded(0, 51539607540) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  second_half.block.leaps[]              offset=FrameStatic(0x00) size=Fixed(12) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  second_half.block.leaps[].occurrence   offset=FrameStatic(0x00) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  second_half.block.leaps[].correction   offset=FrameStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  second_half.block.standard             offset=Dynamic size=Bounded(0, 4294967295) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  second_half.block.standard[]           offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  second_half.block.standard[].is_set    offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  second_half.block.universal            offset=Dynamic size=Bounded(0, 4294967295) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  second_half.block.universal[]          offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  second_half.block.universal[].is_set   offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  second_half.opening                    offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  second_half.rule                       offset=Dynamic size=Bounded(1, 256) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
+
+struct transition_type size=1 effect=EffectOnWrite
+  transition_type.index                  offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
+
+struct tzif size=44..171798695217 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical effect=EffectOnWrite
+  tzif.first                             offset=AbsoluteStatic(0x00) size=Bounded(44, 68719478300) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  tzif.first.header                      offset=AbsoluteStatic(0x00) size=Fixed(44) align=Aligned(8) repr=ValueConverted atomic=NonAtomic canonical=NonCanonical effect=EffectOnWrite
+  tzif.first.header.<reserved0>          offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
+  tzif.first.header.version              offset=AbsoluteStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
+  tzif.first.header.<reserved1>          offset=AbsoluteStatic(0x05) size=Fixed(15) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic canonical=NonCanonical effect=EffectOnWrite
+  tzif.first.header.isutcnt              offset=AbsoluteStatic(0x14) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  tzif.first.header.isstdcnt             offset=AbsoluteStatic(0x18) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  tzif.first.header.leapcnt              offset=AbsoluteStatic(0x1C) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  tzif.first.header.timecnt              offset=AbsoluteStatic(0x20) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  tzif.first.header.typecnt              offset=AbsoluteStatic(0x24) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  tzif.first.header.charcnt              offset=AbsoluteStatic(0x28) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  tzif.first.transition_times            offset=AbsoluteStatic(0x2C) size=Bounded(0, 17179869180) align=Aligned(4) repr=ValueConverted atomic=AtomicWord mutate=Shifting effect=EffectOnWrite
+  tzif.first.transition_types            offset=Dynamic size=Bounded(0, 4294967295) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  tzif.first.transition_types[]          offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  tzif.first.transition_types[].index    offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  tzif.first.local                       offset=Dynamic size=Bounded(0, 4294968831) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  tzif.first.local.typecnt               parameter
+  tzif.first.local.charcnt               parameter
+  tzif.first.local.types                 offset=FrameStatic(0x00) size=Bounded(0, 1536) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
+  tzif.first.local.types[]               offset=FrameStatic(0x00) size=Fixed(6) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  tzif.first.local.types[].local_times_start parameter
+  tzif.first.local.types[].names         parameter
+  tzif.first.local.types[].utoff         offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  tzif.first.local.types[].isdst         offset=FrameStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  tzif.first.local.types[].idx           offset=FrameStatic(0x05) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  tzif.first.local.types[].designation   offset=DataPlaced size=Bounded(1, 32) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  tzif.first.local.types[].designation.text offset=FrameStatic(0x00) size=Bounded(1, 32) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable effect=EffectOnWrite
+  tzif.first.local.characters            offset=Dynamic size=Bounded(0, 4294967295) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
+  tzif.first.leaps                       offset=Dynamic size=Bounded(0, 34359738360) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  tzif.first.leaps[]                     offset=FrameStatic(0x00) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  tzif.first.leaps[].occurrence          offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  tzif.first.leaps[].correction          offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  tzif.first.standard                    offset=Dynamic size=Bounded(0, 4294967295) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  tzif.first.standard[]                  offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  tzif.first.standard[].is_set           offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  tzif.first.universal                   offset=Dynamic size=Bounded(0, 4294967295) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  tzif.first.universal[]                 offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  tzif.first.universal[].is_set          offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  tzif.rest                              offset=Dynamic size=Bounded(0, 103079216917) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  tzif.rest.none                         offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable effect=EffectOnWrite
+  tzif.rest.second                       offset=Dynamic size=Bounded(46, 103079216917) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  tzif.rest.second.block                 offset=FrameStatic(0x00) size=Bounded(44, 103079216660) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  tzif.rest.second.block.header          offset=FrameStatic(0x00) size=Fixed(44) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=FrameStable canonical=NonCanonical effect=EffectOnWrite
+  tzif.rest.second.block.header.<reserved0> offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  tzif.rest.second.block.header.version  offset=FrameStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  tzif.rest.second.block.header.<reserved1> offset=FrameStatic(0x05) size=Fixed(15) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic address=FrameStable canonical=NonCanonical effect=EffectOnWrite
+  tzif.rest.second.block.header.isutcnt  offset=FrameStatic(0x14) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  tzif.rest.second.block.header.isstdcnt offset=FrameStatic(0x18) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  tzif.rest.second.block.header.leapcnt  offset=FrameStatic(0x1C) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  tzif.rest.second.block.header.timecnt  offset=FrameStatic(0x20) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  tzif.rest.second.block.header.typecnt  offset=FrameStatic(0x24) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  tzif.rest.second.block.header.charcnt  offset=FrameStatic(0x28) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  tzif.rest.second.block.transition_times offset=FrameStatic(0x2C) size=Bounded(0, 34359738360) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
+  tzif.rest.second.block.transition_types offset=Dynamic size=Bounded(0, 4294967295) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  tzif.rest.second.block.transition_types[] offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  tzif.rest.second.block.transition_types[].index offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  tzif.rest.second.block.local           offset=Dynamic size=Bounded(0, 4294968831) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  tzif.rest.second.block.local.typecnt   parameter
+  tzif.rest.second.block.local.charcnt   parameter
+  tzif.rest.second.block.local.types     offset=FrameStatic(0x00) size=Bounded(0, 1536) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
+  tzif.rest.second.block.local.types[]   offset=FrameStatic(0x00) size=Fixed(6) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  tzif.rest.second.block.local.types[].local_times_start parameter
+  tzif.rest.second.block.local.types[].names parameter
+  tzif.rest.second.block.local.types[].utoff offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  tzif.rest.second.block.local.types[].isdst offset=FrameStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  tzif.rest.second.block.local.types[].idx offset=FrameStatic(0x05) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  tzif.rest.second.block.local.types[].designation offset=DataPlaced size=Bounded(1, 32) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  tzif.rest.second.block.local.types[].designation.text offset=FrameStatic(0x00) size=Bounded(1, 32) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable effect=EffectOnWrite
+  tzif.rest.second.block.local.characters offset=Dynamic size=Bounded(0, 4294967295) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
+  tzif.rest.second.block.leaps           offset=Dynamic size=Bounded(0, 51539607540) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  tzif.rest.second.block.leaps[]         offset=FrameStatic(0x00) size=Fixed(12) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  tzif.rest.second.block.leaps[].occurrence offset=FrameStatic(0x00) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  tzif.rest.second.block.leaps[].correction offset=FrameStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  tzif.rest.second.block.standard        offset=Dynamic size=Bounded(0, 4294967295) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  tzif.rest.second.block.standard[]      offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  tzif.rest.second.block.standard[].is_set offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  tzif.rest.second.block.universal       offset=Dynamic size=Bounded(0, 4294967295) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  tzif.rest.second.block.universal[]     offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  tzif.rest.second.block.universal[].is_set offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  tzif.rest.second.opening               offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  tzif.rest.second.rule                  offset=Dynamic size=Bounded(1, 256) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
+
+struct tzif_header size=44 repr=ValueConverted atomic=NonAtomic canonical=NonCanonical effect=EffectOnWrite
+  tzif_header.<reserved0>                offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
+  tzif_header.version                    offset=AbsoluteStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
+  tzif_header.<reserved1>                offset=AbsoluteStatic(0x05) size=Fixed(15) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic canonical=NonCanonical effect=EffectOnWrite
+  tzif_header.isutcnt                    offset=AbsoluteStatic(0x14) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  tzif_header.isstdcnt                   offset=AbsoluteStatic(0x18) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  tzif_header.leapcnt                    offset=AbsoluteStatic(0x1C) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  tzif_header.timecnt                    offset=AbsoluteStatic(0x20) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  tzif_header.typecnt                    offset=AbsoluteStatic(0x24) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  tzif_header.charcnt                    offset=AbsoluteStatic(0x28) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+
+struct zone_name size=1..32 mutate=Shifting effect=EffectOnWrite
+  zone_name.text                         offset=AbsoluteStatic(0x00) size=Bounded(1, 32) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting effect=EffectOnWrite

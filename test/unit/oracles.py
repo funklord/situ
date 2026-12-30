@@ -62,10 +62,16 @@ def have(tool: str) -> bool:
 	would report it missing on every machine and skip the oracle silently --
 	which is the failure this whole file is about.
 	"""
-	if tool in ("pymodbus", "json", "reedsolo", "websockets", "mutagen"):
+	if tool in ("pymodbus", "json", "reedsolo", "websockets", "mutagen",
+	            "fontTools"):
 		import importlib.util
 		return importlib.util.find_spec(tool) is not None
-	return shutil.which(tool) is not None
+	return shutil.which(tool) is not None or tool == "zic" and _zic() is not None
+
+
+def _zic() -> str | None:
+	"""zic is the administrator's, and so not on everybody's PATH."""
+	return shutil.which("zic") or shutil.which("zic", path="/usr/sbin:/sbin")
 
 
 def _run(args: list[str], cwd: Path | None = None) -> str:
@@ -1868,6 +1874,215 @@ def mqtt_situ(module: object, corpus: bytes) -> list[dict[str, int]]:
 	return found
 
 
+# -- opentype -----------------------------------------------------------------
+#
+# fontTools lays a font out from descriptions, places every table, subtable
+# and string itself, and reads the file back: three triangles and a few
+# substitutions, so nobody's typeface.
+
+def opentype_corpus(tmp: Path) -> bytes:
+	from fontTools.feaLib.builder import addOpenTypeFeaturesFromString  # type: ignore[import-untyped]
+	from fontTools.fontBuilder import FontBuilder  # type: ignore[import-untyped]
+	from fontTools.pens.ttGlyphPen import TTGlyphPen  # type: ignore[import-untyped]
+
+	names = [".notdef", "a", "b", "f_i"]
+	made  = FontBuilder(1000, isTTF=True)
+	made.setupGlyphOrder(names)
+	made.setupCharacterMap({97: "a", 98: "b", 0x1F600: "f_i"})
+	outlines = {}
+	for at, name in enumerate(names):
+		pen = TTGlyphPen(None)
+		for step, point in enumerate([(0, 0), (100 + at, 0), (0, 200)]):
+			(pen.lineTo if step else pen.moveTo)(point)
+		pen.closePath()
+		outlines[name] = pen.glyph()
+	made.setupGlyf(outlines)
+	made.setupHorizontalMetrics({name: (500, 0) for name in names})
+	made.setupHorizontalHeader(ascent=800, descent=-200)
+	made.setupNameTable({"familyName": "Oracle", "styleName": "Regular"})
+	made.setupOS2(sTypoAscender=790, usWinDescent=210, version=4)
+	made.setupPost()
+	addOpenTypeFeaturesFromString(made.font, """
+		languagesystem DFLT dflt; languagesystem latn dflt;
+		feature liga { sub a b by f_i; } liga;
+		feature smcp { sub a by b; } smcp;""")
+	path = tmp / "oracle.ttf"
+	made.save(str(path))
+	return path.read_bytes()
+
+
+def opentype_says(data: bytes, tmp: Path) -> dict[str, object]:
+	from fontTools.ttLib import TTFont  # type: ignore[import-untyped]
+
+	path = tmp / "oracle-in.ttf"
+	path.write_bytes(data)
+	font = TTFont(path)
+	glyph = font.getGlyphID
+	return {
+		"tables": [(tag, one.offset, one.length)
+		           for tag, one in sorted(font.reader.tables.items())],
+		"lines": (font["hhea"].ascent, font["hhea"].descent,
+		          font["OS/2"].sTypoAscender, font["OS/2"].usWinDescent),
+		"names": sorted((one.platformID, one.nameID, one.string)
+		                for one in font["name"].names),
+		"posts": list(font["post"].extraNames),
+		"cmap": {char: glyph(name) for char, name in next(
+			one for one in font["cmap"].tables if one.format == 12).cmap.items()},
+		"features": [(one.FeatureTag, one.Feature.LookupListIndex)
+		             for one in font["GSUB"].table.FeatureList.FeatureRecord],
+		"ligatures": [
+			(glyph(first), [glyph(name) for name in each.Component],
+			 glyph(each.LigGlyph))
+			for lookup in font["GSUB"].table.LookupList.Lookup
+			for one in lookup.SubTable if lookup.LookupType == 4
+			for first, held in one.ligatures.items() for each in held],
+	}
+
+
+def opentype_situ(module: object, data: bytes) -> dict[str, object]:
+	from situ_runtime import Message
+
+	font = module.font.at(Message(bytearray(data)), 0, len(data))   # type: ignore[attr-defined]
+	font.validate()
+	records = [font.tables(at) for at in range(font.tables_count)]
+	held = {bytes(one.tag).decode("ascii"): one for one in records}
+
+	names = held["name"].table_name_view.data_view
+	texts = []
+	for at in range(names.count):
+		one = names.records(at)
+		arm = {0: "unicode", 3: "windows"}.get(one.platform_id)
+		texts.append((one.platform_id, one.name_id, bytes(
+			getattr(one, f"value_{arm}").units if arm else one.value_other.text)))
+
+	gsub  = held["GSUB"].table_gsub_view.data_view
+	marks = gsub.feature_part_features_view
+	ligatures = []
+	lookups = gsub.lookup_part_lookups_view
+	for at in range(lookups.count):
+		lookup = lookups.lookups(at).table_view
+		for nth in range(lookup.count):
+			if lookup.lookup_type != 4:
+				continue
+			one = lookup.subtables(nth).table_view.body_ligatures
+			covered = one.covered_view.body_glyphs
+			for of in range(one.count):
+				every = one.sets(of).table_view
+				for on in range(every.count):
+					each = every.ligatures(on).table_view
+					ligatures.append((covered.glyphs(of), [
+						each.components(part) for part in
+						range(each.components_count)], each.glyph))
+
+	listed = held["post"].table_post_view.data_view.names_listed
+	groups = next(one.body_groups for one in (
+		held["cmap"].table_cmap_view.data_view.encodings(at).subtable_view
+		for at in range(held["cmap"].table_cmap_view.data_view.num_tables))
+		if one.format == 12)
+	return {
+		"tables": [(bytes(one.tag).decode("ascii"), one.offset, one.length)
+		           for one in records],
+		"lines": (held["hhea"].table_hhea_view.data_view.ascender,
+		          held["hhea"].table_hhea_view.data_view.descender,
+		          held["OS/2"].table_os_2_view.data_view.typo_ascender,
+		          held["OS/2"].table_os_2_view.data_view.win_descent),
+		"names": sorted(texts),
+		"posts": [bytes(listed.names(at).text).decode("ascii")
+		          for at in range(listed.names_count)],
+		"cmap": {char: one.glyph + char - one.start_char for one in (
+			groups.groups(at) for at in range(groups.num_groups))
+			for char in range(one.start_char, one.end_char + 1)},
+		"features": [(bytes(one.tag).decode("ascii"),
+		              [one.table_view.lookups(of)
+		               for of in range(one.table_view.lookup_count)])
+		             for one in (marks.features(at) for at in range(marks.count))],
+		"ligatures": ligatures,
+	}
+
+
+# -- tzif ---------------------------------------------------------------------
+#
+# zic compiles a zone of our own with leap seconds and both blocks full, and
+# CPython's zoneinfo reads the 64-bit one and the footer.
+
+def tzif_corpus(tmp: Path) -> bytes:
+	source = tmp / "oracle.zone"
+	source.write_text(
+		"Rule O 1996 2004 - Mar lastSun 1:00u 1:00 S\n"
+		"Rule O 1996 2004 - Oct lastSun 1:00u 0 -\n"
+		"Zone Oracle/Zone 0:34:08 - LMT 1893 Apr 1\n"
+		"\t\t\t1:00 O OR%sT 2005\n\t\t\t-3:30 - -0330\n", encoding="ascii")
+	leaps = tmp / "oracle.leaps"
+	leaps.write_text("Leap 1998 Dec 31 23:59:60 + S\n"
+	                 "Leap 2005 Dec 31 23:59:60 + S\n", encoding="ascii")
+	_run([_zic() or "zic", "-b", "fat", "-L", str(leaps), "-d",
+	      str(tmp / "zones"), str(source)])
+	return (tmp / "zones" / "Oracle" / "Zone").read_bytes()
+
+
+def tzif_says(data: bytes, tmp: Path) -> dict[str, object]:
+	import io
+	from zoneinfo import _common
+
+	index, times, offsets, summer, names, rule = _common.load_data(io.BytesIO(data))
+	return {"index": list(index), "times": list(times), "offsets": list(offsets),
+	        "summer": list(summer), "names": list(names), "rule": bytes(rule or b"")}
+
+
+def tzif_situ(module: object, data: bytes) -> dict[str, object]:
+	from situ_runtime import Message
+
+	whole = module.tzif.at(Message(bytearray(data)), 0, len(data))   # type: ignore[attr-defined]
+	whole.validate()
+	second = whole.rest_second
+	block  = second.block
+	assert block.header.leapcnt == whole.first.header.leapcnt == 2
+	kinds  = [block.local.types(at) for at in range(block.local.types_count)]
+	counted = range(block.header.timecnt)
+	return {"index": [block.transition_types(at).index for at in counted],
+	        "times": [block.transition_times(at) for at in counted],
+	        "offsets": [one.utoff for one in kinds],
+	        "summer": [one.isdst for one in kinds],
+	        "names": [bytes(one.designation_view.text).decode("ascii")
+	                  for one in kinds],
+	        "rule": bytes(second.rule)}
+
+
+# -- gettext ------------------------------------------------------------------
+#
+# msgfmt compiles a catalogue as a big-endian machine would write it, the
+# order this machine is not, and CPython's gettext reads it.
+
+def gettext_corpus(tmp: Path) -> bytes:
+	source = tmp / "oracle.po"
+	source.write_text(
+		'msgid ""\nmsgstr "Content-Type: text/plain; charset=UTF-8\\n"\n\n'
+		+ "".join(f'msgid "{word}"\nmsgstr "{word[::-1]}"\n\n'
+		          for word in ("one", "two", "three", "four", "five")),
+		encoding="ascii")
+	_run(["msgfmt", "--endianness=big", "-o", str(tmp / "oracle.mo"),
+	      str(source)])
+	return (tmp / "oracle.mo").read_bytes()
+
+
+def gettext_says(data: bytes, tmp: Path) -> dict[str, str]:
+	import gettext
+	import io
+
+	return dict(gettext.GNUTranslations(io.BytesIO(data))._catalog)   # type: ignore[attr-defined]
+
+
+def gettext_situ(module: object, data: bytes) -> dict[str, str]:
+	from situ_runtime import Message
+
+	whole = module.catalogue.at(Message(bytearray(data)), 0, len(data))   # type: ignore[attr-defined]
+	whole.validate()
+	pairs = [[bytes(table.entries(at).held_view.text).decode("utf-8")
+	          for at in range(whole.count)]
+	         for table in (whole.originals_view, whole.translations_view)]
+	return dict(zip(*pairs))
+
+
 # -- mqtt5 and ssh ------------------------------------------------------------
 #
 # The same pairing for MQTT 5, its properties read as tshark lists them, and
@@ -2340,6 +2555,29 @@ ORACLES: tuple[Oracle, ...] = (
 		          "the rest of its list."),
 	),
 	Oracle(
+		name   = "opentype",
+		schema = ROOT / "example" / "opentype" / "opentype.situ",
+		tool   = "fontTools",
+		why    = ("Every offset in a font counts from something else, the "
+		          "file, a table, a subtable or a string storage, and "
+		          "fontTools wrote and followed each."),
+	),
+	Oracle(
+		name   = "gettext",
+		schema = ROOT / "example" / "gettext" / "gettext.situ",
+		tool   = "msgfmt",
+		why    = ("msgfmt writes the other byte order, CPython reads it. Two "
+		          "tables of offsets say where every string is."),
+	),
+	Oracle(
+		name   = "tzif",
+		schema = ROOT / "example" / "tzif" / "tzif.situ",
+		tool   = "zic",
+		why    = ("zic compiles, CPython's zoneinfo reads. The second block "
+		          "stands behind the whole of the first, whose six counts say "
+		          "how long that is, in another order than its runs."),
+	),
+	Oracle(
 		name   = "ssh",
 		schema = ROOT / "example" / "ssh" / "ssh.situ",
 		tool   = "tshark",
@@ -2486,6 +2724,15 @@ LIES = {
 	         "\tcontrol_kind      kind;                         // 2.2.1"),
 	"mqtt5": ("\tcontrol_kind kind;\n\tu4           flags;",
 	          "\tu4           flags;\n\tcontrol_kind kind;"),
+	"opentype": ("\ti16  ascender;\n\ti16  descender;",
+	             "\ti16  descender;\n\ti16  ascender;"),
+	# Every message translated back.
+	"gettext": ("\tu32  originals_offset;\n\tu32  translations_offset;\n"
+	            "\tu32  hash_size;",
+	            "\tu32  translations_offset;\n\tu32  originals_offset;\n"
+	            "\tu32  hash_size;"),
+	"tzif": ("\tu8   isdst           [max = 1];\n\tu8   idx;",
+	         "\tu8   idx;\n\tu8   isdst           [max = 1];"),
 	# A list read into its neighbour's name.
 	"ssh": ("\tname_list kex;\n\tname_list host_key;",
 	        "\tname_list host_key;\n\tname_list kex;"),
@@ -2537,6 +2784,9 @@ DRIVERS = {
 	"modbus":   (modbus_corpus, modbus_says, modbus_situ),
 	"mqtt":     (mqtt_corpus, mqtt_says, mqtt_situ),
 	"mqtt5":    (mqtt5_corpus, mqtt5_says, mqtt5_situ),
+	"opentype": (opentype_corpus, opentype_says, opentype_situ),
+	"gettext":  (gettext_corpus, gettext_says, gettext_situ),
+	"tzif":     (tzif_corpus, tzif_says, tzif_situ),
 	"ssh":      (ssh_corpus, ssh_says, ssh_situ),
 	"ethernet": (eth_corpus, eth_says, eth_situ),
 	"arp":      (eth_corpus, arp_says, arp_situ),

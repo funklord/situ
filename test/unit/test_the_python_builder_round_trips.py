@@ -75,8 +75,11 @@ def _value(width: int, signed: bool, index: int) -> int:
 
 
 def _members(struct: ResolvedStruct) -> list[Placement]:
+	"""What the builder is handed. A variant whose arms are all placed is
+	no part of what it writes: OpenType's `gsub_table` (26.1923)."""
 	return [entry.placement for entry in struct.entries
-	        if is_own_member(struct, entry.placement)]
+	        if is_own_member(struct, entry.placement)
+	        and entry.placement.kind != "variant"]
 
 
 @pytest.mark.parametrize("schema", schemas(), ids=lambda p: p.stem)

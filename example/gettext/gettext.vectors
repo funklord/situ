@@ -1,0 +1,31 @@
+# Golden vectors for the gettext catalogue worked example.
+#
+# Written by GNU gettext 0.23's msgfmt from a few lines of our own, never by
+# situ, and read back by CPython's gettext module and msgunfmt.
+
+# Four strings: the header under the empty one, a context and its message
+# with EOT between, two plural forms with a NUL between, and a plain one.
+catalogue little DE 12 04 95 00 00 00 00 04 00 00 00 1C 00 00 00 3C 00 00 00 05 00 00 00 5C 00 00 00 00 00 00 00 70 00 00 00 10 00 00 00 71 00 00 00 09 00 00 00 82 00 00 00 03 00 00 00 8C 00 00 00 53 00 00 00 90 00 00 00 0F 00 00 00 E4 00 00 00 06 00 00 00 F4 00 00 00 02 00 00 00 FB 00 00 00 01 00 00 00 02 00 00 00 04 00 00 00 03 00 00 00 00 00 00 00 00 25 64 20 66 69 6C 65 00 25 64 20 66 69 6C 65 73 00 6D 65 6E 75 04 4F 70 65 6E 00 79 65 73 00 43 6F 6E 74 65 6E 74 2D 54 79 70 65 3A 20 74 65 78 74 2F 70 6C 61 69 6E 3B 20 63 68 61 72 73 65 74 3D 55 54 46 2D 38 0A 50 6C 75 72 61 6C 2D 46 6F 72 6D 73 3A 20 6E 70 6C 75 72 61 6C 73 3D 32 3B 20 70 6C 75 72 61 6C 3D 28 6E 20 21 3D 20 31 29 3B 0A 00 25 64 20 66 69 6C 00 25 64 20 66 69 6C 65 72 00 C3 96 70 70 6E 61 00 6A 61 00
+	revision = 0
+	count = 4
+	originals_offset = 28
+	translations_offset = 60
+	hash_size = 5
+	hash_offset = 92
+
+# The same as a big-endian machine writes it.
+catalogue big 95 04 12 DE 00 00 00 00 00 00 00 04 00 00 00 1C 00 00 00 3C 00 00 00 05 00 00 00 5C 00 00 00 00 00 00 00 70 00 00 00 10 00 00 00 71 00 00 00 09 00 00 00 82 00 00 00 03 00 00 00 8C 00 00 00 53 00 00 00 90 00 00 00 0F 00 00 00 E4 00 00 00 06 00 00 00 F4 00 00 00 02 00 00 00 FB 00 00 00 01 00 00 00 02 00 00 00 04 00 00 00 03 00 00 00 00 00 25 64 20 66 69 6C 65 00 25 64 20 66 69 6C 65 73 00 6D 65 6E 75 04 4F 70 65 6E 00 79 65 73 00 43 6F 6E 74 65 6E 74 2D 54 79 70 65 3A 20 74 65 78 74 2F 70 6C 61 69 6E 3B 20 63 68 61 72 73 65 74 3D 55 54 46 2D 38 0A 50 6C 75 72 61 6C 2D 46 6F 72 6D 73 3A 20 6E 70 6C 75 72 61 6C 73 3D 32 3B 20 70 6C 75 72 61 6C 3D 28 6E 20 21 3D 20 31 29 3B 0A 00 25 64 20 66 69 6C 00 25 64 20 66 69 6C 65 72 00 C3 96 70 70 6E 61 00 6A 61 00
+	revision = 0
+	count = 4
+	originals_offset = 28
+	translations_offset = 60
+	hash_size = 5
+	hash_offset = 92
+
+# "%<PRIu64> bytes", which is two strings on the two machines msgfmt knows
+# and, for any other, two pieces about a name.
+catalogue system_dependent DE 12 04 95 01 00 00 00 03 00 00 00 30 00 00 00 48 00 00 00 05 00 00 00 60 00 00 00 01 00 00 00 74 00 00 00 01 00 00 00 7C 00 00 00 80 00 00 00 00 00 00 00 AC 00 00 00 0A 00 00 00 AD 00 00 00 09 00 00 00 B8 00 00 00 28 00 00 00 C2 00 00 00 09 00 00 00 EB 00 00 00 08 00 00 00 F5 00 00 00 01 00 00 00 03 00 00 00 00 00 00 00 00 00 00 00 02 00 00 00 07 00 00 00 FE 00 00 00 84 00 00 00 98 00 00 00 05 01 00 00 01 00 00 00 00 00 00 00 07 00 00 00 FF FF FF FF 0D 01 00 00 01 00 00 00 00 00 00 00 06 00 00 00 FF FF FF FF 00 25 6C 6C 75 20 62 79 74 65 73 00 25 6C 75 20 62 79 74 65 73 00 43 6F 6E 74 65 6E 74 2D 54 79 70 65 3A 20 74 65 78 74 2F 70 6C 61 69 6E 3B 20 63 68 61 72 73 65 74 3D 55 54 46 2D 38 0A 00 25 6C 6C 75 20 62 79 74 65 00 25 6C 75 20 62 79 74 65 00 50 52 49 75 36 34 00 25 20 62 79 74 65 73 00 25 20 62 79 74 65 00
+	revision = 1
+	count = 3
+	system.minor.segment_count = 1
+	system.minor.count = 1

@@ -10889,6 +10889,37 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1923 OpenType, TZif and gettext's catalogue join the corpus
+
+Status:  settled 2026-12-30
+
+Three formats every Linux machine is full of, each held to a reader of somebody else's over
+the installed files as well as over the oracle's own. `example/opentype` read 2911 fonts as
+fontTools does, about 740 000 comparisons over the directory, `head`, `hhea`, `maxp`, `name`,
+`OS/2`, `post`, eight `cmap` formats and the lookups of GSUB and GPOS it describes.
+`example/tzif` read 1198 zones as CPython's zoneinfo (the 64-bit block) and dateutil (the
+32-bit one) do, and the leap seconds as the IERS list has them. `example/gettext` read
+4608 catalogues, 1.7 million strings, as CPython's gettext does, and the 337 of revision 1
+as msgunfmt does; 17 more CPython refuses itself. No installed file is committed: the
+vectors are fontTools' and msgfmt's over a few lines of our own, and TZif's from the RFC.
+
+What they brought that the corpus had little of: a struct placed by an arm chosen by a
+four-byte tag and holding another (`[holds]`), offsets counted from any of four levels, one
+layout at two widths, a footer held to a `grammar`, and offsets that may be nought, which
+fontTools reads as absent and only ten Noto fonts had. They found 26.1890 to 26.1894, 26.1920
+to 26.1922, and 26.1924.
+
+**What cannot be said, and is left to be decided:**
+
+- *A typed run of a stated length placed by `at`.* `u8 data[length] at offset [holds = T]`
+  is refused, so each of sfnt's tables has a wrapper struct for the two halves, ten of them.
+- *A placed run of structs* is refused likewise, and is wrapped; ELF has it too.
+- *A sum of 32-bit words*: sfnt's table checksums and `checksum_adjustment`. No kernel.
+- *A size held in a sibling of the same run*: `hmtx` is laid out by `hhea`, `loca` by `head`.
+- *An order over what is placed*: a catalogue's keys are sorted, and `[ascending]` compares
+  a member of the element, not a string the element places.
+- *A `when` over a placed struct*, as "a hash slot names one of the strings" needs.
+
 ### 26.1922 C's checks write a member in the byte order the message says
 
 Status:  settled 2026-12-30

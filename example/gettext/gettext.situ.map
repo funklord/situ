@@ -1,0 +1,307 @@
+# situ capability map v1
+# schema: gettext.situ
+# core:   offset size align repr atomic
+#
+# Core axes are always shown. Any other axis appears only where it has
+# been weakened below its strongest value.
+#
+# Offsets are byte values, or byte:bit where a field does not start on
+# a byte boundary. Sizes are bytes unless suffixed with `bit`.
+#
+# A struct's size is a bare number where it is fixed, `min..max` where
+# it is bounded, and `min..` where nothing bounds it.
+
+struct catalogue size=28..48 access=Sequential mutate=Shifting address=Unstable repr=ConditionallyConverted(byte_order) atomic=NonAtomic canonical=NonCanonical effect=EffectOnWrite
+  catalogue.byte_order                   offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
+  catalogue.revision                     offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(byte_order) atomic=AtomicWord canonical=CanonicalGiven(byte_order) effect=EffectOnWrite
+  catalogue.count                        offset=AbsoluteStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(byte_order) atomic=AtomicWord canonical=CanonicalGiven(byte_order) effect=EffectOnWrite
+  catalogue.originals_offset             offset=AbsoluteStatic(0x0C) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(byte_order) atomic=AtomicWord canonical=CanonicalGiven(byte_order) effect=EffectOnWrite
+  catalogue.translations_offset          offset=AbsoluteStatic(0x10) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(byte_order) atomic=AtomicWord canonical=CanonicalGiven(byte_order) effect=EffectOnWrite
+  catalogue.hash_size                    offset=AbsoluteStatic(0x14) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(byte_order) atomic=AtomicWord canonical=CanonicalGiven(byte_order) effect=EffectOnWrite
+  catalogue.hash_offset                  offset=AbsoluteStatic(0x18) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(byte_order) atomic=AtomicWord canonical=CanonicalGiven(byte_order) effect=EffectOnWrite
+  catalogue.system                       offset=AbsoluteStatic(0x1C) size=Bounded(0, 20) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnWrite
+  catalogue.system.none                  offset=AbsoluteStatic(0x1C) size=Fixed(0) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
+  catalogue.system.minor                 offset=AbsoluteStatic(0x1C) size=Fixed(20) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  catalogue.system.minor.order           parameter
+  catalogue.system.minor.segment_count   offset=AbsoluteStatic(0x1C) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order) effect=EffectOnWrite
+  catalogue.system.minor.segments_offset offset=AbsoluteStatic(0x20) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order) effect=EffectOnWrite
+  catalogue.system.minor.count           offset=AbsoluteStatic(0x24) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order) effect=EffectOnWrite
+  catalogue.system.minor.originals_offset offset=AbsoluteStatic(0x28) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order) effect=EffectOnWrite
+  catalogue.system.minor.translations_offset offset=AbsoluteStatic(0x2C) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order) effect=EffectOnWrite
+  catalogue.system.minor.segments        offset=DataPlaced size=Bounded(0, 34359738360) align=Unaligned repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  catalogue.system.minor.segments.order  parameter
+  catalogue.system.minor.segments.count  parameter
+  catalogue.system.minor.segments.entries offset=FrameStatic(0x00) size=Bounded(0, 34359738360) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
+  catalogue.system.minor.segments.entries[] offset=FrameStatic(0x00) size=Fixed(8) align=Aligned(8) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  catalogue.system.minor.segments.entries[].order parameter
+  catalogue.system.minor.segments.entries[].length offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  catalogue.system.minor.segments.entries[].offset offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  catalogue.system.minor.segments.entries[].name offset=DataPlaced size=Bounded(1, 4294967296) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  catalogue.system.minor.segments.entries[].name.length parameter
+  catalogue.system.minor.segments.entries[].name.text offset=FrameStatic(0x00) size=Bounded(0, 4294967295) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable effect=EffectOnWrite
+  catalogue.system.minor.segments.entries[].name.terminator offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  catalogue.system.minor.originals       offset=DataPlaced size=Bounded(0, 17179869180) align=Unaligned repr=ConditionallyConverted(order) atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  catalogue.system.minor.originals.order parameter
+  catalogue.system.minor.originals.count parameter
+  catalogue.system.minor.originals.entries offset=FrameStatic(0x00) size=Bounded(0, 17179869180) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
+  catalogue.system.minor.originals.entries[] offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  catalogue.system.minor.originals.entries[].order parameter
+  catalogue.system.minor.originals.entries[].offset offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  catalogue.system.minor.originals.entries[].held offset=DataPlaced size=Unbounded align=Unaligned repr=ConditionallyConverted(order) atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  catalogue.system.minor.originals.entries[].held.order parameter
+  catalogue.system.minor.originals.entries[].held.text_offset offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  catalogue.system.minor.originals.entries[].held.pieces offset=FrameStatic(0x04) size=Unbounded align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable effect=EffectOnWrite
+  catalogue.system.minor.originals.entries[].held.pieces[] offset=FrameStatic(0x00) size=Fixed(8) align=Aligned(8) repr=ConditionallyConverted(order) atomic=NonAtomic address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  catalogue.system.minor.originals.entries[].held.pieces[].order parameter
+  catalogue.system.minor.originals.entries[].held.pieces[].size offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  catalogue.system.minor.originals.entries[].held.pieces[].name offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  catalogue.system.minor.translations    offset=DataPlaced size=Bounded(0, 17179869180) align=Unaligned repr=ConditionallyConverted(order) atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  catalogue.system.minor.translations.order parameter
+  catalogue.system.minor.translations.count parameter
+  catalogue.system.minor.translations.entries offset=FrameStatic(0x00) size=Bounded(0, 17179869180) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
+  catalogue.system.minor.translations.entries[] offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  catalogue.system.minor.translations.entries[].order parameter
+  catalogue.system.minor.translations.entries[].offset offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  catalogue.system.minor.translations.entries[].held offset=DataPlaced size=Unbounded align=Unaligned repr=ConditionallyConverted(order) atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  catalogue.system.minor.translations.entries[].held.order parameter
+  catalogue.system.minor.translations.entries[].held.text_offset offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  catalogue.system.minor.translations.entries[].held.pieces offset=FrameStatic(0x04) size=Unbounded align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable effect=EffectOnWrite
+  catalogue.system.minor.translations.entries[].held.pieces[] offset=FrameStatic(0x00) size=Fixed(8) align=Aligned(8) repr=ConditionallyConverted(order) atomic=NonAtomic address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  catalogue.system.minor.translations.entries[].held.pieces[].order parameter
+  catalogue.system.minor.translations.entries[].held.pieces[].size offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  catalogue.system.minor.translations.entries[].held.pieces[].name offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  catalogue.system.major                 offset=AbsoluteStatic(0x1C) size=Fixed(20) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  catalogue.system.major.order           parameter
+  catalogue.system.major.segment_count   offset=AbsoluteStatic(0x1C) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order) effect=EffectOnWrite
+  catalogue.system.major.segments_offset offset=AbsoluteStatic(0x20) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order) effect=EffectOnWrite
+  catalogue.system.major.count           offset=AbsoluteStatic(0x24) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order) effect=EffectOnWrite
+  catalogue.system.major.originals_offset offset=AbsoluteStatic(0x28) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order) effect=EffectOnWrite
+  catalogue.system.major.translations_offset offset=AbsoluteStatic(0x2C) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order) effect=EffectOnWrite
+  catalogue.system.major.segments        offset=DataPlaced size=Bounded(0, 34359738360) align=Unaligned repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  catalogue.system.major.segments.order  parameter
+  catalogue.system.major.segments.count  parameter
+  catalogue.system.major.segments.entries offset=FrameStatic(0x00) size=Bounded(0, 34359738360) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
+  catalogue.system.major.segments.entries[] offset=FrameStatic(0x00) size=Fixed(8) align=Aligned(8) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  catalogue.system.major.segments.entries[].order parameter
+  catalogue.system.major.segments.entries[].length offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  catalogue.system.major.segments.entries[].offset offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  catalogue.system.major.segments.entries[].name offset=DataPlaced size=Bounded(1, 4294967296) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  catalogue.system.major.segments.entries[].name.length parameter
+  catalogue.system.major.segments.entries[].name.text offset=FrameStatic(0x00) size=Bounded(0, 4294967295) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable effect=EffectOnWrite
+  catalogue.system.major.segments.entries[].name.terminator offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  catalogue.system.major.originals       offset=DataPlaced size=Bounded(0, 17179869180) align=Unaligned repr=ConditionallyConverted(order) atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  catalogue.system.major.originals.order parameter
+  catalogue.system.major.originals.count parameter
+  catalogue.system.major.originals.entries offset=FrameStatic(0x00) size=Bounded(0, 17179869180) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
+  catalogue.system.major.originals.entries[] offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  catalogue.system.major.originals.entries[].order parameter
+  catalogue.system.major.originals.entries[].offset offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  catalogue.system.major.originals.entries[].held offset=DataPlaced size=Unbounded align=Unaligned repr=ConditionallyConverted(order) atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  catalogue.system.major.originals.entries[].held.order parameter
+  catalogue.system.major.originals.entries[].held.text_offset offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  catalogue.system.major.originals.entries[].held.pieces offset=FrameStatic(0x04) size=Unbounded align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable effect=EffectOnWrite
+  catalogue.system.major.originals.entries[].held.pieces[] offset=FrameStatic(0x00) size=Fixed(8) align=Aligned(8) repr=ConditionallyConverted(order) atomic=NonAtomic address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  catalogue.system.major.originals.entries[].held.pieces[].order parameter
+  catalogue.system.major.originals.entries[].held.pieces[].size offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  catalogue.system.major.originals.entries[].held.pieces[].name offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  catalogue.system.major.translations    offset=DataPlaced size=Bounded(0, 17179869180) align=Unaligned repr=ConditionallyConverted(order) atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  catalogue.system.major.translations.order parameter
+  catalogue.system.major.translations.count parameter
+  catalogue.system.major.translations.entries offset=FrameStatic(0x00) size=Bounded(0, 17179869180) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
+  catalogue.system.major.translations.entries[] offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  catalogue.system.major.translations.entries[].order parameter
+  catalogue.system.major.translations.entries[].offset offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  catalogue.system.major.translations.entries[].held offset=DataPlaced size=Unbounded align=Unaligned repr=ConditionallyConverted(order) atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  catalogue.system.major.translations.entries[].held.order parameter
+  catalogue.system.major.translations.entries[].held.text_offset offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  catalogue.system.major.translations.entries[].held.pieces offset=FrameStatic(0x04) size=Unbounded align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable effect=EffectOnWrite
+  catalogue.system.major.translations.entries[].held.pieces[] offset=FrameStatic(0x00) size=Fixed(8) align=Aligned(8) repr=ConditionallyConverted(order) atomic=NonAtomic address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  catalogue.system.major.translations.entries[].held.pieces[].order parameter
+  catalogue.system.major.translations.entries[].held.pieces[].size offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  catalogue.system.major.translations.entries[].held.pieces[].name offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  catalogue.originals                    offset=DataPlaced size=Bounded(0, 34359738360) align=Unaligned repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  catalogue.originals.order              parameter
+  catalogue.originals.count              parameter
+  catalogue.originals.entries            offset=FrameStatic(0x00) size=Bounded(0, 34359738360) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
+  catalogue.originals.entries[]          offset=FrameStatic(0x00) size=Fixed(8) align=Aligned(8) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  catalogue.originals.entries[].order    parameter
+  catalogue.originals.entries[].length   offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  catalogue.originals.entries[].offset   offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  catalogue.originals.entries[].held     offset=DataPlaced size=Bounded(1, 4294967296) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  catalogue.originals.entries[].held.length parameter
+  catalogue.originals.entries[].held.text offset=FrameStatic(0x00) size=Bounded(0, 4294967295) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable effect=EffectOnWrite
+  catalogue.originals.entries[].held.terminator offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  catalogue.translations                 offset=DataPlaced size=Bounded(0, 34359738360) align=Unaligned repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  catalogue.translations.order           parameter
+  catalogue.translations.count           parameter
+  catalogue.translations.entries         offset=FrameStatic(0x00) size=Bounded(0, 34359738360) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
+  catalogue.translations.entries[]       offset=FrameStatic(0x00) size=Fixed(8) align=Aligned(8) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  catalogue.translations.entries[].order parameter
+  catalogue.translations.entries[].length offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  catalogue.translations.entries[].offset offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  catalogue.translations.entries[].held  offset=DataPlaced size=Bounded(1, 4294967296) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  catalogue.translations.entries[].held.length parameter
+  catalogue.translations.entries[].held.text offset=FrameStatic(0x00) size=Bounded(0, 4294967295) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable effect=EffectOnWrite
+  catalogue.translations.entries[].held.terminator offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  catalogue.slots                        offset=DataPlaced size=Bounded(0, 17179869180) align=Unaligned repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  catalogue.slots.order                  parameter
+  catalogue.slots.count                  parameter
+  catalogue.slots.slots                  offset=FrameStatic(0x00) size=Bounded(0, 17179869180) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
+  catalogue.slots.slots[]                offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=NonAtomic address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  catalogue.slots.slots[].order          parameter
+  catalogue.slots.slots[].number         offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+
+struct hash_slot size=4 repr=ConditionallyConverted(order) canonical=CanonicalGiven(order) effect=EffectOnWrite
+  hash_slot.order                        parameter
+  hash_slot.number                       offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order) effect=EffectOnWrite
+
+struct hash_table size=0..17179869180 mutate=Shifting repr=ConditionallyConverted(order) atomic=NonAtomic canonical=CanonicalGiven(order) effect=EffectOnWrite
+  hash_table.order                       parameter
+  hash_table.count                       parameter
+  hash_table.slots                       offset=AbsoluteStatic(0x00) size=Bounded(0, 17179869180) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnWrite
+  hash_table.slots[]                     offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=NonAtomic canonical=CanonicalGiven(order) effect=EffectOnWrite
+  hash_table.slots[].order               parameter
+  hash_table.slots[].number              offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order) effect=EffectOnWrite
+
+struct nothing size=0
+
+struct piece size=8 repr=ConditionallyConverted(order) canonical=CanonicalGiven(order) effect=EffectOnWrite
+  piece.order                            parameter
+  piece.size                             offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order) effect=EffectOnWrite
+  piece.name                             offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order) effect=EffectOnWrite
+
+struct segment_name size=8 mutate=Shifting address=Unstable repr=ConditionallyConverted(order) atomic=NonAtomic canonical=NonCanonical effect=EffectOnWrite
+  segment_name.order                     parameter
+  segment_name.length                    offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order) effect=EffectOnWrite
+  segment_name.offset                    offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order) effect=EffectOnWrite
+  segment_name.name                      offset=DataPlaced size=Bounded(1, 4294967296) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  segment_name.name.length               parameter
+  segment_name.name.text                 offset=FrameStatic(0x00) size=Bounded(0, 4294967295) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable effect=EffectOnWrite
+  segment_name.name.terminator           offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
+
+struct segment_table size=0..34359738360 mutate=Shifting address=Unstable repr=ConditionallyConverted(order) atomic=NonAtomic canonical=NonCanonical effect=EffectOnWrite
+  segment_table.order                    parameter
+  segment_table.count                    parameter
+  segment_table.entries                  offset=AbsoluteStatic(0x00) size=Bounded(0, 34359738360) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnWrite
+  segment_table.entries[]                offset=FrameStatic(0x00) size=Fixed(8) align=Aligned(8) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  segment_table.entries[].order          parameter
+  segment_table.entries[].length         offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order) effect=EffectOnWrite
+  segment_table.entries[].offset         offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order) effect=EffectOnWrite
+  segment_table.entries[].name           offset=DataPlaced size=Bounded(1, 4294967296) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  segment_table.entries[].name.length    parameter
+  segment_table.entries[].name.text      offset=FrameStatic(0x00) size=Bounded(0, 4294967295) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable effect=EffectOnWrite
+  segment_table.entries[].name.terminator offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
+
+struct string size=1..4294967296 mutate=Shifting address=Unstable repr=ValueConverted effect=EffectOnWrite
+  string.length                          parameter
+  string.text                            offset=AbsoluteStatic(0x00) size=Bounded(0, 4294967295) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting effect=EffectOnWrite
+  string.terminator                      offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
+
+struct string_entry size=8 mutate=Shifting address=Unstable repr=ConditionallyConverted(order) atomic=NonAtomic canonical=NonCanonical effect=EffectOnWrite
+  string_entry.order                     parameter
+  string_entry.length                    offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order) effect=EffectOnWrite
+  string_entry.offset                    offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order) effect=EffectOnWrite
+  string_entry.held                      offset=DataPlaced size=Bounded(1, 4294967296) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  string_entry.held.length               parameter
+  string_entry.held.text                 offset=FrameStatic(0x00) size=Bounded(0, 4294967295) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable effect=EffectOnWrite
+  string_entry.held.terminator           offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
+
+struct string_table size=0..34359738360 mutate=Shifting address=Unstable repr=ConditionallyConverted(order) atomic=NonAtomic canonical=NonCanonical effect=EffectOnWrite
+  string_table.order                     parameter
+  string_table.count                     parameter
+  string_table.entries                   offset=AbsoluteStatic(0x00) size=Bounded(0, 34359738360) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnWrite
+  string_table.entries[]                 offset=FrameStatic(0x00) size=Fixed(8) align=Aligned(8) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  string_table.entries[].order           parameter
+  string_table.entries[].length          offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order) effect=EffectOnWrite
+  string_table.entries[].offset          offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order) effect=EffectOnWrite
+  string_table.entries[].held            offset=DataPlaced size=Bounded(1, 4294967296) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  string_table.entries[].held.length     parameter
+  string_table.entries[].held.text       offset=FrameStatic(0x00) size=Bounded(0, 4294967295) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable effect=EffectOnWrite
+  string_table.entries[].held.terminator offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
+
+struct system_dependent size=20 access=Sequential mutate=Shifting address=Unstable repr=ConditionallyConverted(order) atomic=NonAtomic canonical=NonCanonical effect=EffectOnWrite
+  system_dependent.order                 parameter
+  system_dependent.segment_count         offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order) effect=EffectOnWrite
+  system_dependent.segments_offset       offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order) effect=EffectOnWrite
+  system_dependent.count                 offset=AbsoluteStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order) effect=EffectOnWrite
+  system_dependent.originals_offset      offset=AbsoluteStatic(0x0C) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order) effect=EffectOnWrite
+  system_dependent.translations_offset   offset=AbsoluteStatic(0x10) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order) effect=EffectOnWrite
+  system_dependent.segments              offset=DataPlaced size=Bounded(0, 34359738360) align=Unaligned repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  system_dependent.segments.order        parameter
+  system_dependent.segments.count        parameter
+  system_dependent.segments.entries      offset=FrameStatic(0x00) size=Bounded(0, 34359738360) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
+  system_dependent.segments.entries[]    offset=FrameStatic(0x00) size=Fixed(8) align=Aligned(8) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  system_dependent.segments.entries[].order parameter
+  system_dependent.segments.entries[].length offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  system_dependent.segments.entries[].offset offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  system_dependent.segments.entries[].name offset=DataPlaced size=Bounded(1, 4294967296) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  system_dependent.segments.entries[].name.length parameter
+  system_dependent.segments.entries[].name.text offset=FrameStatic(0x00) size=Bounded(0, 4294967295) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable effect=EffectOnWrite
+  system_dependent.segments.entries[].name.terminator offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable effect=EffectOnWrite
+  system_dependent.originals             offset=DataPlaced size=Bounded(0, 17179869180) align=Unaligned repr=ConditionallyConverted(order) atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  system_dependent.originals.order       parameter
+  system_dependent.originals.count       parameter
+  system_dependent.originals.entries     offset=FrameStatic(0x00) size=Bounded(0, 17179869180) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
+  system_dependent.originals.entries[]   offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  system_dependent.originals.entries[].order parameter
+  system_dependent.originals.entries[].offset offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  system_dependent.originals.entries[].held offset=DataPlaced size=Unbounded align=Unaligned repr=ConditionallyConverted(order) atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  system_dependent.originals.entries[].held.order parameter
+  system_dependent.originals.entries[].held.text_offset offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  system_dependent.originals.entries[].held.pieces offset=FrameStatic(0x04) size=Unbounded align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable effect=EffectOnWrite
+  system_dependent.originals.entries[].held.pieces[] offset=FrameStatic(0x00) size=Fixed(8) align=Aligned(8) repr=ConditionallyConverted(order) atomic=NonAtomic address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  system_dependent.originals.entries[].held.pieces[].order parameter
+  system_dependent.originals.entries[].held.pieces[].size offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  system_dependent.originals.entries[].held.pieces[].name offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  system_dependent.translations          offset=DataPlaced size=Bounded(0, 17179869180) align=Unaligned repr=ConditionallyConverted(order) atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  system_dependent.translations.order    parameter
+  system_dependent.translations.count    parameter
+  system_dependent.translations.entries  offset=FrameStatic(0x00) size=Bounded(0, 17179869180) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
+  system_dependent.translations.entries[] offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  system_dependent.translations.entries[].order parameter
+  system_dependent.translations.entries[].offset offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  system_dependent.translations.entries[].held offset=DataPlaced size=Unbounded align=Unaligned repr=ConditionallyConverted(order) atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  system_dependent.translations.entries[].held.order parameter
+  system_dependent.translations.entries[].held.text_offset offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  system_dependent.translations.entries[].held.pieces offset=FrameStatic(0x04) size=Unbounded align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable effect=EffectOnWrite
+  system_dependent.translations.entries[].held.pieces[] offset=FrameStatic(0x00) size=Fixed(8) align=Aligned(8) repr=ConditionallyConverted(order) atomic=NonAtomic address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  system_dependent.translations.entries[].held.pieces[].order parameter
+  system_dependent.translations.entries[].held.pieces[].size offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  system_dependent.translations.entries[].held.pieces[].name offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+
+struct system_entry size=4 access=Sequential mutate=Shifting address=Unstable repr=ConditionallyConverted(order) atomic=NonAtomic canonical=NonCanonical effect=EffectOnWrite
+  system_entry.order                     parameter
+  system_entry.offset                    offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order) effect=EffectOnWrite
+  system_entry.held                      offset=DataPlaced size=Unbounded align=Unaligned repr=ConditionallyConverted(order) atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  system_entry.held.order                parameter
+  system_entry.held.text_offset          offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  system_entry.held.pieces               offset=FrameStatic(0x04) size=Unbounded align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable effect=EffectOnWrite
+  system_entry.held.pieces[]             offset=FrameStatic(0x00) size=Fixed(8) align=Aligned(8) repr=ConditionallyConverted(order) atomic=NonAtomic address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  system_entry.held.pieces[].order       parameter
+  system_entry.held.pieces[].size        offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  system_entry.held.pieces[].name        offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+
+struct system_string size=12.. access=Sequential mutate=Shifting repr=ConditionallyConverted(order) atomic=NonAtomic canonical=CanonicalGiven(order) effect=EffectOnWrite
+  system_string.order                    parameter
+  system_string.text_offset              offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order) effect=EffectOnWrite
+  system_string.pieces                   offset=AbsoluteStatic(0x04) size=Unbounded align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnWrite
+  system_string.pieces[]                 offset=FrameStatic(0x00) size=Fixed(8) align=Aligned(8) repr=ConditionallyConverted(order) atomic=NonAtomic canonical=CanonicalGiven(order) effect=EffectOnWrite
+  system_string.pieces[].order           parameter
+  system_string.pieces[].size            offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order) effect=EffectOnWrite
+  system_string.pieces[].name            offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order) effect=EffectOnWrite
+
+struct system_table size=0..17179869180 access=Sequential mutate=Shifting address=Unstable repr=ConditionallyConverted(order) atomic=NonAtomic canonical=NonCanonical effect=EffectOnWrite
+  system_table.order                     parameter
+  system_table.count                     parameter
+  system_table.entries                   offset=AbsoluteStatic(0x00) size=Bounded(0, 17179869180) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnWrite
+  system_table.entries[]                 offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  system_table.entries[].order           parameter
+  system_table.entries[].offset          offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order) effect=EffectOnWrite
+  system_table.entries[].held            offset=DataPlaced size=Unbounded align=Unaligned repr=ConditionallyConverted(order) atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
+  system_table.entries[].held.order      parameter
+  system_table.entries[].held.text_offset offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  system_table.entries[].held.pieces     offset=FrameStatic(0x04) size=Unbounded align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable effect=EffectOnWrite
+  system_table.entries[].held.pieces[]   offset=FrameStatic(0x00) size=Fixed(8) align=Aligned(8) repr=ConditionallyConverted(order) atomic=NonAtomic address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  system_table.entries[].held.pieces[].order parameter
+  system_table.entries[].held.pieces[].size offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite
+  system_table.entries[].held.pieces[].name offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord address=FrameStable canonical=CanonicalGiven(order) effect=EffectOnWrite

@@ -86,6 +86,8 @@ SCHEMAS		:= test/schema/header.situ test/schema/edges.situ \
 		   example/http2/http2.situ example/gzip/gzip.situ \
 		   example/pcapng/pcapng.situ example/mpegts/mpegts.situ \
 		   example/pe/pe.situ example/ssh/ssh.situ \
+		   example/opentype/opentype.situ example/tzif/tzif.situ \
+		   example/gettext/gettext.situ \
 		   example/ogg/ogg.situ \
 		   example/mqtt/mqtt.situ example/mqtt5/mqtt5.situ \
 		   example/quic/quic.situ \
