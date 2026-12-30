@@ -45,7 +45,8 @@ from situc.layout import BITS_PER_BYTE, Placement, ValueRule
 from situc.timespec import TimeSpec
 from situc.relation import conversation_key
 from situc.names import (
-	UnknownName, expand_calls, lua_spelling, over_fields, render_delimiter,
+	UnknownName, expand_calls, is_truth, lua_spelling, over_fields, parsed,
+	render_delimiter,
 	with_sums,
 	translate_operators,
 )
@@ -4412,8 +4413,7 @@ def _through_arm(found: "traverse.Positional", name: str) -> list[str] | None:
 	else:
 		return None
 	start = found.arm.offset_bits // 8
-	chosen = _over_fields(element, variant.discriminant or "", "at",
-	                      extra=RUN_EXTRA)
+	chosen = _switched(element, variant, "at", RUN_EXTRA)
 	stated = (_over_fields(element, variant.size_expr, "at")
 	          if variant.size_expr is not None else str(need))
 	value = _over_fields(found.holder, found.member.name, f"(at + {start})")
@@ -7893,7 +7893,7 @@ def _variant_length(resolved: ResolvedSchema, struct: ResolvedStruct,
 	if not placement.arm_cases or placement.discriminant is None:
 		return None
 
-	held = _over_fields(struct, placement.discriminant, base)
+	held = _switched(struct, placement, base)
 	if held is None:
 		return None
 
@@ -7959,6 +7959,17 @@ def _no_arm_taken(struct: ResolvedStruct,
 	        "\tend"]
 
 
+def _switched(struct: ResolvedStruct, variant: Placement, base: str,
+		extra: dict[str, str] | None = None) -> str | None:
+	"""What a variant switches on, as a Lua number: a comparison there is 1 or
+	0, where Lua's `true` equals no number (26.1882)."""
+	source = variant.discriminant or ""
+	text = _over_fields(struct, source, base, extra=extra,
+	                    tree=parsed(source) if source else None)
+	return f"(({text}) and 1 or 0)" \
+		if text is not None and is_truth(parsed(source)) else text
+
+
 def _variant(resolved: ResolvedSchema, struct: ResolvedStruct,
 		placement: Placement, seek: list[str]) -> list[str]:
 	"""The arm the discriminant selects, and only that one.
@@ -7983,8 +7994,7 @@ def _variant(resolved: ResolvedSchema, struct: ResolvedStruct,
 	# member after it was placed there (26.803).
 	# `switch (remaining)` (26.1125): the bytes from the variant, where the
 	# seek below leaves `at`, to the end of the frame.
-	held = _over_fields(struct, placement.discriminant or "", "0",
-	                    extra=RUN_EXTRA)
+	held = _switched(struct, placement, "0", RUN_EXTRA)
 	if held is None:
 		return _uncomputable(placement.path,
 		                     _unreadable(struct, placement.discriminant))

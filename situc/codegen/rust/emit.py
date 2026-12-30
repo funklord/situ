@@ -45,7 +45,7 @@ from situc.layout import (
 	BITS_PER_BYTE, Arm, IndexTable, Placement, TagPart, TlvGrammar, ValueRule,
 )
 from situc.names import (
-	with_sums, UnknownName, expand_calls, guard_divisions, over_fields,
+	is_truth, parsed, with_sums, UnknownName, expand_calls, guard_divisions, over_fields,
 	render_delimiter, rust_spelling, unwrap_parens,
 )
 from situc.propagate import Resolved
@@ -7045,6 +7045,8 @@ class Emitter:
 			extra = {**(extra or {}), "remaining":
 			         f"situ_rt::remaining(self.bytes.len(), {start})"}
 		text = self._rule_text(struct, source, extra)
+		if is_truth(parsed(source)):
+			text = f"u32::from({text})"
 		# A struct literal ends an `if`'s condition at its brace.
 		return re.sub(r"(\w+ \{ bytes: .*?unwrap_or\(&\[\]\) \})(?=\.)",
 		              r"(\1)", text)

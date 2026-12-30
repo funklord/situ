@@ -45,7 +45,8 @@ from situc.layout import (
 	BITS_PER_BYTE, Arm, IndexTable, Placement, TagPart, TlvGrammar, ValueRule,
 )
 from situc.names import (
-	UnknownName, expand_calls, over_fields, python_spelling, with_sums,
+	UnknownName, expand_calls, is_truth, over_fields, parsed, python_spelling,
+	with_sums,
 	render_delimiter, translate_operators,
 )
 from situc.propagate import Resolved
@@ -7586,7 +7587,9 @@ class Emitter:
 			start = start.replace("self.", f"{held}.")
 			extra = {**(extra or {}),
 			         "remaining": f"max(0, {held}._len - ({start}))"}
-		return self._over_fields(struct, source, held, bounded, extra)
+		text = self._over_fields(struct, source, held, bounded, extra)
+		# `a > b == 1` is a chain in Python, asking `b == 1` too (26.1882).
+		return f"int({text})" if is_truth(parsed(source)) else text
 
 	def _remaining_from(self, struct: ResolvedStruct,
 			placement: Placement) -> dict[str, str] | None:

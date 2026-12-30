@@ -17,6 +17,9 @@ of every file: regenerate when you take one.
 - A size, a count or a placement reads a value a member's struct names:
   `u8 x[h.length]` over `let u16 length = ihl * 4`. It was refused as not in
   scope, and in a placement a traceback. (26.1880)
+- A variant switches on an expression, `switch (flags & 3)`, on a `let` or on
+  a comparison, where it took a field alone. PicoLisp does not read one yet and
+  says so. (26.1882)
 - `[since = N]` may stand on a run, a struct, a run of structs, a varint and a
   number in text, where it was refused for all but one scalar. An older
   message has no bytes of it and its accessors answer VERSION; what cannot be

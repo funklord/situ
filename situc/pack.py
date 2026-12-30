@@ -45,6 +45,7 @@ from situc.layout import (BITS_PER_BYTE, Placement, TlvGrammar, ValueRule,
 from situc.types import lookup
 from situc.relation import Refused as RelationRefused
 from situc.relation import plan as plan_relation
+from situc.names import parsed
 from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.wellformed import _encoding_source
 
@@ -4132,12 +4133,12 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 			else None
 		selects = chose[0] if chose is not None and len(chose) == 2 \
 			and not chose[1] else None
-		if selects is None and chose is not None:
+		reads = parsed(placement.discriminant) \
+			if placement.discriminant and selects is None \
+			and placement.discriminant != "remaining" else None
+		if reads is not None and (chose is not None or not isinstance(
+				reads, (ast.NameRef, ast.Access))):
 			selects = PROGRAM_SELECTS | len(program.code)
-			root, *rest = (placement.discriminant or "").split(".")
-			reads: ast.Expr = ast.NameRef(placement.span, root)
-			for further in rest:
-				reads = ast.Access(placement.span, reads, further)
 			program.compile(reads, lambda p: resolve_path(p, owner), consts,
 			                enum_members)
 			program.emit(Op.END)

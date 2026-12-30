@@ -12,6 +12,8 @@ import functools
 import re
 from collections.abc import Callable
 
+from situc import ast
+
 
 def render_delimiter(delim: bytes) -> str:
 	"""A delimiter as a reader of the generated code would write it.
@@ -179,6 +181,38 @@ CALL_ARITY = {"min": 2, "max": 2, "align_up": 2, "popcount": 1,
 #: What a bitwise subexpression may hold and still be read whole: its reads,
 #: constants, and the operators that cannot pass the widest of them (26.1652).
 _BITWISE = ("&", "|", "^", ">>")
+
+
+@functools.cache
+def parsed(source: str) -> ast.Expr:
+	"""An expression a layout carries as source, as the tree it was."""
+	from situc.diagnostics import Source
+	from situc.parser import Parser
+	return Parser(Source("<expression>", source)).parse_expr()
+
+
+def grouped(source: str, text: str) -> str:
+	"""What `source` was rendered as, whole beside an `==`: in C that binds
+	tighter than `|`, `&` and `&&` (26.1882). A path stands as it is."""
+	if re.fullmatch(r"[\w.]+", source):
+		return text
+	depth = 0
+	for at, one in enumerate(text):
+		depth += (one == "(") - (one == ")")
+		if depth == 0 and at < len(text) - 1:
+			return f"({text})"
+	return text
+
+
+#: The operators whose answer is yes or no.
+TRUTH = ("==", "!=", "<", "<=", ">", ">=", "&&", "||")
+
+
+def is_truth(expr: ast.Expr) -> bool:
+	"""Whether `expr` is a comparison or joins some: 1 or 0 as a number, and
+	in Rust a `bool` (26.1882)."""
+	return isinstance(expr, ast.Binary) and expr.op in TRUTH \
+		or isinstance(expr, ast.Unary) and expr.op == "!"
 
 
 def guard_divisions(source: str) -> str:

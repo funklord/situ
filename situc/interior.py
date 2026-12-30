@@ -29,6 +29,7 @@ from situc import ast, traverse
 from situc.diagnostics import SituError, error
 from situc.invariant import paths_in
 from situc.layout import Placement, solve
+from situc.names import parsed
 from situc.resolve import ResolvedSchema, ResolvedStruct, resolve
 
 
@@ -262,7 +263,8 @@ def measured_arms(struct: ResolvedStruct, region: Placement,
 		variant = entry.placement
 		if variant.kind != "variant" \
 				or variant.path != f"{region.path}.{variant.name}" \
-				or (variant.discriminant or "").split(".")[0] in within:
+				or any(one.split(".")[0] in within for one in paths_in(
+					parsed(variant.discriminant or "0"))):
 			continue
 		for _, member in traverse.arm_members(struct, variant):
 			inner = structs.get(member.type_name or "") \

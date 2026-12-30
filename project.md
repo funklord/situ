@@ -2876,6 +2876,11 @@ selected arm, so unless all arms are the same size the variant makes everything
 after it dynamic -- which the advisor will point out, along with the padding
 cost of equalizing them.
 
+**It may switch on arithmetic over what was read**: `switch (flags & 3)`,
+`switch (kind >> 4)`, a `let`, or a comparison, which is 1 or 0. The value is
+held to 0..2^31-1 at every step, so that all readers compute the same, and
+a case the expression can never be is refused (26.1882).
+
 **A variant may state its size**: `variant body[length] switch (kind)` is
 `length` bytes whichever arm is there -- the Remaining Length of MQTT 3.1.1, 2.2.3.
 Each arm is read within those bytes, so a `remaining` inside one ends where
@@ -10868,6 +10873,38 @@ UPDATE announces routes is what its length leaves after two regions.
 Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
+
+### 26.1882 A variant switches on an expression
+
+Status:  settled 2026-12-30
+Decides: switch-on-an-expression
+
+A variant switched on a field, a parameter or `remaining`, so a format whose
+shape is two bits of a flags byte needed those bits split into members, or a
+struct taking the expression as a parameter (26.1782, 46 of Kaitai's structs).
+Every generator already put the discriminant through what renders a size, and
+the image already held a program for one inside a nested struct (26.184).
+
+What it may be: fields, `let`s and parameters, `+ - * / % & | ^ << >>` whose
+every step stays in 0..2^31-1, and a comparison, or some joined, as the whole
+of it. Rust computes in `usize`, Python without a width and C in 32 bits or
+64, so a step outside that range is where they would part; `&`, `|`, `^` and
+`>>` over fields of any width stay inside their operands. A comparison inside
+arithmetic is refused: it is a `bool` in Rust and in Lua. At the end of one,
+C read `a << 1 | b & 1 == 1` by its own precedence, so C and C++ group the
+expression; Python read `a > b == 1` as a chain and Rust would not compile it, so both make
+a number of it first.
+
+Three questions compared the discriminant with a field's name, and an
+expression would have passed each in silence: whether it reads a `[secret]`,
+whether a sealed region holds what it reads, and whether a setter moves what
+follows, and so takes the message. C's `required` guarded a named field's
+bytes only. All four ask about each field the expression names.
+
+A case it can never be, `case 7:` of `k & 3`, is refused; gcc refused it in the
+C. PicoLisp writes no arm for such a variant and says that in the output.
+`import-ksy` keeps the struct it makes there: said directly, a spec imported
+again would name its members otherwise and read nothing more.
 
 ### 26.1881 C asks no region for a number
 

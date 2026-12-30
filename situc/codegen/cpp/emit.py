@@ -52,7 +52,7 @@ from situc.layout import (
 	BITS_PER_BYTE, Arm, IndexTable, Placement, TagPart, TlvGrammar, ValueRule,
 )
 from situc.names import (
-	with_sums, UnknownName, c_spelling, cpp_spelling, expand_calls, over_fields, render_delimiter,
+	with_sums, UnknownName, c_spelling, cpp_spelling, expand_calls, grouped, over_fields, render_delimiter,
 	wide_shifts,
 )
 from situc.propagate import Resolved
@@ -5351,7 +5351,7 @@ class Emitter:
 			assert start is not None, variant.path
 			extra = {**(extra or {}), "remaining":
 			         f"situ_remaining_u32(raw_.limit, {start})"}
-		text = self._over_fields(struct, source, bounded, extra)
+		text = grouped(source, self._over_fields(struct, source, bounded, extra))
 		if not traverse.signed_discriminant(struct, variant):
 			return text
 		return f"static_cast<std::int64_t>({text})"

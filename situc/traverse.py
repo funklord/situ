@@ -1571,7 +1571,10 @@ def invalidating_members(
 			if other.discriminant and not other.is_fixed_size \
 					and (len(other.arm_widths) > 1
 					     or not (other.sized_by or other.size_expr)):
-				named.add(other.discriminant)
+				if re.fullmatch(r"[\w.]+", other.discriminant):
+					named.add(other.discriminant)
+				else:				# an expression's fields (26.1882)
+					sources.append(other.discriminant)
 			# Whether the run goes on is asked of each element, so the
 			# field the condition reads belongs to the element's setters.
 			element = structs.get(other.type_name or "")
@@ -1712,7 +1715,7 @@ def length_readable_from(struct: ResolvedStruct, placement: Placement,
 			or placement.kind == "variant" \
 			or (placement.type_name in structs and not counted):
 		return None
-	return _fields_end(struct, str(source), constants)
+	return fields_end(struct, str(source), constants)
 
 
 def _region_readable_from(struct: ResolvedStruct, region: Placement,
@@ -1790,7 +1793,7 @@ def discriminant_readable_from(struct: ResolvedStruct, placement: Placement,
 	# then twelve plus the length for eight, a need it could have stated
 	# once `length` arrived (26.1492).
 	if placement.size_expr is not None:
-		return _fields_end(struct, placement.size_expr, constants)
+		return fields_end(struct, placement.size_expr, constants)
 	# Every expression measuring the variant, not the discriminant alone:
 	# flac's arms are sized by `length`, which ends three bytes past the
 	# type, and guarding on the type let the arm's framing read `length`
@@ -1798,7 +1801,7 @@ def discriminant_readable_from(struct: ResolvedStruct, placement: Placement,
 	# run of the sweep.
 	end = 0
 	for source in _sources_read(struct, placement):
-		reach = _fields_end(struct, source, constants)
+		reach = fields_end(struct, source, constants)
 		if reach is None:
 			return None
 		end = max(end, reach)
@@ -1833,7 +1836,7 @@ def peeked_at_the_cursor(struct: ResolvedStruct,
 	return -(-held.scalar.bits // BITS_PER_BYTE)
 
 
-def _fields_end(struct: ResolvedStruct, source: str,
+def fields_end(struct: ResolvedStruct, source: str,
 		constants: Container[str]) -> int | None:
 	"""Where the last byte an expression reads ends, if it reads only
 	scalars at static offsets and calls nothing that reads a run.
@@ -8435,7 +8438,8 @@ def let_split(decl: "ast.StructDecl", let: "ast.Let",
 		if entry is not None and entry.vector.get(Axis.MUTATE).base \
 				not in ("InPlaceFixed", "InPlaceSlack"):
 			return None
-		if any(other.kind == "variant" and other.discriminant == name
+		if any(other.kind == "variant"
+		       and _names_a_field(other.discriminant or "", name)
 		       for other in struct.layout.placements):
 			return None
 		# Nor one whose write moves a later member -- `invalidating_members`,

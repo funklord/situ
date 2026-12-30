@@ -16,7 +16,8 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 
 from situc import ast
-from situc.invariant import negative_value
+from situc.invariant import negative_value, paths_in
+from situc.names import parsed
 from situc.capability import Axis, Value, Vector, meet_all
 from situc.diagnostics import SituError, error
 from situc.layout import (BITS_PER_BYTE, Placement, SchemaLayout,
@@ -809,9 +810,11 @@ def _check_secret_is_not_layout_bearing(decl: ast.StructDecl,
 		# the second thing 14.6 forbids, in the bullet after the one about
 		# layout, and no attribute removes it. `[equalize]` fixes the
 		# extent and cannot fix this.
-		if placement.discriminant in secret:
+		chosen_by = next((one for one in paths_in(parsed(
+			placement.discriminant or "0")) if one in secret), None)
+		if chosen_by is not None:
 			_refuse_secret_layout(
-				placement, placement.discriminant, "selects an arm using",
+				placement, chosen_by, "selects an arm using",
 				"reading an arm compares the discriminant, so the accessor "
 				"branches on secret material -- a timing and cache channel "
 				"whatever the arms are shaped like"

@@ -287,6 +287,37 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		("x len=3 first=161", "y len=2 first=177", "z 7", "validate 0")),
 	# C asked the region `s.m1.m2` for a value, `a.m1.m2` being a number that a
 	# size reads, and did not compile (26.1881).
+	# A variant switched on a field and nothing else (26.1882).
+	"a switch on some bits of a field": (
+		"struct s { u8 k; variant v switch ((k >> 2) & 3) {"
+		" case 1: u8 q; case 2: u32 w; default: u16 r; } u8 z; }",
+		"s", "f5aa07", ("v_q ok=1 value=170", "z 7", "validate 0")),
+	"a switch on a named value, and no arm for it": (
+		"struct s { u8 k; let u8 m = k & 7; variant v switch (m) {"
+		" case 1: u8 q; case 2: u32 w; default: error; } u8 z; }",
+		"s", "0a0102030407", ("v_w ok=1 value=16909060", "z 7", "validate 0")),
+	"a switch on arithmetic behind a run": (
+		"struct h { u8 n; u8 o; } struct s { h a; u8 p[a.n];"
+		" variant v switch (a.n + a.o) { case 3: u8 b[a.n]; case 4: h c;"
+		" default: u16 r; } u8 z; }",
+		"s", "0201aabbccdd07", ("v_b ok=1 len=2", "z 7", "validate 0")),
+	"a switch on a comparison": (
+		"struct s { u8 a; u8 b; variant v switch (a + 1 > b) {"
+		" case 1: u8 q; default: u16 r; } u8 z; }",
+		"s", "0505aa07", ("v_q ok=1 value=170", "z 7", "validate 0")),
+	"a switch on a quotient, and on a shift": (
+		"struct s { u8 a; u4 b; u4 c; variant v switch (a / (b + 1)) {"
+		" case 5: u8 q; default: u16 r; } variant w switch (1 << c) {"
+		" case 1: u8 x; default: u16 y; } u8 z; }",
+		"s", "0500aabb07", ("v_q ok=1 value=170", "w_x ok=1 value=187",
+		                    "z 7", "validate 0")),
+	"a switch on what binds looser than its comparison": (
+		"struct s { u4 a; u4 b; variant v switch (a << 1 | b & 1) {"
+		" case 1: u8 q; case 2: u16 r; default: u8 o; }"
+		" variant w switch (a > 1 && !(b == 2)) { case 1: u8 x;"
+		" default: u16 y; } u8 z; }",
+		"s", "20aabb07", ("v_o ok=1 value=170", "w_x ok=1 value=187", "z 7",
+		                  "validate 0")),
 	"a region whose path is a number elsewhere": (
 		"struct h [version = v] { u8 v; u8 m2; u8 late[m2] [since = 2]; }"
 		" struct a { h m1; authenticated m2 { u8 b; u8 c[m1.m2]; }"

@@ -163,9 +163,13 @@ def _schema(choose: random.Random) -> str:
 					f"u8 c{field}[remaining]",
 					f"{use(choose.choice(names))} c{field}"])
 				size = choose.choice(["", "", f"[{number()}]"])
+				step = choose.choice(
+					["", "", "", " & 3", " >> 1", " % 4", " > 1", " + 1 == 2"])
+				chosen, truth = number() + step, step[-3:] in ("> 1", "= 2")
 				members.append(
-					f"variant {field}{size} switch ({number()}) {{ case 1: "
-					f"{use(choose.choice(names))} a{field}; case 2: "
+					f"variant {field}{size} switch ({chosen}) {{ case 1: "
+					f"{use(choose.choice(names))} a{field}; case "
+					f"{0 if truth else 2}: "
 					f"{scalar()} b{field}; default: {last}; }}")
 			elif kind == 17:
 				run = choose.choice(["", "", "[2]", f"[{number()}]"])

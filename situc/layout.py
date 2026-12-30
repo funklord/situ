@@ -26,6 +26,7 @@ from situc.diagnostics import SituError, Span, error
 from situc.expr import (Env, Interval, Relations, build_env, evaluate,
                         interval_of, relational_floor, scalar_interval)
 from situc.invariant import paths_in
+from situc.names import is_truth
 from situc.types import (BITS_PER_DIGIT, literal_bytes, NUMERIC_BOUNDS, ScalarKind,
                          ScalarType, lookup)
 
@@ -3095,6 +3096,71 @@ class Solver:
 				notes = ["the variant switches on a byte-run enum (26.1468)"])
 		return int.from_bytes(held, "big")
 
+	def check_switched_on(self, variant: ast.Variant, state: Walk) -> None:
+		"""An expression selects as a field does, where every reader computes
+		it alike: over whole numbers read already, no step of it below zero
+		or past 31 bits, which is where the languages part (26.1882)."""
+		env = self.result.env.with_layout(
+			self.result.lookup, self.result.explain).with_fields(state.fields)
+
+		def held(expr: ast.Expr, truth: bool = False) -> None:
+			below = is_truth(expr) and (isinstance(expr, ast.Unary)
+			                            or expr.op in ("&&", "||"))	# type: ignore[attr-defined]
+			if is_truth(expr) and not truth:
+				raise error(
+					f"variant `{variant.name}` cannot switch on this",
+					expr.span,
+					label = "a comparison is no number to compute with",
+					notes = ["`switch (a > b)` is 1 or 0 by itself"])
+			if isinstance(expr, ast.Binary):
+				held(expr.left, below)
+				held(expr.right, below)
+			elif isinstance(expr, ast.Unary):
+				held(expr.operand, below)
+			elif not isinstance(expr, (ast.NameRef, ast.Access,
+			                           ast.IntLiteral)):
+				raise error(
+					f"variant `{variant.name}` cannot switch on this",
+					expr.span,
+					label = "not arithmetic over fields read before it")
+			got = interval_of(expr, env)
+			most = (1 << 31) - 1
+			if got.lo_known and got.lo >= 0 and (
+					got.hi is not None and got.hi <= most
+					or isinstance(expr, (ast.NameRef, ast.Access))
+					or isinstance(expr, ast.Binary)
+					and expr.op in ("&", "|", "^", ">>")):
+				return
+			raise error(
+				f"variant `{variant.name}` switches on what may be below zero "
+				"or past 31 bits",
+				expr.span,
+				label = f"this is {got.render()}",
+				notes = ["bound the fields with `[max = N]`, or mask what is "
+				         "read, `(flags >> 28) & 7`: past there the languages "
+				         "compute otherwise (26.1882)"])
+
+		held(variant.discriminant, truth = True)
+		reach = interval_of(variant.discriminant, env)
+		mask  = None
+		if isinstance(variant.discriminant, ast.Binary) \
+				and variant.discriminant.op == "&":
+			mask = next((side.value for side in (
+				variant.discriminant.left, variant.discriminant.right)
+				if isinstance(side, ast.IntLiteral)), None)
+		if is_truth(variant.discriminant):
+			mask = 1
+		for arm in variant.arms:
+			if arm.value is None:
+				continue
+			value = int(evaluate(arm.value, self.result.env))
+			if value < reach.lo or reach.hi is not None and value > reach.hi \
+					or mask is not None and value & ~mask:
+				raise error(
+					f"variant `{variant.name}` has a case its switch never is",
+					arm.value.span,
+					label = f"{value} is not a value of the expression")
+
 	def check_discriminant(self, variant: ast.Variant, state: Walk) -> None:
 		"""The discriminant must be parsed strictly before the variant.
 
@@ -3109,11 +3175,7 @@ class Solver:
 		if path is None and isinstance(variant.discriminant, ast.Remaining):
 			return
 		if path is None:
-			raise error(
-				f"variant `{variant.name}` needs a field as its discriminant",
-				variant.discriminant.span,
-				label = "expected a name such as `kind` or `hdr.type`",
-			)
+			return self.check_switched_on(variant, state)
 
 		held_by = state.byte_runs.get(path) if path is not None else None
 		if held_by is not None:

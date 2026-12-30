@@ -22,7 +22,9 @@ import pytest
 from situc import ast
 from situc.cli import main
 from situc.diagnostics import SituError
+from situc.layout import solve
 from situc.parser import parse_text
+from situc.resolve import resolve
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNTIME = ROOT / "runtime"
@@ -250,3 +252,23 @@ def test_a_value_that_fits_is_substituted_as_written() -> None:
 	run = parsed.structs()[0].members[-1]
 	assert isinstance(run, ast.Field)
 	assert "&" in repr(run.array) and "255" not in repr(run.array)
+
+
+@pytest.mark.parametrize("fields, chosen, why", [
+	("i8 k;", "k + 3", "below zero or past 31 bits"),
+	("u32 k;", "k * 2", "below zero or past 31 bits"),
+	("u8 k [secret];", "k & 1", "the secret field `k`"),
+	("u8 k;", "k & 6", "a case its switch never is"),
+	("u8 k;", "(k > 1) + 1", "no number to compute with"),
+	("u8 k;", "min(k, 3)", "not arithmetic over fields"),
+	("u8 k;", "later & 1", "not in scope"),
+])
+def test_what_a_variant_may_not_switch_on(fields: str, chosen: str,
+		why: str) -> None:
+	with pytest.raises(SituError) as refused:
+		schema = parse_text(
+			f"target buffer;\nendian big;\nstruct s {{ {fields} variant v"
+			f" switch ({chosen}) {{ case 1: u8 q; default: u16 r; }}"
+			" u8 later; }\n", path="s.situ")
+		resolve(schema, solve(schema))
+	assert why in refused.value.diagnostic.render()

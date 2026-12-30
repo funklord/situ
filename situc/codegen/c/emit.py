@@ -51,7 +51,7 @@ from situc.layout import (
 	expansion_is_closed_form,
 )
 from situc.names import (UnknownName, c_spelling, expand_calls, with_sums,
-                         over_fields, render_delimiter, wide_shifts)
+                         grouped, over_fields, render_delimiter, wide_shifts)
 from situc.propagate import Resolved
 from situc.invariant import derived as derived_by
 from situc.invariant import expression as invariant_expression
@@ -6510,7 +6510,8 @@ class Emitter:
 				start = start.replace("(view)", f"({held})")
 			extra = {**(extra or {}), "remaining":
 			         f"situ_remaining_u32({held}.limit, {start})"}
-		text = self._over_fields(struct, source, held, bounded, extra)
+		text = grouped(source, self._over_fields(struct, source, held, bounded,
+		                                         extra))
 		if not traverse.signed_discriminant(struct, variant):
 			return text
 		return f"(int64_t)({text})"
@@ -9104,6 +9105,13 @@ class Emitter:
 			        // BITS_PER_BYTE
 			if reach > max(peek_floor(struct), established):
 				disc = f"(have >= {reach}u ? {disc} : 0u)"
+		elif held is None:
+			# An expression, whole when the last field it reads is (26.1882).
+			whole = traverse.fields_end(struct, placement.discriminant or "",
+			                            self.resolved.layout.env.consts)
+			if whole is not None \
+					and whole > max(peek_floor(struct), established):
+				disc = f"(have >= {whole}u ? {disc} : 0u)"
 		# Guarded where the discriminant ends rather than where the
 		# variant begins: the arm is chosen from it, and an arm with no
 		# bytes yet answers its floor (26.946).
