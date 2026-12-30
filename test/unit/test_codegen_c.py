@@ -2164,8 +2164,8 @@ def test_the_decline_note_calls_a_codec_a_codec_and_nothing_else() -> None:
 		}
 		u16 after;
 	}
-	""", preamble="codec c { expansion = ratio_bounded(2, 1);"
-	     " seekable = none; }\n")
+	""", preamble=PREAMBLE + "codec c {"
+	     " expansion = ratio_bounded(2, 1); seekable = none; }\n")
 
 	assert "No accessor for `after`" in variant
 	assert "codec `variant`" not in variant
