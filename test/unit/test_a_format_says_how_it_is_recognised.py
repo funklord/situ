@@ -172,6 +172,41 @@ def test_what_the_first_tier_cannot_read_is_refused(body: str,
 		_formats(HEAD + f"identify png(f: head) {{ {body} }}")
 
 
+#: A file in the byte order its first two bytes say, as TIFF is.
+EITHER_ORDER = PREAMBLE + """
+endian_marker order : u16 { little = 0x4949, big = 0x4D4D, }
+struct tiffish [endian = from(order)] {
+	endian_marker order;
+	u16 version [must_eq = 42];
+	u8  depth   [max = 32];
+}
+"""
+
+
+@pytest.mark.parametrize("head,level", [
+	(b"II\x2a\x00\x08", "certain"),
+	(b"MM\x00\x2a\x08", "certain"),
+	(b"MM\x00\x2a\x40", "no"),
+	(b"IM\x00\x2a\x08", "possible"),
+])
+def test_a_byte_order_marker_is_either_of_its_values(head: bytes,
+		level: str) -> None:
+	assert _level(EITHER_ORDER + """
+identify tiffish(f: tiffish) { sufficient f.order; required f.depth; }
+""", head, "a") == level
+
+
+@pytest.mark.parametrize("evidence", [
+	"f.version", "f.version == 42", "f.version != 0", "f"])
+def test_a_number_in_the_order_the_file_says_is_refused(
+		evidence: str) -> None:
+	"""It was read as big-endian, so a little-endian file was judged to be
+	of another format (26.1920)."""
+	with pytest.raises(SituError, match="in the byte order `order` says"):
+		_formats(EITHER_ORDER
+		         + f"identify tiffish(f: tiffish) {{ sufficient {evidence}; }}")
+
+
 def test_an_offset_past_a_variable_run_is_refused() -> None:
 	source = PREAMBLE + """
 struct h { u8 n [max = 8]; u8 name[n]; u8 version [max = 3]; }

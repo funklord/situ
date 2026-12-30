@@ -10889,6 +10889,20 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1920 An `identify` item asks no number whose byte order the file decides
+
+Status:  settled 2026-12-30
+
+`identify` read every member not declared little-endian as big-endian, one under `[endian =
+from(order)]` among them: a TIFF-shaped schema with `sufficient f.version` called an `MM`
+file certain and an `II` file no. 1.22 does the same. A test reads fixed bytes in one order,
+so such a number, and one in the machine's own order, is refused now, naming the marker.
+
+The marker itself states two byte runs, which is what such a file is known by, and was
+refused as stating nothing. `sufficient f.byte_order` takes either: `example/gettext`.
+A test over two members at once, so that 42 is asked in the order the marker says, would be
+a construct of its own and was not needed.
+
 ### 26.1918 A named constant divides and masks as its number does
 
 Status:  settled 2026-12-31

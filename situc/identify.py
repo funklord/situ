@@ -225,10 +225,12 @@ def _path(expr: ast.Expr) -> str | None:
 
 class _Compiler:
 	def __init__(self, decl: ast.Identify, resolved: ResolvedSchema,
-			enums: dict[str, ast.EnumDecl]) -> None:
+			enums: dict[str, ast.EnumDecl],
+			markers: dict[str, ast.EndianMarkerDecl]) -> None:
 		self.decl     = decl
 		self.resolved = resolved
 		self.enums    = enums
+		self.markers  = markers
 		self.entries: dict[str, Placement] = {}
 		if decl.param is None:
 			return
@@ -278,6 +280,20 @@ class _Compiler:
 			raise self.refuse(f"`{path}` is of no fixed size", where)
 		return place.offset_bits // 8, place.size_bits // 8
 
+	def big(self, place: Placement, width: int, path: str,
+			where: ast.Node) -> bool:
+		"""Whether the number is big-endian. A test reads one order, so a
+		member whose order the file or the machine decides has no answer
+		here; it was read as big-endian, and a little-endian file was
+		judged another format's (26.1920)."""
+		if width > 1 and (place.marker is not None
+		                  or place.endian is ast.Endian.NATIVE):
+			said = (f"`{place.marker}`" if place.marker is not None
+			        else "the machine")
+			raise self.refuse(f"`{path}` is in the byte order {said} says, "
+			                  "and a test reads one order", where)
+		return place.endian is not ast.Endian.LITTLE
+
 	def _int(self, expr: ast.Expr | None, where: ast.Node) -> int:
 		if isinstance(expr, ast.IntLiteral):
 			return expr.value
@@ -291,13 +307,20 @@ class _Compiler:
 		if place.scalar is None and place.pinned_runs is None:
 			return tests
 		offset, width = self.fixed(place, path, where)
-		big = place.endian is not ast.Endian.LITTLE
+		if place.kind == "marker":
+			# Its values are compared as the bytes stand (8.3), which is
+			# what a file in one order or the other starts with.
+			marker = self.markers[place.type_name]
+			return [Test(offset, width, runs=tuple(
+				self._int(value, where).to_bytes(width, "big")
+				for value in (marker.little, marker.big)))]
 		if place.pinned_runs is not None:
 			tests.append(Test(offset, width, runs=place.pinned_runs))
 		enum = self.enums.get(place.type_name)
 		if (enum is not None and place.pinned_runs is None
 				and enum.effective_default is ast.EnumDefault.ERROR):
 			values = self.resolved.layout.env.enums.get(enum.name, {})
+			big = self.big(place, width, path, where)
 			tests.append(Test(offset, width, runs=tuple(
 				value.to_bytes(width, "big" if big else "little")
 				for value in values.values())))
@@ -309,9 +332,11 @@ class _Compiler:
 				                  runs=(value.value.encode("latin-1"),)))
 			else:
 				number = self._int(value, where)
+				big = self.big(place, width, path, where)
 				tests.append(Test(offset, width, low=number, high=number,
 				                  big=big))
 		if ("min" in said or "max" in said) and width <= 8:
+			big = self.big(place, width, path, where)
 			tests.append(Test(
 				offset, width, big=big,
 				low=self._int(said["min"].value, where) if "min" in said
@@ -333,7 +358,8 @@ class _Compiler:
 				tests += self.own(nested, inner, where)
 		if not tests:
 			raise self.refuse(f"`{path}` states nothing to check: no "
-			                  "preamble, `must_eq`, closed enum or bound",
+			                  "preamble, `must_eq`, closed enum, bound or "
+			                  "`endian_marker`",
 			                  where)
 		return tests
 
@@ -344,7 +370,6 @@ class _Compiler:
 			                  where)
 		place = self.placement(path, where)
 		offset, width = self.fixed(place, path, where)
-		big = place.endian is not ast.Endian.LITTLE
 		right = expr.right
 		if isinstance(right, ast.NameRef):
 			byte_arms = self.resolved.layout.env.byte_enums.get(
@@ -369,6 +394,7 @@ class _Compiler:
 		if width > 8:
 			raise self.refuse(f"`{path}` is {width} bytes, wider than a "
 			                  "number this tier compares", where)
+		big = self.big(place, width, path, where)
 		if value < 0 or (value == 0 and expr.op == "<"):
 			raise self.refuse(f"`{path}` is unsigned here, and "
 			                  f"`{expr.op} {value}` could never hold", where)
@@ -424,6 +450,7 @@ def recognisers(schema: ast.Schema, resolved: ResolvedSchema
 	first item the first tier cannot read."""
 	enums = {decl.name: decl for decl in schema.decls
 	         if isinstance(decl, ast.EnumDecl)}
+	markers = {decl.name: decl for decl in schema.markers()}
 	file = any(isinstance(decl, ast.TargetDirective)
 	           and decl.kind is ast.TargetKind.FILE for decl in schema.decls)
 	for decl in schema.identifies():
@@ -432,7 +459,7 @@ def recognisers(schema: ast.Schema, resolved: ResolvedSchema
 			            "is not `target file`", decl.span, label="here",
 			            notes=["a file format is more than a buffer: say "
 			                   "`target file;` (26.175, 26.1124)"])
-	return [_Compiler(decl, resolved, enums).compile()
+	return [_Compiler(decl, resolved, enums, markers).compile()
 	        for decl in schema.identifies()]
 
 
