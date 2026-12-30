@@ -10872,6 +10872,16 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1888 A call's argument may hold a struct in braces
+
+Status:  settled 2026-12-30
+
+`rec(k = head.n >> 1) m;`, where `head` takes an argument and `n` stands
+behind something variable, was Rust that did not compile. A shift, a quotient
+and a rounding are calls until each language spells them, and the arguments of
+a call were parted at each comma outside brackets: `S { bytes: .., arg_k: 2 }`,
+which Rust reads `n` through, has one in braces. Drawn, seed 17317.
+
 ### 26.1887 A struct's vector is met once for each kind of member
 
 Status:  settled 2026-12-30

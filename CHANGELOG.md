@@ -15,6 +15,8 @@ of every file: regenerate when you take one.
 - **A member behind a variant with a run of records in an arm has its
   accessors**, `u8 tail[m]` behind `case 1: r x[n]`: no language placed one.
   `validate` took a message whose `tail` runs past its end. (26.1877)
+- Rust: a length or an argument that divides or shifts a field of a nested
+  struct with a `parameter` compiles. (26.1888)
 
 ### The compiler's own tools
 

@@ -630,15 +630,19 @@ def lua_spelling(name: str, args: list[str]) -> str:
 
 
 def _arguments(source: str, start: int) -> tuple[list[str] | None, int | None]:
-	"""The comma-separated arguments of a call whose `(` is at `start - 1`."""
+	"""The comma-separated arguments of a call whose `(` is at `start - 1`.
+
+	Braces too: Rust reads a nested struct that takes an argument through
+	`S { bytes: .., arg_k: 2 }`, and the comma in it cut the call short
+	(26.1888)."""
 	depth = 1
 	args: list[str] = []
 	piece = start
 	for index in range(start, len(source)):
 		char = source[index]
-		if char in "([":
+		if char in "([{":
 			depth += 1
-		elif char in ")]":
+		elif char in ")]}":
 			depth -= 1
 			if depth == 0:
 				args.append(source[piece:index].strip())

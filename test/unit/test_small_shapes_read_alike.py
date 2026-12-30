@@ -323,6 +323,10 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" struct a { h m1; authenticated m2 { u8 b; u8 c[m1.m2]; }"
 		" tag u8 t[2] covers(m2); } struct s { a m1; u8 rest[remaining]; }",
 		"s", "0102aab1b2c1c2dd", ("rest len=1 first=221", "validate 0")),
+	"a quotient of a field a struct with an argument holds": (
+		"struct r { parameter u8 k [stream]; u8 w; u8 zz[k]; u8 n; }"
+		" struct s { r(k = 2) a; r(k = a.n >> 1) b; u8 c[a.n / 2]; u8 z; }",
+		"s", "0102030405aa06bbccddee", ("z 238", "validate 0")),
 	"a varint in a placed struct, one struct down": (
 		"varint_type num { encoding = leb128; max_bits = 32; }"
 		" struct b { u8 a; num m; u8 n; } struct a { u8 k; b held at k; }"
