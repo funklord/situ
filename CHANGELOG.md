@@ -200,6 +200,8 @@ of every file: regenerate when you take one.
 
 ### The dissector
 
+- What a struct held in another places past its own bytes, `at place from inner`, is read in
+  the message; it was called cut short. (26.1921)
 - A `[min]`, `[max]` or `[must_eq]` on a float is checked, wherever it stands.
   (26.1843)
 - An arm's member and one placed by `at` are held to their values, enum and

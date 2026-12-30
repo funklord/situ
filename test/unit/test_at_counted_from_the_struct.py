@@ -83,3 +83,50 @@ def test_the_place_is_said_as_it_is_written(tmp_path: Path) -> None:
 	schema.write_text(SCHEMA)
 	assert main(["dump-ast", "--format", "source", str(schema)]) == 0
 	assert main(["wire", str(schema)]) == 0
+
+
+#: `inner` ends after its first byte or before what it places: carried as a
+#: member, placed, in a run, and in an arm.
+CARRIED = """target buffer;
+endian big;
+struct nothing { }
+struct leaf { u8 v; }
+struct inner {
+	u8 place;
+	variant body switch (place) {
+		case 0:  nothing none;
+		default: leaf some at place from inner;
+	}
+}
+struct always { u8 place; leaf t at place * 1 from always; u8 z; }
+struct plain  { u8 a; inner one; u8 rest[remaining]; }
+struct placed { u8 to; always one at to; }
+struct listed { u8 n; always run[n]; }
+"""
+
+
+@pytest.mark.parametrize("struct, message, shown", [
+	("inner",  "0300ff07", ["7"]),
+	("plain",  "090300ff07", ["7"]),
+	("plain",  "0905ffff", []),
+	("placed", "02ff05ffffffff08", ["8"]),
+	("listed", "0207ff04ffffff0708", ["8", "7"]),
+])
+def test_the_dissector_reads_past_a_carried_struct(tmp_path: Path, struct: str,
+		message: str, shown: list[str]) -> None:
+	"""A struct carried in another is handed no more than its own bytes, and
+	what it places may lie past them: the readers find it in the message,
+	and Wireshark said it was cut short (26.1921)."""
+	from situc.dissector import generate
+	from situc.layout import solve
+	from situc.parser import parse_text
+	from situc.resolve import resolve
+	from test_dissector import LUA, read_back
+	if LUA is None:
+		pytest.skip("no Lua interpreter")
+	parsed = parse_text(CARRIED)
+	lua    = tmp_path / "carried.lua"
+	lua.write_text(generate(parsed, resolve(parsed, solve(parsed)), "carried"),
+	               encoding = "ascii")
+	_, rows = read_back(lua, struct, bytes.fromhex(message))
+	assert [value for field, _, _, value in rows if field == "leaf.v"] == shown, rows

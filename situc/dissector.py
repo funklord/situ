@@ -271,7 +271,8 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema,
 		                 expr_to_source(when.expr))
 		       for name, held in _MESSAGES.items() for when in held) \
 		or not _UNROOTED and any(entry.placement.located is not None
-		       and not entry.placement.located_from_self
+		       and (not entry.placement.located_from_self
+		            or _is_carried(resolved, struct))
 		       or entry.placement.index_table is not None
 		       and entry.placement.index_table.base == "message"
 		       for struct in resolved.structs.values()
@@ -5418,12 +5419,21 @@ def _located_body(resolved: ResolvedSchema, struct: ResolvedStruct,
 			        " which this dissector cannot read"]
 		return _in_message(resolved, struct, placement, field, name, where)
 
-	# Counted from this struct, whose bytes are this dissector's `tvb`: a
-	# constant is an offset in it as it stands (26.1600).
+	def from_here(where: str) -> list[str]:
+		"""Counted from this struct, whose bytes are this dissector's `tvb`
+		where it is the message: a struct carried in another is handed no
+		more than its own, and the place may lie past them (26.1921)."""
+		if _ROOTED and _is_carried(resolved, struct):
+			told = where if re.fullmatch(r"\w+(\([^()]*\))?", where) \
+				else f"({where})"
+			return _in_message(resolved, struct, placement, field, name,
+			                   f"tvb:offset() - situ_root.base + {told}")
+		return _located_lines(resolved, struct, placement, field, name, where)
+
+	# A constant is an offset in it as it stands (26.1600).
 	if placement.located_from_self \
 			and isinstance(placement.located_ast, ast.IntLiteral):
-		return _located_lines(resolved, struct, placement, field, name,
-		                      str(placement.located_ast.value))
+		return from_here(str(placement.located_ast.value))
 
 	def otherwise(why: str) -> list[str]:
 		"""The place as an expression over the struct's fields, as any
@@ -5437,7 +5447,7 @@ def _located_body(resolved: ResolvedSchema, struct: ResolvedStruct,
 		if not placement.located_from_self and _ROOTED:
 			return _in_message(resolved, struct, placement, field, name,
 			                   where)
-		return _located_lines(resolved, struct, placement, field, name, where)
+		return from_here(where)
 
 	if driver is None or driver.offset_bits is None \
 			or driver.offset_bits % BITS_PER_BYTE \
@@ -5460,7 +5470,16 @@ def _located_body(resolved: ResolvedSchema, struct: ResolvedStruct,
 	# only where it is the outermost (26.1612).
 	if not placement.located_from_self and _ROOTED:
 		return _in_message(resolved, struct, placement, field, name, where)
-	return _located_lines(resolved, struct, placement, field, name, where)
+	return from_here(where)
+
+
+def _is_carried(resolved: ResolvedSchema, struct: ResolvedStruct) -> bool:
+	"""Whether some struct has this one as a member, a run or an arm, or
+	holds it in a run's bytes."""
+	return any(entry.placement.type_name == struct.name
+	           or traverse.holds_of(entry.placement) == struct.name
+	           for held in resolved.structs.values()
+	           for entry in held.entries)
 
 
 def _in_message(resolved: ResolvedSchema, struct: ResolvedStruct,

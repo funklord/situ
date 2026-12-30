@@ -10889,6 +10889,20 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1921 Wireshark reads what a carried struct places past its own bytes
+
+Status:  settled 2026-12-30
+
+`leaf t at place from inner` counts from `inner`, and 26.1600 gave the dissector nothing to
+do for it, "its buffer being the struct's". It is, and where `inner` is a member of another
+struct that buffer ends with `inner`, while the place may lie past it: an OpenType `script`
+of four bytes places its language system at 14. The four languages and the walkers read it
+in the message; Wireshark said it was cut short, or showed nothing. In 1.22 too.
+
+It is read in the message the outermost dissector records, from where the struct starts
+there, as a place counted from a holder is (26.1610). A struct nobody carries keeps its
+buffer, which is the message.
+
 ### 26.1920 An `identify` item asks no number whose byte order the file decides
 
 Status:  settled 2026-12-30
