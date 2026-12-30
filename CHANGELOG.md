@@ -188,6 +188,7 @@ of every file: regenerate when you take one.
 
 - Compiling a schema of many structs, or reading it for `verify`, takes from
   half to a seventh of the time. (26.1887)
+- Compiling a schema of many structs takes half the time. (26.1891)
 
 ### The dissector
 

@@ -11299,6 +11299,16 @@ Kaitai fails where situ reads 0. An index into an ancestor's run, 40 of the
 
 A `[secret]` field of an element decides no layout either: 26.1883 asks of it
 by the element's path.
+### 26.1891 The meet of two capability vectors is built in one pass
+
+Status:  settled 2026-12-30
+
+A schema of a hundred structs, `example/opentype`, took 14 seconds to build, a quarter of
+them in `Vector.meet`: one axis at a time through `with_value`, which copies the vector and
+compares again what the meet had just compared. Built at once, and with one shared value for
+each axis at its strongest, the build takes half of that. The generated code of every
+language is the same to the byte.
+
 ### 26.1890 A cycle through a placed member is measured from either end
 
 Status:  settled 2026-12-30
