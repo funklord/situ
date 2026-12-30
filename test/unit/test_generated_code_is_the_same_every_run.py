@@ -20,15 +20,20 @@ from pathlib import Path
 
 from every_schema import ROOT
 
-#: One process per seed, so each has its own salt; in-process, since a
-#: process per schema and target costs ten times as long.
+#: The processes each seed's schemas are dealt to. One took over 20 minutes
+#: on a machine running 26 shards beside it.
+PARTS = 4
+
+#: Few processes per seed, each with its salt; in-process, since a process
+#: per schema and target costs ten times as long.
 DRIVER = r"""
 import contextlib, io, sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 from situc.cli import main
 out = Path(sys.argv[2])
-for schema in sorted(Path(sys.argv[1], "example").glob("*/*.situ")):
+part, parts = map(int, sys.argv[3:])
+for schema in sorted(Path(sys.argv[1], "example").glob("*/*.situ"))[part::parts]:
 	for target in ("c", "cpp", "rust", "python"):
 		with contextlib.redirect_stdout(io.StringIO()), \
 				contextlib.redirect_stderr(io.StringIO()):
@@ -49,10 +54,11 @@ def test_every_target_writes_the_same_bytes_under_any_hash_seed(
 		tmp_path: Path) -> None:
 	seeds = ("1", "2")
 	runs = [subprocess.Popen(
-		[sys.executable, "-c", DRIVER, str(ROOT), str(tmp_path / seed)],
+		[sys.executable, "-c", DRIVER, str(ROOT), str(tmp_path / seed),
+		 str(part), str(PARTS)],
 		env={**os.environ, "PYTHONHASHSEED": seed},
 		stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-		for seed in seeds]
+		for seed in seeds for part in range(PARTS)]
 	for run in runs:
 		_, err = run.communicate(timeout=1200)
 		assert run.returncode == 0, err.decode(errors="replace")[-2000:]
