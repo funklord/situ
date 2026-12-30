@@ -10897,6 +10897,10 @@ size and vector the same. What is left is spread over the rows of the table
 and the copying of nested members. Generating the Python that `verify` runs
 took as long again, half of that compiling a pattern of every name a struct has
 for each expression: the pattern holds the names the expression may hold.
+C took 41 seconds more, most of it asking whether a struct has an extent and a
+`required`, which is answered by writing them. The answer was kept with all
+that was being written at the time, 30,744 times for 69 structs, and is kept
+with what of that the struct leads to: 18 seconds.
 
 ### 26.1886 C reads no varint for nobody below a placed struct
 

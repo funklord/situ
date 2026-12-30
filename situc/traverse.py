@@ -2263,12 +2263,15 @@ def one_group_each(groups: list[tuple[str, list[str]]]
 	"""A refusal's groups, each name once: a carried member's variant and
 	its arm are both the member (26.1792), and a member has one id."""
 	kept: list[tuple[str, list[str]]] = []
+	where: dict[str, int] = {}
 	for name, lines in groups:
-		at = next((index for index, (held, _) in enumerate(kept)
-		           if name and held == name), None)
+		at = where.get(name) if name else None
 		if at is None:
+			where[name] = len(kept)
 			kept.append((name, lines))
 			continue
+		for gone, _ in kept[at + 1:]:
+			where.pop(gone, None)
 		joined = [line for _, held in kept[at:] for line in held]
 		kept[at:] = [(name, joined + lines)]
 	return kept
@@ -2371,7 +2374,7 @@ def may_be_empty(structs: dict[str, "ResolvedStruct"], name: str,
 	tell -- the struct reached again, a run that may hold nothing -- it says
 	yes, the answer that leaves the walk as it was.
 	"""
-	back = _leading_back(structs, name, seen) if name in structs else seen
+	back = leading_back(structs, name, seen) if name in structs else seen
 	return _remembered(structs, "empty", name, False,
 	                   lambda: _may_be_empty(structs, name, back), back)
 
@@ -4443,7 +4446,7 @@ def must_be_terminated(placement: "Placement") -> bool:
 #: struct, they enumerated every path: cbor's items reach each other through
 #: four arms, and its C header took 114 s, nearly all of it here. An inner
 #: question's answer depends on the path that reached it, so it is kept by
-#: the part of that path it can lead back to (`_leading_back`): none, outside
+#: the part of that path it can lead back to (`leading_back`): none, outside
 #: a cycle. And only for the table last asked about, so a language server
 #: re-resolving on every edit holds one.
 _Answer = TypeVar("_Answer")
@@ -4451,7 +4454,7 @@ _answers: dict[str, object] = {"structs": None, "count": -1}
 _answered: dict[tuple[str, str, bool, frozenset[str]], object] = {}
 
 
-def _leading_back(structs: dict[str, ResolvedStruct], name: str,
+def leading_back(structs: dict[str, ResolvedStruct], name: str,
 		seen: frozenset[str]) -> frozenset[str]:
 	"""The structs of `seen` that `name` can reach, itself among them.
 
@@ -4492,7 +4495,7 @@ def ends_in_the_frame(structs: dict[str, ResolvedStruct],
 	and a walked sum would stop short at a cut element and hide it.
 	"""
 	if structs.get(struct.name) is struct:
-		back = _leading_back(structs, struct.name, seen)
+		back = leading_back(structs, struct.name, seen)
 		return _remembered(structs, "ends", struct.name, always,
 		                   lambda: _ends_in_the_frame(structs, struct,
 		                                              back, always), back)
@@ -4575,7 +4578,7 @@ def has_computable_extent(structs: dict[str, ResolvedStruct],
 	so an element of the cycle measures whatever the cycle measures.
 	"""
 	if structs.get(struct.name) is struct:
-		back = _leading_back(structs, struct.name, seen)
+		back = leading_back(structs, struct.name, seen)
 		return _remembered(structs, "extent", struct.name, False,
 		                   lambda: _has_computable_extent(structs, struct,
 		                                                  back), back)
@@ -6444,7 +6447,7 @@ def frameable(structs: dict[str, ResolvedStruct], struct: ResolvedStruct,
 	the record-run half of it written out four times.
 	"""
 	if structs.get(struct.name) is struct:
-		back = _leading_back(structs, struct.name, seen)
+		back = leading_back(structs, struct.name, seen)
 		return _remembered(structs, "frameable", struct.name, False,
 		                   lambda: _frameable(structs, struct, back), back)
 	return _frameable(structs, struct, seen)
@@ -8025,6 +8028,13 @@ def framed_inside(struct: ResolvedStruct, placement: Placement) -> bool:
 		and a_variant_chosen_inside(struct, frame)
 
 
+@once
+def _region_variants(struct: ResolvedStruct) -> dict[str, Placement]:
+	"""The variants directly in the struct's sealed regions, by path."""
+	return {held.path: held for held in struct.layout.placements
+	        if held.kind == "variant" and in_a_region(struct, held)}
+
+
 def arm_of(struct: ResolvedStruct,
 		placement: Placement) -> tuple[Placement, Arm] | None:
 	"""The variant this member is an arm of, and which arm, or None.
@@ -8052,9 +8062,7 @@ def arm_of(struct: ResolvedStruct,
 	# the discriminant chose (26.760).
 	if variant is None:
 		parent = placement.path.rsplit(".", 1)[0]
-		variant = next((held for held in struct.layout.placements
-		                if held.kind == "variant" and held.path == parent
-		                and in_a_region(struct, held)), None)
+		variant = _region_variants(struct).get(parent)
 	if variant is None or variant.discriminant is None:
 		return None
 

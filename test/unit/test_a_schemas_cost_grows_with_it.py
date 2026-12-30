@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 from situc import traverse
+from situc.codegen.c.emit import Emitter, generate
 from situc.diagnostics import SituError
 from situc.layout import solve
 from situc.parser import parse_text
@@ -85,6 +86,24 @@ def test_twice_the_variants_is_not_five_times_the_work(target: str,
 	assert many < 3.6 * few, f"{few} calls for 15 variants, {many} for 30"
 
 
+def test_c_writes_required_once_to_say_there_is_one(
+		monkeypatch: pytest.MonkeyPatch) -> None:
+	"""In a schema that holds no cycle, whatever path led to the struct:
+	hull's manifest asked 30744 times of 69 (26.1887)."""
+	asked: dict[str, int] = {}
+	written = Emitter._renders_required
+
+	def counted(self: Emitter, struct: ResolvedStruct) -> bool:
+		asked[struct.name] = asked.get(struct.name, 0) + 1
+		return written(self, struct)
+
+	monkeypatch.setattr(Emitter, "_renders_required", counted)
+	schema = parse_text(_arms(5) + "struct s { u8 n; t5 a[n]; u8 e; }\n")
+	generate(schema, resolve(schema, solve(schema)), "grown")
+	assert len(asked) > 4
+	assert set(asked.values()) == {1}, asked
+
+
 def _graph(choose: random.Random) -> str:
 	"""Structs holding each other at random, round in circles included."""
 	many = choose.randint(2, 6)
@@ -134,7 +153,7 @@ def test_what_is_kept_is_what_the_whole_path_says(
 			continue		# no message ends it: refused, rightly
 		trimmed = _answers(kept)
 		with monkeypatch.context() as patch:
-			patch.setattr(traverse, "_leading_back",
+			patch.setattr(traverse, "leading_back",
 			              lambda structs, name, seen: seen)
 			whole = _answers(resolve(schema, solve(schema)).structs)
 		assert trimmed == whole, _graph(random.Random(seed))

@@ -299,6 +299,8 @@ def c_name(path: str) -> str:
 	flattened = (_CARRIED.sub("", path)
 	                 .replace("::", "_").replace(".", "_")
 	                 .replace("[]", "").replace("<", "").replace(">", ""))
+	if flattened.isascii() and flattened.isidentifier():
+		return flattened
 	return "".join(character if character.isalnum() or character == "_" else "_"
 	               for character in flattened)
 

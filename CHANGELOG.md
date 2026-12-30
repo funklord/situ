@@ -20,8 +20,8 @@ of every file: regenerate when you take one.
 
 ### The compiler's own tools
 
-- Generating from a struct of thousands of members, as `verify` does, takes
-  half the time. (26.1887)
+- Generating Python from a struct of thousands of members, as `verify` does,
+  or C from many, takes half the time. (26.1887)
 
 ## Since 1.22
 

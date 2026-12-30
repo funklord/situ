@@ -7505,10 +7505,15 @@ class Emitter:
 
 		Each arm of a cycle asks it of every other, and CBOR's eighteen
 		structs were rendered 38520 times to write their header once
-		(26.1406). Kept with what is in flight, where a cycle is cut.
+		(26.1406). Kept with what is in flight, where a cycle is cut -- of
+		that, what this struct leads to: with all of it, hull's manifest asked
+		30744 times for 69 structs that hold no cycle (26.1887).
 		"""
-		key = (question, struct.name, frozenset(self._in_extent),
-		       frozenset(self._in_required))
+		extents, required = (
+			traverse.leading_back(self.resolved.structs, struct.name,
+			                      frozenset(flight))
+			for flight in (self._in_extent, self._in_required))
+		key = (question, struct.name, extents, required)
 		if key not in self._answered:
 			self._answered[key] = ask()
 		return self._answered[key]
