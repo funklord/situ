@@ -27,6 +27,8 @@ of every file: regenerate when you take one.
   struct with a field of that name it read the nested one. (26.1884)
 - PicoLisp: what follows a variant of one width is read behind it also where
   the message chooses no arm, as in the other languages. (26.1885)
+- C: a varint in a struct placed by `at`, held one struct further down,
+  compiles. (26.1886)
 - `[since = N]` may stand on a run, a struct, a run of structs, a varint and a
   number in text, where it was refused for all but one scalar. An older
   message has no bytes of it and its accessors answer VERSION; what cannot be

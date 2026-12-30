@@ -323,6 +323,11 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" struct a { h m1; authenticated m2 { u8 b; u8 c[m1.m2]; }"
 		" tag u8 t[2] covers(m2); } struct s { a m1; u8 rest[remaining]; }",
 		"s", "0102aab1b2c1c2dd", ("rest len=1 first=221", "validate 0")),
+	"a varint in a placed struct, one struct down": (
+		"varint_type num { encoding = leb128; max_bits = 32; }"
+		" struct b { u8 a; num m; u8 n; } struct a { u8 k; b held at k; }"
+		" struct s { a h; u8 z; }",
+		"s", "01aa0307", ("z 170", "validate 0")),
 	"a place by a nested struct's value": (
 		"struct a { u8 k; let u8 m = k & 3; }"
 		" struct s { a h; u8 p[3]; u8 x at h.m; }",

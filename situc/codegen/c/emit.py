@@ -15111,6 +15111,12 @@ class Emitter:
 			if held.varint is None and (held.scalar is None
 			                            or local not in self._named()):
 				continue
+			# Nor below a struct placed by `at`, whose view wants the message:
+			# an expression may not name what is in one (26.1886).
+			if any(one.placement.located is not None
+			       and held.path.startswith(f"{one.placement.path}.")
+			       for one in struct.entries):
+				continue
 			ctype = "int64_t" if _reads_signed(held) else "uint64_t"
 			steps = local.split(".")[1:]
 			which = ("value" if held.varint is not None

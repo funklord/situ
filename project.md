@@ -10875,6 +10875,16 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1886 C reads no varint for nobody below a placed struct
+
+Status:  settled 2026-12-30
+
+`struct a { u8 k; b m at k; }` held in another struct, `b` having a varint: C
+wrote the reader an expression would use for it, and that reader called the
+view of `m` without the message it takes, so the header did not compile. An
+expression may not name what is in a struct placed by `at`, so nothing would
+have called it, and it is not written. Drawn, seed 16326.
+
 ### 26.1885 PicoLisp: a variant of one width has it for no arm too
 
 Status:  settled 2026-12-30
