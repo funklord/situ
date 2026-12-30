@@ -1464,7 +1464,7 @@ def _round_trip_check(suite: Suite, resolved: ResolvedSchema,
 
 	if entry.vector.get(Axis.MUTATE).base != "InPlaceFixed":
 		return
-	if placement.covered_by or placement.marker is not None:
+	if placement.covered_by:
 		return		# a covered write takes the message; checked separately
 
 	# A field that decides where a later member starts is checked too

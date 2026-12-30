@@ -188,6 +188,8 @@ of every file: regenerate when you take one.
 
 - Compiling a schema of many structs, or reading it for `verify`, takes from
   half to a seventh of the time. (26.1887)
+- C: `gen-checks` writes and reads back a member whose byte order an `endian_marker` says, as
+  the other languages' suites did. (26.1922)
 - `identify` takes an `endian_marker` as evidence, either of its values, and refuses a number
   whose byte order the file or the machine decides. It read one as big-endian, so a
   little-endian file was called another format. (26.1920)

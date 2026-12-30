@@ -10889,6 +10889,18 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1922 C's checks write a member in the byte order the message says
+
+Status:  settled 2026-12-30
+
+`gen-checks` in C declined to round-trip a member under `[endian = from(marker)]`, with the
+covered ones and their reason, "takes the message; checked separately". It takes a view as
+any other does and nothing else checked it: `example/gettext`'s suite held 7 checks in C and
+13 in C++, and TIFF's 11 has 15 now. The condition is gone.
+
+The byte order itself is not asked, in any language: the values written are the ends of the
+type, alike in both orders. The vectors ask it.
+
 ### 26.1921 Wireshark reads what a carried struct places past its own bytes
 
 Status:  settled 2026-12-30

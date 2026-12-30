@@ -317,6 +317,37 @@ def test_a_swapped_byte_order_is_caught(tmp_path: Path) -> None:
 	assert "decodes_a_known_encoding" in result.stdout
 
 
+#: A member in the byte order the message says, a setter of its own to each.
+EITHER_ORDER = """
+endian_marker order : u16 { little = 0x4949, big = 0x4D4D, }
+struct s [endian = from(order)] {
+	endian_marker order;
+	u16 n;
+	u32 at;
+}
+"""
+
+
+@pytest.mark.skipif(HOST_CC is None, reason="no host compiler")
+def test_a_setter_in_the_order_the_message_says_is_checked(
+		tmp_path: Path) -> None:
+	"""C++, Rust and Python wrote such a member and read it back, and C's
+	suite declined it, saying it was checked elsewhere (26.1922)."""
+	good = tmp_path / "good"
+	bad  = tmp_path / "bad"
+	good.mkdir()
+	bad.mkdir()
+	result = build(good, EITHER_ORDER)
+	assert result.returncode == 0, result.stdout
+	assert "check_s_at_round_trips_in_place" in result.stdout
+
+	result = build(bad, EITHER_ORDER,
+		corrupt=("situ_put_be32(situ_base(view) + 4u",
+		         "situ_put_be32(situ_base(view) + 3u"))
+	assert result.returncode != 0, "a misplaced setter went unnoticed"
+	assert "s_at_round_trips_in_place" in result.stdout
+
+
 @pytest.mark.skipif(HOST_CC is None, reason="no host compiler")
 def test_a_nested_struct_placed_wrong_is_caught(tmp_path: Path) -> None:
 	"""A nested struct's interior is checked against its own base, not its parent's.
