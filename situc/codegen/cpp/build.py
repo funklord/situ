@@ -1537,7 +1537,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		struct = unit.struct
 		held   = class_name(struct)
 		parts  = list(unit.parts)
-		name   = f"{held}_{c_name(unit.suffix)}" if unit.suffix else held
+		name   = f"{held}_{c_name(unit.ending)}" if unit.suffix else held
 		length = "" if struct.layout.is_fixed_size else " situ_at,"
 		for part in parts:
 			if part.role == CHOSEN:

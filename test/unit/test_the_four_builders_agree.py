@@ -163,7 +163,8 @@ def _combinations(units: list[Unit]) -> list[Unit]:
 		tried = (itertools.product(*(part.arms for part in chosen))
 		         if count <= ALL_COMBINATIONS else _covering(chosen))
 		found.extend(Picked(unit.struct, unit.parts, unit.suffix,
-		                    tuple(zip(chosen, arms))) for arms in tried)
+		                    unit.ending, tuple(zip(chosen, arms)))
+		             for arms in tried)
 	return found
 
 
@@ -503,7 +504,7 @@ def _cpp_driver(stem: str, cases: list[tuple[Unit, Given]]) -> str:
 		values = _called(unit, spelt, arm_value)
 		held = class_name(unit.struct)
 		if unit.suffix:
-			held = f"{held}_{c_name(unit.suffix)}"
+			held = f"{held}_{c_name(unit.ending)}"
 		seal = ["noseal", "nullptr"] if _seals([(unit, given)]) else []
 		seal = [*(f"std::array<std::uint8_t, {len(one)}>"
 		          f"{{{', '.join(map(str, one))}}}.data()"
@@ -559,7 +560,7 @@ def _rust_driver(stem: str, cases: list[tuple[Unit, Given]]) -> str:
 		values = _called(unit, spelt, arm_value)
 		name = _ident(unit.struct.name).removeprefix("r#")
 		if unit.suffix:
-			name = f"{name}_{_ident(unit.suffix).removeprefix('r#')}"
+			name = f"{name}_{_ident(unit.ending).removeprefix('r#')}"
 		seal = (["&mut |_s: &mut situ_rt::Sealing<'_>| true"]
 		        if _seals([(unit, given)]) else [])
 		seal = [*(f"&[{', '.join(f'{byte}u8' for byte in one)}]"
@@ -597,7 +598,7 @@ def _build_one(module: object, base: object, unit: Unit,
 	buf  = bytearray(ROOM)
 	name = py_name(unit.struct.name)
 	if unit.suffix:
-		name = f"{name}_{py_name(unit.suffix)}"
+		name = f"{name}_{py_name(unit.ending)}"
 	try:
 		wrote = getattr(module, f"build_{name}")(buf, *values)
 	except base.SituError:		# type: ignore[attr-defined]

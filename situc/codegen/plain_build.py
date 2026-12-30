@@ -9,7 +9,7 @@ step. Each language's builder asks here and emits its own code.
 from __future__ import annotations
 
 from situc import traverse
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from situc import ast
 from situc.codegen.c.build import (ARG, BETWEEN, ROOM, counts_by_walk, FRAMED, INDEXED, INSIDE, LOCATED, SEALED, SEALTAG, MARKER, ARMTAG, BITS, CHOSEN, ENDED, LITERAL, NESTED,
@@ -216,12 +216,15 @@ class Unit:
 
 	C writes a builder per arm, the arm being chosen by which one you call,
 	so the discriminant is the builder's to write and cannot disagree with
-	the body. `suffix` is that arm's name and empty for a plain struct.
+	the body. `suffix` is that arm's name and empty for a plain struct;
+	`ending` is what the builder's name ends in for it, which differs where
+	another builder has that name.
 	"""
 
 	struct: ResolvedStruct
 	parts: tuple[Part, ...]
 	suffix: str = ""
+	ending: str = ""
 
 
 def units(resolved: ResolvedSchema, shape: Shape) -> list[Unit]:
@@ -241,7 +244,27 @@ def units(resolved: ResolvedSchema, shape: Shape) -> list[Unit]:
 			planned = parts(struct, shape, case)
 			if planned is not None:
 				found.append(Unit(struct, tuple(planned), arm_name(case)))
-	return found
+	return _told_apart(found)
+
+
+def _told_apart(found: list[Unit]) -> list[Unit]:
+	"""Name each arm's builder as nothing else is named.
+
+	`coverage`'s arm `glyphs` and a struct `coverage_glyphs` were both built
+	by `coverage_glyphs`: C++ and Rust refused the second, and Python let it
+	replace the first (26.1924). The struct keeps the name it was given and
+	the arm's takes an underscore, as a local that collides does."""
+	taken = {unit.struct.name for unit in found if not unit.suffix}
+	named = []
+	for unit in found:
+		if unit.suffix:
+			ending = unit.suffix
+			while f"{unit.struct.name}_{ending}" in taken:
+				ending += "_"
+			taken.add(f"{unit.struct.name}_{ending}")
+			unit = replace(unit, ending=ending)
+		named.append(unit)
+	return named
 
 
 def plain(resolved: ResolvedSchema, shape: Shape) -> list[ResolvedStruct]:

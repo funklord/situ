@@ -1344,7 +1344,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		parts  = list(unit.parts)
 		name   = _ident(struct.name).removeprefix("r#")
 		if unit.suffix:
-			name = f"{name}_{_ident(unit.suffix).removeprefix('r#')}"
+			name = f"{name}_{_ident(unit.ending).removeprefix('r#')}"
 		for part in parts:
 			if part.role == CHOSEN:
 				lines.extend(_arm_values(struct, part))

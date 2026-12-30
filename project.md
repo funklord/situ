@@ -10889,6 +10889,19 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1924 An arm's builder takes no name a struct's builder has
+
+Status:  settled 2026-12-30
+
+In C++, Rust and Python a builder is named after its struct, and one of an arm after both:
+`coverage`'s arm `glyphs` is `coverage_glyphs`, which is also what a struct `coverage_glyphs`
+is built by. C++ and Rust refused the file; in Python the second definition replaced the
+first without a word. C's names differ (`coverage_build_glyphs`). 1.22 too.
+
+The struct keeps the name it was given and the arm's builder takes an underscore, as a local
+that collides does. Naming the three as C does was the other way, and renames every arm's
+builder anybody calls.
+
 ### 26.1923 OpenType, TZif and gettext's catalogue join the corpus
 
 Status:  settled 2026-12-30

@@ -1364,7 +1364,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		struct = unit.struct
 		held   = py_name(struct.name)
 		parts  = list(unit.parts)
-		name   = f"{held}_{py_name(unit.suffix)}" if unit.suffix else held
+		name   = f"{held}_{py_name(unit.ending)}" if unit.suffix else held
 		for part in parts:
 			if part.role == CHOSEN:
 				lines.extend(_arm_values(struct, part))

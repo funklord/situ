@@ -188,6 +188,8 @@ of every file: regenerate when you take one.
 
 - Compiling a schema of many structs, or reading it for `verify`, takes from
   half to a seventh of the time. (26.1887)
+- C++, Rust, Python: the builder of an arm is told apart from a struct of the same joined name
+  by an underscore. It was a second definition, which Python let replace the first. (26.1924)
 - C: `gen-checks` writes and reads back a member whose byte order an `endian_marker` says, as
   the other languages' suites did. (26.1922)
 - `identify` takes an `endian_marker` as evidence, either of its values, and refuses a number
