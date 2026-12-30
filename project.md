@@ -10909,6 +10909,10 @@ there cannot say it: a read past the frame ends a program, so `(k < n) *
 field` refused where the languages answer 0, and no opcode reads a number by an
 offset without a member there. An older walker refuses the opcode by name.
 
+`import-ksy` lets an index into a run of the same type through, and says that
+Kaitai fails where situ reads 0. An index into an ancestor's run, 40 of the
+50, is not sayable still: a parameter hands a number down, not a run.
+
 ### 26.1888 A call's argument may hold a struct in braces
 
 Status:  settled 2026-12-30

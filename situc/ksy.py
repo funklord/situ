@@ -73,10 +73,13 @@ scalars -- checked against a full YAML parser over the whole gallery.
 
 from __future__ import annotations
 
+import contextlib
 import re
 from dataclasses import dataclass, field
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any
+
+from situc.names import ELEMENT_TOKEN, with_elements
 
 __all__ = ["KsyError", "load_yaml", "translate"]
 
@@ -586,6 +589,14 @@ def _without_complements(text: str) -> str:
 	return text
 
 
+def _without_elements(text: str) -> tuple[str, list[str]]:
+	"""Situ text with each element of a run it reads as 0, and those; an
+	index reads numbers alone, or situ refuses it."""
+	read: list[str] = []
+	out, _ = with_elements(text, lambda one, _index: read.append(one))
+	return re.sub(rf"\b{ELEMENT_TOKEN}[0-9]+", "0", out), read
+
+
 #: Kaitai's built-in methods and properties, which read like members.
 _METHODS = frozenset({
 	"length", "size", "to_i", "to_s", "reverse", "first", "last", "min",
@@ -829,7 +840,23 @@ class _Expr:
 			width = self.scope.width_of(token)
 		while self._peek() in (".", "["):
 			if self._take()[1] == "[":
-				raise _Loss("an index into a run")
+				if len(parts) != 1 or self.until \
+						or token not in self.scope.runs():
+					raise _Loss("an index into a run")
+				# One element of a run of this struct (26.1895), which
+				# situ refuses by name where it cannot multiply to it.
+				which = _unwrapped(self._binary(0))
+				if self._take()[1] != "]":
+					raise _Loss("an index without its `]`")
+				said = (f"reads element `{which}` of `{parts[0]}`, 0 where "
+				        "there is none, where Kaitai fails")
+				if said not in self.scope.importer.state.notes:
+					self.scope.importer.state.notes.append(said)
+				struct = self.scope.runs()[token]
+				if struct is None and parts[0] in self.scope.signed():
+					self.scope.signed().add(f"{parts[0]}[{which}]")
+				parts, width = [f"{parts[0]}[{which}]"], 0
+				continue
 			attribute = self._take()[1]
 			if attribute == "_sizeof":
 				if self._peek() in (".", "[") or not parts:
@@ -852,7 +879,11 @@ class _Expr:
 					raise _Loss("a run's condition reading a value")
 				return inline
 			parts.append(self.scope.importer.spell(struct, attribute))
+			if "[" in parts[0] and self.scope.reads_signed(struct, attribute):
+				self.scope.signed().add(".".join(parts))
 			struct, width = self.scope.field_of(struct, attribute)
+		if "[" in (parts[0] if parts else "") and struct is not None:
+			raise _Loss("an element of a run that is a struct")
 		if not parts:
 			raise _Loss("`_` alone")
 		if self.until and token != "_":
@@ -977,8 +1008,12 @@ class _Scope:
 	in_let = False
 
 	def __init__(self, importer: "_Importer", kind: _Type,
-	             numbers: bool = False, in_let: bool = False) -> None:
+	             numbers: bool = False, in_let: bool = False,
+	             elements: bool = False) -> None:
 		self.importer = importer
+		#: Whether an element of a run may be read: in a size, a count, a
+		#: place and an argument (26.1895).
+		self.elements = elements
 		self.kind = kind
 		#: An enum's label as its number, for a parameter compared with
 		#: one: situ's parameters are scalars, not enums.
@@ -1000,6 +1035,8 @@ class _Scope:
 		if raw in state.pending:
 			self.importer.write_let(raw, self.kind)
 		if raw in state.inlined:
+			if "[" in state.inlined[raw] and not self.elements:
+				raise _Loss(f"needs `{raw}`, an element of a run")
 			return state.inlined[raw]
 		if raw in state.alias:
 			return state.alias[raw]
@@ -1010,6 +1047,18 @@ class _Scope:
 
 	def type_of(self, raw: str) -> "_Type | None":
 		return self.importer.state.types.get(raw)
+
+	def runs(self) -> "Mapping[str, _Type | None]":
+		"""The runs an element may be read of here, and the struct each is
+		of, None of numbers."""
+		return self.importer.state.runs if self.elements else {}
+
+	@staticmethod
+	def reads_signed(kind: _Type, raw: str) -> bool:
+		"""Whether `raw` of `kind` is a signed integer."""
+		return any(isinstance(one, dict) and str(one.get("id")) == raw
+		           and re.match(r"s[1248]", str(one.get("type")))
+		           for one in kind.spec.get("seq") or [])
 
 	def signed(self) -> set[str]:
 		"""The names read here that may be negative, as written in situ."""
@@ -1144,6 +1193,8 @@ class _State:
 	scalars: list[str] = field(default_factory=list)
 	types: dict[str, _Type] = field(default_factory=dict)
 	widths: dict[str, int] = field(default_factory=dict)
+	#: Counted runs, and the struct each is of, None of numbers.
+	runs: dict[str, _Type | None] = field(default_factory=dict)
 	dropped: set[str] = field(default_factory=set)
 	pending: dict[str, dict[str, Any]] = field(default_factory=dict)
 	ahead: list[str] = field(default_factory=list)
@@ -1745,7 +1796,8 @@ class _Importer:
 		if param.get("-situ-held") == "frame":
 			value = self._size(text, scope)
 		else:
-			expr = _Expr(text, _Scope(self, scope, numbers=True))
+			expr = _Expr(text, _Scope(self, scope, numbers=True,
+			                          elements=True))
 			value = expr.text()
 			if param.get("-situ-held") == "condition" \
 					and value not in expr.truths:
@@ -1814,7 +1866,7 @@ class _Importer:
 		"""A size. Kaitai refuses a negative one when it reads it; situ
 		must know it cannot be, so a difference is held at zero -- which
 		accepts a message Kaitai refuses, and is said."""
-		size = _Expr(text, _Scope(self, scope)).text()
+		size = _Expr(text, _Scope(self, scope, elements=True)).text()
 		if self._may_be_negative(size, scope):
 			self.state.notes.append(f"the size `{text}` may be negative; "
 			                        "held at zero, where Kaitai refuses it")
@@ -1826,7 +1878,10 @@ class _Importer:
 		name read signed -- a signed field, or a `let` that is, here or
 		through a member struct: quake's `header.num_skins` is an `s4`,
 		and as a count situ refused it (26.1359)."""
+		text, read = _without_elements(text)
 		if "-" in _without_complements(text):
+			return True
+		if any(one in self.state.signed for one in read):
 			return True
 		names = set(re.findall(r"[a-z_][a-z0-9_.]*", text))
 		if names & self.state.signed:
@@ -2499,8 +2554,8 @@ class _Importer:
 				self._let_reads(value)
 			except _Loss:
 				self.state.notes.clear()
-				value = _Expr(attr["value"], _Scope(self, kind,
-				                                    numbers=True)).text()
+				value = _Expr(attr["value"], _Scope(self, kind, numbers=True,
+				                                    elements=True)).text()
 				self._numbers(value, kind)
 				self._valued(raw, name, value, kind)
 				return
@@ -2531,6 +2586,7 @@ class _Importer:
 		a float, bytes, a struct."""
 		state = self.state
 		called = {"size", "max", "min"}
+		value, read = _without_elements(value)
 		text = re.sub(r"size\([a-z_][a-z0-9_]*\)", "0", value)
 		for name in re.findall(r"[a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*)*",
 		                       text):
@@ -2569,10 +2625,22 @@ class _Importer:
 			# `tag_enum = tag` over a `tag` switched on the word size.
 			state.armed.add(raw)
 		if len(body) != 1 or body[0].startswith(("variant", "preamble")) \
-				or "repeat" in attr or "if" in attr or "pos" in attr:
+				or "if" in attr or "pos" in attr:
 			return
 		kind_text = attr.get("type")
 		match = _INTEGER.match(str(kind_text))
+		if attr.get("repeat") == "expr":
+			if match:
+				state.runs[raw] = None
+				if match.group(1) == "s":
+					state.signed.add(name)
+			elif isinstance(kind_text, str) and not _plain_kind(kind_text) \
+					and kind_text not in ("str", "strz") \
+					and "size" not in attr:
+				with contextlib.suppress(_Loss):
+					state.runs[raw] = self.resolve_type(kind_text, kind)
+		if "repeat" in attr:
+			return
 		if match or _BITS.match(str(kind_text)):
 			state.scalars.append(name)
 			if match:
@@ -2893,7 +2961,7 @@ class _Importer:
 			raise _Loss("`pos` under a condition", "condition")
 		origin = self._origin(attr, kind)
 		attr = {key: value for key, value in attr.items() if key != "io"}
-		at = _Expr(attr["pos"], _Scope(self, kind)).text()
+		at = _Expr(attr["pos"], _Scope(self, kind, elements=True)).text()
 		self._numbers(at, kind)
 		if re.search(r"\b(max|size)\(", at):
 			raise _Loss(f"`pos: {attr['pos']}`, more than an `at` computes")

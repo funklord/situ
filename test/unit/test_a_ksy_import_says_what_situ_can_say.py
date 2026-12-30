@@ -109,6 +109,31 @@ CASES: list[tuple[str, str, str, tuple[str, ...]]] = [
 	("a string the stream's end cuts", HEAD +
 	 "  - {id: a, type: u1}\n  - {id: s, type: strz, eos-error: false}\n",
 	 "top  cut    01 61 62\n\ts = 6162\ntop  whole  01 61 00\n\ts = 61\n", ()),
+	# -- one element of a run (26.1895) -------------------------------------
+	("a size that is an element", HEAD + "  - {id: k, type: u1}\n"
+	 "  - {id: lens, type: u2, repeat: expr, repeat-expr: 2}\n"
+	 "  - {id: x, size: 'lens[k]'}\n  - {id: z, type: u1}\n",
+	 "top  one  01 09 00 02 00 aa bb 07\n\tx = aabb\n\tz = 7\n",
+	 ("reads element `k` of `lens`, 0 where there is none",)),
+	("a place and a size in a table", HEAD + "  - {id: n, type: u1}\n"
+	 "  - {id: rows, type: row, repeat: expr, repeat-expr: n}\n"
+	 "instances:\n  body: {pos: 'rows[n - 1].ofs', size: 'rows[n - 1].len'}\n"
+	 "types:\n  row: {seq: [{id: ofs, type: u2}, {id: len, type: u1}]}\n",
+	 "top  one  02 00 00 00 07 00 02 aa bb\n\tbody = aabb\n",
+	 ("reads element `n - 1` of `rows`",)),
+	("a count of a signed element, and one by a value", HEAD
+	 + "  - {id: lens, type: s1, repeat: expr, repeat-expr: 2}\n"
+	 "  - {id: x, size: 'lens[0]'}\n  - {id: y, size: 'two + 1'}\n"
+	 "  - {id: z, type: u1}\ninstances:\n  two: {value: 'lens[1]'}\n",
+	 "top  one  01 02 aa b1 b2 b3 07\n\tx = aa\n\ty = b1b2b3\n\tz = 7\n",
+	 ("reads element `0` of `lens`", "may be negative",
+	  "reads element `1`", "may be negative")),
+	("elements of differing sizes", HEAD + "  - {id: n, type: u1}\n"
+	 "  - {id: rows, type: row, repeat: expr, repeat-expr: n}\n"
+	 "  - {id: x, size: 'rows[0].n'}\n"
+	 "types:\n  row: {seq: [{id: n, type: u1}, {id: b, size: n}]}\n",
+	 "top  one  01 01 aa\n\tn = 1\n",
+	 ("situ refuses it: `rows[0].n` reads an element of `rows`",)),
 ]
 
 
