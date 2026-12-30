@@ -22,6 +22,7 @@ from situc.diagnostics import SituError, error
 from situc.layout import (BITS_PER_BYTE, Placement, SchemaLayout,
                           StructLayout, regions_covered_by,
                           transform_covers)
+from situc.names import elements_named
 from situc.propagate import Context, Resolved, apply
 
 
@@ -800,7 +801,10 @@ _PATHS = re.compile(r'"[^"]*"|\'[^\']*\'|((?<![\w.])[A-Za-z_]\w*(?:\.[A-Za-z_]\w
 
 
 def _paths_written(source: str) -> list[str]:
-	return [name for name in _PATHS.findall(source) if name]
+	"""Every path an expression names, an element's field as the map has it:
+	`table[k].key` reads `table[].key` (26.1895)."""
+	return [name for name in _PATHS.findall(source) if name] + [
+		f"{run}[].{path}" for run, path in elements_named(source) if path]
 
 
 def _is_secret(name: str, secret: set[str]) -> bool:

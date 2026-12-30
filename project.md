@@ -10913,6 +10913,9 @@ offset without a member there. An older walker refuses the opcode by name.
 Kaitai fails where situ reads 0. An index into an ancestor's run, 40 of the
 50, is not sayable still: a parameter hands a number down, not a run.
 
+A `[secret]` field of an element decides no layout either: 26.1883 asks of it
+by the element's path.
+
 ### 26.1888 A call's argument may hold a struct in braces
 
 Status:  settled 2026-12-30

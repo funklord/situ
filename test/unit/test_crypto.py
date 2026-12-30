@@ -725,6 +725,14 @@ struct More { u8 more [secret]; Head h; }
 	 "lays itself out by its `n`"),
 	("a parameter's version", "u8 k [secret]; Aged(n = k) b;",
 	 "lays itself out by its `n`"),
+	("a run's element", "u8 k; Head t[4]; u8 b[t[k].key];",
+	 "from the secret field `t[].key`"),
+	("an element deeper", "u8 k; More t[4]; u8 b at t[k].h.key;",
+	 "from the secret field `t[].h.key`"),
+	("an element handed on", "u8 k; Head t[4]; Sized(n = t[k].key) b;",
+	 "the secret field `t[].key`"),
+	("an element's index", "u8 k; Head t[4]; u8 b[t[t[k].key].open];",
+	 "from the secret field `t[].key`"),
 ])
 def test_a_secret_one_struct_down_decides_no_layout(what: str, members: str,
 		said: str) -> None:
@@ -743,6 +751,7 @@ def test_a_secret_version_is_refused() -> None:
 @pytest.mark.parametrize("members", [
 	"Head h; u8 key; u8 b[key];",			# another field of the name
 	"Head h; u8 b[h.open];",
+	"u8 k; Head t[4]; u8 b[t[k].open];",
 	"Sized(n = 3) b; u8 n [secret];",		# its own `n` is not this one
 	"u8 k [secret]; Judged(n = k) b;",		# lays nothing out by it
 ])
