@@ -11299,6 +11299,16 @@ Kaitai fails where situ reads 0. An index into an ancestor's run, 40 of the
 
 A `[secret]` field of an element decides no layout either: 26.1883 asks of it
 by the element's path.
+### 26.1892 A fuzz harness compares a float and does not convert it
+
+Status:  settled 2026-12-30
+
+The C harness gives each value it reads to a sink of `uint64_t`, and cast a float to it.
+Below nought or past 2^64 that is undefined, so UBSan, which the harness is built with,
+stopped at the first negative one and reported a fault the generated accessors do not have.
+It hands on whether the value is above nought: the getter is called and its value read,
+which is all the sink is for. C++ and Rust had it right.
+
 ### 26.1891 The meet of two capability vectors is built in one pass
 
 Status:  settled 2026-12-30

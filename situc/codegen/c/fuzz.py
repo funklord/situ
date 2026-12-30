@@ -454,7 +454,7 @@ def _interior_member(struct: ResolvedStruct, placement: Placement,
 			"",
 			f"{tab}\tsitu_fuzz_sink((uint64_t)n);",
 			f"{tab}\tfor (i = 0u; i < n; i++) {{",
-			f"{tab}\t\tsitu_fuzz_sink((uint64_t){get}({on}, i));",
+			f"{tab}\t\tsitu_fuzz_sink({_word(placement, f'{get}({on}, i)')});",
 			f"{tab}\t}}",
 			f"{tab}}}",
 		]
@@ -467,13 +467,26 @@ def _interior_member(struct: ResolvedStruct, placement: Placement,
 			f"{tab}\tuint32_t i;",
 			"",
 			f"{tab}\tfor (i = 0u; i < {count}; i++) {{",
-			f"{tab}\t\tsitu_fuzz_sink((uint64_t){get}({on}, i));",
+			f"{tab}\t\tsitu_fuzz_sink({_word(placement, f'{get}({on}, i)')});",
 			f"{tab}\t}}",
 			f"{tab}}}",
 		]
 
-	return [f"{tab}situ_fuzz_sink((uint64_t)"
-	        f"{ident(prefix, struct.name, local, 'get')}({on}));"]
+	read = f"{ident(prefix, struct.name, local, 'get')}({on})"
+	return [f"{tab}situ_fuzz_sink({_word(placement, read)});"]
+
+
+def _word(placement: Placement, read: str) -> str:
+	"""What a getter handed back, as the integer the sink takes.
+
+	A float is compared rather than converted: out of a `uint64_t`'s range
+	the conversion is undefined, and UBSan stopped the harness at the first
+	negative one (26.1892).
+	"""
+	scalar = placement.scalar
+	if scalar is not None and scalar.kind is ScalarKind.FLOAT:
+		return f"({read} > 0) ? 1u : 0u"
+	return f"(uint64_t){read}"
 
 
 def _sealed_read(struct: ResolvedStruct, region: Placement,
@@ -662,7 +675,7 @@ def _arm_reads(struct: ResolvedStruct, placement: Placement, prefix: str,
 				"",
 				f"\t\tif ({ident(prefix, struct.name, local, 'get')}"
 				"(view, &held) == SITU_OK) {",
-				"\t\t\tsitu_fuzz_sink((uint64_t)held);",
+				f"\t\t\tsitu_fuzz_sink({_word(member, 'held')});",
 				"\t\t}",
 				"\t}",
 			])
@@ -692,7 +705,7 @@ def _arm_reads(struct: ResolvedStruct, placement: Placement, prefix: str,
 				"",
 				f"\t\t\t\tif ({ident(prefix, struct.name, local, 'get')}"
 				"(view, i, &held) == SITU_OK) {",
-				"\t\t\t\t\tsitu_fuzz_sink((uint64_t)held);",
+				f"\t\t\t\t\tsitu_fuzz_sink({_word(member, 'held')});",
 				"\t\t\t\t}",
 				"\t\t\t}",
 				"\t\t}",
@@ -925,15 +938,16 @@ def _reads(struct: ResolvedStruct, prefix: str,
 				])
 			else:
 				count = macro(prefix, struct.name, local, "COUNT")
+				read  = (f"{ident(prefix, struct.name, local, 'get')}"
+				         "(view, (uint32_t)i)")
 				lines.extend([
 					f"\tfor (size_t i = 0; i < {count}; i++) {{",
-					f"\t\tsitu_fuzz_sink((uint64_t)"
-					f"{ident(prefix, struct.name, local, 'get')}(view, (uint32_t)i));",
+					f"\t\tsitu_fuzz_sink({_word(placement, read)});",
 					"\t}",
 				])
 		elif placement.scalar is not None:
-			lines.append(f"\tsitu_fuzz_sink((uint64_t)"
-			             f"{ident(prefix, struct.name, local, 'get')}(view));")
+			read = f"{ident(prefix, struct.name, local, 'get')}(view)"
+			lines.append(f"\tsitu_fuzz_sink({_word(placement, read)});")
 		elif _has_sub_view(resolved, struct, placement):
 			# A nested struct: take the sub-view, which is itself a bounds check.
 			lines.extend([
@@ -1137,7 +1151,7 @@ def _versioned_read(struct: ResolvedStruct, placement: Placement, local: str,
 		f"\t\t{held} held = 0;",
 		f"\t\tif ({ident(prefix, struct.name, local, 'get')}(view, &held)"
 		" == SITU_OK) {",
-		"\t\t\tsitu_fuzz_sink((uint64_t)held);",
+		f"\t\t\tsitu_fuzz_sink({_word(placement, 'held')});",
 		"\t\t}",
 		"\t}",
 	]
