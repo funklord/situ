@@ -602,6 +602,16 @@ def sum_run(data: memoryview, count: int, width: int, big: bool,
 	return min(total, 0xFFFFFFFF)
 
 
+def element_at(data: memoryview, index: int, count: int, stride: int,
+		first: int, width: int, big: bool, room: int) -> int:
+	"""One element of a run, read by index in what sizes or places a member
+	(26.1895): `situ_element_u64`."""
+	if not 0 <= index < min(count, room // stride):
+		return 0
+	start = index * stride + first
+	return int.from_bytes(data[start:start + width], "big" if big else "little")
+
+
 def advance(at: int, by: int, limit: int) -> int:
 	"""Advance an offset by a length the message chose, and stop at the end.
 

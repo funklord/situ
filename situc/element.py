@@ -1,0 +1,274 @@
+"""One element of a run, read by index in what sizes or places a member.
+
+`u8 a[lens[which]]`, `u8 b[n] at table[which].offset` (26.1895). The parser
+makes such a read an `ast.ELEMENT` call; what it reads, and every reason it
+cannot, is decided here once for the solver, the packer and every backend.
+
+The value is the element's, and 0 where the index is below zero or not below
+the run's count, or where the frame does not hold the element whole.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Iterator, Mapping
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, NoReturn, Protocol
+
+from situc import ast
+from situc.diagnostics import error
+from situc.expr import Interval, scalar_interval
+from situc.types import BITS_PER_BYTE, ScalarKind
+
+if TYPE_CHECKING:
+	from situc.layout import Placement, StructLayout
+
+#: The widest load a reader makes for one value.
+WIDEST = 8
+
+NOTES = ("the run is a counted one of this struct, declared before what reads "
+         "it: `u16 lens[n]; u8 body[lens[k]];`, or of structs of one fixed "
+         "size, `table[k].length` (26.1895)",)
+
+
+@dataclass(frozen=True)
+class ElementRead:
+	"""Where an element's value is: `width` bytes at `first` of the element,
+	and of the number they make, `bits` above the lowest `shift`."""
+
+	run: "Placement"
+	stride: int
+	first: int
+	width: int
+	big: bool
+	signed: bool
+	bits: int
+	shift: int
+	#: What is read, by its path in the element's struct; "" of a run of
+	#: numbers.
+	path: str
+	interval: Interval
+
+	@property
+	def whole(self) -> bool:
+		"""Whether the value is every bit of the bytes loaded."""
+		return self.bits == self.width * BITS_PER_BYTE
+
+
+class HasLayout(Protocol):
+	"""A resolved struct, which holds the solved one."""
+
+	@property
+	def layout(self) -> "StructLayout": ...
+
+
+def calls_in(expr: ast.Expr | None) -> list[ast.Call]:
+	"""Every element read in an expression, one inside another's index
+	first."""
+	if isinstance(expr, ast.Call):
+		found = [one for arg in expr.args for one in calls_in(arg)]
+		return [*found, expr] if expr.name == ast.ELEMENT else found
+	if isinstance(expr, ast.Binary):
+		return calls_in(expr.left) + calls_in(expr.right)
+	if isinstance(expr, ast.Unary):
+		return calls_in(expr.operand)
+	return []
+
+
+def outermost(expr: ast.Expr) -> list[ast.Call]:
+	"""The element reads of an expression that no other's index holds, as its
+	text has them, left to right."""
+	if isinstance(expr, ast.Call):
+		if expr.name == ast.ELEMENT:
+			return [expr]
+		return [one for arg in expr.args for one in outermost(arg)]
+	if isinstance(expr, ast.Binary):
+		return outermost(expr.left) + outermost(expr.right)
+	if isinstance(expr, ast.Unary):
+		return outermost(expr.operand)
+	return []
+
+
+def named(expr: ast.Expr, names: Mapping[int, str]) -> ast.Expr:
+	"""`expr` with each call of `names`, by its `id`, as that name."""
+	if isinstance(expr, ast.Call):
+		if id(expr) in names:
+			return ast.NameRef(expr.span, names[id(expr)])
+		return ast.Call(expr.span, expr.name,
+		                tuple(named(one, names) for one in expr.args))
+	if isinstance(expr, ast.Binary):
+		return ast.Binary(expr.span, expr.op, named(expr.left, names),
+		                  named(expr.right, names))
+	if isinstance(expr, ast.Unary):
+		return ast.Unary(expr.span, expr.op, named(expr.operand, names))
+	return expr
+
+
+def read_of(call: ast.Call, struct: str, placements: "Iterable[Placement]",
+		layouts: "Mapping[str, StructLayout]") -> ElementRead:
+	"""What `call` reads, or a `SituError` naming why nothing can."""
+	from situc.unparse import expr_to_source
+
+	target, _, path = ast.element_parts(call)
+	shown = expr_to_source(call)
+
+	def refuse(why: str, label: str, *notes: str) -> NoReturn:
+		raise error(f"`{shown}` reads {why}", call.span, label = label,
+		            notes = [*notes, *NOTES])
+
+	if not isinstance(target, ast.NameRef):
+		refuse("an element of a run this struct does not hold itself",
+		       "not a member of this struct",
+		       "a run inside a nested struct, or inside another run's "
+		       "element, is read by that struct's own view")
+	run = next((held for held in placements
+	            if held.path == f"{struct}.{target.name}"), None)
+	if run is None:
+		refuse(f"`{target.name}`, which is not a run declared before it in "
+		       "this struct", "no such run here")
+
+	name = f"`{target.name}`"
+	if run.kind != "field" or run.located is not None \
+			or run.from_end is not None or run.codec is not None \
+			or run.sealed_by is not None:
+		refuse(f"{name}, which is not a plain member of the frame",
+		       "placed elsewhere, or not a field")
+	if run.since is not None:
+		refuse(f"{name}, which only some versions of the message have",
+		       "a versioned run")
+	if run.radix is not None:
+		refuse(f"{name}, whose brackets count the digits of one number",
+		       "a text number")
+	if run.delimiters or run.repeat_while is not None or run.skip:
+		refuse(f"{name}, whose elements are found by walking it",
+		       "not a counted run")
+	size = run.length_ast
+	if size is None or run.pinned_runs is not None:
+		refuse(f"{name}, which is not a run", "one value, not several")
+	if "remaining" in ast.names_in(size):
+		refuse(f"{name}, which is counted by what is left of the frame",
+		       "not a counted run")
+	if run.varint is not None:
+		refuse(f"{name}, whose elements are of differing widths",
+		       "a run of varints")
+
+	inner = layouts.get(run.type_name)
+	if inner is None:
+		if path:
+			refuse(f"a member of {name}'s element, which is a number",
+			       f"a `{run.type_name}` has no members")
+		if run.scalar is None or run.scalar.bits % BITS_PER_BYTE:
+			refuse(f"{name}, whose elements are not whole bytes",
+			       "not numbers of whole bytes")
+		return _number(refuse, name, run, run, 0, run.scalar.bits, "",
+		               scalar_interval(run.scalar.bits, run.scalar.signed))
+
+	if not path:
+		refuse(f"an element of {name}, which is a struct",
+		       f"a `{run.type_name}`", "name a field of it")
+	if not inner.is_fixed_size or not inner.is_byte_sized:
+		refuse(f"an element of {name}, and one `{run.type_name}` is not of "
+		       "the same size as the next", "no place to compute",
+		       "an element is found by multiplying, so each takes the same "
+		       "whole number of bytes")
+	if any(held.parameter for held in inner.placements):
+		refuse(f"an element of {name}, which is handed arguments",
+		       f"`{run.type_name}` takes a `parameter`")
+
+	held = _within(inner, path)
+	where = f"`{run.type_name}.{path}`"
+	if held is None:
+		refuse(f"{where}, which `{run.type_name}` does not have",
+		       "no such member")
+	if held.scalar is None or held.kind != "field" \
+			or held.length_ast is not None or held.radix is not None \
+			or held.varint is not None or held.delimiters \
+			or held.pinned_runs is not None:
+		refuse(f"{where}, which is not one number", "not a number")
+	if held.offset_bits is None or held.since is not None \
+			or held.located is not None or held.from_end is not None \
+			or held.codec is not None or held.sealed_by is not None \
+			or _in_an_arm(inner, held):
+		refuse(f"{where}, which is not at one place in every element",
+		       "not a plain member of the element")
+	return _number(refuse, where, run, held, held.offset_bits,
+	               inner.size_bits, path,
+	               inner.value_ranges.get(path) or scalar_interval(
+	                   held.scalar.bits, held.scalar.signed))
+
+
+def _within(inner: "StructLayout", path: str) -> "Placement | None":
+	return next((held for held in inner.placements
+	             if held.path == f"{inner.name}.{path}"), None)
+
+
+def _in_an_arm(inner: "StructLayout", held: "Placement") -> bool:
+	"""Whether a variant decides if the member is there."""
+	parts = held.path.split(".")
+	above = {".".join(parts[:cut]) for cut in range(2, len(parts))}
+	return any(one.kind == "variant" and one.path in above
+	           for one in inner.placements)
+
+
+def _number(refuse: "Refusal", name: str, run: "Placement",
+		held: "Placement", at: int, stride: int, path: str,
+		interval: Interval) -> ElementRead:
+	scalar = held.scalar
+	assert scalar is not None
+	if scalar.kind not in (ScalarKind.UINT, ScalarKind.SINT, ScalarKind.BIT) \
+			or scalar.is_bcd:
+		refuse(f"{name}, which is not an integer", f"a `{held.type_name}`")
+	if held.marker is not None or held.endian is ast.Endian.NATIVE:
+		refuse(f"{name}, whose byte order the schema does not say",
+		       "a marker's order, or the host's")
+	first = at // BITS_PER_BYTE
+	width = -(-(at + scalar.bits) // BITS_PER_BYTE) - first
+	if width > WIDEST:
+		refuse(f"{name}, which stands across {width} bytes",
+		       f"more than {WIDEST} in one load")
+	if at % BITS_PER_BYTE == 0 and scalar.bits % BITS_PER_BYTE == 0:
+		big, shift = held.endian is ast.Endian.BIG, 0
+	else:
+		# Counted from the first byte's top bit, or from its bottom one.
+		big   = held.bit_order is not ast.BitOrder.LSB_FIRST
+		below = at - first * BITS_PER_BYTE
+		shift = width * BITS_PER_BYTE - below - scalar.bits if big else below
+	low, high = interval.lo, interval.hi
+	return ElementRead(
+		run, stride // BITS_PER_BYTE, first, width, big, scalar.signed,
+		scalar.bits, shift, path,
+		# 0 is what an index past the run reads, whatever a bound says.
+		Interval(min(low, 0), None if high is None else max(high, 0),
+		         interval.lo_known))
+
+
+class Refusal(Protocol):
+	def __call__(self, why: str, label: str, *notes: str) -> NoReturn: ...
+
+
+def of_text(source: str, struct: str, resolved: Mapping[str, HasLayout]
+		) -> ElementRead:
+	"""`read_of` for a backend, which holds the read as the solver's text and
+	the structs as they were resolved. Nothing the solver took is refused."""
+	from situc.diagnostics import Source
+	from situc.parser import Parser
+
+	call = ast.with_elements(Parser(Source("<expression>", source)).parse_expr())
+	assert isinstance(call, ast.Call) and call.name == ast.ELEMENT, source
+	layouts = _Layouts(resolved)
+	return read_of(call, struct, layouts[struct].placements, layouts)
+
+
+class _Layouts(Mapping[str, "StructLayout"]):
+	"""The solved layout of each resolved struct, looked up as asked."""
+
+	def __init__(self, resolved: Mapping[str, HasLayout]) -> None:
+		self.resolved = resolved
+
+	def __getitem__(self, name: str) -> "StructLayout":
+		return self.resolved[name].layout
+
+	def __iter__(self) -> Iterator[str]:
+		return iter(self.resolved)
+
+	def __len__(self) -> int:
+		return len(self.resolved)

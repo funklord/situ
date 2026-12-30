@@ -39,15 +39,14 @@ from situc import __version__
 
 import re
 
-from situc import ast, exact
+from situc import ast, element as elements, exact
 from situc.expr import Interval, let_field_intervals
 from situc.layout import BITS_PER_BYTE, Placement, ValueRule
 from situc.timespec import TimeSpec
 from situc.relation import conversation_key
 from situc.names import (
 	UnknownName, expand_calls, is_truth, lua_spelling, over_fields, parsed,
-	render_delimiter,
-	with_sums,
+	render_delimiter, elements_named, with_elements, with_sums,
 	translate_operators,
 )
 from situc.resolve import ResolvedSchema, ResolvedStruct
@@ -409,6 +408,8 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema,
 		lines[let64_at:let64_at] = ENCODING_HELPER
 	if any("situ_window(" in line for line in lines[let64_at:]):
 		lines[let64_at:let64_at] = WINDOW_HELPER
+	if any("situ_element(" in line for line in lines[let64_at:]):
+		lines[let64_at:let64_at] = ELEMENT_HELPER
 	if any("situ_signed(" in line for line in lines[let64_at:]):
 		lines[let64_at:let64_at] = SIGNED_HELPER
 	if any("situ_swide(" in line for line in lines[let64_at:]):
@@ -1082,6 +1083,22 @@ SIGNED_HELPER = [
 	"local function situ_signed(value, whole)",
 	"\tif value >= whole / 2 then return value - whole end",
 	"\treturn value",
+	"end",
+]
+
+
+#: One element of a run in what sizes or places a member (26.1895).
+ELEMENT_HELPER = [
+	"",
+	"-- One element of a run by its index: 0 where the run or the frame has",
+	"-- none.",
+	"local function situ_element(tvb, at, index, count, stride, first,"
+	" width, little)",
+	"\tif index < 0 or index >= count"
+	" or at + (index + 1) * stride > tvb:len() then",
+	"\t\treturn 0",
+	"\tend",
+	"\treturn situ_uint(tvb, at + index * stride + first, width, little)",
 	"end",
 ]
 
@@ -6207,6 +6224,10 @@ def _sized_by_rule(struct: ResolvedStruct,
 		                               expr_to_source(when.expr))}
 	sized, summed = asked("size"), asked("sum")
 	# A run a `sum` reads where only the walk knows its start (26.1629).
+	# And one an element is read of (26.1895).
+	summed |= {run for entry in struct.entries
+	           for source in traverse.sources_read(entry.placement)
+	           for run, _ in elements_named(source)}
 	return {held.path for held in members
 	        if (held.name in sized
 	            or held.name in summed and held.offset_bits is None)
@@ -6898,6 +6919,23 @@ def _over_fields(struct: ResolvedStruct, source: str, base: str,
 		if tree is not None:
 			tree = _sums_named(tree, len(sums))
 
+	if "[" in source:
+		calls = [] if tree is None else elements.outermost(tree)
+		try:
+			source, held_there = with_elements(
+				source, lambda text, index: _element_read(
+					struct, text, index, base,
+					next((ast.element_parts(call)[1] for call in calls
+					      if expr_to_source(call, explicit=True) == text
+					      or expr_to_source(call) == text), None)))
+		except UnknownName:
+			return None
+		extra = {**(extra or {}), **held_there}
+		if tree is not None:
+			if len(calls) != len(held_there):
+				return None
+			tree = elements.named(tree, dict(zip(map(id, calls), held_there)))
+
 	reads: dict[str, str] = {}
 	for entry in struct.entries:
 		# A byte-run enum is read whole, first byte most significant,
@@ -7095,6 +7133,42 @@ def _sum_read(struct: ResolvedStruct, run: str, base: str) -> str | None:
 		return None
 	at = (_at(base, int(start)) if start.isdigit() else start)
 	return f"situ_sum(tvb, {at}, {count}, {width}, {little})"
+
+
+def _element_read(struct: ResolvedStruct, source: str, index: str,
+		base: str, tree: "ast.Expr | None") -> str:
+	"""One element of a run, `table[k].length`, as Lua (26.1895); no name of
+	this where the run is at no place the body measured, or the value is
+	wider than the two reads make."""
+	read = elements.of_text(source, struct.name, _STRUCTS)
+	run  = read.run
+	at   = (_at(base, run.offset_bits // BITS_PER_BYTE)
+	        if run.offset_bits is not None else
+	        f"{_measured[run.name]}_from"
+	        if base == "0" and run.name in _measured else None)
+	count = (str(run.array_count) if run.array_count is not None else
+	         _over_fields(struct, run.size_expr or run.sized_by or "", base,
+	                      tree=run.size_ast))
+	where = _over_fields(struct, index, base, tree=tree)
+	if at is None or count is None or where is None \
+			or read.width > 4 and (read.signed or not read.whole):
+		raise UnknownName(source)
+
+	def load(first: int, width: int) -> str:
+		return (f"situ_element(tvb, {at}, {where}, {count}, {read.stride},"
+		        f" {first}, {width}, {str(not read.big).lower()})")
+
+	if read.width > 4:
+		high, low = ((read.first, read.first + read.width - 4) if read.big
+		             else (read.first + 4, read.first))
+		return f"situ_wide({load(high, read.width - 4)}, {load(low, 4)})"
+	value = load(read.first, read.width)
+	if read.shift:
+		value = f"math.floor({value} / {1 << read.shift})"
+	if not read.whole:
+		value = f"({value} % {1 << read.bits})"
+	return (f"situ_signed({value}, {1 << read.bits})" if read.signed
+	        else value)
 
 
 def _extent_functions(resolved: ResolvedSchema) -> list[str]:

@@ -2141,17 +2141,21 @@ static situ_walk_err owner_of(const situ_walk_image *image, uint32_t index,
 	return SITU_WALK_MALFORMED;
 }
 
+/* A struct's least size in bits, or none where the image does not say. */
+static uint32_t minimum_bits(const situ_walk_image *image, uint32_t shape)
+{
+	return image->struct_stride < 20u || shape >= image->struct_count
+	       ? SITU_WALK_NONE
+	       : u32_at(image->structs + shape * image->struct_stride + 16u);
+}
+
 /* Whether `len` bytes hold a struct's minimum. Short of it every backend
  * refuses the view, so a field read out of the stump is no answer
  * (`walk._owner_view`). */
 static int holds_minimum(const situ_walk_image *image, uint32_t shape,
                          uint32_t len)
 {
-	if (image->struct_stride < 20u) {
-		return 1;
-	}
-	const uint32_t least = u32_at(image->structs
-	                              + shape * image->struct_stride + 16u);
+	const uint32_t least = minimum_bits(image, shape);
 
 	return least == SITU_WALK_NONE || (uint64_t)len * 8u >= least;
 }
@@ -2546,6 +2550,64 @@ static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
 			return err;
 		}
 		*out = (int64_t)held;
+		return SITU_WALK_OK;
+	}
+	if (what == SITU_WALK_ASK_ELEMENT_AT
+	    || what == SITU_WALK_ASK_ELEMENT_VALUE) {
+		/* `situ_element_u64`'s rule: an element the run has and the frame
+		 * holds whole, or none (26.1895). */
+		situ_walk_placement run;
+		uint32_t count = 0u;
+		uint32_t bits  = 0u;
+		uint32_t width = 0u;
+		uint32_t start = 0u;
+		uint64_t value = 0u;
+		situ_walk_err err = situ_walk_placement_at(ctx->image, index, &run);
+
+		*out = what == SITU_WALK_ASK_ELEMENT_AT ? -1 : 0;
+		if (err != SITU_WALK_OK) {
+			return err;
+		}
+		width = run.element_bits;
+		if (run.type_struct != SITU_WALK_NONE) {
+			width = minimum_bits(ctx->image, run.type_struct);
+		}
+		if (width == 0u || width == SITU_WALK_NONE || width % 8u != 0u) {
+			return SITU_WALK_UNSUPPORTED;
+		}
+		width /= 8u;
+		err = situ_walk_count(ctx->image, ctx->message, ctx->len, ctx->shape,
+		                      index, &count);
+		if (err == SITU_WALK_OK) {
+			err = offset_bits_deep(ctx->image, ctx->message, ctx->len,
+			                       ctx->shape, index, ctx->depth, &bits);
+		}
+		if (err != SITU_WALK_OK) {
+			return err;
+		}
+		start = bits / 8u;
+		if (base < 0 || (uint32_t)base >= count || start > ctx->len
+		    || (uint32_t)base >= (ctx->len - start) / width) {
+			return SITU_WALK_OK;
+		}
+		start += (uint32_t)base * width;
+		if (what == SITU_WALK_ASK_ELEMENT_AT) {
+			*out = (int64_t)start;
+			return SITU_WALK_OK;
+		}
+		if (width > 8u) {
+			return SITU_WALK_UNSUPPORTED;
+		}
+		for (uint32_t byte = 0u; byte < width; byte++) {
+			value = (value << 8) | ctx->message[
+			        start + (run.endian == ENDIAN_LITTLE
+			                 ? width - 1u - byte : byte)];
+		}
+		if ((run.flags & SITU_WALK_SIGNED) != 0u && width < 8u
+		    && (value >> (width * 8u - 1u)) != 0u) {
+			value |= ~(((uint64_t)1 << (width * 8u)) - 1u);
+		}
+		*out = (int64_t)value;
 		return SITU_WALK_OK;
 	}
 	if (what == SITU_WALK_ASK_SUM) {
@@ -11358,6 +11420,9 @@ situ_walk_err situ_walk_gated(const situ_walk_image *image, uint32_t gate,
  * into a struct at the frame's start (26.1393). + u32 member, placement. */
 #define OP_OFFSET_IN 0x1Eu
 #define OP_FIELD_FROM 0x1Fu
+/* One element of a run, its index popped (26.1895): + u32 run, u32 field or
+ * none, u32 where in the element the struct holding that field starts. */
+#define OP_ELEMENT 0x29u
 
 /* Whether a run's size program states BYTES rather than a count of
  * elements. The bare `x[remaining]` is the only form that does, and it
@@ -11853,6 +11918,51 @@ static situ_walk_err eval_parts(const situ_walk_image *image, uint32_t at,
 			                  && loaded_big(image, index, value);
 			stack[depth - 1u] = value;
 			pc += 4u;
+			continue;
+		}
+
+		/* One element of a run (26.1895): where it is, then its field as
+		 * `OP_FIELD_FROM` reads one, or its value where it is a number. */
+		if (op == OP_ELEMENT) {
+			if (pc + 12u > image->code_len || depth == 0u) {
+				return SITU_WALK_MALFORMED;
+			}
+			if (load == NULL) {
+				return SITU_WALK_UNSUPPORTED;
+			}
+			const uint8_t *arg   = image->code + pc;
+			const uint32_t run   = u32_at(arg);
+			const uint32_t field = u32_at(arg + 4u);
+			const int64_t  which = stack[depth - 1u];
+			int64_t        value = 0;
+			situ_walk_err  err   = SITU_WALK_OK;
+
+			if (big[depth - 1u] || which < 0 || which > INT32_MAX) {
+				value = 0;
+			} else if (field == SITU_WALK_NONE) {
+				err = load(ctx, SITU_WALK_ASK_ELEMENT_VALUE, run,
+				           (int32_t)which, &value);
+			} else {
+				int64_t at = 0;
+
+				err = load(ctx, SITU_WALK_ASK_ELEMENT_AT, run,
+				           (int32_t)which, &at);
+				if (err == SITU_WALK_OK && at >= 0) {
+					at += u32_at(arg + 8u);
+					if (at > INT32_MAX) {
+						return SITU_WALK_BOUNDS;
+					}
+					err = load(ctx, SITU_WALK_ASK_VALUE_IN, field,
+					           (int32_t)at, &value);
+				}
+			}
+			if (err != SITU_WALK_OK) {
+				return err;
+			}
+			big[depth - 1u] = loaded_big(image, field == SITU_WALK_NONE
+			                                    ? run : field, value);
+			stack[depth - 1u] = value;
+			pc += 12u;
 			continue;
 		}
 

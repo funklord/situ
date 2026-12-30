@@ -1141,6 +1141,29 @@ static inline uint32_t situ_sum_run(const uint8_t *p, uint32_t count,
 	return (uint32_t)total;
 }
 
+/* One element of a run, read by index in what sizes or places a member
+ * (26.1895): `width` bytes at `first` of element `index` as one unsigned
+ * number, and 0 where the run has no such element or `room`, the bytes from
+ * its start to the frame's end, does not hold it whole. */
+static inline uint64_t situ_element_u64(const uint8_t *p, uint32_t room,
+                                        int64_t index, uint32_t count,
+                                        uint32_t stride, uint32_t first,
+                                        uint32_t width, int big)
+{
+	uint64_t value = 0;
+	uint32_t byte;
+
+	if (index < 0 || index >= (int64_t)count
+	    || (uint64_t)index >= room / stride) {
+		return 0;
+	}
+	p += (uint32_t)index * stride + first;
+	for (byte = 0; byte < width; byte++) {
+		value = (value << 8) | p[big ? byte : width - 1u - byte];
+	}
+	return value;
+}
+
 static inline uint32_t situ_advance_u32(uint32_t at, uint32_t by, uint32_t limit)
 {
 	const uint32_t room = situ_remaining_u32(limit, at);

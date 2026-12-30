@@ -50,6 +50,9 @@ KINDS = ("enum kind : u8 { none = 0, one = 1, two = 2, nine = 9 }\n"
          "enum wide : u16 { low = 1, high = 0x0102 }\n"
          "varint_type uvar { encoding = leb128; max_bits = 32; }\n")
 
+#: What an element is read of, beside the numbers (26.1895).
+ROW = "struct row { u8 off; i16 low; u3 hi; u5 lo; u16 len; }"
+
 #: What each found first, and the message that showed it.
 FOUND = {
 	"a floor of nothing under an arm (26.1595)": (
@@ -140,7 +143,7 @@ def _schema(choose: random.Random) -> str:
 
 		for one in range(choose.randrange(1, 5)):
 			field = f"m{one}"
-			kind  = choose.randrange(33)
+			kind  = choose.randrange(35)
 			if kind < 4:
 				rule = choose.choice(["", "", "", " [max = 9]", " [min = 1]"])
 				members.append(f"{scalar()} {field}{rule};")
@@ -230,6 +233,27 @@ def _schema(choose: random.Random) -> str:
 				members.append(f"let u8 {field} = " + choose.choice(
 					[f"{named} & 3", f"{named} >> 1", f"3 - ({named} & 1)"]) + ";")
 				held.append(field)
+			elif kind in (33, 34):
+				of   = choose.choice(["row", "row", scalar()])
+				path = "" if of != "row" else choose.choice(
+					[".off", ".low", ".hi", ".lo", ".len"])
+				which = choose.choice([number(), "1", f"{number()} - 1",
+				                       f"{number()} & 1",
+				                       f"r{field}[0]{path}"])
+				bare = read = f"r{field}[{which}]{path}"
+				if path == ".low" or of[0] == "i":
+					read = f"max({read}, 0)"
+				members.append(f"{of} r{field}[{choose.choice(['2', number()])}];")
+				members.append(choose.choice([
+					f"u8 {field}[{read}];", f"u16 {field}[{read} & 3];",
+					f"u8 {field}[{read}] at {number()}{counted()};",
+					f"u8 {field}[2] at {bare}{counted()};",
+					f"row {field}[{read} + 1];",
+					f"opaque {field}[{read} % 5];",
+					*([f"{one}(k = {read}) {field};"
+					   for one in [choose.choice(sorted(argued - {name}))]]
+					  if argued - {name} else [])]))
+				lines[0] = f"{KINDS}{ROW}"
 			elif kind == 30:
 				members.append(choose.choice([
 					f"positional {{ u16 {field}a; {scalar()} {field}b; }}",

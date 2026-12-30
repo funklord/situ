@@ -176,8 +176,10 @@ RUST_CENSUS = {
 	# 30 -> 33 on 2026-12-28, read: a member at `at`, behind one of a varying
 	# size, in `dated`, `dated_in` and `late_count_in` (26.1792), each
 	# `msg.len() - at` behind `msg.len() < at ||`. 33 -> 35
-	# with `dated_part` and `dated_list` (26.1793), the same.
-	"edges.situ": 35,		# +1, the same copy (26.1210)
+	# with `dated_part` and `dated_list` (26.1793), the same. 35 -> 36
+	# with `picked_table.by_place` (26.1895), at the place an element
+	# says: `at > msg.len() - n` behind `n > msg.len() ||`.
+	"edges.situ": 36,		# +1, the same copy (26.1210)
 	"ethernet.situ": 2,
 	"header.situ": 1,
 	# +2, the same copies (26.1210), and +2 of a chunk's line end, each behind

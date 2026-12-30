@@ -31,7 +31,7 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 from situc.timespec import timed_members
-from situc import ast, exact, interior
+from situc import ast, element as elements, exact, interior
 from situc.kernels import zero_means_none
 from situc.capability import Axis
 from situc.codegen import (
@@ -52,7 +52,7 @@ from situc.layout import (
 	BITS_PER_BYTE, Arm, IndexTable, Placement, TagPart, TlvGrammar, ValueRule,
 )
 from situc.names import (
-	with_sums, UnknownName, c_spelling, cpp_spelling, expand_calls, grouped, over_fields, render_delimiter,
+	element_value, filled, with_elements, with_sums, UnknownName, c_spelling, cpp_spelling, expand_calls, grouped, over_fields, render_delimiter,
 	wide_shifts,
 )
 from situc.propagate import Resolved
@@ -5343,6 +5343,22 @@ class Emitter:
 		        f"({start}), {count}, {width}u, {big}, "
 		        f"situ_remaining_u32(raw_.limit, {start}))))")
 
+	def _element(self, struct: ResolvedStruct, source: str,
+			index: str) -> tuple[str, bool]:
+		"""One element of a run, `table[k].length`, and whether it is signed
+		(26.1895)."""
+		read  = elements.of_text(source, struct.name, self.resolved.structs)
+		start = self._offset_expression(struct, read.run)
+		count = self._count_expression(struct, read.run)
+		where = self._over_fields(struct, index, bounded=True)
+		load  = (f"situ_element_u64(situ_base(raw_) + ({start}),"
+		         f" situ_remaining_u32(raw_.limit, {start}), {where}, {count},"
+		         f" {read.stride}u, {read.first}u, {read.width}u,"
+		         f" {int(read.big)})")
+		return element_value(load, read.shift, read.bits, read.signed,
+		                     read.width, "UINT64_C({})",
+		                     "static_cast<std::int64_t>({})"), read.signed
+
 	def _disc(self, struct: ResolvedStruct, variant: Placement,
 			bounded: bool = False,
 			extra: dict[str, str] | None = None) -> str:
@@ -5409,6 +5425,10 @@ class Emitter:
 				source, lambda run: self._sum_run(struct, run),
 				lambda path: self._size_term(struct, path))
 			extra = {**(extra or {}), **sums}
+		signs: dict[str, tuple[str, bool]] = {}
+		if "[" in source:
+			source, signs = with_elements(
+				source, lambda text, index: self._element(struct, text, index))
 		# `offset(s)` in a `when`: this view's distance from its message's
 		# start, through the owner (26.1045). See the C backend.
 		source, here = traverse.with_offset_self(source, struct.name)
@@ -5459,6 +5479,8 @@ class Emitter:
 		          if name not in by_name}
 
 		def read(name: str) -> str:
+			if name in signs:
+				return leaf(name, signs[name][1])
 			if extra is not None and name in extra:
 				# `sum()` and `offset(s)` arrive signed; `leaf_u` takes
 				# them unsigned, and clang called the implicit conversion
@@ -5595,9 +5617,11 @@ class Emitter:
 			return leaf(f"this->{bare_name(name)}()",
 			            held.scalar is not None and held.scalar.signed)
 
-		return wide_shifts(expand_calls(
-			over_fields([*by_name, *consts, *(extra or {})], source, read),
-			cpp_spelling), "std::int64_t{{{}}}", "static_cast<std::int64_t>({})")
+		return filled(wide_shifts(expand_calls(
+			over_fields([*by_name, *consts, *(extra or {}), *signs], source,
+			            read),
+			cpp_spelling), "std::int64_t{{{}}}",
+			"static_cast<std::int64_t>({})"), signs)
 
 	def _nested_text_values(self, struct: ResolvedStruct) -> list[str]:
 		"""The non-failing read of a *nested* text number.

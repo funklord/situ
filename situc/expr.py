@@ -24,7 +24,7 @@ from situc.types import literal_bytes
 
 if TYPE_CHECKING:
 	from situc.grammar import Dfa, Node as GrammarNode
-from situc.diagnostics import SituError, error
+from situc.diagnostics import SituError, Span, error
 
 # Builtins whose arguments are values rather than paths.
 VALUE_BUILTINS = {"min": 2, "max": 2, "align_up": 2, "popcount": 1}
@@ -319,6 +319,9 @@ def interval_of(expr: ast.Expr, env: Env) -> Interval:
 			if known is not None:
 				return known
 
+		if _through_an_element(expr):
+			raise _no_element(expr.span)
+
 		# An enum member is still a constant here.
 		try:
 			return Interval.point(_access(expr, env))
@@ -465,7 +468,26 @@ def interval_of(expr: ast.Expr, env: Env) -> Interval:
 		return Interval(0, UNBOUNDED if env.remaining_max is None
 		                else env.remaining_max)
 
+	if isinstance(expr, ast.Index):
+		raise _no_element(expr.span)
 	raise error("expression is not usable as a size or bound", expr.span)
+
+
+def element_key(call: ast.Call) -> str:
+	"""What the solver keeps an element's range under, whatever its index. No
+	member's name, a bracket not being in one."""
+	run, _, path = ast.element_parts(call)
+	return f"{path_text(run)}[]" + (f".{path}" if path else "")
+
+
+def _no_element(span: Span) -> SituError:
+	return error(
+		"an element of a run is not read here", span,
+		label = "only a size, a count, an `at` and an argument read one",
+		notes = ["`u8 a[lens[k]];`, `u8 b[n] at table[k].offset;` and "
+		         "`t x(v = lens[k]);` read one element (26.1895)",
+		         "a `when` reads one by a literal position, "
+		         "`s.table[0].offset`"])
 
 
 #: A field's bound by another: `u8 pad [max = len - 1]` is `len - 1` under
@@ -645,11 +667,18 @@ def same_expression(left: ast.Expr, right: ast.Expr) -> bool:
 	return False
 
 
+def _through_an_element(expr: ast.Expr) -> bool:
+	while isinstance(expr, ast.Access):
+		expr = expr.base
+	return isinstance(expr, ast.Index)
+
+
 def _not_resolvable(expr: ast.Expr, name: str, env: Env) -> Interval:
 	notes = ["a size may refer to a `const`, an enum member, or a field declared "
 	         "earlier in the same struct"]
-	if env.fields:
-		listed = ", ".join(sorted(env.fields)[:6])
+	named = [one for one in env.fields if "[" not in one]
+	if named:
+		listed = ", ".join(sorted(named)[:6])
 		notes.append(f"fields in scope here: {listed}")
 	else:
 		notes.append("no fields are in scope at this point")
@@ -668,6 +697,14 @@ def _call_interval(expr: ast.Call, env: Env) -> Interval:
 		# how large until it is read (26.896).
 		_check_arity(expr, 1)
 		return Interval(0, UNBOUNDED)
+
+	if expr.name == ast.ELEMENT:
+		# The solver's, which has found the run and what its element holds
+		# (`Solver.admit_elements`, 26.1895).
+		held = env.fields.get(element_key(expr))
+		if held is not None:
+			return held
+		raise _no_element(expr.span)
 
 	if expr.name in VALUE_BUILTINS:
 		_check_arity(expr, VALUE_BUILTINS[expr.name])

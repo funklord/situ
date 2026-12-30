@@ -12,6 +12,10 @@ of every file: regenerate when you take one.
 
 ## Since 1.23
 
+- A size, a count, a placement or an argument reads one element of a run by its
+  index: `u8 a[lens[k]]`, `u8 b[n] at table[k].offset`. It is 0 where there is
+  no element `k`. An image that has one needs a walker of this build; no other
+  image, and no other schema's code, moves. (26.1895)
 - **A member behind a variant with a run of records in an arm has its
   accessors**, `u8 tail[m]` behind `case 1: r x[n]`: no language placed one.
   `validate` took a message whose `tail` runs past its end. (26.1877)

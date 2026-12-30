@@ -332,6 +332,66 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" struct b { u8 a; num m; u8 n; } struct a { u8 k; b held at k; }"
 		" struct s { a h; u8 z; }",
 		"s", "01aa0307", ("z 170", "validate 0")),
+	# One element of a run, in a size, a count, a place and an argument
+	# (26.1895): here, one past the run, and far past it.
+	"a size and a place read from an element": (
+		"struct entry { u32 offset; u32 length; }"
+		" struct s { u8 which; u8 n; entry table[n]; u16 lens[4];"
+		" u8 a[lens[which]]; u8 b[table[which].length]"
+		" at table[which].offset; u8 c[lens[2]]; }",
+		"s", "0001" "0000000200000003" "0002000000010009" "a1a2" "c1",
+		("a len=2 first=161", "b ok=1 len=3 first=0", "c len=1 first=193",
+		 "validate 0")),
+	"an element of a run behind a run, little first": (
+		"endian little; struct pt { i8 a; u3 hi; u5 lo; }"
+		" struct inner { u8 k; pt p; } struct entry { u8 at; u16 length; }"
+		" struct s { u8 which; u8 n; u8 pad[n & 1]; entry table[n];"
+		" u16 lens[2]; inner ins[2]; u8 d[max(ins[1].p.a, 0)];"
+		" u8 e[ins[which - 1].p.lo * 2]; u8 b[table[lens[0]].length];"
+		" u8 z at table[which].at; }",
+		"s", "0101" "00" "030200" "00000000" "010202" "010304" "d1d2d3"
+		"e1e2e3e4" "b1b2",
+		("d len=3 first=209", "e len=4 first=225", "b len=2 first=177",
+		 "z_value ok=1 value=1", "validate 0")),
+	"an element that counts, and one handed on": (
+		"struct row { u8 a; u16 b; } struct rec { u8 n; u8 m; }"
+		" struct i { parameter u8 k [stream]; u8 q[k]; }"
+		" struct s { u8 n; u8 k; rec recs[n]; row rows[recs[k].n];"
+		" i(k = recs[k].m) one; variant v[recs[n - 1].m] switch (k)"
+		" { case 0: u8 x[remaining]; default: opaque; } u8 z; }",
+		"s", "0100" "0102" "010002" "a1a2" "b1b2" "07",
+		("one ok=1 extent=2", "z 7", "validate 0")),
+	"elements of every width, signed and by bits": (
+		"struct e { i24 a; u64 b; i64 c; i5 d; u3 g; u8 f; }"
+		" struct s { u8 k; e t[2]; u8 x[t[k].b]; u8 y[max(t[1].c, 0)];"
+		" u8 z[max(t[k].d, 0)]; u8 w[t[1].f & 3]; u8 v[max(t[k].a, 0)];"
+		" u8 end; }",
+		"s", "00" "000001" "0000000000000001" "0000000000000000" "f801"
+		"000001" "0000000000000001" "ffffffffffffffff" "0002"
+		"01020304050607",
+		("x len=1 first=1", "w len=2 first=2", "v len=1 first=4", "end 5",
+		 "validate 0")),
+	"elements of 64 bits worked out": (
+		"struct e { u64 a; u32 b; } struct s { u8 k; u64 w[2]; e t[2];"
+		" u8 lens[2]; u8 x[t[k].a % 3]; u8 y[w[1] >> 62];"
+		" u8 z[(w[k] & 7) + (t[1].b | 1) % 4]; u8 v[lens[w[0] % 2]];"
+		" u8 end; }",
+		"s", "00" "fffffffffffffffa" "8000000000000000"
+		"fffffffffffffffa" "ffffffff" "0000000000000001" "80000002"
+		"0102" "0a" "0b0c" "0d0e0f1011" "12" "13",
+		("x len=1 first=10", "y len=2 first=11", "z len=5 first=13",
+		 "v len=1 first=18", "end 19", "validate 0")),
+	"an element whose index is worked out from another": (
+		"struct e { u32 a; u8 b; } struct s { u8 k; e t[3];"
+		" u16 x[(t[k >> 1].b & 3) + t[t[0].b].b % 3];"
+		" u8 y[t[0].a / max(t[1].b, 1)]; u8 z; }",
+		"s", "03" "0000000401" "0000000102" "0000000202"
+		"0001000200030004" "01020304" "07", ("validate 0",)),
+	"an element of a run an element counts": (
+		"struct e { u8 a; u8 b; } struct s { u8 n; u8 pad[n]; e t[n];"
+		" e r[t[0].a]; opaque o[t[r[0].b].b]; u8 q[t[n - 1].b] at t[0].b + 1;"
+		" u8 rest[remaining]; } struct w { u8 a; s one; }",
+		"s", "01" "ff" "0102" "0100" "aabb" "cc", ("validate 0",)),
 	"a place by a nested struct's value": (
 		"struct a { u8 k; let u8 m = k & 3; }"
 		" struct s { a h; u8 p[3]; u8 x at h.m; }",

@@ -30,7 +30,7 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Callable
 
 from situc.timespec import timed_members
-from situc import ast, exact, interior
+from situc import ast, element as elements, exact, interior
 from situc.kernels import zero_means_none
 from situc.capability import Axis, Value
 from situc.codegen import arm_offset, byte_set, measuring, record_open, record_simple
@@ -51,8 +51,9 @@ from situc.layout import (
 	Arm, BITS_PER_BYTE, IndexTable, Placement, TagPart, TlvGrammar, ValueRule,
 	expansion_is_closed_form,
 )
-from situc.names import (UnknownName, c_spelling, expand_calls, with_sums,
-                         grouped, over_fields, render_delimiter, wide_shifts)
+from situc.names import (UnknownName, c_spelling, element_value, expand_calls, filled,
+                         with_elements, with_sums, grouped,
+                         over_fields, render_delimiter, wide_shifts)
 from situc.propagate import Resolved
 from situc.invariant import derived as derived_by
 from situc.invariant import expression as invariant_expression
@@ -10353,6 +10354,22 @@ class Emitter:
 		return (f"((int64_t)situ_sum_run(situ_base({held}) + {base}, {count},"
 		        f" {width}u, {big}, situ_remaining_u32({held}.limit, {base})))")
 
+	def _element(self, struct: ResolvedStruct, source: str, index: str,
+			held: str) -> tuple[str, bool]:
+		"""One element of a run, `table[k].length`, and whether it is signed
+		(26.1895)."""
+		read  = elements.of_text(source, struct.name, self.resolved.structs)
+		base  = self._base_expression(struct, read.run)
+		count = self._count_expression(struct, read.run, held)
+		where = self._over_fields(struct, index, held, bounded=True)
+		load  = (f"situ_element_u64(situ_base({held}) + {base},"
+		         f" situ_remaining_u32({held}.limit, {base}), {where}, {count},"
+		         f" {read.stride}u, {read.first}u, {read.width}u,"
+		         f" {int(read.big)})")
+		return element_value(load, read.shift, read.bits, read.signed,
+		                     read.width, "UINT64_C({})", "(int64_t){}"), \
+			read.signed
+
 	def _over_fields(self, struct: ResolvedStruct, source: str,
 			held: str, bounded: bool = False,
 			extra: dict[str, str] | None = None,
@@ -10381,6 +10398,11 @@ class Emitter:
 				source, lambda run: self._sum_run(struct, run, held),
 				lambda path: self._size_term(struct, path))
 			extra = {**(extra or {}), **sums}
+		signs: dict[str, tuple[str, bool]] = {}
+		if "[" in source:
+			source, signs = with_elements(
+				source, lambda text, index: self._element(struct, text, index,
+				                                          held))
 		# `offset(s)` in a `when`: this view's distance from its message's
 		# start, through the owner `check` already reads located members
 		# through. A view with no message is at zero, as it is the root.
@@ -10425,6 +10447,8 @@ class Emitter:
 		          if name not in by_local}
 
 		def read(local: str) -> str:
+			if local in signs:
+				return leaf(local, signs[local][1])
 			if extra is not None and local in extra:
 				# A name the caller supplies as a C expression rather than
 				# a field of this struct. Only where the caller says so:
@@ -10537,9 +10561,10 @@ class Emitter:
 			                                  f"situ_base({held})"),
 			            placement.scalar.signed)
 
-		return wide_shifts(expand_calls(
-			over_fields([*by_local, *consts, *(extra or {})], source, read),
-			c_spelling), "INT64_C({})", "((int64_t){})")
+		return filled(wide_shifts(expand_calls(
+			over_fields([*by_local, *consts, *(extra or {}), *signs], source,
+			            read),
+			c_spelling), "INT64_C({})", "((int64_t){})"), signs)
 
 	def _record_prologue(self, base: str, delims: tuple[bytes, ...],
 			syms: list[str], extent: str, open_end: bool,

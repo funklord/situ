@@ -923,6 +923,13 @@ typedef enum {
 	 * bits are an unsigned number past INT64_MAX instead (26.1549). `base` is
 	 * the parameter, 0 or 1. A callback that refuses is taken to say no. */
 	SITU_WALK_ASK_ARG_PAST = 14,
+	/* One element of a run, read by index in what sizes or places a member
+	 * (26.1895): `index` is the run's placement and `base` the element. The
+	 * first answers where it starts in this frame, in bytes, and -1 where
+	 * the run has no such element or the frame does not hold it whole; the
+	 * second its value, of a run of numbers, and 0 there. */
+	SITU_WALK_ASK_ELEMENT_AT    = 15,
+	SITU_WALK_ASK_ELEMENT_VALUE = 16,
 } situ_walk_ask;
 
 typedef situ_walk_err (*situ_walk_load)(void *ctx, situ_walk_ask what,

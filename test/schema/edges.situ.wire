@@ -791,6 +791,20 @@ struct padded_frame size=1..262
   @0x0001   0..255    u8         body  sized-by=n
   ~         0..6      u8         <pad>  sized-by=remaining pad-random=2..6 unknown
 
+struct picked_row size=4
+  @0x0000   2         u16        row_at  big
+  @0x0002   2         u16        row_len  big
+
+struct picked_table size=7..132097
+  @0x0000   1         u8         pick
+  @0x0001   1         u8         rows_here
+  @0x0002   4         u16        pick_lens  big
+  @0x0006   0..1020   picked_row rows  sized-by=rows_here
+  ~         0..65535  u8         by_number  sized-by=pick_lens[pick]
+  ~         0..65535  u8         by_row  sized-by=rows[0].row_len
+  ~         1         u8         after_picked
+  ~         0..65535  u8         by_place  sized-by=pick_lens[1] at=rows[pick].row_at
+
 struct piece size=1..256
   @0x0000   1         u8         len
   @0x0001   0..255    u8         body  sized-by=len

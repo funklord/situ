@@ -790,6 +790,12 @@ def _expr(expr: ast.Expr, parent_binding: int, explicit: bool = False,
 		                    for one in ast.stages(expr.body, expr.parts))
 		        + ")")
 
+	if isinstance(expr, ast.Call) and expr.name == ast.ELEMENT:
+		run, index, path = ast.element_parts(expr)
+		return (f"{_expr(run, _ATOM_BINDING, explicit)}"
+		        f"[{expr_to_source(index, explicit=explicit)}]"
+		        + (f".{path}" if path else ""))
+
 	if isinstance(expr, ast.Call):
 		args = ", ".join(expr_to_source(arg, explicit=explicit)
 		                 for arg in expr.args)

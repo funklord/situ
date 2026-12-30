@@ -478,6 +478,12 @@ class Op:
 	LAND		= 0x26
 	LOR		= 0x27
 	MATCHES		= 0x28		# + u32 placement, u32 grammar offset
+	# One element of a run, its index popped (26.1895): 0 where the run has
+	# no such element or the frame does not hold it whole, which none of the
+	# above can say, a read past the frame ending the program. Then the
+	# field read, as `FIELD_IN` has it, with the element's start added to
+	# the base; `none` for a run of numbers.
+	ELEMENT		= 0x29		# + u32 run, u32 field, u32 byte base
 	MIN		= 0x30
 	MAX		= 0x31
 	ALIGN_UP	= 0x32
@@ -566,6 +572,10 @@ class Program:
 		#: A grammar's offset in its section, by name, for `matches(s.f, g)`
 		#: in a `when` (26.1493); None where the image carries none.
 		self.grammar_at: "Callable[[str], int] | None" = None
+		#: A member of a run's element by its path there, as the placement
+		#: and how far into the element the struct holding it is (26.1895).
+		self.element_field: "Callable[[int, str], tuple[int, int] | None]" \
+			= lambda run, path: None
 
 	def character(self, expr: "ast.CharLiteral") -> int:
 		"""A character literal, as the number the parser resolved it to.
@@ -867,6 +877,19 @@ class Program:
 			self.code.append(Op.MATCHES)
 			self.code += _struct.pack("<II", found[0],
 			                          self.grammar_at(named.name))
+			return
+		if expr.name == ast.ELEMENT:
+			target, index_of, below = ast.element_parts(expr)
+			name = _path_of(target)
+			run  = resolve_path(name) if name else None
+			if run is None or len(run) != 2 or run[1]:
+				raise PackError(f"no placement for the run `{name}`")
+			held = self.element_field(run[0], below) if below else (NONE, 0)
+			if held is None:
+				raise PackError(f"no placement for `{name}[].{below}`")
+			self.compile(index_of, resolve_path, consts, enum_members)
+			self.emit(Op.ELEMENT, run[0])
+			self.code += _struct.pack("<II", *held)
 			return
 		if expr.name in PATH_CALLS:
 			if len(expr.args) != 1:
@@ -1886,6 +1909,8 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 	                   in resolved.layout.env.byte_enums.items()}
 	program.grammar_at = lambda name: grammar_at(
 		(name, grammar_flat(resolved.layout.env.grammars[name])))
+	program.element_field = lambda run, path: resolve_in(
+		rows[run][1].type_name, path.split("."))
 	program.struct_sizes = {
 		name: struct.layout.size_bytes
 		for name, struct in resolved.structs.items()

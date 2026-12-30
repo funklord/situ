@@ -11,6 +11,7 @@ from __future__ import annotations
 import functools
 import re
 from collections.abc import Callable
+from typing import TypeVar
 
 from situc import ast
 
@@ -175,6 +176,88 @@ def with_sums(source: str, sum_of: Callable[[str], str | None],
 	return text, found
 
 
+_Read = TypeVar("_Read")
+
+
+def with_elements(source: str, read: Callable[[str, str], _Read]
+		) -> tuple[str, dict[str, _Read]]:
+	"""`source` with each `run[index].path` lifted out, as `with_sums` lifts
+	a call, and what stands for each (26.1895).
+
+	`read` is handed the element as written and its index, which is an
+	expression of its own and may hold another.
+	"""
+	found: dict[str, _Read] = {}
+	pieces: list[str] = []
+	at = 0
+	while True:
+		opened = _INDEXED.search(source, at)
+		if opened is None:
+			pieces.append(source[at:])
+			return "".join(pieces), found
+		index, end = _arguments(source, opened.end())
+		if index is None or end is None:
+			raise UnknownName(opened.group(0))
+		path = _BELOW.match(source, end)
+		assert path is not None		# it may be empty
+		token = f"{ELEMENT_TOKEN}{len(found)}"
+		found[token] = read(source[opened.start():path.end()], index[0])
+		pieces += [source[at:opened.start()], token]
+		at = path.end()
+
+
+def elements_named(source: str) -> list[tuple[str, str]]:
+	"""Each element an expression reads, as its run and the path in it, those
+	an index reads among them."""
+	found: list[tuple[str, str]] = []
+
+	def read(text: str, index: str) -> str:
+		run, _, rest = text.partition("[")
+		found.append((run, rest[rest.index(index) + len(index):]
+		              .lstrip(" )]").lstrip(".")))
+		with_elements(index, read)
+		return ""
+
+	with_elements(source, read)
+	return found
+
+
+_INDEXED = re.compile(r"(?<![\w.])[A-Za-z_]\w*\[")
+_BELOW   = re.compile(r"(?:\.[A-Za-z_]\w*)*")
+
+#: What stands for an element lifted out: a read held as a leaf, unlike a
+#: `sum`, so a mask of one reads it whole (26.1652).
+ELEMENT_TOKEN = "situ_element_"
+
+
+def filled(text: str, signs: "dict[str, tuple[str, bool]]") -> str:
+	"""An expression as a target writes it, with each element it reads in
+	place of its token: last, since what a spelling does to an expression's
+	leaves is not to be done to those of an element's index."""
+	return re.sub(rf"\b{ELEMENT_TOKEN}[0-9]+\b",
+	              lambda hit: signs[hit.group(0)][0]
+	              if hit.group(0) in signs else hit.group(0), text) \
+		if signs else text
+
+
+def element_value(load: str, shift: int, bits: int, signed: bool,
+		width: int, literal: str = "{}", cast: str = "{}") -> str:
+	"""What an element holds, from the unsigned 64 bits a runtime's helper
+	loaded: a bit field shifted and masked, and a signed one's sign spread.
+	`literal` spells an unsigned constant, `cast` a conversion to the signed
+	type of 64 bits."""
+	value = f"({load} >> {shift})" if shift else load
+	if bits != width * 8:
+		value = f"({value} & {literal.format(hex((1 << bits) - 1))})"
+	if not signed:
+		return value
+	if bits == 64 and cast != "{}":
+		return cast.format(value)
+	top = 1 << (bits - 1)
+	return (f"({cast.format(f'({value} ^ {literal.format(hex(top))})')}"
+	        f" - {top})")
+
+
 #: How many arguments each value builtin takes. `situc.expr` is authoritative
 #: about which exist; this is what a backend has to be able to spell.
 CALL_ARITY = {"min": 2, "max": 2, "align_up": 2, "popcount": 1,
@@ -288,7 +371,8 @@ def guard_divisions(source: str) -> str:
 		# `sum(...)` is a value of its own, not a read held as a leaf, and
 		# cpio's `sum(data) & 0xFFFFFFFF` was a checksum held to `LEAF_MAX`.
 		if isinstance(node, ast.NameRef):
-			return not node.name.startswith("situ_")
+			return not node.name.startswith("situ_") \
+				or node.name.startswith(ELEMENT_TOKEN)
 		return isinstance(node, (ast.Access, ast.IntLiteral))
 
 	def reads(node: ast.Expr) -> bool:

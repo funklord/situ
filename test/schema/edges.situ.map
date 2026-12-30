@@ -917,6 +917,23 @@ struct padded_frame size=1..262 mutate=Shifting address=Unstable canonical=NonCa
   padded_frame.body                      offset=AbsoluteStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
   padded_frame.<pad>                     offset=Dynamic size=Bounded(0, 6) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable canonical=NonCanonical
 
+struct picked_row size=4 repr=ValueConverted
+  picked_row.row_at                      offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  picked_row.row_len                     offset=AbsoluteStatic(0x02) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
+
+struct picked_table size=7..132097 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
+  picked_table.pick                      offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  picked_table.rows_here                 offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  picked_table.pick_lens                 offset=AbsoluteStatic(0x02) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  picked_table.rows                      offset=AbsoluteStatic(0x06) size=Bounded(0, 1020) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  picked_table.rows[]                    offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=NonAtomic
+  picked_table.rows[].row_at             offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  picked_table.rows[].row_len            offset=FrameStatic(0x02) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
+  picked_table.by_number                 offset=Dynamic size=Bounded(0, 65535) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  picked_table.by_row                    offset=Dynamic size=Bounded(0, 65535) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  picked_table.after_picked              offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  picked_table.by_place                  offset=DataPlaced size=Bounded(0, 65535) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable canonical=NonCanonical
+
 struct piece size=1..256 mutate=Shifting
   piece.len                              offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
   piece.body                             offset=AbsoluteStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting

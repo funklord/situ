@@ -21,9 +21,9 @@ from enum import Enum
 from collections.abc import Iterable
 from typing import TypeVar
 
-from situc import ast, unparse
+from situc import ast, element as elements, unparse
 from situc.diagnostics import SituError, Span, error
-from situc.expr import (Env, Interval, Relations, build_env, evaluate,
+from situc.expr import (Env, Interval, Relations, build_env, element_key, evaluate,
                         interval_of, relational_floor, scalar_interval)
 from situc.invariant import paths_in
 from situc.names import is_truth
@@ -1481,7 +1481,8 @@ class Solver:
 		layout.closes_the_frame = state.closed_span
 		# Kept for the `when` rules, which read the same fields by the same
 		# ranges and were checked against none of them (26.956).
-		layout.value_ranges = dict(state.fields)
+		layout.value_ranges = {name: held for name, held
+		                       in state.fields.items() if "[" not in name}
 		layout.member_reads = dict(_member_reads(decl.members))
 		self.resolve_coverage(decl, layout)
 		self.resolve_invariants(decl, layout)
@@ -1563,6 +1564,7 @@ class Solver:
 		variant -- which a `[remaining]` run swallows (26.782).
 		"""
 		for index, member in enumerate(members):
+			self.admit_elements(decl.name, member, layout, state)
 			if isinstance(member, ast.PositionalBlock):
 				# A positional block is a staticness assertion, not a frame: its
 				# members keep accumulating into the enclosing struct, and
@@ -1602,6 +1604,39 @@ class Solver:
 			elif isinstance(member, (ast.Field, ast.Reserved)):
 				last = last_in_frame and index == len(members) - 1
 				self.place_one(decl, member, scope, layout, prefix, state, last)
+
+	def admit_elements(self, struct: str, member: ast.Member,
+			layout: StructLayout, state: Walk) -> None:
+		"""The range of each run element this member is sized or placed by,
+		kept beside the fields' where its interval is asked, and a refusal of
+		what no reader finds by multiplying (26.1895)."""
+		from situc.unparse import expr_to_source
+
+		array = getattr(member, "array", None)
+		asked = [getattr(array, "size", None), getattr(member, "size", None),
+		         getattr(member, "located", None),
+		         *(arg.value for arg in getattr(member, "arguments", ()))]
+		for expr in asked:
+			for call in elements.calls_in(expr):
+				index = ast.element_parts(call)[1]
+				# Asked of every index, so that one naming nothing in scope
+				# or dividing by zero is refused as in a size.
+				which = interval_of(index, self.result.env.with_layout(
+					self.result.lookup, self.result.explain
+				).with_fields(state.fields))
+				read = elements.read_of(call, struct, layout.placements,
+				                        self.result.structs)
+				count = read.run.array_count
+				if which.hi is not None and which.hi < 0 \
+						or count is not None and which.lo >= count:
+					raise error(
+						f"`{read.run.name}` has no element"
+						f" `{expr_to_source(index)}`", index.span,
+						label = f"range is {which.render()}",
+						notes = ["the first is 0, and the last is "
+						         + (f"{count - 1}" if count is not None else
+						            "one below its count")])
+				state.fields[element_key(call)] = read.interval
 
 	def place_opaque(self, member: ast.Opaque, scope: Scope,
 			layout: StructLayout, prefix: str, state: Walk,

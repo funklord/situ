@@ -26,7 +26,7 @@ import re
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field, replace
 
-from situc import ast, chars, grammar, traverse
+from situc import ast, chars, element as elements, grammar, traverse
 from situc.diagnostics import Diagnostic, SituError
 from situc.unparse import expr_to_source
 from situc.names import is_truth, parsed
@@ -590,6 +590,9 @@ class Emitted:
 #: found by `generate` reading its emission back (0062, amended).
 _moved: set[tuple[str, str]] = set()
 
+#: The structs being written, which an element of a run is found by (26.1895).
+_structs: dict[str, ResolvedStruct] = {}
+
 
 def _member(prefix: str, struct: str, member: str) -> str:
 	"""The function that reads `member` of `struct`.
@@ -1112,12 +1115,13 @@ def _tlv(prefix: str, struct: ResolvedStruct, placement: Placement, at: str,
 
 def _size(prefix: str, struct: ResolvedStruct, expr: ast.Expr,
 		read: Mapping[str, str], at: str, constants: dict[str, int],
-		place: bool = False) -> str | None:
+		place: bool = False, index: bool = False) -> str | None:
 	"""A size's arithmetic as PicoLisp, every member it reads held to
 	`LEAF_MAX` as in the other backends, or None where it reads one this
 	slice does not or uses an operator it has not. A `place` in the message
 	is the members' own values and may be below zero, which whoever reads
-	there refuses, as in the others (26.1586)."""
+	there refuses, as in the others (26.1586); an `index` is held as a size's
+	members are, and may be below zero too (26.1895)."""
 	def go(node: ast.Expr) -> str | None:
 		if isinstance(node, ast.IntLiteral):
 			return str(node.value)
@@ -1173,6 +1177,10 @@ def _size(prefix: str, struct: ResolvedStruct, expr: ast.Expr,
 			return None if name not in read else (
 				f"(let (N (abs {read[name]}) C 0)"
 				" (while (gt0 N) (inc 'C (& N 1)) (setq N (>> 1 N))) C)")
+		if isinstance(node, ast.Call) and node.name == ast.ELEMENT:
+			value = _element(prefix, struct, node, read, constants)
+			return value if value is None or place else \
+				f"(max {-LEAF_MAX} (min {LEAF_MAX} {value}))"
 		if isinstance(node, ast.Call) and node.name in ("min", "max",
 		                                                "align_up"):
 			args = [go(arg) for arg in node.args]
@@ -1184,7 +1192,39 @@ def _size(prefix: str, struct: ResolvedStruct, expr: ast.Expr,
 		return None
 
 	found = go(expr)
-	return found if found is None or place else f"(max 0 {found})"
+	return found if found is None or place or index else f"(max 0 {found})"
+
+
+def _element(prefix: str, struct: ResolvedStruct, call: ast.Call,
+		read: Mapping[str, str], constants: dict[str, int]) -> str | None:
+	"""One element of a run, `table[k].length` (26.1895), where the run is at
+	an offset the schema says and a constant or a size read here counts it:
+	0 where the run or the message has no such element."""
+	held = elements.of_text(expr_to_source(call), struct.name,
+	                        _structs)
+	run  = held.run
+	if run.offset_bits is None or run.offset_bits % BITS_PER_BYTE:
+		return None
+	index = _size(prefix, struct, ast.element_parts(call)[1], read, "0",
+	              constants, index=True)
+	count = (str(run.array_count) if run.array_count is not None else
+	         None if run.length_ast is None else
+	         _size(prefix, struct, run.length_ast, read, "0", constants))
+	if index is None or count is None:
+		return None
+	start = run.offset_bits // BITS_PER_BYTE
+	value = (f"({prefix}_read_{'be' if held.big else 'le'} Msg"
+	         f" (+ O (* K {held.stride}) {held.first}) {held.width})")
+	if held.shift:
+		value = f"(>> {held.shift} {value})"
+	if not held.whole:
+		value = f"(& {value} {(1 << held.bits) - 1})"
+	if held.signed:
+		value = f"({prefix}_signed_bits {value} {held.bits})"
+	return (f"(let (N {count} K {index} O (+ At {start}))"
+	        f" (if (and (ge0 K) (> N K)"
+	        f" (>= (- (length Msg) O) (* (inc K) {held.stride})))"
+	        f" {value} 0))")
 
 
 def _summed(prefix: str, struct: ResolvedStruct, held: Placement | None,
@@ -3756,6 +3796,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 	resolved = _opaque_as_bytes(resolved)
 	nests  = _nests(schema, resolved.structs)
 	_moved.clear()
+	_structs.clear()
+	_structs.update(resolved.structs)
 	_followed[0] = bool(schema.follows())
 	try:
 		# Each round moves at least one more member, so this bounds the
@@ -3773,6 +3815,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		return made
 	finally:
 		_moved.clear()
+		_structs.clear()
 		_followed[0] = False
 
 

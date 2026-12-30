@@ -440,7 +440,10 @@ def plan(resolved: ResolvedSchema, struct: ResolvedStruct) -> Plan | str:
 		if placement.size_expr is not None:
 			# Not the run inside a `sum`: it is a table, and it has no setter
 			# to choose a length with (26.896).
-			source = re.sub(r"\bsum\(\s*\w+\s*\)", "", placement.size_expr)
+			# Nor one an element is read of (26.1895): only what is in the
+			# brackets has a setter.
+			source = re.sub(r"\bsum\(\s*\w+\s*\)|\b\w+(?=\[)|\][\w.]*", " ",
+			                placement.size_expr)
 			named |= {word for word in re.findall(r"[A-Za-z_][A-Za-z0-9_.]*",
 			                                      source)
 			          if resolved.find(f"{struct.name}.{word}") is not None}

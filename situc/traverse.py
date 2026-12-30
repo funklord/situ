@@ -34,6 +34,7 @@ from math import lcm
 
 from situc.expr import (Env, Interval, comparison_order, signed_formula,
                         signed_operation)
+from situc.names import elements_named
 from situc.layout import (BITS_PER_BYTE, Arm, Placement,
                           expansion_is_closed_form, regions_covered_by,
                           transform_covers)
@@ -1610,6 +1611,16 @@ def invalidating_members(
 						if leaf and any(_names_a_field(source, f"{one}.{leaf}")
 						                for one in spelled):
 							found[inner].add(leaf)
+				# An element's field is set through the element's own view,
+				# each struct on the way to it having a setter (26.1895).
+				for run, path in elements_named(source):
+					at = nested[name].get(run) or next(
+						(nested[name][f"{one}{run}"] for one in inside
+						 if f"{one}{run}" in nested[name]), None)
+					while at is not None and path:
+						found[at].add(path)
+						step, _, path = path.partition(".")
+						at = nested[at].get(step)
 
 			for local in named:
 				if local in locals_[:index]:
@@ -1847,7 +1858,7 @@ def fields_end(struct: ResolvedStruct, source: str,
 	refuses. A field of the same spelling still wins, as in the renderers.
 	"""
 	named = fields_named(struct, source)
-	if not named:
+	if not named or "[" in source:	# an element of a run (26.1895)
 		return None
 	allowed = {local_name(struct, field) for field in named} | _PURE_CALLS
 	for token in re.findall(r"[A-Za-z_][A-Za-z0-9_.]*", source):
@@ -5241,6 +5252,20 @@ def walks_to_the_frame_end(placement: Placement) -> bool:
 	        and placement.varint is not None)
 
 
+def reads_an_element(resolved: ResolvedSchema) -> bool:
+	"""Whether anything here is sized, placed or handed by one element of a
+	run (26.1895)."""
+	return any("[" in source for struct in resolved.structs.values()
+	           for one in struct.layout.placements
+	           for source in sources_read(one))
+
+
+def sources_read(member: Placement) -> tuple[str, ...]:
+	"""The expressions that size or place a member, or that it hands on."""
+	return (member.size_expr or "", member.located or "",
+	        *(text for _, text in member.arguments))
+
+
 def stays_whole(struct: ResolvedStruct, source: str) -> bool:
 	"""Whether a size stays within 64 bits with its fields read whole.
 
@@ -5253,7 +5278,7 @@ def stays_whole(struct: ResolvedStruct, source: str) -> bool:
 	"""
 	if re.fullmatch(r"\(*[A-Za-z_][\w.]*\)*", source.strip()):
 		return True
-	if re.search(r"\*|<<|\bsum\(|\bsize\(|\boffset\(", source):
+	if re.search(r"\*|<<|\[|\bsum\(|\bsize\(|\boffset\(", source):
 		return False
 	return all(one.scalar is not None and one.scalar.bits <= 32
 	           and one.varint is None and one.radix is None

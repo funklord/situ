@@ -28,7 +28,7 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 from situc.timespec import timed_members
-from situc import ast, exact, interior
+from situc import ast, element as elements, exact, interior
 from situc.kernels import zero_means_none
 from situc.capability import Axis
 from situc.codegen import (
@@ -45,7 +45,7 @@ from situc.layout import (
 	BITS_PER_BYTE, Arm, IndexTable, Placement, TagPart, TlvGrammar, ValueRule,
 )
 from situc.names import (
-	is_truth, parsed, with_sums, UnknownName, expand_calls, guard_divisions, over_fields,
+	element_value, filled, is_truth, parsed, with_elements, with_sums, UnknownName, expand_calls, guard_divisions, over_fields,
 	render_delimiter, rust_spelling, unwrap_parens,
 )
 from situc.propagate import Resolved
@@ -7038,6 +7038,24 @@ class Emitter:
 		return (f"situ_rt::sum_run(&self.bytes[core::cmp::min({start},"
 		        f" self.bytes.len())..], {count}, {width}, {big})")
 
+	def _element(self, struct: ResolvedStruct, source: str, index: str,
+			held: str) -> tuple[str, bool]:
+		"""One element of a run, `table[k].length`, and whether it is signed
+		(26.1895)."""
+		read  = elements.of_text(source, struct.name, self.resolved.structs)
+		start = self._offset_expression(struct, read.run)
+		count = self._count_expression(struct, read.run)
+		where = self._over_fields(struct, index, "self", cast="i64",
+		                          bounded=True)
+		load  = (f"situ_rt::element(&self.bytes[core::cmp::min({start},"
+		         f" self.bytes.len())..], {self._unparen(where)}, {count},"
+		         f" ({read.stride}, {read.first}), {read.width},"
+		         f" {str(read.big).lower()})")
+		text = element_value(load, read.shift, read.bits, read.signed,
+		                     read.width, "{}", "({} as i64)")
+		return text if held == "self" \
+			else re.sub(r"\bself\.", f"{held}.", text), read.signed
+
 	def _disc(self, struct: ResolvedStruct, variant: Placement,
 			extra: dict[str, str] | None = None) -> str:
 		"""A variant's discriminant, as a Rust condition. `switch
@@ -7557,6 +7575,11 @@ class Emitter:
 				lambda run: f"({self._sum_run(struct, run)} as {cast})",
 				lambda path: self._cast_size(struct, path, cast))
 			extra = {**(extra or {}), **sums}
+		signs: dict[str, tuple[str, bool]] = {}
+		if "[" in source:
+			source, signs = with_elements(
+				source, lambda text, index: self._element(struct, text, index,
+				                                          held))
 		# `offset(s)` in a `when`: where these bytes start in the message
 		# `check_which_in` is handed (26.1045). See the C backend.
 		source, here = traverse.with_offset_self(source, struct.name)
@@ -7622,6 +7645,8 @@ class Emitter:
 		          if name not in by_path}
 
 		def read(name: str) -> str:
+			if name in signs:
+				return leaf(name, signs[name][1])
 			if extra is not None and name in extra:
 				# Only where the caller says so: `remaining` means nothing
 				# in a size expression, and a name that resolves everywhere
@@ -7767,13 +7792,13 @@ class Emitter:
 		if marked != source:
 			marked = _mark_comparisons(guard_divisions(source))
 		rendered = expand_calls(
-			over_fields([*by_path, *consts, *(extra or {})], marked, read),
+			over_fields([*by_path, *consts, *(extra or {}), *signs], marked, read),
 			rust_spelling)
 		# A size is a number throughout, and a comparison in one is 0 or 1,
 		# as it is in C, C++, Python and a `let` here -- but Rust's `>` is a
 		# `bool`, and `u8 d[(a > 3) * b]` did not compile (26.1367).
-		return rendered.replace(_AS_NUMBER, "(").replace(
-			_AS_NUMBER_END, f") as {cast}")
+		return filled(rendered.replace(_AS_NUMBER, "(").replace(
+			_AS_NUMBER_END, f") as {cast}"), signs)
 
 	def _element_condition(self, element: ResolvedStruct,
 			placement: Placement, limit: str,

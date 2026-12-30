@@ -656,6 +656,9 @@ def _linear(expr: ast.Expr) -> tuple[_Form | None, str | None]:
 		# `align_up(x, 4) - x` is the padding shape, which is linear in
 		# nothing: the whole point of it is that the result depends on
 		# where `x` lands rather than on how big it is.
+		if expr.name == ast.ELEMENT:
+			return None, ("reads one element of a run, so it cannot be run "
+			              "backwards")
 		return None, f"calls `{expr.name}`, so it cannot be run backwards"
 
 	return None, "is not arithmetic over one field and constants"

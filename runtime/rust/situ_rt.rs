@@ -229,6 +229,26 @@ pub fn sum_run(data: &[u8], count: usize, width: usize, big: bool) -> usize {
 	total as usize
 }
 
+/// One element of a run, read by index in what sizes or places a member
+/// (26.1895): `situ_element_u64`. `data` is from the run's start to the
+/// frame's end, `at` the element's stride and where in it the value starts.
+#[must_use]
+pub fn element(data: &[u8], index: i64, count: usize, at: (usize, usize),
+               width: usize, big: bool) -> u64 {
+	let (stride, first) = at;
+	let index = match usize::try_from(index) {
+		Ok(index) if index < count && index < data.len() / stride => index,
+		_ => return 0,
+	};
+	let start = index * stride + first;
+	let mut value: u64 = 0;
+	for byte in 0..width {
+		let from = if big { byte } else { width - 1 - byte };
+		value = (value << 8) | u64::from(data[start + from]);
+	}
+	value
+}
+
 /// A member placed after a variable-length region has an offset that is a sum
 /// of lengths an attacker fills in: `example/packet` with `hdr.length =
 /// 0xffff` puts its tag 65581 bytes into a 62-byte message. Rust's answer to

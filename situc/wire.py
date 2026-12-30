@@ -865,9 +865,10 @@ def _valued(expr: ast.Expr, env: Env, *, fields: bool) -> ast.Expr:
 		return ast.Unary(expr.span, expr.op,
 		                 _valued(expr.operand, env, fields=fields))
 	if isinstance(expr, ast.Call):
-		return ast.Call(expr.span, expr.name,
-		                tuple(_valued(one, env, fields=fields)
-		                      for one in expr.args))
+		# An element's run is a name and no value, as an `Index`'s base is.
+		kept = expr.args[:1] if expr.name == ast.ELEMENT else ()
+		return ast.Call(expr.span, expr.name, kept + tuple(
+			_valued(one, env, fields=fields) for one in expr.args[len(kept):]))
 	if isinstance(expr, ast.Index):
 		# Only the subscript is arithmetic; the base is a path.
 		return ast.Index(expr.span, expr.base,

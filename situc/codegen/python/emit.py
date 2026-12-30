@@ -28,7 +28,7 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 from situc.timespec import timed_members
-from situc import ast, exact, interior
+from situc import ast, element as elements, exact, interior
 from situc.kernels import zero_means_none
 from situc.capability import Axis
 from situc.codegen import (
@@ -45,8 +45,8 @@ from situc.layout import (
 	BITS_PER_BYTE, Arm, IndexTable, Placement, TagPart, TlvGrammar, ValueRule,
 )
 from situc.names import (
-	UnknownName, expand_calls, is_truth, over_fields, parsed, python_spelling,
-	with_sums,
+	UnknownName, element_value, expand_calls, filled, is_truth, over_fields, parsed,
+	python_spelling, with_elements, with_sums,
 	render_delimiter, translate_operators,
 )
 from situc.propagate import Resolved
@@ -620,6 +620,8 @@ class Emitter:
 			*(["\tCursor as _situ_cursor,"] if self._next_emitted else []),
 			"\tacquire,",
 			"\tadvance, sum_run,",
+			*(["\telement_at as _situ_element,"]
+			  if traverse.reads_an_element(self.resolved) else []),
 			"\tas_enum,",
 			"\tascii_valid, bcd_decode, bcd_encode, bcd_valid, known_enum,",
 			*(["\tfloat_from_bits, float_to_bits,"] if self._has_float() else []),
@@ -7579,6 +7581,21 @@ class Emitter:
 		return (f"sum_run(self._msg.buffer[self._at + ({start}):], {count},"
 		        f" {width}, {big}, self._len - ({start}))")
 
+	def _element(self, struct: ResolvedStruct, source: str, index: str,
+			held: str) -> str:
+		"""One element of a run, `table[k].length` (26.1895)."""
+		read  = elements.of_text(source, struct.name, self.resolved.structs)
+		start = self._offset_expression(struct, read.run)
+		count = self._count_expression(struct, read.run)
+		where = self._over_fields(struct, index, "self", bounded=True)
+		load  = (f"_situ_element(self._msg.buffer[self._at + ({start}):],"
+		         f" {where}, {count}, {read.stride}, {read.first},"
+		         f" {read.width}, {read.big}, self._len - ({start}))")
+		text = element_value(load, read.shift, read.bits, read.signed,
+		                     read.width)
+		return text if held == "self" \
+			else re.sub(r"\bself\.", f"{held}.", text)
+
 	def _disc(self, struct: ResolvedStruct, variant: Placement, held: str,
 			bounded: bool = False,
 			extra: dict[str, str] | None = None) -> str:
@@ -7640,6 +7657,12 @@ class Emitter:
 				source, lambda run: self._sum_run(struct, run),
 				lambda path: self._size_term(struct, path))
 			extra = {**(extra or {}), **sums}
+		signs: dict[str, tuple[str, bool]] = {}
+		if "[" in source:
+			source, signs = with_elements(
+				source, lambda text, index: (self._element(
+					struct, text, index, held), False))
+			extra = {**(extra or {}), **{token: token for token in signs}}
 		# `offset(s)` in a `when`: where this view starts in its message
 		# (26.1045). See the C backend.
 		source, here = traverse.with_offset_self(source, struct.name)
@@ -7773,10 +7796,10 @@ class Emitter:
 			return leaf(loaded if held == "self"
 			            else re.sub(r"\bself\.", f"{held}.", loaded))
 
-		return expand_calls(
+		return filled(expand_calls(
 			_pythonic(over_fields([*by_local, *consts, *(extra or {})],
 			                      source, read)),
-			python_spelling)
+			python_spelling), signs)
 
 	def _element_condition(self, element: ResolvedStruct,
 			placement: Placement, cursor: str, limit: str,

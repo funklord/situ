@@ -77,6 +77,9 @@ LET = 0x0E
 RULE = 0x0F
 #: `matches(s.f, g)` (26.1493): + u32 placement, u32 the grammar's offset.
 MATCHES = 0x28
+#: One element of a run, its index popped (26.1895): + u32 run, u32 field or
+#: none, u32 where in the element the struct holding that field starts.
+ELEMENT = 0x29
 _U64 = (1 << 64) - 1
 
 
@@ -188,7 +191,8 @@ def run(code: bytes, at: int, load_field: Callable[[int], int],
         let_of: Callable[[int], int] | None = None,
         rule_of: Callable[[int], int] | None = None,
         matches_of: Callable[[int, int], int] | None = None,
-        parts: list[int] | None = None) -> int:
+        parts: list[int] | None = None,
+        element_of: Callable[[int, int, int, int], int] | None = None) -> int:
 	"""Evaluate the program starting at `at` and return its one value.
 
 	The callbacks are what ties an expression to a message: `load_field`
@@ -250,6 +254,14 @@ def run(code: bytes, at: int, load_field: Callable[[int], int],
 				raise VmError("this program asks a run against a grammar and "
 				              "nothing here runs one")
 			stack.append(matches_of(index, grammar))
+			continue
+		if op == ELEMENT:
+			held, field, base = _struct.unpack_from("<III", code, pc)
+			pc += 12
+			if element_of is None or not stack:
+				raise VmError("this program reads an element of a run and "
+				              "nothing here finds one")
+			stack.append(element_of(held, stack.pop(), field, base))
 			continue
 		if op == RULE:
 			row = _struct.unpack_from("<I", code, pc)[0]

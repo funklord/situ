@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import operator
 
-from dataclasses import dataclass, field, fields, is_dataclass
+from dataclasses import dataclass, field, fields, is_dataclass, replace
 from enum import Enum
 from typing import Any, TypeVar
 
@@ -210,6 +210,47 @@ class Index(Expr):
 	span: Span
 	base: Expr
 	index: Expr | None
+
+
+#: The call one element of a run is, in what sizes or places a member: the
+#: run, the index, and where the run is of structs the path below its element.
+#: A call because every pass goes through a call's arguments, so the run and
+#: what the index reads are seen wherever a size's fields are; not a name
+#: anybody can write (26.1895).
+ELEMENT = "[]"
+
+
+def element_parts(call: Call) -> tuple[Expr, Expr, str]:
+	"""An `ELEMENT` call's run, its index, and its path, "" for a number."""
+	path = call.args[2] if len(call.args) == 3 else None
+	return call.args[0], call.args[1], \
+		path.value if isinstance(path, StringLiteral) else ""
+
+
+def with_elements(expr: Expr) -> Expr:
+	"""`expr`, a size, a place or an argument, with each `run[k]` and
+	`run[k].path` as its `ELEMENT` call (26.1895)."""
+	if isinstance(expr, (Access, Index)):
+		path: list[str] = []
+		held: Expr = expr
+		while isinstance(held, Access):
+			path.insert(0, held.name)
+			held = held.base
+		if not isinstance(held, Index) or held.index is None:
+			return expr
+		args: tuple[Expr, ...] = (with_elements(held.base),
+		                          with_elements(held.index))
+		if path:
+			args += (StringLiteral(expr.span, ".".join(path)),)
+		return Call(expr.span, ELEMENT, args)
+	if isinstance(expr, Binary):
+		return replace(expr, left=with_elements(expr.left),
+		               right=with_elements(expr.right))
+	if isinstance(expr, Unary):
+		return replace(expr, operand=with_elements(expr.operand))
+	if isinstance(expr, Call):
+		return replace(expr, args=tuple(map(with_elements, expr.args)))
+	return expr
 
 
 # ---------------------------------------------------------------------------

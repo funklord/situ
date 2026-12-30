@@ -2317,7 +2317,7 @@ class Parser:
 		start = self.advance()
 		name  = self.expect_ident("a region name")
 		self.expect_symbol("[", "before the region size")
-		size = self.parse_expr()
+		size = ast.with_elements(self.parse_expr())
 		self.expect_symbol("]", "after the region size")
 		attrs = self.parse_attrs()
 		self.expect_symbol(";", "after the opaque region")
@@ -3100,7 +3100,7 @@ class Parser:
 		# say on an array, the bytes the member occupies (26.1040).
 		size: ast.Expr | None = None
 		if self.accept_symbol("["):
-			size = self.parse_expr()
+			size = ast.with_elements(self.parse_expr())
 			self.expect_symbol("]", "to close the variant's size")
 		self.expect_keyword("switch", "after the variant name")
 		self.expect_symbol("(", "before the discriminant")
@@ -3520,7 +3520,7 @@ class Parser:
 					notes = ["arguments are named, so the call still means "
 					         "the same when the child's parameters are "
 					         "reordered (decision 0068)"])
-			value = self.parse_expr()
+			value = ast.with_elements(self.parse_expr())
 			found.append(ast.Attr(self.span_from(name), name.text, value))
 			if self.accept_symbol(",") is None:
 				break
@@ -3576,7 +3576,7 @@ class Parser:
 			return None
 
 		self.advance()
-		where = self.parse_expr()
+		where = ast.with_elements(self.parse_expr())
 		self._located_from = None
 		if self.current.is_ident("from"):
 			self.advance()
@@ -3818,7 +3818,7 @@ class Parser:
 
 		size: ast.Expr | None = None
 		if not self.current.is_symbol("]"):
-			size = self.parse_expr()
+			size = ast.with_elements(self.parse_expr())
 
 		self.expect_symbol("]", "to close the array size")
 

@@ -573,6 +573,9 @@ READS_LATE: dict[tuple[str, str], str] = {
 	# The version the message hands its record is known, and what it brings
 	# there is owed once the record's own `required` is asked (26.1793).
 	("edges.situ", "situ_dated_list_required"): "nested struct's minimum",
+	# What one element of a run says is read once all before the member is
+	# here, although the element may be sooner (26.1895).
+	("edges.situ", "situ_picked_table_required"): "length from an element",
 	# ISO-BMFF's 64-bit size: seven bytes of 0xFF already put it past any
 	# frame, so the eighth tells `required` nothing it uses, and it asks for
 	# eight before answering. The same shape as a partial discriminant whose

@@ -5241,6 +5241,8 @@ def _check_located(member: ast.Member, located: ast.Expr,
 	# good name invites and the type checker did not see, both returning
 	# a list.
 	for call in _calls_in(located):
+		if call.name == ast.ELEMENT:
+			continue		# what the solver answers for (26.1895)
 		raise error(
 			f"`{call.name}` is not something an `at` may call",
 			call.span,
@@ -5641,7 +5643,7 @@ def _check_arguments(struct: ast.StructDecl, member: ast.Field,
 			# zero" -- HTTP/2's padded HEADERS hands its field block what
 			# the pad length leaves (26.1182). The range check below bounds
 			# the result as it bounds a size.
-			if call.name in ("max", "min"):
+			if call.name in ("max", "min", ast.ELEMENT):
 				continue
 			# A struct handing down where it begins, to a member counted
 			# from it two structs down (26.1601).

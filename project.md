@@ -3105,6 +3105,12 @@ Permitted:
   its characters -- 8.6.2's width of digits -- so `sum(mode)` over `octal
   u32 mode[8]` adds eight bytes, which is what ustar's header checksum adds
   (26.949)
+- `run[k]` and `run[k].path` in a size, a count, an `at` and an argument: one
+  element of a run of the same struct, declared earlier and counted, of
+  whole-byte integers or of structs of one fixed size, `path` an integer or
+  a bit field at one place in each. `k` is an expression of the same kind,
+  read as a size's is; the value is 0 where the run has no element `k` or
+  the frame does not hold it whole (26.1895)
 
 - in a `when`, `any(r in s.rules: pred)`, `all(...)`, `count(r in s.rules:
   pred)` and `count(s.rules)`: a rule over a run's elements, each asked
@@ -6318,6 +6324,8 @@ situ/
                               types, recursion, constant/attribute collision
     types.py                  scalar type table: integers, floats, fixed point, BCD
     expr.py                   expression evaluation and interval arithmetic
+    element.py                what one element of a run, read by index, is:
+                              for the solver, the packer and every backend
     exact.py                  a rule's arithmetic as C, C++ and Rust, exact
                               whatever the widths of what it reads
     layout.py                 the layout solver
@@ -10872,6 +10880,35 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1895 A size and a place read one element of a run
+
+Status:  settled 2026-12-30
+
+`u8 a[lens[k]]` and `u8 b[table[k].length] at table[k].offset` are read in
+all four languages, both walkers, the dissector, and PicoLisp where the run is at
+a fixed offset: a table ahead of what it describes, which 50 of the 195 specs of Kaitai's library lose members
+for want of (26.1781). Section 10 says what is taken; the rest is refused by
+name, a run of another struct (`h.table[k].x`) and elements of differing sizes
+among it, since nothing but multiplying finds an element here.
+
+The parser makes such a read a call, `ast.ELEMENT`, over the run's name, the
+index and the path, so that whatever asks which names an expression reads sees
+the run and what the index reads. `element.py` says what one reads, once, for
+the solver, the packer and every backend, which lift it out of the text as
+`sum(run)` is lifted.
+
+**0 where there is no such element**, as `sum` counts those the frame holds: a
+size is asked before `validate` has judged anything. So a place read from an
+element that is not there is 0, where a place read from a field that is not
+there is no place (26.654): the frame holds the index, and the table is a run.
+A schema that wants the message refused writes `when s.k >= s.n refuse ...`,
+and an index no element of a stated count has is refused with the schema.
+
+**The walkers gained an opcode, `ELEMENT`**, and no image else moved. What was
+there cannot say it: a read past the frame ends a program, so `(k < n) *
+field` refused where the languages answer 0, and no opcode reads a number by an
+offset without a member there. An older walker refuses the opcode by name.
+
 ### 26.1888 A call's argument may hold a struct in braces
 
 Status:  settled 2026-12-30
@@ -10950,6 +10987,7 @@ the discriminant had (26.1882).
 Asked of whole paths now, in the struct that wrote the expression. A parameter
 is followed into the structs it is handed on to, and one that decides no layout
 there may carry a secret as before.
+
 ### 26.1882 A variant switches on an expression
 
 Status:  settled 2026-12-30
