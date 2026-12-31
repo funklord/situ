@@ -343,6 +343,11 @@ def test_the_walker_agrees_with_the_compiled_backends(
 	          for name, struct in resolved.structs.items()
 	          if argued_values(struct)}
 
+	# The numbers that are as many bytes as the message says (26.1983).
+	empty = {(name, entry.placement.name)
+	         for name, struct in resolved.structs.items()
+	         for entry in struct.entries if entry.placement.is_bytes}
+
 	# And the buffers the overlap below counts with, so that what it counts
 	# is what is compared here (26.1730): each struct's fills at its own
 	# minimum where that passes 128 bytes, and every vector whole. A draw
@@ -391,6 +396,8 @@ def test_the_walker_agrees_with_the_compiled_backends(
 		# answer. Comparing those would report disagreements that are not
 		# there -- the failure the differ's own docstring warns about.
 		for key in walked.keys() & compiled.keys():
+			if key in empty and _length_is_absent(key, walked, compiled):
+				continue
 			assert walked[key] == compiled[key], (
 				f"{schema.name}: the walker and C disagree about {key}:\n"
 				f"  walker: {walked[key]!r}\n  C:      {compiled[key]!r}\n"
@@ -497,6 +504,18 @@ def _resolve(image: Image, held: bytearray, which: int,
 		name = name[len(prefix) + 1:]
 
 	return None
+
+
+def _length_is_absent(key: tuple[str, str],
+		walked: dict[tuple[str, str], str],
+		compiled: dict[tuple[str, str], str]) -> bool:
+	"""A number whose own length lies past the frame, in a message both
+	refuse: no bytes to the four, whose read of an absent field is 0 until
+	`validate` is asked, and so 0; no number to the walkers (26.1983)."""
+	said = (walked[key].split(" ", 1)[1], compiled[key].split(" ", 1)[1])
+	return said == ("ok=0 value=0", "ok=1 value=0") and all(
+		read[(key[0], "validate")] != "validate 0"
+		for read in (walked, compiled))
 
 
 def _writes_agree(schema: Path, image: Image, resolved: ResolvedSchema,
@@ -1597,13 +1616,14 @@ def test_the_two_descriptions_overlap_enough_to_be_a_differential() -> None:
 	# (26.1773) 85, the same day, 2748 of 2750; `bit_runs` (26.1837) 86,
 	# measured 2026-12-28, 2804 of 2806, 27 of them its own; OpenType,
 	# TZif and gettext (26.1923) 89, measured 2026-12-30, 3179 of 3181;
-	# `example/classfile` (26.1979) 90, measured 2026-12-31, 3259 of 3261.
-	assert len(SCHEMAS) == 90, (
+	# `example/classfile` (26.1979) 90, measured 2026-12-31, 3259 of 3261;
+	# `example/cff` (26.1984) 91, measured 2026-12-31, 3314 of 3316.
+	assert len(SCHEMAS) == 91, (
 		f"the corpus holds {len(SCHEMAS)} schemas and the floors below were "
-		f"measured over 90; re-measure and re-pin both")
+		f"measured over 91; re-measure and re-pin both")
 
-	assert both >= 3255, (
-		f"the differential compares {both} members, down from 3259; "
+	assert both >= 3310, (
+		f"the differential compares {both} members, down from 3314; "
 		f"C asks about {asked} and the walker renders {walked}")
 	assert both * 1000 >= asked * 998, (
 		f"only {1000 * both // asked / 10}% of what C asks is compared, "

@@ -11064,6 +11064,11 @@ value. `number u32 offset[n]` is it (8.6.10).
   v[n]; u8 d[v]`, having asked for the fewest digits there may be. Behind a run it showed nothing after `d`.
   It counts them now, in a struct inside another too.
 
+- **A length past the frame is no length to the walkers and 0 to the four**, whose read of an absent field is
+  0 until `validate` is asked. A number of no bytes is 0, so its getter answers 0 where the walkers say there is
+  none. All six refuse the message, and the walkers are left saying the better thing of the two: the
+  comparison of the listings allows that one difference and no other.
+
 ### 26.1982 A named value says what a size says
 
 Status:  settled 2026-12-31

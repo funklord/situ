@@ -120,6 +120,22 @@ def test_six_readers_take_what_follows_it_alike(kind: str, attrs: str,
 	assert _read_alike(_shapes(kind, attrs), _messages(60), tmp_path) > 200
 
 
+#: What is left of the frame, behind digits that may run past it: no bytes, so
+#: 0, and no digits, which is no number.
+LEFT = """struct s { u8 n; number u64 d[n]; number u64 rest[remaining]; }
+struct t { u8 n; decimal u32 d[n]; decimal u32 rest[remaining]; }
+struct u { u8 n; decimal u32 d[n]; number i16 e[remaining]; }
+"""
+
+
+@pytest.mark.skipif(not fourway.COMPLETE, reason="needs all four toolchains")
+def test_no_bytes_past_the_frame_are_no_number_or_0(tmp_path: Path) -> None:
+	"""A member behind digits that run past stands at the frame's end."""
+	# The first few are asked line by line, so those that run past.
+	assert _read_alike(LEFT, [bytes([n, *b"123"[:size]]) for n in (5, 2, 1, 0)
+	                          for size in range(4)], tmp_path) > 30
+
+
 @pytest.mark.skipif(LUA is None, reason="no lua")
 @pytest.mark.parametrize("kind", ("u32", "i64"))
 def test_the_dissector_shows_its_value(kind: str, tmp_path: Path) -> None:

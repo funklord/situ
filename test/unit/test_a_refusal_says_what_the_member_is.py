@@ -56,6 +56,9 @@ CLAIMS: tuple[tuple[str, Claim], ...] = (
 	                                            or pl.element_bits != 8)),
 	("is a run of",
 	 lambda pl, res: pl.element_bits != 8),
+	# A number whose width its value would have to say (26.1983).
+	("is as many bytes as the message says",
+	 lambda pl, res: pl.is_bytes),
 	("is a run whose element",
 	 lambda pl, res: pl.scalar is not None and pl.element_bits != 8),
 	("states its size, which is the arm's length and computed only",
