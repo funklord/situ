@@ -6394,6 +6394,8 @@ def found_by_walking(structs: dict[str, ResolvedStruct], struct: ResolvedStruct,
 		return None
 	if member.delimiters:
 		return "scan"
+	if one_size(structs, member):
+		return None		# the first one's size times how many (26.1990)
 	if is_unmeasured_run(structs, member) or is_varint_run(member) \
 			or is_counted_run(structs, member) \
 			or member.repeat_while is not None:
@@ -7794,6 +7796,59 @@ def hands_its_index(placement: Placement) -> bool:
 	"""Whether each element of a run is handed what its own index decides, so
 	that no two need be handed the same (26.1897)."""
 	return any("index()" in source for _, source in placement.arguments or ())
+
+
+#: What an expression over arguments alone may call: no byte is read by it.
+_PURE = frozenset({"popcount", "min", "max"})
+
+
+def one_size(structs: dict[str, "ResolvedStruct"],
+		placement: Placement) -> bool:
+	"""Whether every element of a counted run is as long as the first, since
+	an argument says how long and all are handed the same (26.1990).
+
+	The size is no constant, so nothing before an element's own bytes are
+	asked knows it; asked once, a walk steps over all the others at once.
+	"""
+	return bool(placement.arguments) and not hands_its_index(placement) \
+		and ends_by_count(placement) and placement.tally_each is None \
+		and is_counted_run(structs, placement) \
+		and _sized_by_arguments(structs, placement.type_name or "")
+
+
+def _sized_by_arguments(structs: dict[str, "ResolvedStruct"], name: str,
+		seen: frozenset[str] = frozenset()) -> bool:
+	"""Whether this struct's length is its arguments' and no byte's. Where
+	this cannot tell it says no, which leaves the walk as it was."""
+	struct = structs.get(name)
+	if struct is None or name in seen:
+		return False
+	if struct.layout.is_fixed_size:
+		return True
+	handed = {local_name(struct, one) for one in arguments(struct)}
+
+	def from_them(source: str) -> bool:
+		return set(re.findall(r"[A-Za-z_][\w.]*", source)) <= handed | _PURE
+
+	for member in own_members(struct):
+		if member.parameter or member.located is not None:
+			continue
+		if member.kind not in ("field", "reserved", "marker") \
+				or member.delimiters or member.repeat_while is not None \
+				or member.pad_to is not None or member.varint is not None \
+				or member.since is not None or member.tally_each is not None \
+				or member.tail_source is not None or member.tail_bytes \
+				or member.pinned_bits is not None:
+			return False
+		length = member.size_expr or member.sized_by
+		if length is not None and not from_them(length):
+			return False
+		if member.scalar is None and not (
+				all(from_them(source) for _, source in member.arguments or ())
+				and _sized_by_arguments(structs, member.type_name or "",
+				                        seen | {name})):
+			return False
+	return True
 
 
 def ends_by_count(placement: Placement) -> bool:

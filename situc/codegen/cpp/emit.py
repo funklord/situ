@@ -1472,6 +1472,22 @@ class Emitter:
 			"\t\t}",
 		]
 
+	def _step_over(self, placement: Placement, goal: str) -> list[str]:
+		"""C's: past every element the size of this one at once (26.1990)."""
+		if not traverse.one_size(self.resolved.structs, placement):
+			return ["\t\t\tat += size;", "\t\t\tn  += 1;"]
+		return [
+			"",
+			"\t\t\t/* Every element is as long as this one. */",
+			"\t\t\tconst std::uint32_t whole ="
+			" situ_remaining_u32(raw_.limit, at) / size;",
+			"\t\t\tconst std::uint32_t by    ="
+			f" whole < {goal} - n ? whole : {goal} - n;",
+			"",
+			"\t\t\tat += by * size;",
+			"\t\t\tn  += by;",
+		]
+
 	def _steps(self, placement: Placement, at: str = "at",
 			limit: str = "raw_.limit", size: str = "size",
 			n: str = "n") -> tuple[str, str]:
@@ -7864,8 +7880,8 @@ class Emitter:
 			f"\t\t\tif ({zero} || size > situ_remaining_u32(raw_.limit, at)) {{",
 			"\t\t\t\tbreak;",
 			"\t\t\t}",
-			"\t\t\tat += size;",
-			*(["\t\t\tn  += 1;"] if each or bound and not adding else []),
+			*(self._step_over(placement, "total")
+			  if each or bound and not adding else ["\t\t\tat += size;"]),
 			*adding,
 			"\t\t}",
 			"\t\treturn at - start;",
@@ -7930,13 +7946,16 @@ class Emitter:
 				# elements, so a loop over all of them is quadratic. Measured
 				# in C on 1024 four-byte elements, 6.56 ms against 0.0056 ms
 				# for a cursor -- 1177 times (0060).
+				*(["\t/** Element `index`. An argument says how long each is,",
+				   "\t * so the first one's size finds any of them. */"]
+				  if traverse.one_size(self.resolved.structs, placement) else [
 				f"\t/** Element `index` of a run whose elements have no single",
 				"\t * size: walked, because there is no stride to index by.",
 				"\t *",
 				"\t * O(index). A loop calling this for every element is",
 				"\t * O(n^2); walk the run with the cursor below instead",
 				f"\t * ({name}_next, 0060).",
-				"\t */",
+				"\t */"]),
 				f"\t[[nodiscard]] ::situ::rt::err {name}_at(std::uint32_t index,",
 				f"\t\t\t{inner} &out) const noexcept",
 				*(counted_body := [
@@ -7976,8 +7995,7 @@ class Emitter:
 					"\t\t\t\t}",
 					"\t\t\t\treturn static_cast<::situ::rt::err>(e);",
 					"\t\t\t}",
-					"\t\t\tat += size;",
-					"\t\t\tn  += 1;",
+					*self._step_over(placement, "index"),
 					"\t\t}",
 					"\t\treturn ::situ::rt::err::bounds;",
 					"\t}",
@@ -8063,9 +8081,9 @@ class Emitter:
 					"\t\t\tif (size > situ_remaining_u32(raw_.limit, at)) {",
 					"\t\t\t\treturn false;",
 					"\t\t\t}",
-					"\t\t\tat += size;",
-					*([] if count is None and cap is None and not each
-					  else ["\t\t\tn  += 1;"]),
+					*(["\t\t\tat += size;"]
+					  if count is None and cap is None and not each
+					  else self._step_over(placement, "total")),
 					"\t\t}",
 					"\t\treturn true;",
 					"\t}",

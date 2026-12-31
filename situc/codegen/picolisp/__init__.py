@@ -349,14 +349,19 @@ RUNTIME = """\
 # A run of N structs from O, each as long as SIZE says: a number, or the
 # function that measures one. With STOP, where element STOP starts, or NIL;
 # without, how many the frame holds and where the last of them ends. A
-# struct of no bytes, or past the frame, ends the walk.
-(de {p}_walk (Msg O N Size Stop)
+# struct of no bytes, or past the frame, ends the walk. With SAME all are as
+# long as the first, and as many as fit are stepped over at once.
+(de {p}_walk (Msg O N Size Stop Same)
 	(let (K 0  End (length Msg)  Bad NIL  R NIL)
 		(while (and (< K N) (< O End) (not Bad) (not R))
 			(let S (if (num? Size) Size (apply Size (list Msg O)))
 				(cond
 					((or (=0 S) (> S (- End O))) (on Bad))
 					((= K Stop) (setq R O))
+					(Same
+						(let By (min (- (or Stop N) K) (/ (- End O) S))
+							(inc 'O (* By S))
+							(inc 'K By) ) )
 					(T (inc 'O S) (inc 'K)) ) ) )
 		(if Stop R (cons K O)) ) )
 
@@ -2252,6 +2257,8 @@ def _struct_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 	if not inner.layout.is_fixed_size:
 		walk = f"({prefix}_walk Msg (+ At {at}) {many}" \
 			f" {measured}"
+		same = " T" if traverse.one_size(structs, placement) else ""
+		whole = f"{walk}{' NIL T' if same else ''})"
 		return (f"# {placement.path}: {placement.type_name}s at {at}, as many"
 		        f" as {placement.size_shown or placement.size_expr or placement.sized_by or count}"
 		        " says, each measured\n"
@@ -2260,10 +2267,10 @@ def _struct_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 		        f"(de {local}:at (Msg At I)\n"
 		        f"\t(default At 0)\n"
 		        f"\t(and (>= I 0) (< I {many})\n"
-		        f"\t\t{walk} I) ) )\n"
+		        f"\t\t{walk} I{same}) ) )\n"
 		        f"(de {local}:span (Msg At)\n"
 		        f"\t(default At 0)\n"
-		        f"\t(- (cdr {walk})) At {at}) )"), f"(- (cdr {walk})) At {at})", (
+		        f"\t(- (cdr {whole}) At {at}) )"), f"(- (cdr {whole}) At {at})", (
 			f"({prefix}_each Msg (+ At {at}) {many}"
 			f" {measured} '%s)")
 	each  = (f"(let W {walk} (and (caddr W) {_all_of(chr(39) + '%s', 'W')}))"

@@ -473,6 +473,9 @@ def _mark_what_is_ahead(result: ResolvedSchema,
 	order. A codec is the other way a member becomes unplaceable and has its
 	own row already (26.689, 26.779).
 
+	A run whose elements an argument sizes is none of these: its first element
+	says how long each is, and arithmetic does the rest (26.1990).
+
 	Two answers. Behind an arm holding a run whose records nobody can measure,
 	nothing places the member. Behind any other member found by walking, a run
 	of records in an arm among them (26.1877), the accessor walks, and the map
@@ -480,7 +483,7 @@ def _mark_what_is_ahead(result: ResolvedSchema,
 	"""
 	from situc.traverse import (arm_members, found_by_walking,
 	                            is_unmeasured_run, measures_an_arms_run,
-	                            offset_unresolvable, own_members)
+	                            offset_unresolvable, one_size, own_members)
 
 	# The two questions `offset_unresolvable` asks of an arm: a run of
 	# records a condition or a terminator ends is one too, and asking
@@ -508,14 +511,19 @@ def _mark_what_is_ahead(result: ResolvedSchema,
 		                    and not measures_an_arms_run(
 		                        result.structs, struct, held, member)
 		                    for _arm, member in arm_members(struct, held))]
-		if not variants and not walked:
+		alike = {path for entry in struct.entries
+		         if one_size(resolved, entry.placement)
+		         for path in (entry.placement.path,
+		                      f"{entry.placement.path}[]")}
+		if not variants and not walked and not alike:
 			continue
 		decl = structs[name]
 		entries = []
 		for entry in struct.entries:
 			placement = entry.placement
-			context   = _context(placement, decl, structs, enums, codecs,
-			                     lenient, target, append)
+			context   = replace(
+				_context(placement, decl, structs, enums, codecs, lenient,
+				         target, append), one_size=placement.path in alike)
 			# The member of the struct this one is, or is inside of at the
 			# struct's own coordinates: an arm starts where its variant does.
 			holder = next((held.path for held in own
@@ -532,6 +540,8 @@ def _mark_what_is_ahead(result: ResolvedSchema,
 					context,
 					walked_ahead  = walked[holder],
 					scanned_ahead = holder in scanned))
+			elif context.one_size:
+				entry = apply(context)
 			entries.append(entry)
 		_meet_aggregates(entries, structs)
 		result.structs[name] = ResolvedStruct(

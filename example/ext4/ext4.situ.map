@@ -11,11 +11,11 @@
 # A struct's size is a bare number where it is fixed, `min..max` where
 # it is bounded, and `min..` where nothing bounds it.
 
-struct descriptors size=0..281470681677825 access=Sequential mutate=Shifting repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+struct descriptors size=0..281470681677825 mutate=Shifting repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
   descriptors.count                      parameter
   descriptors.size                       parameter
-  descriptors.groups                     offset=AbsoluteStatic(0x00) size=Bounded(0, 281470681677825) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnWrite
-  descriptors.groups[]                   offset=FrameStatic(0x00) size=Bounded(32, 65535) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnWrite
+  descriptors.groups                     offset=AbsoluteStatic(0x00) size=Bounded(0, 281470681677825) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting effect=EffectOnWrite
+  descriptors.groups[]                   offset=FrameStatic(0x00) size=Bounded(32, 65535) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting effect=EffectOnWrite
   descriptors.groups[].size              parameter
   descriptors.groups[].block_bitmap_lo   offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
   descriptors.groups[].inode_bitmap_lo   offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
@@ -85,8 +85,8 @@ struct ext4 size=2048 access=Sequential mutate=Shifting address=Unstable repr=Va
   ext4.table                             offset=DataPlaced size=Bounded(0, 281470681677825) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnWrite
   ext4.table.count                       parameter
   ext4.table.size                        parameter
-  ext4.table.groups                      offset=FrameStatic(0x00) size=Bounded(0, 281470681677825) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable effect=EffectOnWrite
-  ext4.table.groups[]                    offset=FrameStatic(0x00) size=Bounded(32, 65535) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable effect=EffectOnWrite
+  ext4.table.groups                      offset=FrameStatic(0x00) size=Bounded(0, 281470681677825) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
+  ext4.table.groups[]                    offset=FrameStatic(0x00) size=Bounded(32, 65535) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
   ext4.table.groups[].size               parameter
   ext4.table.groups[].block_bitmap_lo    offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable effect=EffectOnWrite
   ext4.table.groups[].inode_bitmap_lo    offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=FrameStable effect=EffectOnWrite

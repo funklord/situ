@@ -50,6 +50,10 @@ of every file: regenerate when you take one.
 - **Builders in C++, Rust and Python take a number whose digits an expression
   counts**, `decimal u32 v[n - 1]`; in Rust and C++ it did not compile, and in
   Python the build raised. (26.1984)
+- **A run whose elements an argument sizes is not walked one by one**: CFF's
+  offsets, OpenType's kerning pairs, PNG's lines. Element `i`, and what is
+  behind the run, cost the same however long it is, and the capability map
+  calls it `Random`. (26.1990)
 - **A vector states a named value** as it does a member: `kind = 6`, `one.both
   = 0x506`. `situc verify` and every language's suite compare it, and
   PicoLisp's compares a field behind a variant's arm. (26.1988)

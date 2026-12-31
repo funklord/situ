@@ -13713,7 +13713,10 @@ class Emitter:
 			*([f"\t/// Element `index`. Bounded by the count as well as the",
 			   "\t/// extent: bytes after the array are inside the view and are",
 			   "\t/// not elements."]
-			  if nested.layout.is_fixed_size else [
+			  if nested.layout.is_fixed_size else
+			  ["\t/// Element `index`. An argument says how long each is, so the",
+			   "\t/// first one's size finds any of them."]
+			  if traverse.one_size(self.resolved.structs, placement) else [
 				f"\t/// Element `index`. Bounded by the count as well as the",
 				"\t/// extent. Walked: these have no single size, so there is",
 				"\t/// no stride to index by.",
@@ -13756,8 +13759,7 @@ class Emitter:
 					f"\t\t\t\treturn {inner}::new(&self.bytes[at..at + size]"
 					f"{self._child_args(struct, placement, index='n')});",
 					"\t\t\t}",
-					"\t\t\tat += size;",
-					"\t\t\tn  += 1;",
+					*self._step_over(placement, "index"),
 					"\t\t}",
 					"\t\tErr(Error::Bounds)",
 				  ]),
@@ -13836,8 +13838,9 @@ class Emitter:
 				f"\t\t\tif {none} || size > situ_rt::remaining(self.bytes.len(), at) {{",
 				"\t\t\t\tbreak;",
 				"\t\t\t}",
-				"\t\t\tat += size;",
-				*(["\t\t\tn  += 1;"] if each or bound and not adding else []),
+				*(self._step_over(placement, "total")
+				  if each or bound and not adding else
+				  ["\t\t\tat += size;"]),
 				*adding,
 				"\t\t}",
 				"\t\tat - start",
@@ -13911,9 +13914,9 @@ class Emitter:
 					" at) {",
 					"\t\t\t\treturn false;",
 					"\t\t\t}",
-					"\t\t\tat += size;",
-					*([] if not bound and cap is None and not each
-					  else ["\t\t\tn  += 1;"]),
+					*(["\t\t\tat += size;"]
+					  if not bound and cap is None and not each
+					  else self._step_over(placement, "total")),
 					"\t\t}",
 					"\t\ttrue",
 					"\t}",
@@ -14794,6 +14797,18 @@ class Emitter:
 		return "".join(
 			f", {self._argument_ident(one)}: {self._rust_type(one.scalar)}"
 			for one in self._arguments(struct) if one.scalar is not None)
+
+	def _step_over(self, placement: Placement, goal: str) -> list[str]:
+		"""C's: past every element the size of this one at once (26.1990)."""
+		if not traverse.one_size(self.resolved.structs, placement):
+			return ["\t\t\tat += size;", "\t\t\tn  += 1;"]
+		return [
+			"\t\t\t// Every element is as long as this one.",
+			"\t\t\tlet by = (situ_rt::remaining(self.bytes.len(), at) / size)"
+			f".min({goal} - n);",
+			"\t\t\tat += by * size;",
+			"\t\t\tn  += by;",
+		]
 
 	def _steps(self, placement: Placement, at: str = "at",
 			limit: str = "self.bytes.len()", size: str = "size",

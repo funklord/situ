@@ -10690,9 +10690,9 @@ class Emitter:
 			"		if (size > situ_remaining_u32(view.limit, at)) {",
 			"			return 0;",
 			"		}",
-			"		at = at + size;",
-			*([] if to_end and cap is None and not each
-			  else ["		n  = n + 1u;"]),
+			*(["		at = at + size;"]
+			  if to_end and cap is None and not each
+			  else self._step_over(placement, "total")),
 			"	}",
 			"	return 1;",
 			"}",
@@ -15632,8 +15632,7 @@ class Emitter:
 				"\t\tif (n == index) {",
 				"\t\t\treturn situ_view_sub(view, at, size, out);",
 				"\t\t}",
-				"\t\tat = at + size;",
-				"\t\tn  = n + 1u;",
+				*self._step_over(placement, "index"),
 				"\t}",
 				"\treturn SITU_ERR_BOUNDS;",
 				"}",
@@ -15650,13 +15649,17 @@ class Emitter:
 				# `raidcfgd` reported the symptom from a tree of these and
 				# wrote the cursor by hand; fuzznet did the same, and the
 				# holder settled it (0060): `_next` below is that cursor.
+				*(["/** Element `index`. An argument says how long each is, so"
+				   " the first",
+				   " * one's size finds any of them. */"]
+				  if traverse.one_size(self.resolved.structs, placement) else [
 				f"/** Element `index`, walked: these have no single size, so",
 				" * there is no stride to index by.",
 				" *",
 				f" * O(index). A loop calling this for every element is",
 				" * O(n^2); walk the run with "
 				f"`{ident(self.prefix, struct.name, local, 'next')}` instead.",
-				" */",
+				" */"]),
 				f"static inline situ_err_t "
 				f"{ident(self.prefix, struct.name, local, 'at')}"
 				f"(situ_view_t view, uint32_t index, situ_view_t *out"
@@ -15737,8 +15740,7 @@ class Emitter:
 				f"\t\tif ({none} || size > situ_remaining_u32(view.limit, at)) {{",
 				"\t\t\tbreak;",
 				"\t\t}",
-				"\t\tat = at + size;",
-				"\t\tn  = n + 1u;",
+				*self._step_over(placement, "total"),
 				*([f"\t\tsum = sum + {self._tally_adds(struct, placement, inner_struct)};"]
 				  if adding and inner_struct is not None else []),
 				"\t}",
@@ -21334,6 +21336,21 @@ class Emitter:
 					"}",
 				])
 		return lines
+
+	def _step_over(self, placement: Placement, goal: str) -> list[str]:
+		"""Past the element just measured, and where all are its size past as
+		many as there are before `goal`, in one step (26.1990)."""
+		if not traverse.one_size(self.resolved.structs, placement):
+			return ["\t\tat = at + size;", "\t\tn  = n + 1u;"]
+		return [
+			"",
+			"\t\t/* Every element is as long as this one. */",
+			"\t\tconst uint32_t whole = situ_remaining_u32(view.limit, at) / size;",
+			f"\t\tconst uint32_t by    = whole < {goal} - n ? whole : {goal} - n;",
+			"",
+			"\t\tat = at + by * size;",
+			"\t\tn  = n + by;",
+		]
 
 	def _steps(self, placement: Placement, at: str = "at",
 			limit: str = "view.limit", size: str = "size",

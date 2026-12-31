@@ -10975,6 +10975,26 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1990 A run whose elements an argument sizes is stepped over
+
+Status:  settled 2026-12-31
+
+CFF's offsets are as many bytes as a field says, a kerning table's pairs as many words as their formats have bits,
+a picture's lines as long as its width asks. Such an element's length is no constant of the schema and yet the
+same for each, and the run was walked one by one: to reach element `i`, and to find what stands behind the run,
+on every read of either. Reading each of 8000 offsets of a CFF INDEX by its number took 1546 million
+instructions in C.
+
+- **The first element is measured and as many as fit are stepped over at once**, in all five languages: 3
+  million now, and `validate` of that INDEX takes 1.6 million where it took 9.3.
+- **Nothing else of the walk changed.** It stands where it stood: a frame that ends inside an element, an element
+  of no bytes and a count past the frame are met by the same tests as before.
+- **`traverse.one_size` says which runs are.** A count ends the run, no argument reads the element's index, and
+  every member of the element is a fixed size or sized by its arguments alone; where that cannot be told the run
+  is walked. The corpus has them in `cff`, `ext4`, `opentype` and `png`.
+- **The capability map says `Random`** of such a run and what is behind it, where it said `Sequential`.
+- The walkers go one by one still. They read a packed image, whose rows say no such thing of a struct.
+
 ### 26.1989 An arm named `t` in a C builder
 
 Status:  settled 2026-12-31

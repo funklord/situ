@@ -24,8 +24,8 @@ struct cff size=12.. access=Sequential mutate=Shifting address=Unstable repr=Val
   cff.names.held.some                    offset=FrameStatic(0x02) size=Bounded(2, 4311678724) align=Aligned(2) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   cff.names.held.some.count              parameter
   cff.names.held.some.offset_size        offset=FrameStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
-  cff.names.held.some.starts             offset=FrameStatic(0x03) size=Bounded(0, 16711425) align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable canonical=NonCanonical
-  cff.names.held.some.starts[]           offset=FrameStatic(0x00) size=Bounded(0, 255) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable canonical=NonCanonical
+  cff.names.held.some.starts             offset=FrameStatic(0x03) size=Bounded(0, 16711425) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable canonical=NonCanonical
+  cff.names.held.some.starts[]           offset=FrameStatic(0x00) size=Bounded(0, 255) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable canonical=NonCanonical
   cff.names.held.some.starts[].size      parameter
   cff.names.held.some.starts[].value     offset=FrameStatic(0x00) size=Bounded(0, 255) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable canonical=NonCanonical
   cff.names.held.some.end                offset=Dynamic size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical
@@ -37,12 +37,12 @@ struct cff size=12.. access=Sequential mutate=Shifting address=Unstable repr=Val
   cff.tops.held.some                     offset=FrameStatic(0x02) size=Bounded(2, 4311678724) align=Aligned(2) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   cff.tops.held.some.count               parameter
   cff.tops.held.some.offset_size         offset=FrameStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
-  cff.tops.held.some.starts              offset=FrameStatic(0x03) size=Bounded(0, 16711425) align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable canonical=NonCanonical
-  cff.tops.held.some.starts[]            offset=FrameStatic(0x00) size=Bounded(0, 255) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable canonical=NonCanonical
+  cff.tops.held.some.starts              offset=FrameStatic(0x03) size=Bounded(0, 16711425) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable canonical=NonCanonical
+  cff.tops.held.some.starts[]            offset=FrameStatic(0x00) size=Bounded(0, 255) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable canonical=NonCanonical
   cff.tops.held.some.starts[].size       parameter
   cff.tops.held.some.starts[].value      offset=FrameStatic(0x00) size=Bounded(0, 255) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable canonical=NonCanonical
-  cff.tops.held.some.end                 offset=Dynamic size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
-  cff.tops.held.some.objects             offset=Dynamic size=Bounded(0, 4294967294) align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=Shifting address=Unstable
+  cff.tops.held.some.end                 offset=Dynamic size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical
+  cff.tops.held.some.objects             offset=Dynamic size=Bounded(0, 4294967294) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
   cff.strings                            offset=Dynamic size=Bounded(2, 4311678726) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   cff.strings.count                      offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
   cff.strings.held                       offset=FrameStatic(0x02) size=Bounded(0, 4311678724) align=Aligned(2) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
@@ -50,12 +50,12 @@ struct cff size=12.. access=Sequential mutate=Shifting address=Unstable repr=Val
   cff.strings.held.some                  offset=FrameStatic(0x02) size=Bounded(2, 4311678724) align=Aligned(2) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   cff.strings.held.some.count            parameter
   cff.strings.held.some.offset_size      offset=FrameStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
-  cff.strings.held.some.starts           offset=FrameStatic(0x03) size=Bounded(0, 16711425) align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable canonical=NonCanonical
-  cff.strings.held.some.starts[]         offset=FrameStatic(0x00) size=Bounded(0, 255) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable canonical=NonCanonical
+  cff.strings.held.some.starts           offset=FrameStatic(0x03) size=Bounded(0, 16711425) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable canonical=NonCanonical
+  cff.strings.held.some.starts[]         offset=FrameStatic(0x00) size=Bounded(0, 255) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable canonical=NonCanonical
   cff.strings.held.some.starts[].size    parameter
   cff.strings.held.some.starts[].value   offset=FrameStatic(0x00) size=Bounded(0, 255) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable canonical=NonCanonical
-  cff.strings.held.some.end              offset=Dynamic size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
-  cff.strings.held.some.objects          offset=Dynamic size=Bounded(0, 4294967294) align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=Shifting address=Unstable
+  cff.strings.held.some.end              offset=Dynamic size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical
+  cff.strings.held.some.objects          offset=Dynamic size=Bounded(0, 4294967294) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
   cff.subroutines                        offset=Dynamic size=Bounded(2, 4311678726) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   cff.subroutines.count                  offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
   cff.subroutines.held                   offset=FrameStatic(0x02) size=Bounded(0, 4311678724) align=Aligned(2) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
@@ -63,13 +63,13 @@ struct cff size=12.. access=Sequential mutate=Shifting address=Unstable repr=Val
   cff.subroutines.held.some              offset=FrameStatic(0x02) size=Bounded(2, 4311678724) align=Aligned(2) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   cff.subroutines.held.some.count        parameter
   cff.subroutines.held.some.offset_size  offset=FrameStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
-  cff.subroutines.held.some.starts       offset=FrameStatic(0x03) size=Bounded(0, 16711425) align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable canonical=NonCanonical
-  cff.subroutines.held.some.starts[]     offset=FrameStatic(0x00) size=Bounded(0, 255) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable canonical=NonCanonical
+  cff.subroutines.held.some.starts       offset=FrameStatic(0x03) size=Bounded(0, 16711425) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable canonical=NonCanonical
+  cff.subroutines.held.some.starts[]     offset=FrameStatic(0x00) size=Bounded(0, 255) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable canonical=NonCanonical
   cff.subroutines.held.some.starts[].size parameter
   cff.subroutines.held.some.starts[].value offset=FrameStatic(0x00) size=Bounded(0, 255) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable canonical=NonCanonical
-  cff.subroutines.held.some.end          offset=Dynamic size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
-  cff.subroutines.held.some.objects      offset=Dynamic size=Bounded(0, 4294967294) align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=Shifting address=Unstable
-  cff.data                               offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  cff.subroutines.held.some.end          offset=Dynamic size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical
+  cff.subroutines.held.some.objects      offset=Dynamic size=Bounded(0, 4294967294) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  cff.data                               offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
 
 struct characters size=1 repr=ValueConverted atomic=NonAtomic
   characters.high                        offset=AbsoluteStatic(0x00) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
@@ -191,8 +191,8 @@ struct index size=2..4311678726 access=Sequential mutate=Shifting address=Unstab
   index.held.some                        offset=AbsoluteStatic(0x02) size=Bounded(2, 4311678724) align=Aligned(2) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   index.held.some.count                  parameter
   index.held.some.offset_size            offset=AbsoluteStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
-  index.held.some.starts                 offset=AbsoluteStatic(0x03) size=Bounded(0, 16711425) align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting canonical=NonCanonical
-  index.held.some.starts[]               offset=FrameStatic(0x00) size=Bounded(0, 255) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting canonical=NonCanonical
+  index.held.some.starts                 offset=AbsoluteStatic(0x03) size=Bounded(0, 16711425) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  index.held.some.starts[]               offset=FrameStatic(0x00) size=Bounded(0, 255) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
   index.held.some.starts[].size          parameter
   index.held.some.starts[].value         offset=FrameStatic(0x00) size=Bounded(0, 255) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
   index.held.some.end                    offset=Dynamic size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical
@@ -218,15 +218,15 @@ struct item size=1.. access=Sequential mutate=Shifting repr=ValueConverted atomi
 
 struct nothing size=0
 
-struct objects size=2..4311678724 access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
+struct objects size=2..4311678724 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
   objects.count                          parameter
   objects.offset_size                    offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
-  objects.starts                         offset=AbsoluteStatic(0x01) size=Bounded(0, 16711425) align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting canonical=NonCanonical
-  objects.starts[]                       offset=FrameStatic(0x00) size=Bounded(0, 255) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting canonical=NonCanonical
+  objects.starts                         offset=AbsoluteStatic(0x01) size=Bounded(0, 16711425) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  objects.starts[]                       offset=FrameStatic(0x00) size=Bounded(0, 255) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
   objects.starts[].size                  parameter
   objects.starts[].value                 offset=FrameStatic(0x00) size=Bounded(0, 255) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
-  objects.end                            offset=Dynamic size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
-  objects.objects                        offset=Dynamic size=Bounded(0, 4294967294) align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=Shifting address=Unstable
+  objects.end                            offset=Dynamic size=Bounded(1, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical
+  objects.objects                        offset=Dynamic size=Bounded(0, 4294967294) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
 
 struct offset size=0..255 mutate=Shifting repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
   offset.size                            parameter

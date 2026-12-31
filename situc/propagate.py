@@ -132,6 +132,9 @@ class Context:
 	#: is searched for. By `resolve` for the same reason (26.1746).
 	walked_ahead: str | None = None
 	scanned_ahead: bool = False
+	#: A run whose elements an argument sizes, all alike, and what is an
+	#: element of one: no walk finds element N (26.1990). By `resolve` too.
+	one_size: bool = False
 
 
 def _known_offset(placement: Placement) -> int | None:
@@ -499,6 +502,8 @@ def _has_dynamic_elements(context: Context) -> bool:
 	that the element width is not known, not what makes it unknown.
 	"""
 	placement = context.placement
+	if context.one_size:
+		return False
 
 	if placement.kind == "element":
 		return placement.size_max_bits != placement.size_bits

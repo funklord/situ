@@ -668,8 +668,8 @@ struct gpos_table size=10..14 access=Sequential mutate=Shifting address=Unstable
   gpos_table.lookup_part.lookups.lookups[].table.subtables[].table.body.single.body.each offset=FrameStatic(0x06) size=Bounded(2, 2097122) align=Aligned(2) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   gpos_table.lookup_part.lookups.lookups[].table.subtables[].table.body.single.body.each.format parameter
   gpos_table.lookup_part.lookups.lookups[].table.subtables[].table.body.single.body.each.count offset=FrameStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord address=FrameStable
-  gpos_table.lookup_part.lookups.lookups[].table.subtables[].table.body.single.body.each.values offset=FrameStatic(0x08) size=Bounded(0, 2097120) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
-  gpos_table.lookup_part.lookups.lookups[].table.subtables[].table.body.single.body.each.values[] offset=FrameStatic(0x00) size=Bounded(0, 32) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
+  gpos_table.lookup_part.lookups.lookups[].table.subtables[].table.body.single.body.each.values offset=FrameStatic(0x08) size=Bounded(0, 2097120) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
+  gpos_table.lookup_part.lookups.lookups[].table.subtables[].table.body.single.body.each.values[] offset=FrameStatic(0x00) size=Bounded(0, 32) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
   gpos_table.lookup_part.lookups.lookups[].table.subtables[].table.body.single.body.each.values[].format parameter
   gpos_table.lookup_part.lookups.lookups[].table.subtables[].table.body.single.body.each.values[].words offset=FrameStatic(0x00) size=Bounded(0, 32) align=Aligned(8) repr=ValueConverted atomic=AtomicWord mutate=Shifting address=FrameStable
   gpos_table.lookup_part.lookups.lookups[].table.subtables[].table.body.single.covered offset=DataPlaced size=Bounded(4, 393214) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical
@@ -706,8 +706,8 @@ struct gpos_table size=10..14 access=Sequential mutate=Shifting address=Unstable
   gpos_table.lookup_part.lookups.lookups[].table.subtables[].table.body.pair.body.glyphs.sets[].table.format1 parameter
   gpos_table.lookup_part.lookups.lookups[].table.subtables[].table.body.pair.body.glyphs.sets[].table.format2 parameter
   gpos_table.lookup_part.lookups.lookups[].table.subtables[].table.body.pair.body.glyphs.sets[].table.count offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
-  gpos_table.lookup_part.lookups.lookups[].table.subtables[].table.body.pair.body.glyphs.sets[].table.pairs offset=FrameStatic(0x02) size=Bounded(0, 4325310) align=Aligned(2) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
-  gpos_table.lookup_part.lookups.lookups[].table.subtables[].table.body.pair.body.glyphs.sets[].table.pairs[] offset=FrameStatic(0x00) size=Bounded(2, 66) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  gpos_table.lookup_part.lookups.lookups[].table.subtables[].table.body.pair.body.glyphs.sets[].table.pairs offset=FrameStatic(0x02) size=Bounded(0, 4325310) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  gpos_table.lookup_part.lookups.lookups[].table.subtables[].table.body.pair.body.glyphs.sets[].table.pairs[] offset=FrameStatic(0x00) size=Bounded(2, 66) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
   gpos_table.lookup_part.lookups.lookups[].table.subtables[].table.body.pair.body.glyphs.sets[].table.pairs[].format1 parameter
   gpos_table.lookup_part.lookups.lookups[].table.subtables[].table.body.pair.body.glyphs.sets[].table.pairs[].format2 parameter
   gpos_table.lookup_part.lookups.lookups[].table.subtables[].table.body.pair.body.glyphs.sets[].table.pairs[].second_glyph offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
@@ -726,7 +726,7 @@ struct gpos_table size=10..14 access=Sequential mutate=Shifting address=Unstable
   gpos_table.lookup_part.lookups.lookups[].table.subtables[].table.body.pair.body.classes.class1_count offset=FrameStatic(0x0C) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=FrameStable
   gpos_table.lookup_part.lookups.lookups[].table.subtables[].table.body.pair.body.classes.class2_count offset=FrameStatic(0x0E) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord address=FrameStable
   gpos_table.lookup_part.lookups.lookups[].table.subtables[].table.body.pair.body.classes.values offset=FrameStatic(0x10) size=Bounded(0, 274869518400) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
-  gpos_table.lookup_part.lookups.lookups[].table.subtables[].table.body.pair.body.classes.values[] offset=FrameStatic(0x00) size=Bounded(0, 64) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  gpos_table.lookup_part.lookups.lookups[].table.subtables[].table.body.pair.body.classes.values[] offset=FrameStatic(0x00) size=Bounded(0, 64) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
   gpos_table.lookup_part.lookups.lookups[].table.subtables[].table.body.pair.body.classes.values[].format1 parameter
   gpos_table.lookup_part.lookups.lookups[].table.subtables[].table.body.pair.body.classes.values[].format2 parameter
   gpos_table.lookup_part.lookups.lookups[].table.subtables[].table.body.pair.body.classes.values[].first offset=FrameStatic(0x00) size=Bounded(0, 32) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
@@ -1298,7 +1298,7 @@ struct other_bytes size=0..4294967295 mutate=Shifting repr=ValueConverted atomic
   other_bytes.length                     parameter
   other_bytes.data                       offset=AbsoluteStatic(0x00) size=Bounded(0, 4294967295) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
 
-struct pair_classes size=8..274869518408 access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
+struct pair_classes size=8..274869518408 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
   pair_classes.pair_pos_start            parameter
   pair_classes.format1                   parameter
   pair_classes.format2                   parameter
@@ -1307,7 +1307,7 @@ struct pair_classes size=8..274869518408 access=Sequential mutate=Shifting addre
   pair_classes.class1_count              offset=AbsoluteStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
   pair_classes.class2_count              offset=AbsoluteStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
   pair_classes.values                    offset=AbsoluteStatic(0x08) size=Bounded(0, 274869518400) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
-  pair_classes.values[]                  offset=FrameStatic(0x00) size=Bounded(0, 64) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  pair_classes.values[]                  offset=FrameStatic(0x00) size=Bounded(0, 64) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
   pair_classes.values[].format1          parameter
   pair_classes.values[].format2          parameter
   pair_classes.values[].first            offset=FrameStatic(0x00) size=Bounded(0, 32) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting
@@ -1360,8 +1360,8 @@ struct pair_glyphs size=2..131072 access=Sequential mutate=Shifting address=Unst
   pair_glyphs.sets[].table.format1       parameter
   pair_glyphs.sets[].table.format2       parameter
   pair_glyphs.sets[].table.count         offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
-  pair_glyphs.sets[].table.pairs         offset=FrameStatic(0x02) size=Bounded(0, 4325310) align=Aligned(2) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
-  pair_glyphs.sets[].table.pairs[]       offset=FrameStatic(0x00) size=Bounded(2, 66) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  pair_glyphs.sets[].table.pairs         offset=FrameStatic(0x02) size=Bounded(0, 4325310) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  pair_glyphs.sets[].table.pairs[]       offset=FrameStatic(0x00) size=Bounded(2, 66) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
   pair_glyphs.sets[].table.pairs[].format1 parameter
   pair_glyphs.sets[].table.pairs[].format2 parameter
   pair_glyphs.sets[].table.pairs[].second_glyph offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
@@ -1393,8 +1393,8 @@ struct pair_pos size=10..274869518416 access=Sequential mutate=Shifting address=
   pair_pos.body.glyphs.sets[].table.format1 parameter
   pair_pos.body.glyphs.sets[].table.format2 parameter
   pair_pos.body.glyphs.sets[].table.count offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
-  pair_pos.body.glyphs.sets[].table.pairs offset=FrameStatic(0x02) size=Bounded(0, 4325310) align=Aligned(2) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
-  pair_pos.body.glyphs.sets[].table.pairs[] offset=FrameStatic(0x00) size=Bounded(2, 66) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  pair_pos.body.glyphs.sets[].table.pairs offset=FrameStatic(0x02) size=Bounded(0, 4325310) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  pair_pos.body.glyphs.sets[].table.pairs[] offset=FrameStatic(0x00) size=Bounded(2, 66) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
   pair_pos.body.glyphs.sets[].table.pairs[].format1 parameter
   pair_pos.body.glyphs.sets[].table.pairs[].format2 parameter
   pair_pos.body.glyphs.sets[].table.pairs[].second_glyph offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
@@ -1413,7 +1413,7 @@ struct pair_pos size=10..274869518416 access=Sequential mutate=Shifting address=
   pair_pos.body.classes.class1_count     offset=AbsoluteStatic(0x0C) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
   pair_pos.body.classes.class2_count     offset=AbsoluteStatic(0x0E) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
   pair_pos.body.classes.values           offset=AbsoluteStatic(0x10) size=Bounded(0, 274869518400) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
-  pair_pos.body.classes.values[]         offset=FrameStatic(0x00) size=Bounded(0, 64) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  pair_pos.body.classes.values[]         offset=FrameStatic(0x00) size=Bounded(0, 64) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
   pair_pos.body.classes.values[].format1 parameter
   pair_pos.body.classes.values[].format2 parameter
   pair_pos.body.classes.values[].first   offset=FrameStatic(0x00) size=Bounded(0, 32) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting
@@ -1464,12 +1464,12 @@ struct pair_pos size=10..274869518416 access=Sequential mutate=Shifting address=
   pair_pos.covered.body.ranges.ranges[].last offset=FrameStatic(0x02) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord address=FrameStable
   pair_pos.covered.body.ranges.ranges[].value offset=FrameStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=FrameStable
 
-struct pair_set size=2..4325312 access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+struct pair_set size=2..4325312 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
   pair_set.format1                       parameter
   pair_set.format2                       parameter
   pair_set.count                         offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
-  pair_set.pairs                         offset=AbsoluteStatic(0x02) size=Bounded(0, 4325310) align=Aligned(2) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
-  pair_set.pairs[]                       offset=FrameStatic(0x00) size=Bounded(2, 66) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  pair_set.pairs                         offset=AbsoluteStatic(0x02) size=Bounded(0, 4325310) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  pair_set.pairs[]                       offset=FrameStatic(0x00) size=Bounded(2, 66) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
   pair_set.pairs[].format1               parameter
   pair_set.pairs[].format2               parameter
   pair_set.pairs[].second_glyph          offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
@@ -1489,8 +1489,8 @@ struct pair_set_at size=2 access=Sequential mutate=Shifting address=Unstable rep
   pair_set_at.table.format1              parameter
   pair_set_at.table.format2              parameter
   pair_set_at.table.count                offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
-  pair_set_at.table.pairs                offset=FrameStatic(0x02) size=Bounded(0, 4325310) align=Aligned(2) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
-  pair_set_at.table.pairs[]              offset=FrameStatic(0x00) size=Bounded(2, 66) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  pair_set_at.table.pairs                offset=FrameStatic(0x02) size=Bounded(0, 4325310) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  pair_set_at.table.pairs[]              offset=FrameStatic(0x00) size=Bounded(2, 66) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
   pair_set_at.table.pairs[].format1      parameter
   pair_set_at.table.pairs[].format2      parameter
   pair_set_at.table.pairs[].second_glyph offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
@@ -1530,8 +1530,8 @@ struct positioning size=0..274869518416 access=Sequential mutate=Shifting addres
   positioning.body.single.body.each      offset=AbsoluteStatic(0x06) size=Bounded(2, 2097122) align=Aligned(2) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting
   positioning.body.single.body.each.format parameter
   positioning.body.single.body.each.count offset=AbsoluteStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
-  positioning.body.single.body.each.values offset=AbsoluteStatic(0x08) size=Bounded(0, 2097120) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting
-  positioning.body.single.body.each.values[] offset=FrameStatic(0x00) size=Bounded(0, 32) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting
+  positioning.body.single.body.each.values offset=AbsoluteStatic(0x08) size=Bounded(0, 2097120) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  positioning.body.single.body.each.values[] offset=FrameStatic(0x00) size=Bounded(0, 32) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting
   positioning.body.single.body.each.values[].format parameter
   positioning.body.single.body.each.values[].words offset=FrameStatic(0x00) size=Bounded(0, 32) align=Aligned(8) repr=ValueConverted atomic=AtomicWord mutate=Shifting
   positioning.body.single.covered        offset=DataPlaced size=Bounded(4, 393214) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical
@@ -1568,8 +1568,8 @@ struct positioning size=0..274869518416 access=Sequential mutate=Shifting addres
   positioning.body.pair.body.glyphs.sets[].table.format1 parameter
   positioning.body.pair.body.glyphs.sets[].table.format2 parameter
   positioning.body.pair.body.glyphs.sets[].table.count offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
-  positioning.body.pair.body.glyphs.sets[].table.pairs offset=FrameStatic(0x02) size=Bounded(0, 4325310) align=Aligned(2) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
-  positioning.body.pair.body.glyphs.sets[].table.pairs[] offset=FrameStatic(0x00) size=Bounded(2, 66) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  positioning.body.pair.body.glyphs.sets[].table.pairs offset=FrameStatic(0x02) size=Bounded(0, 4325310) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  positioning.body.pair.body.glyphs.sets[].table.pairs[] offset=FrameStatic(0x00) size=Bounded(2, 66) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
   positioning.body.pair.body.glyphs.sets[].table.pairs[].format1 parameter
   positioning.body.pair.body.glyphs.sets[].table.pairs[].format2 parameter
   positioning.body.pair.body.glyphs.sets[].table.pairs[].second_glyph offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
@@ -1588,7 +1588,7 @@ struct positioning size=0..274869518416 access=Sequential mutate=Shifting addres
   positioning.body.pair.body.classes.class1_count offset=AbsoluteStatic(0x0C) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
   positioning.body.pair.body.classes.class2_count offset=AbsoluteStatic(0x0E) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
   positioning.body.pair.body.classes.values offset=AbsoluteStatic(0x10) size=Bounded(0, 274869518400) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
-  positioning.body.pair.body.classes.values[] offset=FrameStatic(0x00) size=Bounded(0, 64) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  positioning.body.pair.body.classes.values[] offset=FrameStatic(0x00) size=Bounded(0, 64) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
   positioning.body.pair.body.classes.values[].format1 parameter
   positioning.body.pair.body.classes.values[].format2 parameter
   positioning.body.pair.body.classes.values[].first offset=FrameStatic(0x00) size=Bounded(0, 32) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting
@@ -1663,8 +1663,8 @@ struct positioning_at size=2 access=Sequential mutate=Shifting address=Unstable 
   positioning_at.table.body.single.body.each offset=FrameStatic(0x06) size=Bounded(2, 2097122) align=Aligned(2) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   positioning_at.table.body.single.body.each.format parameter
   positioning_at.table.body.single.body.each.count offset=FrameStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord address=FrameStable
-  positioning_at.table.body.single.body.each.values offset=FrameStatic(0x08) size=Bounded(0, 2097120) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
-  positioning_at.table.body.single.body.each.values[] offset=FrameStatic(0x00) size=Bounded(0, 32) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
+  positioning_at.table.body.single.body.each.values offset=FrameStatic(0x08) size=Bounded(0, 2097120) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
+  positioning_at.table.body.single.body.each.values[] offset=FrameStatic(0x00) size=Bounded(0, 32) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
   positioning_at.table.body.single.body.each.values[].format parameter
   positioning_at.table.body.single.body.each.values[].words offset=FrameStatic(0x00) size=Bounded(0, 32) align=Aligned(8) repr=ValueConverted atomic=AtomicWord mutate=Shifting address=FrameStable
   positioning_at.table.body.single.covered offset=DataPlaced size=Bounded(4, 393214) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical
@@ -1701,8 +1701,8 @@ struct positioning_at size=2 access=Sequential mutate=Shifting address=Unstable 
   positioning_at.table.body.pair.body.glyphs.sets[].table.format1 parameter
   positioning_at.table.body.pair.body.glyphs.sets[].table.format2 parameter
   positioning_at.table.body.pair.body.glyphs.sets[].table.count offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
-  positioning_at.table.body.pair.body.glyphs.sets[].table.pairs offset=FrameStatic(0x02) size=Bounded(0, 4325310) align=Aligned(2) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
-  positioning_at.table.body.pair.body.glyphs.sets[].table.pairs[] offset=FrameStatic(0x00) size=Bounded(2, 66) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  positioning_at.table.body.pair.body.glyphs.sets[].table.pairs offset=FrameStatic(0x02) size=Bounded(0, 4325310) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  positioning_at.table.body.pair.body.glyphs.sets[].table.pairs[] offset=FrameStatic(0x00) size=Bounded(2, 66) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
   positioning_at.table.body.pair.body.glyphs.sets[].table.pairs[].format1 parameter
   positioning_at.table.body.pair.body.glyphs.sets[].table.pairs[].format2 parameter
   positioning_at.table.body.pair.body.glyphs.sets[].table.pairs[].second_glyph offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
@@ -1721,7 +1721,7 @@ struct positioning_at size=2 access=Sequential mutate=Shifting address=Unstable 
   positioning_at.table.body.pair.body.classes.class1_count offset=FrameStatic(0x0C) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=FrameStable
   positioning_at.table.body.pair.body.classes.class2_count offset=FrameStatic(0x0E) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord address=FrameStable
   positioning_at.table.body.pair.body.classes.values offset=FrameStatic(0x10) size=Bounded(0, 274869518400) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
-  positioning_at.table.body.pair.body.classes.values[] offset=FrameStatic(0x00) size=Bounded(0, 64) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  positioning_at.table.body.pair.body.classes.values[] offset=FrameStatic(0x00) size=Bounded(0, 64) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
   positioning_at.table.body.pair.body.classes.values[].format1 parameter
   positioning_at.table.body.pair.body.classes.values[].format2 parameter
   positioning_at.table.body.pair.body.classes.values[].first offset=FrameStatic(0x00) size=Bounded(0, 32) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
@@ -1807,8 +1807,8 @@ struct positioning_lookup size=6..131078 access=Sequential mutate=Shifting addre
   positioning_lookup.subtables[].table.body.single.body.each offset=FrameStatic(0x06) size=Bounded(2, 2097122) align=Aligned(2) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   positioning_lookup.subtables[].table.body.single.body.each.format parameter
   positioning_lookup.subtables[].table.body.single.body.each.count offset=FrameStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord address=FrameStable
-  positioning_lookup.subtables[].table.body.single.body.each.values offset=FrameStatic(0x08) size=Bounded(0, 2097120) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
-  positioning_lookup.subtables[].table.body.single.body.each.values[] offset=FrameStatic(0x00) size=Bounded(0, 32) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
+  positioning_lookup.subtables[].table.body.single.body.each.values offset=FrameStatic(0x08) size=Bounded(0, 2097120) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
+  positioning_lookup.subtables[].table.body.single.body.each.values[] offset=FrameStatic(0x00) size=Bounded(0, 32) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
   positioning_lookup.subtables[].table.body.single.body.each.values[].format parameter
   positioning_lookup.subtables[].table.body.single.body.each.values[].words offset=FrameStatic(0x00) size=Bounded(0, 32) align=Aligned(8) repr=ValueConverted atomic=AtomicWord mutate=Shifting address=FrameStable
   positioning_lookup.subtables[].table.body.single.covered offset=DataPlaced size=Bounded(4, 393214) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical
@@ -1845,8 +1845,8 @@ struct positioning_lookup size=6..131078 access=Sequential mutate=Shifting addre
   positioning_lookup.subtables[].table.body.pair.body.glyphs.sets[].table.format1 parameter
   positioning_lookup.subtables[].table.body.pair.body.glyphs.sets[].table.format2 parameter
   positioning_lookup.subtables[].table.body.pair.body.glyphs.sets[].table.count offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
-  positioning_lookup.subtables[].table.body.pair.body.glyphs.sets[].table.pairs offset=FrameStatic(0x02) size=Bounded(0, 4325310) align=Aligned(2) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
-  positioning_lookup.subtables[].table.body.pair.body.glyphs.sets[].table.pairs[] offset=FrameStatic(0x00) size=Bounded(2, 66) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  positioning_lookup.subtables[].table.body.pair.body.glyphs.sets[].table.pairs offset=FrameStatic(0x02) size=Bounded(0, 4325310) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  positioning_lookup.subtables[].table.body.pair.body.glyphs.sets[].table.pairs[] offset=FrameStatic(0x00) size=Bounded(2, 66) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
   positioning_lookup.subtables[].table.body.pair.body.glyphs.sets[].table.pairs[].format1 parameter
   positioning_lookup.subtables[].table.body.pair.body.glyphs.sets[].table.pairs[].format2 parameter
   positioning_lookup.subtables[].table.body.pair.body.glyphs.sets[].table.pairs[].second_glyph offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
@@ -1865,7 +1865,7 @@ struct positioning_lookup size=6..131078 access=Sequential mutate=Shifting addre
   positioning_lookup.subtables[].table.body.pair.body.classes.class1_count offset=FrameStatic(0x0C) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=FrameStable
   positioning_lookup.subtables[].table.body.pair.body.classes.class2_count offset=FrameStatic(0x0E) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord address=FrameStable
   positioning_lookup.subtables[].table.body.pair.body.classes.values offset=FrameStatic(0x10) size=Bounded(0, 274869518400) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
-  positioning_lookup.subtables[].table.body.pair.body.classes.values[] offset=FrameStatic(0x00) size=Bounded(0, 64) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  positioning_lookup.subtables[].table.body.pair.body.classes.values[] offset=FrameStatic(0x00) size=Bounded(0, 64) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
   positioning_lookup.subtables[].table.body.pair.body.classes.values[].format1 parameter
   positioning_lookup.subtables[].table.body.pair.body.classes.values[].format2 parameter
   positioning_lookup.subtables[].table.body.pair.body.classes.values[].first offset=FrameStatic(0x00) size=Bounded(0, 32) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
@@ -1957,8 +1957,8 @@ struct positioning_lookup_at size=2 access=Sequential mutate=Shifting address=Un
   positioning_lookup_at.table.subtables[].table.body.single.body.each offset=FrameStatic(0x06) size=Bounded(2, 2097122) align=Aligned(2) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   positioning_lookup_at.table.subtables[].table.body.single.body.each.format parameter
   positioning_lookup_at.table.subtables[].table.body.single.body.each.count offset=FrameStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord address=FrameStable
-  positioning_lookup_at.table.subtables[].table.body.single.body.each.values offset=FrameStatic(0x08) size=Bounded(0, 2097120) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
-  positioning_lookup_at.table.subtables[].table.body.single.body.each.values[] offset=FrameStatic(0x00) size=Bounded(0, 32) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
+  positioning_lookup_at.table.subtables[].table.body.single.body.each.values offset=FrameStatic(0x08) size=Bounded(0, 2097120) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
+  positioning_lookup_at.table.subtables[].table.body.single.body.each.values[] offset=FrameStatic(0x00) size=Bounded(0, 32) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
   positioning_lookup_at.table.subtables[].table.body.single.body.each.values[].format parameter
   positioning_lookup_at.table.subtables[].table.body.single.body.each.values[].words offset=FrameStatic(0x00) size=Bounded(0, 32) align=Aligned(8) repr=ValueConverted atomic=AtomicWord mutate=Shifting address=FrameStable
   positioning_lookup_at.table.subtables[].table.body.single.covered offset=DataPlaced size=Bounded(4, 393214) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical
@@ -1995,8 +1995,8 @@ struct positioning_lookup_at size=2 access=Sequential mutate=Shifting address=Un
   positioning_lookup_at.table.subtables[].table.body.pair.body.glyphs.sets[].table.format1 parameter
   positioning_lookup_at.table.subtables[].table.body.pair.body.glyphs.sets[].table.format2 parameter
   positioning_lookup_at.table.subtables[].table.body.pair.body.glyphs.sets[].table.count offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
-  positioning_lookup_at.table.subtables[].table.body.pair.body.glyphs.sets[].table.pairs offset=FrameStatic(0x02) size=Bounded(0, 4325310) align=Aligned(2) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
-  positioning_lookup_at.table.subtables[].table.body.pair.body.glyphs.sets[].table.pairs[] offset=FrameStatic(0x00) size=Bounded(2, 66) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  positioning_lookup_at.table.subtables[].table.body.pair.body.glyphs.sets[].table.pairs offset=FrameStatic(0x02) size=Bounded(0, 4325310) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  positioning_lookup_at.table.subtables[].table.body.pair.body.glyphs.sets[].table.pairs[] offset=FrameStatic(0x00) size=Bounded(2, 66) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
   positioning_lookup_at.table.subtables[].table.body.pair.body.glyphs.sets[].table.pairs[].format1 parameter
   positioning_lookup_at.table.subtables[].table.body.pair.body.glyphs.sets[].table.pairs[].format2 parameter
   positioning_lookup_at.table.subtables[].table.body.pair.body.glyphs.sets[].table.pairs[].second_glyph offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
@@ -2015,7 +2015,7 @@ struct positioning_lookup_at size=2 access=Sequential mutate=Shifting address=Un
   positioning_lookup_at.table.subtables[].table.body.pair.body.classes.class1_count offset=FrameStatic(0x0C) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=FrameStable
   positioning_lookup_at.table.subtables[].table.body.pair.body.classes.class2_count offset=FrameStatic(0x0E) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord address=FrameStable
   positioning_lookup_at.table.subtables[].table.body.pair.body.classes.values offset=FrameStatic(0x10) size=Bounded(0, 274869518400) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
-  positioning_lookup_at.table.subtables[].table.body.pair.body.classes.values[] offset=FrameStatic(0x00) size=Bounded(0, 64) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  positioning_lookup_at.table.subtables[].table.body.pair.body.classes.values[] offset=FrameStatic(0x00) size=Bounded(0, 64) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
   positioning_lookup_at.table.subtables[].table.body.pair.body.classes.values[].format1 parameter
   positioning_lookup_at.table.subtables[].table.body.pair.body.classes.values[].format2 parameter
   positioning_lookup_at.table.subtables[].table.body.pair.body.classes.values[].first offset=FrameStatic(0x00) size=Bounded(0, 32) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
@@ -2110,8 +2110,8 @@ struct positioning_lookups size=2..131072 access=Sequential mutate=Shifting addr
   positioning_lookups.lookups[].table.subtables[].table.body.single.body.each offset=FrameStatic(0x06) size=Bounded(2, 2097122) align=Aligned(2) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   positioning_lookups.lookups[].table.subtables[].table.body.single.body.each.format parameter
   positioning_lookups.lookups[].table.subtables[].table.body.single.body.each.count offset=FrameStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord address=FrameStable
-  positioning_lookups.lookups[].table.subtables[].table.body.single.body.each.values offset=FrameStatic(0x08) size=Bounded(0, 2097120) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
-  positioning_lookups.lookups[].table.subtables[].table.body.single.body.each.values[] offset=FrameStatic(0x00) size=Bounded(0, 32) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
+  positioning_lookups.lookups[].table.subtables[].table.body.single.body.each.values offset=FrameStatic(0x08) size=Bounded(0, 2097120) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
+  positioning_lookups.lookups[].table.subtables[].table.body.single.body.each.values[] offset=FrameStatic(0x00) size=Bounded(0, 32) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
   positioning_lookups.lookups[].table.subtables[].table.body.single.body.each.values[].format parameter
   positioning_lookups.lookups[].table.subtables[].table.body.single.body.each.values[].words offset=FrameStatic(0x00) size=Bounded(0, 32) align=Aligned(8) repr=ValueConverted atomic=AtomicWord mutate=Shifting address=FrameStable
   positioning_lookups.lookups[].table.subtables[].table.body.single.covered offset=DataPlaced size=Bounded(4, 393214) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical
@@ -2148,8 +2148,8 @@ struct positioning_lookups size=2..131072 access=Sequential mutate=Shifting addr
   positioning_lookups.lookups[].table.subtables[].table.body.pair.body.glyphs.sets[].table.format1 parameter
   positioning_lookups.lookups[].table.subtables[].table.body.pair.body.glyphs.sets[].table.format2 parameter
   positioning_lookups.lookups[].table.subtables[].table.body.pair.body.glyphs.sets[].table.count offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
-  positioning_lookups.lookups[].table.subtables[].table.body.pair.body.glyphs.sets[].table.pairs offset=FrameStatic(0x02) size=Bounded(0, 4325310) align=Aligned(2) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
-  positioning_lookups.lookups[].table.subtables[].table.body.pair.body.glyphs.sets[].table.pairs[] offset=FrameStatic(0x00) size=Bounded(2, 66) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  positioning_lookups.lookups[].table.subtables[].table.body.pair.body.glyphs.sets[].table.pairs offset=FrameStatic(0x02) size=Bounded(0, 4325310) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  positioning_lookups.lookups[].table.subtables[].table.body.pair.body.glyphs.sets[].table.pairs[] offset=FrameStatic(0x00) size=Bounded(2, 66) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
   positioning_lookups.lookups[].table.subtables[].table.body.pair.body.glyphs.sets[].table.pairs[].format1 parameter
   positioning_lookups.lookups[].table.subtables[].table.body.pair.body.glyphs.sets[].table.pairs[].format2 parameter
   positioning_lookups.lookups[].table.subtables[].table.body.pair.body.glyphs.sets[].table.pairs[].second_glyph offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
@@ -2168,7 +2168,7 @@ struct positioning_lookups size=2..131072 access=Sequential mutate=Shifting addr
   positioning_lookups.lookups[].table.subtables[].table.body.pair.body.classes.class1_count offset=FrameStatic(0x0C) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=FrameStable
   positioning_lookups.lookups[].table.subtables[].table.body.pair.body.classes.class2_count offset=FrameStatic(0x0E) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord address=FrameStable
   positioning_lookups.lookups[].table.subtables[].table.body.pair.body.classes.values offset=FrameStatic(0x10) size=Bounded(0, 274869518400) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
-  positioning_lookups.lookups[].table.subtables[].table.body.pair.body.classes.values[] offset=FrameStatic(0x00) size=Bounded(0, 64) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  positioning_lookups.lookups[].table.subtables[].table.body.pair.body.classes.values[] offset=FrameStatic(0x00) size=Bounded(0, 64) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
   positioning_lookups.lookups[].table.subtables[].table.body.pair.body.classes.values[].format1 parameter
   positioning_lookups.lookups[].table.subtables[].table.body.pair.body.classes.values[].format2 parameter
   positioning_lookups.lookups[].table.subtables[].table.body.pair.body.classes.values[].first offset=FrameStatic(0x00) size=Bounded(0, 32) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
@@ -2393,8 +2393,8 @@ struct single_pos size=6..2097128 access=Sequential mutate=Shifting address=Unst
   single_pos.body.each                   offset=AbsoluteStatic(0x06) size=Bounded(2, 2097122) align=Aligned(2) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting
   single_pos.body.each.format            parameter
   single_pos.body.each.count             offset=AbsoluteStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
-  single_pos.body.each.values            offset=AbsoluteStatic(0x08) size=Bounded(0, 2097120) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting
-  single_pos.body.each.values[]          offset=FrameStatic(0x00) size=Bounded(0, 32) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting
+  single_pos.body.each.values            offset=AbsoluteStatic(0x08) size=Bounded(0, 2097120) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  single_pos.body.each.values[]          offset=FrameStatic(0x00) size=Bounded(0, 32) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting
   single_pos.body.each.values[].format   parameter
   single_pos.body.each.values[].words    offset=FrameStatic(0x00) size=Bounded(0, 32) align=Aligned(8) repr=ValueConverted atomic=AtomicWord mutate=Shifting
   single_pos.covered                     offset=DataPlaced size=Bounded(4, 393214) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical
@@ -2411,11 +2411,11 @@ struct single_pos size=6..2097128 access=Sequential mutate=Shifting address=Unst
   single_pos.covered.body.ranges.ranges[].last offset=FrameStatic(0x02) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord address=FrameStable
   single_pos.covered.body.ranges.ranges[].value offset=FrameStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=FrameStable
 
-struct single_pos_each size=2..2097122 access=Sequential mutate=Shifting repr=ValueConverted atomic=NonAtomic
+struct single_pos_each size=2..2097122 mutate=Shifting repr=ValueConverted atomic=NonAtomic
   single_pos_each.format                 parameter
   single_pos_each.count                  offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
-  single_pos_each.values                 offset=AbsoluteStatic(0x02) size=Bounded(0, 2097120) align=Aligned(2) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting
-  single_pos_each.values[]               offset=FrameStatic(0x00) size=Bounded(0, 32) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting
+  single_pos_each.values                 offset=AbsoluteStatic(0x02) size=Bounded(0, 2097120) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  single_pos_each.values[]               offset=FrameStatic(0x00) size=Bounded(0, 32) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting
   single_pos_each.values[].format        parameter
   single_pos_each.values[].words         offset=FrameStatic(0x00) size=Bounded(0, 32) align=Aligned(8) repr=ValueConverted atomic=AtomicWord mutate=Shifting
 

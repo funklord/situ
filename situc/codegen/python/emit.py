@@ -2094,6 +2094,17 @@ class Emitter:
 		# ones it has: asked for them again, it asked itself (26.1940).
 		return [*made, *self._marked_copy(struct, made)]
 
+	def _step_over(self, placement: Placement, goal: str) -> list[str]:
+		"""C's: past every element the size of this one at once (26.1990)."""
+		if not traverse.one_size(self.resolved.structs, placement):
+			return ["\t\t\tat += size", "\t\t\tn  += 1"]
+		return [
+			"\t\t\t# Every element is as long as this one.",
+			f"\t\t\tby  = min({goal} - n, (self._len - at) // size)",
+			"\t\t\tat += by * size",
+			"\t\t\tn  += by",
+		]
+
 	def _steps(self, placement: Placement, at: str, end: str, size: str,
 			n: str) -> tuple[str, str]:
 		"""Whether an element may start at `at`, and whether one of `size`
@@ -7306,7 +7317,11 @@ class Emitter:
 			# `access=Sequential` says the class without saying that (0060).
 			*([f'\t\t"""Element `index`, bounded by the count as well as'
 			   ' the extent."""']
-			  if nested.layout.is_fixed_size else [
+			  if nested.layout.is_fixed_size else
+			  ['\t\t"""Element `index`. An argument says how long each is, so'
+			   ' the',
+			   '\t\tfirst one\'s size finds any of them."""']
+			  if traverse.one_size(self.resolved.structs, placement) else [
 				f'\t\t"""Element `index`, bounded by the count as well as',
 				"\t\tthe extent. Walked: these have no single size, so there",
 				"\t\tis no stride to index by.",
@@ -7349,8 +7364,7 @@ class Emitter:
 				"\t\t\t\tbreak",
 				"\t\t\tif n == index:",
 				f"\t\t\t\treturn {self._made(struct, placement, inner, 'n')}self._msg, self._at + at, size)",
-				"\t\t\tat += size",
-				"\t\t\tn  += 1",
+				*self._step_over(placement, "index"),
 				f"\t\traise IndexError(f\"{placement.path}[{{index}}]\")",
 			  ]),
 		])
@@ -7557,8 +7571,7 @@ class Emitter:
 			 "			size    = _element._extent_at(depth + 1)"),
 			f"			if {none} or size > self._len - at:",
 			"				break",
-			"			at += size",
-			"			n  += 1",
+			*self._step_over(placement, "total"),
 			*adding,
 			"",
 			"		return n if count_only else at - start",
@@ -7622,9 +7635,9 @@ class Emitter:
 				 else "				return True"),
 				"			if size > self._len - at:",
 				"				return False",
-				"			at += size",
-				*([] if count is None and cap is None and not each
-				  else ["			n  += 1"]),
+				*(["			at += size"]
+				  if count is None and cap is None and not each
+				  else self._step_over(placement, "total")),
 				"",
 				"		return True",
 			]),
