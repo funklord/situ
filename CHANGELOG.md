@@ -12,6 +12,10 @@ of every file: regenerate when you take one.
 
 ## Since 1.23
 
+- **Python: a run handed an argument that stands behind something of varying
+  size**, `vs a; u8 n; lace(k = n) d[2]; vs c; u8 e[c.n];`, ended in
+  `RecursionError` for every message where a second such size followed.
+  (26.1940)
 - **An arm whose length the message counts, `case 0: u8 c[n];`, answers BOUNDS
   where that is more than its variant's stated size**: the accessors in C, C++,
   Rust and Python handed out what follows the variant. `validate` refused the

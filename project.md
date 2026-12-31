@@ -10893,6 +10893,18 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1940 Python looked for an argument by the pass that steps over its run
+
+Status:  settled 2026-12-31
+
+Where two members a length reads stand behind something of varying size, Python finds them in
+one pass, `_walked` (26.918). Every helper that pass calls has a copy taking the places found
+so far, and the one that builds a run's element with its arguments had none. So `lace(k = n)
+d[2]` behind a sized struct, with a second such place after it, asked the pass for `n` while the
+pass was stepping over `d`, and the interpreter gave up: `RecursionError` from `at`, which 1.23
+raises too. C, C++ and Rust hand the arguments over in the walk itself and read it. Found by
+drawn schemas; two shapes in `test_small_shapes_read_alike.py`.
+
 ### 26.1936 The dissector rounds a shifted value up
 
 Status:  settled 2026-12-31

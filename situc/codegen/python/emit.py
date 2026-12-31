@@ -2026,13 +2026,17 @@ class Emitter:
 		                         index="index" if each else None)
 		name = py_name(local_name(struct, placement))
 		which = "index: int, " if each else ""
-		return [
+		made  = [
 			"",
 			f"\tdef _make_{name}(self, {which}msg: Message, offset: int,"
 			f" length: int) -> \"{py_name(placement.type_name or '')}\":",
 			f'\t\t"""One element of {placement.path}, with its arguments."""',
 			f"\t\treturn {make}(msg, offset, length{args})",
 		]
+		# The pass that finds the marks steps over this run, so what an
+		# argument reads behind something of varying size is taken from the
+		# ones it has: asked for them again, it asked itself (26.1940).
+		return [*made, *self._marked_copy(struct, made)]
 
 	def _steps(self, placement: Placement, at: str, end: str, size: str,
 			n: str) -> tuple[str, str]:

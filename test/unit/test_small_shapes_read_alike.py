@@ -562,6 +562,22 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" case 1: u8 one; case 7: link more; default: nothing none; } }"
 		" struct wrap { node a; u8 z; }",
 		"wrap", "0701aa55", ("a ok=1 extent=2", "z 170")),
+	# Python looked for `n` by the pass that steps over the run (26.1940).
+	"an argument behind a sized struct, two sizes after": (
+		"struct vs { u8 n; u8 b[n]; }"
+		" struct lace { parameter u8 k [stream]; u8 b[k]; }"
+		" struct s { vs a; u8 n; lace(k = min(n, 5)) d[2]; vs c;"
+		" u8 e[c.n]; u8 z; u8 y[z]; }",
+		"s", "01aa" "02" "b1b2" "b3b4" "01c1" "e1" "01" "77",
+		("n 2", "c ok=1 extent=2", "e len=1 first=225", "z 1",
+		 "y len=1 first=119", "validate 0")),
+	"an argument by index behind a sized struct, two sizes after": (
+		"struct vs { u8 n; u8 b[n]; }"
+		" struct lace { parameter u8 k [stream]; u8 b[k]; }"
+		" struct s { vs a; u16 t[2]; lace(k = min(t[index], 5)) d[2]; vs c;"
+		" u8 e[c.n]; u8 z; u8 y[z]; }",
+		"s", "00" "00010002" "b1" "b3b4" "00" "01" "77",
+		("c ok=1 extent=1", "z 1", "y len=1 first=119", "validate 0")),
 }
 
 
