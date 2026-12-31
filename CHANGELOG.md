@@ -99,6 +99,8 @@ of every file: regenerate when you take one.
   with a header `h` that ends in a run, or in one handed arguments. (26.1937)
 - The walkers take an offset table's element of no bytes at the frame's end.
   (26.1938)
+- The walkers list nothing behind a run whose size the image does not carry;
+  they took the run for its least and listed other bytes. (26.1943)
 
 ### The dissector
 

@@ -10893,6 +10893,17 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1943 A size the image does not carry places nothing
+
+Status:  settled 2026-12-31
+
+Such a struct has said that it is not to be validated since 26.487, and still had no program for
+the run's size, so both walkers took the run for its least and listed what follows it there: `z`
+of `s2 m1; u8 a[m1.m0.nm0]; u8 z;` was the byte `a` starts with. The size is a program no walker
+can answer now, `index` where no element is handed it, and what follows is not listed. Packing
+says what it does not carry, as before. The walkers' answers over 26.1942's shapes hold it, in
+`test_small_shapes_read_alike.py`.
+
 ### 26.1941 C completed a call and never cut one short
 
 Status:  settled 2026-12-31

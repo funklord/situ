@@ -28,7 +28,8 @@ from collections.abc import Mapping, Sequence
 from walker import vm
 from walker.image import (FRAME_CAP, LITTLE, NONE, PROGRAM, REMAINING, Image,
                           Tag, _string_at)
-from walker.walk import (BCD, BITS_PER_BYTE, DESCENT, Refused, TooDeep, Unplaceable,
+from walker.walk import (BCD, BITS_PER_BYTE, DESCENT, Refused, TooDeep,
+                         Uncarried, Unplaceable,
                          OWS, TRIMMED, trim_span as _trim_span,
                          bcd_valid, span_bits, within_pin,
                          varint_admissible, varint_spelled,
@@ -3686,7 +3687,7 @@ def _members(image: Image, view: View, struct_index: int,
 			if floor != NONE and not sub.args and extent * 8 < floor:
 				raise Refused("shorter than any of the nested struct")
 			lines.append(f"{local} ok=1 extent={extent}")
-		except TooDeep:
+		except (TooDeep, Uncarried):
 			# This walker's ceiling, not the message's: no line, which is
 			# `cannot-say`, as `_validate` answers the same bytes. cbor's
 			# items cost three or four edges a level since c48decfe's
@@ -3926,7 +3927,7 @@ def _members(image: Image, view: View, struct_index: int,
 			if arm_floor != NONE and arm_extent * 8 < arm_floor:
 				raise Refused("shorter than any of the arm's struct")
 			lines.append(f"{local} ok=1 extent={arm_extent}")
-		except TooDeep:
+		except (TooDeep, Uncarried):
 			continue			# this walker's ceiling: cannot say
 		except Refused:
 			lines.append(f"{local} ok=0 extent=0")

@@ -84,6 +84,11 @@ class Unplaceable(Refused):
 	"""
 
 
+class Uncarried(Unplaceable):
+	"""...the size being one the image could not hold (26.1943): the four
+	place the member and this walker cannot say where."""
+
+
 class TooDeep(Unplaceable):
 	"""...and this one is not about the message at all.
 
@@ -1129,42 +1134,45 @@ def _evaluate(view: View, code_at: int,
 	38 against 46. The member's own offset is the thing the word is relative
 	to, so it has to be passed in.
 	"""
-	return vm.run(
-		view.image.code, code_at,
-		load_field = lambda i: _value_of(view, i),
-		load_field_in = lambda i, base: _value_in(view, i, base),
-		offset_in  = lambda i, base: _offset_in(view, i, base),
-		size_of    = lambda i: size_bits(view, i) // BITS_PER_BYTE,
-		offset_of  = lambda i: offset_bits(view, i) // BITS_PER_BYTE,
-		count_of   = lambda i: _count(view, i),
-		sum_of     = lambda i: _sum(view, i),
-		element_of = lambda run, k, i, base: _element(view, run, k, i, base),
-		spells     = lambda i, run, fold: _spells(view, i, run, fold),
-		let_of     = lambda row: let_value(view, row),
-		# A THUNK, so the offset it is measured from is computed only by a
-		# program that asks for it (26.585). Every caller passed
-		# `offset_bits(...)` eagerly, and for a member interior to a region
-		# that offset is not answerable against the parent view: the sum
-		# walked the parent's members, reached the region, needed the
-		# region's size, needed this member again. keystore's sealed
-		# `plaintext` is the case -- `situ-edit` and `report.listing` both
-		# died with a RecursionError on any keystore whose version selects
-		# an arm, and its own size program never uses `remaining` at all.
-		remaining  = lambda: max(			# noqa: E731
-			0, view.limit - view.at
-			- (from_byte() if callable(from_byte) else from_byte)),
-		# `offset(s)`: the view's start is its offset in the message, every
-		# nested view being made over the one buffer (26.1045).
-		here       = view.at,
-		rule_of    = (None if RULE_VALUE is None
-		              else lambda row: RULE_VALUE(view, row)),
-		matches_of = lambda index, grammar: _matches(view, index, grammar),
-		# A rule body's reads of its enclosing struct, by slot (26.1487);
-		# an ordinary program has none and loads no argument.
-		load_arg   = ((lambda arg, slot: _outer(outer, arg, slot))
-		              if outer else None),
-		nth        = nth,
-	)
+	try:
+		return vm.run(
+			view.image.code, code_at,
+			load_field = lambda i: _value_of(view, i),
+			load_field_in = lambda i, base: _value_in(view, i, base),
+			offset_in  = lambda i, base: _offset_in(view, i, base),
+			size_of    = lambda i: size_bits(view, i) // BITS_PER_BYTE,
+			offset_of  = lambda i: offset_bits(view, i) // BITS_PER_BYTE,
+			count_of   = lambda i: _count(view, i),
+			sum_of     = lambda i: _sum(view, i),
+			element_of = lambda run, k, i, base: _element(view, run, k, i, base),
+			spells     = lambda i, run, fold: _spells(view, i, run, fold),
+			let_of     = lambda row: let_value(view, row),
+			# A THUNK, so the offset it is measured from is computed only by a
+			# program that asks for it (26.585). Every caller passed
+			# `offset_bits(...)` eagerly, and for a member interior to a region
+			# that offset is not answerable against the parent view: the sum
+			# walked the parent's members, reached the region, needed the
+			# region's size, needed this member again. keystore's sealed
+			# `plaintext` is the case -- `situ-edit` and `report.listing` both
+			# died with a RecursionError on any keystore whose version selects
+			# an arm, and its own size program never uses `remaining` at all.
+			remaining  = lambda: max(			# noqa: E731
+				0, view.limit - view.at
+				- (from_byte() if callable(from_byte) else from_byte)),
+			# `offset(s)`: the view's start is its offset in the message, every
+			# nested view being made over the one buffer (26.1045).
+			here       = view.at,
+			rule_of    = (None if RULE_VALUE is None
+			              else lambda row: RULE_VALUE(view, row)),
+			matches_of = lambda index, grammar: _matches(view, index, grammar),
+			# A rule body's reads of its enclosing struct, by slot (26.1487);
+			# an ordinary program has none and loads no argument.
+			load_arg   = ((lambda arg, slot: _outer(outer, arg, slot))
+			              if outer else None),
+			nth        = nth,
+		)
+	except vm.NoIndex:
+		raise Uncarried("the image does not carry this size") from None
 
 
 def _matches(view: View, index: int, grammar: int) -> int:

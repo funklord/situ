@@ -1990,6 +1990,12 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 		except PackError as why:
 			del program.code[start:]
 			coverage.unencodable[placement.path] = str(why)
+			# A program no walker can answer, and not none: with none, both
+			# took the run for its least and listed what follows it there
+			# (26.1943). `index` is a run element's, and this is asked of none.
+			program.emit(Op.INDEX)
+			program.emit(Op.END)
+			code_at[placement.path] = start
 			continue
 		program.emit(Op.END)
 		code_at[placement.path] = start

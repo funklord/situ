@@ -130,6 +130,11 @@ class VmError(Exception):
 	once it leaves here."""
 
 
+class NoIndex(VmError):
+	"""`index` where no element is being handed it: also what stands for a
+	size the image could not carry (26.1943)."""
+
+
 def _align_up(value: int, to: int) -> int:
 	if to <= 0:
 		raise VmError("align_up to a non-positive boundary")
@@ -341,7 +346,7 @@ def run(code: bytes, at: int, load_field: Callable[[int], int],
 			# Refused where nobody said, as `here` is: a run whose every
 			# element read entry 0 looks like one that was read (26.1897).
 			if nth is None:
-				raise VmError("this program reads which element of a run it "
+				raise NoIndex("this program reads which element of a run it "
 				              "is for and no index was supplied")
 			stack.append(nth)
 			continue
