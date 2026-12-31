@@ -156,6 +156,19 @@ def _schema(choose: random.Random) -> str:
 			holding.setdefault(f"s{at + 1}", []).append(name)
 			return f" from s{at + 1}"
 
+		def by_name(read: str, bare: str, field: str) -> str:
+			"""What reads further off, or a value that names it (26.1948)."""
+			if choose.random() < .75:
+				return read
+			members.append(choose.choice([
+				f"let u16 l{field} = {read};",
+				f"let u8 l{field} = ({read} & 3) + 1;",
+				f"let u64 l{field} = {read} >> 1;",
+				f"let i32 w{field} = {bare} - 2; let u32 l{field} = {read} % 6;",
+				f"let u8 l{field} = {bare} > 1;"]))
+			held.append(f"l{field}")
+			return f"l{field}"
+
 		for one in range(choose.randrange(1, 5)):
 			field = f"m{one}"
 			kind  = choose.randrange(41)
@@ -259,6 +272,7 @@ def _schema(choose: random.Random) -> str:
 				if path == ".low" or of[0] == "i":
 					read = f"max({read}, 0)"
 				members.append(f"{of} r{field}[{choose.choice(['2', number()])}];")
+				read = by_name(read, bare, field)
 				members.append(choose.choice([
 					f"u8 {field}[{read}];", f"u16 {field}[{read} & 3];",
 					f"u8 {field}[{read}] at {number()}{counted()};",
@@ -291,6 +305,7 @@ def _schema(choose: random.Random) -> str:
 					read = f"max({read}, 0)"
 				elif other == "row":
 					read = choose.choice([read, f"({read} + v{field}.b{field}.off)"])
+				read = by_name(read, bare, field)
 				members.append(choose.choice([
 					f"u8 {field}[{read}];", f"u16 {field}[{read} & 3];",
 					f"u8 {field}[{read}] at {number()}{counted()};",
@@ -336,6 +351,7 @@ def _schema(choose: random.Random) -> str:
 				if read.endswith(".low"):
 					read = f"max({read}, 0)"
 				members.append(f"{of} n{field};")
+				read = by_name(read, bare, field)
 				members.append(choose.choice([
 					f"u8 {field}[{read}];", f"u16 {field}[{read} & 3];",
 					f"u8 {field}[{read}] at {number()}{counted()};",
