@@ -30,6 +30,10 @@ of every file: regenerate when you take one.
   (26.1979)
 - **C++ compiles a rule over a run whose element's number is digits or a
   varint**, `when count(e in s.x: e.n > 3) > 1`. (26.1979)
+- **A comparison as a size is 1 or 0 in every language**: in Rust `u8 d[!(a ==
+  2)]` was never there, and `switch (!n)` took the wrong arm; the dissector
+  raised on `u8 more[flags > 1]`, or did not load where the size had `&&`, `||`
+  or `!`; PicoLisp declined such a struct and reads it. (26.1981)
 
 ## Since 1.24
 

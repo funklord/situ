@@ -8217,6 +8217,7 @@ class Emitter:
 		# zero -- FAT's table kind, a cluster count compared with 4085
 		# (26.1704). Only where there is a mark: guarding twice lifts a
 		# bitwise leaf twice.
+		source = _nots_as_comparisons(source, numbers or cast == "i64")
 		marked = (_mark_comparisons(source) if numbers or cast == "i64"
 		          else source)
 		if marked != source:
@@ -8229,8 +8230,9 @@ class Emitter:
 		# A size is a number throughout, and a comparison in one is 0 or 1,
 		# as it is in C, C++, Python and a `let` here -- but Rust's `>` is a
 		# `bool`, and `u8 d[(a > 3) * b]` did not compile (26.1367).
+		# `~`, which Rust spells `!` of a number (26.1981).
 		return filled(rendered.replace(_AS_NUMBER, "(").replace(
-			_AS_NUMBER_END, f") as {cast}"), signs)
+			_AS_NUMBER_END, f") as {cast}").replace("~", "!"), signs)
 
 	def _element_condition(self, element: ResolvedStruct,
 			placement: Placement, limit: str,
@@ -17016,6 +17018,33 @@ _LOGICAL    = re.compile(r" (?:&&|\|\|) ")
 #: Where a comparison read as a number opens and closes, until the names
 #: around it are Rust's. No schema holds either character.
 _AS_NUMBER, _AS_NUMBER_END = "\x01", "\x02"
+
+
+def _nots_as_comparisons(source: str, number: bool) -> str:
+	"""`!x` as the comparison it is, `x == 0`: 0 or 1 in a number, and in a
+	condition only of a number, a `bool` having its own `!`.
+
+	Rust's `!` of a number turns its bits over, so `u8 d[!(a == 2)]` was no
+	bytes where the other readers read one, `!1` being -2 (26.1981)."""
+	if re.search(r"!(?!=)", source) is None:
+		return source
+
+	def asked(node: ast.Expr) -> ast.Expr:
+		if isinstance(node, ast.Unary):
+			held = asked(node.operand)
+			if node.op != "!" or not number and is_truth(node.operand):
+				return ast.Unary(node.span, node.op, held)
+			return ast.Binary(node.span, "==", held,
+			                  ast.IntLiteral(node.span, 0, "0"))
+		if isinstance(node, ast.Binary):
+			return ast.Binary(node.span, node.op, asked(node.left),
+			                  asked(node.right))
+		if isinstance(node, ast.Call):
+			return ast.Call(node.span, node.name,
+			                tuple(map(asked, node.args)))
+		return node
+
+	return expr_to_source(asked(parsed(source)), explicit=True)
 
 
 def _mark_comparisons(source: str, boolean: bool = False) -> str:

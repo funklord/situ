@@ -21,6 +21,9 @@ sys.path.insert(0, str(ROOT / "test" / "unit"))
 import pytest							# noqa: E402
 
 import fourway							# noqa: E402
+from test_dissector import LUA, compare				# noqa: E402
+from test_the_picolisp_reader_agrees_with_python import (	# noqa: E402
+	PIL, _verdicts_as_python)
 
 SCHEMA = """target buffer;
 endian little;
@@ -38,7 +41,8 @@ struct s {
 """
 
 MESSAGES = (bytes([5, 2, 9, 9, 2, 7, 1, 1, 1, 1]), bytes([2, 3, 1, 4, 4, 0, 1]),
-            bytes([1, 9, 0, 5]), bytes([4, 1, 8, 2, 6]))
+            bytes([1, 9, 0, 5]), bytes([4, 1, 8, 2, 6]),
+            bytes([2, 0, 1, 2, 3, 4, 5, 6]), bytes([0, 0, 1, 2, 3, 4, 5, 6]))
 
 
 #: Joined comparisons, one compared again, and one among `max`'s arguments;
@@ -54,11 +58,41 @@ struct s {
 	u8 last;
 }
 """
+#: `!x`, the comparison `x == 0`: Rust's own `!` turns a number's bits over,
+#: so `!(a == 2)` was -1 or -2 and the run no bytes (26.1981).
+NOTS = """target buffer;
+endian little;
+struct s {
+	u8 a;
+	u8 b;
+	u8 d[!(a == 2)];
+	u8 e[!b * 2 + !(a > 3 || b) + !!a];
+	variant v switch (!b) { case 1: u8 one; default: u16 two; }
+	u8 last;
+}
+"""
+#: An optional member's usual spelling, wherever a number is wanted. The
+#: dissector compared a number with a boolean at the first packet, or was no
+#: Lua at all, and PicoLisp declined each struct (26.1981).
+OPTIONAL = """target buffer;
+endian little;
+bit_order msb_first;
+struct above { u8 c; u8 e[c > 1]; u8 last; }
+struct both { u8 c; u16 e[c > 1 && c < 5]; u8 last; }
+struct either { u8 c; u8 e[(c == 1) || c > 5]; u8 last; }
+struct one { u8 c; }
+struct held { u8 c; one e[c == 1]; one f[!c]; u8 last; }
+struct placed { u8 c; u8 e at c == 1; u8 last; }
+struct window { u8 c; variant v[c == 1] switch (c) { default: opaque; } u8 last; }
+struct nibbles { u8 c; u4 e[(c == 1) + (c == 1)]; u8 last; }
+struct handed { parameter u8 w [stream]; u8 x[w]; }
+struct hands { u8 c; handed(w = !c) e; handed(w = (c > 1)) f; u8 last; }
+"""
 GZIP = (ROOT / "example" / "gzip" / "gzip.situ").read_text(encoding="utf-8")
 
 
-@pytest.mark.parametrize("schema", (SCHEMA, JOINED, GZIP),
-                         ids=("sizes", "joined", "gzip"))
+@pytest.mark.parametrize("schema", (SCHEMA, JOINED, NOTS, OPTIONAL, GZIP),
+                         ids=("sizes", "joined", "nots", "optional", "gzip"))
 @pytest.mark.skipif(shutil.which("rustc") is None, reason="no rustc")
 def test_it_compiles_under_deny_warnings(
 		tmp_path: Path, schema: str) -> None:
@@ -82,7 +116,7 @@ def test_it_compiles_under_deny_warnings(
 
 @pytest.mark.skipif(not fourway.COMPLETE, reason="needs all four toolchains")
 def test_four_backends_agree(tmp_path: Path) -> None:
-	for text in (SCHEMA, JOINED):
+	for text in (SCHEMA, JOINED, NOTS, OPTIONAL):
 		_agree(tmp_path, text)
 
 
@@ -94,3 +128,24 @@ def _agree(tmp_path: Path, text: str) -> None:
 		said = {name: fourway.answers(argv, raw, tmp_path)
 		        for name, argv in command.items()}
 		assert len(set(said.values())) == 1, (raw, said)
+
+
+@pytest.mark.skipif(LUA is None, reason="no lua")
+@pytest.mark.parametrize("text", (SCHEMA, JOINED, NOTS, OPTIONAL),
+                         ids=("sizes", "joined", "nots", "optional"))
+def test_the_dissector_shows_what_the_walker_reads(
+		tmp_path: Path, text: str) -> None:
+	schema = tmp_path / "sizes.situ"
+	schema.write_text(text, encoding="ascii")
+	said = compare(schema)
+	assert said.compared >= 14 and not said.differ, said
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_picolisp_reads_an_optional_member(tmp_path: Path) -> None:
+	schema = tmp_path / "optional.situ"
+	schema.write_text(OPTIONAL, encoding="ascii")
+	frames = [bytes([first, *range(1, size)])
+	          for first in (0, 1, 2, 5, 6, 200) for size in range(1, 6)]
+	_verdicts_as_python(schema, tmp_path, dict.fromkeys(
+		("above", "both", "either", "held", "window", "hands"), frames))

@@ -586,10 +586,12 @@ def leaf(value: int) -> int:
 
 def nonneg(value: int) -> int:
 	"""A computed length: negative reads as zero, and a result past `u32`
-	saturates rather than truncating (14.2b)."""
+	saturates rather than truncating (14.2b).
+
+	A number where a comparison sized it: `count` was `True` (26.1981)."""
 	if value <= 0:
 		return 0
-	return 0xFFFFFFFF if value > 0xFFFFFFFF else value
+	return 0xFFFFFFFF if value > 0xFFFFFFFF else +value
 
 
 def sum_run(data: memoryview, count: int, width: int, big: bool,

@@ -1565,6 +1565,28 @@ def _size(prefix: str, struct: ResolvedStruct, expr: ast.Expr,
 	A mask, a shift right, a quotient or a remainder is worked out of its
 	members' own values and held once (26.1913), as `names.guard_divisions`
 	has it for the others."""
+	def holds(node: ast.Expr, bare: bool) -> str | None:
+		"""A comparison, `&&`, `||` or `!` as PicoLisp's truth, None where
+		`node` is none of them or reads what this does not."""
+		if isinstance(node, ast.Binary) and node.op in COMPARED:
+			left, right = go(node.left, bare), go(node.right, bare)
+			return None if left is None or right is None else \
+				f"({COMPARED[node.op]} {left} {right})"
+		if isinstance(node, ast.Binary) and node.op in ("&&", "||"):
+			held = [holds(one, bare) if is_truth(one) else whole(one, bare)
+			        for one in (node.left, node.right)]
+			return None if None in held else \
+				f"({'and' if node.op == '&&' else 'or'} {held[0]} {held[1]})"
+		if isinstance(node, ast.Unary) and node.op == "!":
+			inner = (holds(node.operand, bare) if is_truth(node.operand)
+			         else whole(node.operand, bare))
+			return None if inner is None else f"(not {inner})"
+		return None
+
+	def whole(node: ast.Expr, bare: bool) -> str | None:
+		held = go(node, bare)
+		return None if held is None else f"(n0 {held})"
+
 	def go(node: ast.Expr, bare: bool = False) -> str | None:
 		if not bare and not place and read_whole(node, constants):
 			value = go(node, True)
@@ -1582,6 +1604,14 @@ def _size(prefix: str, struct: ResolvedStruct, expr: ast.Expr,
 				return read[name] if place or bare else \
 					f"(max {-LEAF_MAX} (min {LEAF_MAX} {read[name]}))"
 			return str(constants[name]) if name in constants else None
+		# A comparison is 1 or 0, `u8 more[flags > 1]` an optional member's
+		# usual spelling (26.1981).
+		truth = holds(node, bare)
+		if truth is not None:
+			return f"(if {truth} 1 0)"
+		if isinstance(node, ast.Unary) and node.op == "-":
+			below = go(node.operand, bare)
+			return None if below is None else f"(- {below})"
 		if isinstance(node, ast.Binary):
 			left, right = go(node.left, bare), go(node.right, bare)
 			if left is None or right is None:

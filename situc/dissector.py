@@ -3741,7 +3741,7 @@ def _handed(struct: ResolvedStruct, placement: Placement,
 	for name, source in placement.arguments:
 		# `remaining` from the member's start, where the caller knows it
 		# (26.993): elsewhere the argument declines as any unread name does.
-		value = _over_fields(struct, source, base,
+		value = _number_over(struct, source, base,
 		                     extra = (None if left is None
 		                              else {"remaining": left}),
 		                     tree = _source_tree(source))
@@ -3753,12 +3753,6 @@ def _handed(struct: ResolvedStruct, placement: Placement,
 			         else f"(tvb:offset() - situ_root.base + {base})")
 		if value is None:
 			return None
-		# A comparison is a number to the struct taking it, 1 or 0, as in
-		# C; Lua's is a boolean, and `math.min(255, true)` raises. TIFF's
-		# `far = count * W > 4` was the first, reached once a holder's
-		# start could be handed beside it (26.1610).
-		if _COMPARES.search(_top_level(source)):
-			value = f"(({value}) and 1 or 0)"
 		# Held as the backends hold it (`traverse.handed_range`, 26.904).
 		bounds = traverse.handed_range(struct, inner[name], source)
 		if bounds is not None:
@@ -3781,21 +3775,6 @@ def _handed(struct: ResolvedStruct, placement: Placement,
 	made = f"situ_by_index.first(function({EACH_TOKEN}) return {values} end)"
 	return made if "situ_left" not in values else (
 		f"(function(situ_left) return {made} end)({remaining})")
-
-
-#: A comparison or a logical operator, not a shift.
-_COMPARES = re.compile(r"(?<![<>])(?:[<>]=?|==|!=|&&|\|\|)(?![<>])")
-
-
-def _top_level(source: str) -> str:
-	"""`source` with what is inside brackets taken out."""
-	depth, kept = 0, []
-	for char in source:
-		depth += char in "(["
-		if depth == 0:
-			kept.append(char)
-		depth -= char in ")]"
-	return "".join(kept)
 
 
 def _handing_call(struct: ResolvedStruct, placement: Placement, base: str,
@@ -4874,7 +4853,7 @@ def _through_arm(found: "traverse.Positional", name: str) -> list[str] | None:
 		return None
 	start = found.arm.offset_bits // 8
 	chosen = _switched(element, variant, "at", RUN_EXTRA)
-	stated = (_over_fields(element, variant.size_expr, "at")
+	stated = (_number_over(element, variant.size_expr, "at")
 	          if variant.size_expr is not None else str(need))
 	value = _over_fields(found.holder, found.member.name, f"(at + {start})")
 	if chosen is None or stated is None or value is None:
@@ -5863,7 +5842,7 @@ def _located_body(resolved: ResolvedSchema, struct: ResolvedStruct,
 	# read in the message the outermost dissector recorded, not in this
 	# struct's sub-tvb, whose offset 0 is its own first byte.
 	if placement.located_handed is not None:
-		where = _over_fields(struct, placement.located or "", "0",
+		where = _number_over(struct, placement.located or "", "0",
 		                     tree = placement.located_ast)
 		if where is None or not _ROOTED:
 			return [f"\t-- {placement.path}: placed at `{placement.located_shown}`,"
@@ -5890,7 +5869,7 @@ def _located_body(resolved: ResolvedSchema, struct: ResolvedStruct,
 		"""The place as an expression over the struct's fields, as any
 		size is read: ELF64's `phoff`, a u64, and GPT's `header.entries_lba
 		* sector` (26.1614). Declined, saying `why`, where one is not."""
-		where = _over_fields(struct, placement.located or "", "0",
+		where = _number_over(struct, placement.located or "", "0",
 		                     tree = placement.located_ast)
 		if where is None:
 			return [f"\t-- {placement.path}: placed by `{placement.located_shown}`,"
@@ -7153,6 +7132,9 @@ def _little_literals(decl: ast.EndianMarkerDecl | None) -> list[int]:
 #: first version of this matched the halves and declined every run walk in the
 #: file.
 _UNSPELLABLE = re.compile(r"/|\^|<<|>>|(?<!&)&(?!&)|(?<!\|)\|(?!\|)")
+#: situ's `!x`, which is Lua's `not` and no operator of its own (26.1981).
+_A_NOT = re.compile(r"!(?!=)")
+_A_TRUTH = re.compile(r"[<>!]|==|&&|\|\|")
 
 
 def _let_bits(let: "ast.Let") -> tuple[int, bool]:
@@ -7182,7 +7164,7 @@ def _let_value(struct: ResolvedStruct, let: "ast.Let") -> str | None:
 	held = _bit_range(let.expr, widths)
 	if held is None or held[1] > min(bits - (1 if signed else 0), 53):
 		return None
-	return _over_fields(struct, expr_to_source(let.expr), "0",
+	return _number_over(struct, expr_to_source(let.expr), "0",
 	                    tree=let.expr)
 
 
@@ -7392,6 +7374,28 @@ def _u64_at(placement: Placement, base: str, first: int) -> str | None:
 	return f"UInt64({low}, {high})"
 
 
+def _number_over(struct: ResolvedStruct, source: str, base: str,
+		extra: "dict[str, str] | None" = None,
+		tree: "ast.Expr | None" = None) -> str | None:
+	"""`_over_fields` where a number is wanted: a size, a count, a place, an
+	argument, what a `switch` asks.
+
+	A comparison there is 1 or 0, as in C; Lua's is a boolean. TIFF's `far =
+	count * W > 4` was the first met, handed to a struct (26.1610), then a
+	`switch`'s (26.1882); `u8 b[c > 1]`, an optional field, raised at the
+	first packet, and `u8 b[c > 1 && d]` was a file that does not load
+	(26.1981)."""
+	node = _parsed(source) if _A_TRUTH.search(source) else None
+	if tree is None and node is not None and counts_a_truth(node):
+		tree = node
+	said = _over_fields(struct, source, base, extra=extra, tree=tree)
+	if said is None or node is None or not is_truth(node):
+		return said
+	said = translate_operators(said, conj=" and ", disj=" or ",
+	                           ne=" ~= ", neg="not ")
+	return f"(({said}) and 1 or 0)"
+
+
 def _over_fields(struct: ResolvedStruct, source: str, base: str,
 		extra: dict[str, str] | None = None,
 		tree: "ast.Expr | None" = None) -> str | None:
@@ -7540,12 +7544,12 @@ def _over_fields(struct: ResolvedStruct, source: str, base: str,
 		_wide_words(read) is not None
 		and re.search(rf"\b{re.escape(name)}\b", source)
 		for name, read in reads.items())
-	if _UNSPELLABLE.search(source) or wide \
+	if _UNSPELLABLE.search(source) or wide or _A_NOT.search(source) \
 			or (tree is not None and counts_a_truth(tree)):
 		# The tree, where the caller has it: shifts by constants, masks of
 		# contiguous bits and `|` over disjoint bits are arithmetic, and
 		# anything else is still declined (26.940).
-		if tree is None and wide:
+		if tree is None and (wide or _A_NOT.search(source)):
 			tree = _parsed(source)
 		if tree is None:
 			return None
@@ -7678,12 +7682,12 @@ def _element_of(struct: ResolvedStruct, read: "elements.ElementRead",
 		# (26.1896).
 		count = _arm_count(struct, read, base)
 		if run.size_expr is not None and count is not None:
-			room  = _over_fields(struct, run.size_expr, base, tree=run.size_ast)
+			room  = _number_over(struct, run.size_expr, base, tree=run.size_ast)
 			count = None if room is None else (
 				f"({room} >= {read.stride} and {count} or 0)")
 	else:
 		count = (str(run.array_count) if run.array_count is not None else
-		         _over_fields(struct, run.size_expr or run.sized_by or "",
+		         _number_over(struct, run.size_expr or run.sized_by or "",
 		                      base, tree=run.size_ast))
 	if at is None or count is None \
 			or read.width > 4 and (read.signed or not read.whole):
@@ -7779,7 +7783,7 @@ def _tally_walk(resolved: ResolvedSchema, struct: ResolvedStruct,
 	if placement.tally_each is None or element is None:
 		return []
 	stride = _element_stride(resolved, element)
-	adds   = _over_fields(element, placement.tally_each, "at",
+	adds   = _number_over(element, placement.tally_each, "at",
 	                      tree=placement.tally_ast)
 	if stride is None or adds is None or _host_order_inside(element):
 		return []
@@ -7813,7 +7817,7 @@ def _tally_count(struct: ResolvedStruct, placement: Placement, base: str,
 	if named is None or held is None:
 		return None
 	assert isinstance(placement.size_ast, ast.Call)
-	goal = _over_fields(struct, held[1], base, extra=RUN_EXTRA,
+	goal = _number_over(struct, held[1], base, extra=RUN_EXTRA,
 	                    tree=placement.size_ast.args[0])
 	return None if goal is None else f"{named}(tvb, {where}, {goal})"
 
@@ -8020,7 +8024,7 @@ def _counted_count(struct: ResolvedStruct, placement: Placement,
 	source = placement.size_expr or placement.sized_by
 	if not source:
 		return None
-	count = _over_fields(struct, source, base,
+	count = _number_over(struct, source, base,
 	                     tree=placement.size_ast if placement.size_expr
 	                     else None)
 	return f"({count})" if count else None
@@ -8487,7 +8491,7 @@ def _length(resolved: ResolvedSchema, struct: ResolvedStruct,
 	if placement.sized_by == "remaining" and placement.size_expr is None:
 		left = str(placement.tail_bytes) if placement.tail_bytes else ""
 		if placement.tail_source is not None:
-			behind = _over_fields(struct, placement.tail_source, base)
+			behind = _number_over(struct, placement.tail_source, base)
 			if behind is None:
 				return None
 			left = f"({placement.tail_bytes} + {behind})"
@@ -8522,7 +8526,7 @@ def _length(resolved: ResolvedSchema, struct: ResolvedStruct,
 	if placement.size_expr is not None:
 		rendered = (_tally_count(struct, placement, base, where)
 		            if placement.tally_each is not None else
-		            _over_fields(struct, placement.size_expr, base,
+		            _number_over(struct, placement.size_expr, base,
 		                         tree=placement.size_ast))
 		if traverse.bit_run(placement):
 			return None if rendered is None else _bits_clamped(rendered,
@@ -8573,7 +8577,7 @@ def _variant_length(resolved: ResolvedSchema, struct: ResolvedStruct,
 	"""
 	# `variant body[length]` (26.1040): as long as it says.
 	if placement.size_expr is not None:
-		sized = _over_fields(struct, placement.size_expr, base)
+		sized = _number_over(struct, placement.size_expr, base)
 		return None if sized is None else f"math.max(0, {sized})"
 
 	if not placement.arm_cases or placement.discriminant is None:
@@ -8653,10 +8657,8 @@ def _switched(struct: ResolvedStruct, variant: Placement, base: str,
 	"""What a variant switches on, as a Lua number: a comparison there is 1 or
 	0, where Lua's `true` equals no number (26.1882)."""
 	source = variant.discriminant or ""
-	text = _over_fields(struct, source, base, extra=extra,
+	return _number_over(struct, source, base, extra=extra,
 	                    tree=parsed(source) if source else None)
-	return f"(({text}) and 1 or 0)" \
-		if text is not None and is_truth(parsed(source)) else text
 
 
 def _variant(resolved: ResolvedSchema, struct: ResolvedStruct,
@@ -8705,6 +8707,8 @@ def _variant(resolved: ResolvedSchema, struct: ResolvedStruct,
 				return _uncomputable(placement.path, "a length this"
 				                     " dissector cannot render")
 			lines.extend([
+				# Alone, it is every value's, as a member's is (26.1771).
+				"\tif true then" if arm.value is None and first else
 				"\telse" if arm.value is None else
 				f"\t{'if' if first else 'elseif'} arm == {arm.value} then",
 				f"\t\tlocal n = {length}",
@@ -9907,7 +9911,7 @@ def _count_expression(resolved: ResolvedSchema, struct: ResolvedStruct,
 		# The tree is held only where it names no `remaining`, and is what
 		# spells `/`: a pack index's `max(remaining, 40) / 8 - 5` was shown
 		# raw to the end, over both its checksums (26.1767).
-		return _over_fields(struct, placement.size_expr, "0",
+		return _number_over(struct, placement.size_expr, "0",
 		                    extra=RUN_EXTRA,
 		                    tree=placement.size_ast
 		                    or _source_tree(placement.size_expr))

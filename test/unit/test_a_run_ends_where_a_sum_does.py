@@ -71,6 +71,11 @@ SHAPES = {
 	          "struct s { u8 w; held(want = w) h; u8 late; }\n",
 	# An element of no bytes ends the walk, as it ends every other.
 	"empty": "struct none { }\nstruct s { u8 k; none all[] until sum(1) == k; }\n",
+	# Each operator that C++ and Rust spell otherwise than situ does.
+	"bits": PACKET + "struct s { u8 k; packet all[] until sum((n & 3) + (n >> 1)"
+	        " + (~n & 1) + n % 3) >= k; u8 late; }\n",
+	"joined": PACKET + "struct s { u8 k; packet all[] until sum((n >= 1 && n < 3)"
+	          " * (n & 3) + !(n == 2) + (n == 0 || n == 5)) >= k; u8 late; }\n",
 	# What adds less than nothing adds nothing.
 	"below": PACKET + "struct s { u8 k; packet all[] until sum(n - 1) >= k;"
 	         " u8 late; }\n",

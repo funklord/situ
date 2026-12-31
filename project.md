@@ -10950,6 +10950,23 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1981 A truth where a size wants a number
+
+Status:  settled 2026-12-31
+
+`u8 more[flags > 1]` is how an optional member is usually written. C, C++ and the walkers read it; found by
+putting `!` through every reader, the others did not all:
+
+- **Rust read `u8 d[!(a == 2)]` as no bytes or as a refusal.** Its `!` on an integer is every bit turned
+  over, so the size was -1 or -2. It compares with 0 now, and situ's `~` is what becomes Rust's `!`; `switch
+  (!n)` had the same fault.
+- **The dissector raised at the first packet**, comparing a number with a boolean, and with `&&`, `||` or `!`
+  in the size it was no Lua, so Wireshark loaded nothing of the file. 26.1610 had mended the argument and
+  26.1882 the `switch`; the size, the count, the place and the argument ask one function now,
+  `_number_over`. Beside it, a sized variant whose only arm is `default: opaque` wrote an `else` alone.
+- **PicoLisp declined every such struct**, and works them out now, `-x` too.
+- **Python's `count` was `True`** where its size was the comparison alone, equal to 1 and printed otherwise.
+
 ### 26.1980 A run that ends at a sum is checked in one pass
 
 Status:  settled 2026-12-31
