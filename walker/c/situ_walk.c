@@ -2239,6 +2239,26 @@ static int holds_minimum(const situ_walk_image *image, uint32_t shape,
 
 static int argument_rows(const situ_walk_image *image, uint32_t index);
 
+/* Whether an arm of the variant at `index` is one struct of type `child`. */
+static int arm_may_hold(const situ_walk_image *image, uint32_t index,
+                        uint32_t child)
+{
+	situ_walk_arm arm;
+
+	for (uint32_t which = 0u;
+	     situ_walk_arm_at(image, index, which, &arm) == SITU_WALK_OK;
+	     which++) {
+		situ_walk_placement held;
+
+		if (arm.chosen != SITU_WALK_NONE
+		    && situ_walk_placement_at(image, arm.chosen, &held)
+		       == SITU_WALK_OK && held.type_struct == child) {
+			return 1;
+		}
+	}
+	return 0;
+}
+
 /* What this frame's struct hands the one of type `child` `base` bytes in,
  * as `out`, over `values`: `one(k = n) o; u8 x[o.d];`, where `k` counts
  * `d`'s digits (26.1844, `walk._handed_at`). Refused where it takes
@@ -2260,22 +2280,40 @@ static situ_walk_err handed_at(const walk_ctx *ctx, uint32_t child,
 	err = situ_walk_members(ctx->image, ctx->shape, &first, &count);
 	for (uint32_t i = 0u; err == SITU_WALK_OK && i < count; i++) {
 		situ_walk_placement member;
-		uint32_t            at = 0u;
+		uint32_t            index = first + i;
+		uint32_t            at    = 0u;
 
-		err = situ_walk_placement_at(ctx->image, first + i, &member);
+		err = situ_walk_placement_at(ctx->image, index, &member);
+		/* Or what a variant has there, its chosen arm: `o.h.k` read where
+		 * `h` is handed arguments (26.1937). Asked only of one that can
+		 * hold it, since a later one's choice may stand behind what is
+		 * being sized. */
+		if (err == SITU_WALK_OK && arm_may_hold(ctx->image, index, child)) {
+			int refused = 0;
+
+			err = variant_arm(ctx->image, ctx->message, ctx->len,
+			                  ctx->shape, index, ctx->depth + 1u, &index,
+			                  &refused);
+			if (err == SITU_WALK_OK && index == SITU_WALK_NONE) {
+				continue;
+			}
+			if (err == SITU_WALK_OK) {
+				err = situ_walk_placement_at(ctx->image, index, &member);
+			}
+		}
 		if (err != SITU_WALK_OK) {
 			return err;
 		}
 		if (member.type_struct != child
 		    || member.array_count != SITU_WALK_NONE
-		    || !argument_rows(ctx->image, first + i)) {
+		    || !argument_rows(ctx->image, index)) {
 			continue;
 		}
 		err = situ_walk_offset_bits(ctx->image, ctx->message, ctx->len,
-		                            ctx->shape, first + i, &at);
+		                            ctx->shape, index, &at);
 		if (err == SITU_WALK_OK && at == base * 8u) {
 			return child_binding(ctx->image, ctx->message, ctx->len,
-			                     ctx->shape, first + i, ctx->depth, child,
+			                     ctx->shape, index, ctx->depth, child,
 			                     values, out);
 		}
 	}

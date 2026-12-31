@@ -245,7 +245,11 @@ def _member(refuse: "Refusal", what: str, run: "Placement",
 		inner: "StructLayout", path: str) -> ElementRead:
 	"""A number `path` below what starts as an `inner` does, `what` saying
 	what that is."""
-	if any(held.parameter for held in inner.placements):
+	# An arm's own struct is handed its arguments where the arm is, which every
+	# reader finds; one in a run, or held further in, is not (26.1937).
+	if any(held.parameter and (run.kind != "variant"
+	                           or held.path.count(".") > 1)
+	       for held in inner.placements):
 		refuse(f"{what}, which is handed arguments",
 		       f"`{inner.name}` takes a `parameter`")
 
@@ -254,6 +258,8 @@ def _member(refuse: "Refusal", what: str, run: "Placement",
 	if held is None:
 		refuse(f"{where}, which `{inner.name}` does not have",
 		       "no such member")
+	if held.parameter:
+		refuse(f"{where}, which is handed to it", "a `parameter`")
 	if held.scalar is None or held.kind != "field" \
 			or held.length_ast is not None or held.radix is not None \
 			or held.varint is not None or held.delimiters \
@@ -265,6 +271,11 @@ def _member(refuse: "Refusal", what: str, run: "Placement",
 			or _in_an_arm(inner, held):
 		refuse(f"{where}, which is not at one place in every element",
 		       "not a plain member of the element")
+	# Its least size, where an arm is a struct its own bytes measure: one
+	# element, so nothing is found by it (26.1937).
+	if inner.size_bits % BITS_PER_BYTE:
+		refuse(f"{what}, and a `{inner.name}` is not whole bytes",
+		       "not whole bytes")
 	return _number(refuse, where, run, held, held.offset_bits,
 	               inner.size_bits, path,
 	               inner.value_ranges.get(path) or scalar_interval(
@@ -309,10 +320,6 @@ def _arm_read(refuse: "Refusal", struct: str, variant: "Placement", path: str,
 		if not below:
 			refuse(f"{named}, which is a struct", f"a `{held.type_name}`",
 			       "name a field of it")
-		if not inner.is_fixed_size or not inner.is_byte_sized:
-			refuse(f"{named}, and a `{held.type_name}` is of no fixed size",
-			       "no fixed size",
-			       "put what this reads in a struct of its own that is")
 		read = _member(refuse, named, variant, inner, below)
 	else:
 		if below:

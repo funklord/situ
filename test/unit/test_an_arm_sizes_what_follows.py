@@ -32,7 +32,9 @@ from situc.wire import render				# noqa: E402
 
 HEAD = ("target buffer;\nendian big;\nbit_order msb_first;\nstruct nil { }\n"
         "struct head { u8 a; u16 len; u3 hi; u5 lo; }\n"
-        "struct vary { u8 n; u8 b[n]; }\n")
+        "struct vary { u8 n; u8 b[n]; }\n"
+        "struct late { u8 l; u8 b[l]; u8 n; }\n"
+        "struct given { parameter u8 k [stream]; u8 n; u8 b[k]; }\n")
 
 #: A number and a struct in arms, and each place one is read.
 ARMS = """\
@@ -84,7 +86,9 @@ CHOSEN = "variant v switch (f) { case 1: %s; default: nil no; }"
 
 
 @pytest.mark.parametrize(("arm", "read", "why"), [
-	("vary x", "v.x.n", "reads `v.x`, and a `vary` is of no fixed size"),
+	("vary x", "v.x.b", "`vary.b`, which is not one number"),
+	("late x", "v.x.n", "`late.n`, which is not at one place"),
+	("given(k = f) x", "v.x.k", "`given.k`, which is handed to it"),
 	("u8 x[2]", "v.x", "reads `v.x`, which is not one number"),
 	("head x", "v.x", "name a field of it"),
 	("head x", "v.x.zz", "`head.zz`, which `head` does not have"),

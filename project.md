@@ -10925,6 +10925,17 @@ Status:  settled 2026-12-31
 end: an element of no bytes, whole there, and valid in the four languages. Both walkers held the
 offset to be below the end and answered BOUNDS. Found by the drawn schemas' new `indexed` kind.
 
+### 26.1937 A size reads a number of an arm of any length
+
+Status:  settled 2026-12-31
+
+26.1896 took an arm's struct only where it was of one size, as an element of a run has to be. An
+arm is one element and nothing is found by multiplying, so `case 1: header h;` with a header that
+ends in a run gives `opt.h.count` as well, 0 where the frame or the variant does not hold the
+least the header takes. A struct handed arguments is taken too, where it is the arm itself; in a
+run, or held by the arm's struct, it stays refused, since a walker finds what hands one its
+arguments only among the members of the frame it reads. No image differs in form.
+
 ### 26.1936 The dissector rounds a shifted value up
 
 Status:  settled 2026-12-31

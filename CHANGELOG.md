@@ -95,6 +95,8 @@ of every file: regenerate when you take one.
   sealed region sizes generates; it stopped `situc`. (26.1930)
 - Python: the last element of a run `until` a terminator ends before it; its
   `bytes` held the terminator. (26.1934)
+- What a size reads of an arm may be in a struct of any length, `opt.h.count`
+  with a header `h` that ends in a run, or in one handed arguments. (26.1937)
 - The walkers take an offset table's element of no bytes at the frame's end.
   (26.1938)
 

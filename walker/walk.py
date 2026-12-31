@@ -1007,6 +1007,16 @@ def _handed_at(view: View, owner: int, base: int) -> dict[int, int]:
 			shape.first_placement + shape.placement_count)):
 		return {}
 	for index in image.members(image.structs[view.struct]):
+		# Or what a variant has there, its chosen arm: `o.h.k` read where `h`
+		# is handed arguments (26.1937). Asked only of one that can hold it,
+		# since a later one's choice may stand behind what is being sized.
+		if index in image.arms and any(
+				arm != NONE and image.placements[arm].type_struct == owner
+				for _, arm, _ in image.arms[index][1]):
+			chosen = chosen_arm(view, index)
+			if chosen is None or chosen == NONE:
+				continue
+			index = chosen
 		member = image.placements[index]
 		if member.type_struct == owner and member.array_count == NONE \
 				and index in image.arguments \

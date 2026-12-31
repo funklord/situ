@@ -475,6 +475,24 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		' when any(e in seg.es: e.v > seg.n) refuse one "past the bound";',
 		"s", "fffffffffffffff1" "01" "fffffffffffffff2" "07",
 		("z 7", "validate 2")),
+	# An arm that its own bytes, or an argument, measure (26.1937).
+	"a number of an arm of any length": (
+		"struct nil { } struct h { u8 a; u8 k; u8 d[a]; }"
+		" struct s { u8 q; variant o switch (q) { case 1: h x; default: nil n; }"
+		" u8 b[o.x.k]; u8 z; }",
+		"s", "01" "010255" "00aa" "09", ("b len=2 first=0", "z 9", "validate 0")),
+	"a number of an arm of any length in a variant of four bytes": (
+		"struct nil { } struct h { u8 a; u8 k; u8 d[a]; }"
+		" struct s { u8 q; variant o[4] switch (q) { case 1: h x; default: nil n; }"
+		" u8 b[o.x.k]; u8 z; }",
+		"s", "01" "010255ff" "00aa" "09", ("b len=2 first=0", "z 9", "validate 0")),
+	"a number of an arm handed an argument": (
+		"struct nil { } struct h { parameter u8 w [stream]; u8 k; u8 x[w]; }"
+		" struct s { u8 q; u8 e; variant o switch (q) { case 1: h(w = q) x;"
+		" default: nil n; } u8 b[o.x.k]; u8 d; variant y switch (d) {"
+		" case 1: h(w = d) i; default: nil m; } u8 z; }",
+		"s", "0100" "0207" "aabb" "01" "0405" "09",
+		("b len=2 first=170", "z 9", "validate 0")),
 	# Both walkers refused it (26.1938).
 	"an offset to an element of no bytes at the frame's end": (
 		'struct e { u8 m[] until "," | end; }'
