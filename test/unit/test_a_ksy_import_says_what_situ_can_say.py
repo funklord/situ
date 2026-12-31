@@ -623,3 +623,47 @@ def test_what_situ_refuses_is_a_loss_and_not_a_schema_that_fails(
 		"  - {id: z, type: u1}\n"), "one.ksy")
 	assert asked and "it is odd" in "\n".join(lossy), lossy
 	assert " n;" in schema, schema
+
+
+#: iNES: `size: 16` of a header of 16 bytes made it an arm, which a
+#: condition reads nothing out of, so the file was cut short at its trainer.
+#: A shorter struct's rest is bytes: `flags` is one byte of its two.
+OWN_SIZE = HEAD + (
+	"  - {id: header, size: 4, type: header}\n"
+	"  - {id: trainer, size: 2, if: header.f6.trainer}\n"
+	"  - {id: body, size: header.len}\n"
+	"types:\n"
+	"  header:\n"
+	"    seq:\n"
+	"      - {id: len, type: u1}\n"
+	"      - {id: f6, size: 1, type: f6}\n"
+	"      - {id: flags, size: 2, type: flags}\n"
+	"  f6:\n"
+	"    seq: [{id: mapper, type: b4}, {id: four, type: b1},\n"
+	"          {id: trainer, type: b1}]\n"
+	"  flags:\n"
+	"    seq: [{id: low, type: u1}]\n")
+
+
+@pytest.mark.parametrize("message, body_at", [
+	("01040700aabb63", 6), ("0100070063", 4)])
+def test_a_size_that_is_the_structs_own_is_no_frame(message: str,
+		body_at: int, tmp_path: Path) -> None:
+	schema, _ = translate(OWN_SIZE, "one.ksy")
+	assert "header header;" in schema and "_frame" not in schema, schema
+	test_the_reader_gives_it(OWN_SIZE, message, {
+		"view.body_offset": body_at, "bytes(view.body)": b"c",
+		"view.header.flags.low": 7}, tmp_path)
+
+
+@pytest.mark.parametrize("inside, kept", [
+	("{id: a, type: u1}, {id: b, type: u1, if: a == 1}", "varies"),
+	("{id: a, type: u1}, {id: b, size-eos: true}", "to the end"),
+	("{id: a, type: u1}, {id: b, type: u1, valid: _root.n}", "asks up"),
+	("{id: a, type: u4}, {id: b, type: u4}", "longer than its size"),
+])
+def test_a_size_that_says_more_keeps_its_frame(inside: str, kept: str) -> None:
+	schema, _ = translate(HEAD + (
+		"  - {id: n, type: u1}\n  - {id: h, size: 4, type: held}\n"
+		f"types: {{held: {{seq: [{inside}]}}}}\n"), "one.ksy")
+	assert "h_frame" in schema, (kept, schema)

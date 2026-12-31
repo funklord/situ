@@ -86,7 +86,7 @@ from dataclasses import dataclass, field
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from situc import ksy_padding, ksy_text, ksy_varint
+from situc import ksy_padding, ksy_text, ksy_varint, ksy_width
 from situc.names import ELEMENT_TOKEN, with_elements
 
 __all__ = ["KsyError", "load_yaml", "translate"]
@@ -1422,6 +1422,8 @@ class _Importer:
 		self.global_names = set(self.taken)
 		self.root = self.types[()]
 		self.by_name = {kind.name: kind for kind in self.types.values()}
+		ksy_width.unframe(self.types.values(), self._fixed_width,
+		                  self._type_or_none)
 		self.wants = self._wants()
 		#: Structs a size frames, and those each struct holds without one:
 		#: what decides where Kaitai's `pos` counts from. Known only once
@@ -1656,6 +1658,11 @@ class _Importer:
 		if parts == (str(self.meta.get("id")),):
 			return self.root		# itself, as a tree of values names it
 		raise _Loss(f"the type `{text}` is not declared here")
+
+	def _type_or_none(self, text: str, scope: _Type) -> _Type | None:
+		with contextlib.suppress(_Loss):
+			return self.resolve_type(text, scope)
+		return None
 
 	def resolve_enum(self, parts: list[str], scope: _Type) -> _Enum:
 		for base in self._scopes(scope):

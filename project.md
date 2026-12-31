@@ -10915,6 +10915,26 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1963 A size that is the struct's own is no frame
+
+Status:  settled 2026-12-31
+
+`size: 16, type: header` gives a Kaitai member a stream of its own, and the importer wrote that as
+the one arm of a variant of 16 bytes. A condition reads nothing out of an arm, so an iNES file was
+cut short at the trainer that is there `if: header.f6.trainer`, and zisofs, zip's timestamps,
+Android's super image and Andes firmware each at something of that kind.
+
+Where the struct takes those 16 bytes whatever it holds, the stream says nothing it does not, and
+the member is the struct (`ksy_width`). Where it takes fewer, the rest is a run of bytes behind it.
+A frame stays where the width varies, where the struct is longer than its size, where it or anything
+in it reads its stream or its holder, and where something else asks for the member's `_io`. That it
+may not read its holder is for zip's `flags`, which reads a member after it: situ cannot, and the
+member is then its bytes, which needs the size.
+
+Over the 195 specs of Kaitai's library no spec loses more than it did, but for notes on members now
+read, and 75 have nothing left out where 73 had. Six `.nes` files are read to the byte their header
+counts; the seventh states reserved bytes that are not zero, which the spec refuses too.
+
 ### 26.1962 Two names moved to one place
 
 Status:  settled 2026-12-31

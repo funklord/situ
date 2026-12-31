@@ -54,6 +54,9 @@ of every file: regenerate when you take one.
   `RewriteRequired`, or `InPlaceSlack` where the codec is systematic or seekable
   and its extent fixed. Such a `require` may now be refused; a `.situ.map` moves,
   and no generated code. (26.1960)
+- **`import-ksy` writes a struct whose stated size is its own as that struct**,
+  where it was an arm of a variant no condition could read: iNES and Andes
+  firmware come through whole. Its accessors lose a `_frame`. (26.1963)
 - **A C++ class is `x_class` where a member is `x_` already**, as the field
   `int` of a struct `int` is, and `x_` is an alias of it; it did not compile.
   `import-proto` tells apart two messages that differ in case alone,
