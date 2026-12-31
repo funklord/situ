@@ -31,16 +31,20 @@ index long_offsets 00 02 03 00 00 01 00 00 03 00 00 04 41 42 43
 # FontMatrix.
 item small EF
 	first = 0xEF
+	kind = 6
 item above FA 7C
+	kind = 7
 	held.above = 0x7C
 item below FE 98
 	held.below = 0x98
 item short 1C D8 F0
 	held.short = -10000
 item long 1D FF FE 79 60
+	kind = 3
 	held.long = -100000
 item operator 05
 	first = 5
+	kind = 0
 item escaped 0C 07
 	held.operator.second = 07
 # 0.140541E-3, the note's own.

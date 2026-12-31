@@ -63,6 +63,9 @@ class ResolvedSchema:
 	insides: dict[str, str] = field(default_factory=dict)
 	#: Those of them that are the whole message opened, over its own frame.
 	opened: frozenset[str] = frozenset()
+	#: Each named value a reader has a getter of, by its path, as a member
+	#: that takes no bytes: what a vector names one by (26.1988).
+	lets: dict[str, Resolved] = field(default_factory=dict)
 
 	def find(self, path: str) -> Resolved | None:
 		head, _, _ = path.partition(".")
@@ -119,6 +122,22 @@ def _measure_regions(result: ResolvedSchema,
 				settled = False
 
 
+def _name_the_lets(result: ResolvedSchema,
+		structs: dict[str, ast.StructDecl]) -> None:
+	from situc.traverse import read_lets
+
+	for name, struct in result.structs.items():
+		for let in read_lets(result.structs, struct, structs[name]):
+			scalar = let.type_ref.scalar
+			assert scalar is not None
+			path = f"{name}.{let.name}"
+			result.lets[path] = Resolved(Placement(
+				path=path, name=let.name, kind="let",
+				type_name=let.type_ref.name, offset_bits=None,
+				size_bits=scalar.bits, scalar=scalar, endian=None,
+				bit_order=None, span=let.span), Vector())
+
+
 def resolve(schema: ast.Schema, layout: SchemaLayout) -> ResolvedSchema:
 	structs = {decl.name: decl for decl in schema.structs()}
 	enums   = {decl.name: decl for decl in schema.enums()}
@@ -165,6 +184,7 @@ def resolve(schema: ast.Schema, layout: SchemaLayout) -> ResolvedSchema:
 	                    append)
 
 	_measure_regions(result, codecs)
+	_name_the_lets(result, structs)
 
 	_refuse_a_pad_arm_in_a_cycle(result, structs)
 	_refuse_a_run_arm_in_a_cycle(result, structs)

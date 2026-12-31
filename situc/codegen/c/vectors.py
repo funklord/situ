@@ -332,13 +332,25 @@ def _byte_run(resolved: ResolvedSchema, struct: str, path: str) -> int | None:
 	return placement.array_count
 
 
+def _named_value(resolved: ResolvedSchema, path: str) -> Resolved | None:
+	"""A `let` of the message or of a struct it holds, `one.total`."""
+	holder, _, name = path.rpartition(".")
+	if "." in holder:
+		held = written(resolved, holder)
+		if held is None:
+			return None
+		holder = held.placement.type_name or ""
+	return resolved.lets.get(f"{holder}.{name}")
+
+
 def written(resolved: ResolvedSchema, path: str) -> Resolved | None:
 	"""What a path in a vector names, as the schema has it.
 
 	A `[since]` run, struct, varint or number in text stands in a variant
 	its author did not write (26.1792), so `one.x` was no field of a message
 	whose `one` a later version brought: it is that arm's, and `one` itself
-	is the member it was written as (26.1893).
+	is the member it was written as (26.1893). A named value is one too,
+	read by its getter as a number of the message is (26.1988).
 	"""
 	found = resolved.find(path)
 	head, _, rest = path.partition(".")
@@ -346,6 +358,9 @@ def written(resolved: ResolvedSchema, path: str) -> Resolved | None:
 	if struct is None:
 		return None
 	if found is None:
+		named = _named_value(resolved, path)
+		if named is not None:
+			return named
 		name, _, inner = rest.partition(".")
 		return resolved.find(f"{head}.{name}.{HELD}{name}>.{inner}")
 	if found.placement.kind != "variant":

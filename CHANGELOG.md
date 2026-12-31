@@ -50,6 +50,9 @@ of every file: regenerate when you take one.
 - **Builders in C++, Rust and Python take a number whose digits an expression
   counts**, `decimal u32 v[n - 1]`; in Rust and C++ it did not compile, and in
   Python the build raised. (26.1984)
+- **A vector states a named value** as it does a member: `kind = 6`, `one.both
+  = 0x506`. `situc verify` and every language's suite compare it, and
+  PicoLisp's compares a field behind a variant's arm. (26.1988)
 - **A builder of one arm refuses values that choose another**, where an
   expression, a number in a member handed over whole, or the frame's length
   chooses it: `switch (first & 3)`, `switch (hdr.kind)`, `switch (remaining)`.

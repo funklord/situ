@@ -10983,6 +10983,20 @@ Where a struct has two variants, C's builder takes each arm as a value of `situ_
 `situ_s_v_arm_<name>`: for an arm named `t` those are one name, and the header did not compile. Its maker takes a
 trailing `_`, as a name of ours that is taken does everywhere else.
 
+### 26.1988 A vector states a named value
+
+Status:  settled 2026-12-31
+
+A `let` is a value every reader has a getter of, and a vector that stated one was refused: "`kind` is not a field
+of `item`". So what a schema works out from its fields -- CFF's kind of an operand by its first byte, a length
+assembled from two fields -- was the one thing no test vector could hold it to. One is stated as a member is now,
+`kind = 6`, and through a member that holds it, `one.both`. `situc verify` and the suites of all five languages
+compare it.
+
+- **PicoLisp's suite compares a field behind a variant's arm.** It looked for a getter under the arm's dotted
+  name, found none and counted the field *not asked* in a comment: those of ICMP, NTP, WebSocket, MPEG-TS, ISO
+  BMFF, OpenType and a keystore.
+
 ### 26.1987 A builder of one arm wrote a message of another
 
 Status:  settled 2026-12-31

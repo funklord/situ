@@ -31,8 +31,8 @@ from situc import __version__, ast
 from situc.codegen import (byte_run, comparable, enum_constants,
                            refuse_only_arguments, refuse_parameters)
 from situc.codegen.c.names import c_name
-from situc.codegen.c.vectors import Case, _check, _symbol, vector_steps
-from situc.traverse import local_name
+from situc.codegen.c.vectors import (Case, _check, _symbol,
+                                     vector_steps, written)
 from situc.resolve import ResolvedSchema
 
 
@@ -91,16 +91,16 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, cases: list[Case],
 			steps = vector_steps(resolved, case.struct, path)
 			at, owner = "Msg", case.struct
 			for step in steps[:-1]:
-				held = next((one for one in resolved.structs[owner].layout.placements
-				             if c_name(local_name(resolved.structs[owner], one))
-				             == step and one.type_name in resolved.structs), None)
-				outer = getter(owner, step)
-				if held is None or outer is None or held.array_count is not None:
+				held  = written(resolved, f"{owner}.{step}")
+				outer = getter(owner, c_name(step))
+				if held is None or outer is None \
+						or held.placement.type_name not in resolved.structs \
+						or held.placement.array_count is not None:
 					owner = ""
 					break
 				at = f"Msg ({outer} {at})"
-				owner = held.type_name or ""
-			read = getter(owner, steps[-1]) if owner else None
+				owner = held.placement.type_name
+			read = getter(owner, c_name(steps[-1])) if owner else None
 			if read is None:
 				decline("a field inside a nested struct" if "." in path
 				        else "a field with no PicoLisp getter")
