@@ -10922,6 +10922,22 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1972 `max_size` of a struct is its most, and takes a constant
+
+Status:  settled 2026-12-31
+
+`require max_size(S, 4)` held of a struct that runs to 259 bytes, and of one with no upper bound: a
+struct's own vector gave its least extent the name `Fixed`. Fields were right, and so was the map,
+whose line reads the layout itself. This is the predicate a static buffer is sized by, so of the ones
+that held falsely it is the one that could overrun a buffer a consumer wrote by hand; no generated
+code reads it. The struct says `Bounded(4, 259)` or `Unbounded` now, `situc explain` too, and
+`situc map --format summary` says `4..259 bytes` where it said `4 bytes`. `example/message`
+asserts it of its frame beside a comment that nothing bounds the frame, and was told that it holds.
+bbq-predictor's `max_size(bbq_file, 4194304)`, the one asked in our projects, does hold.
+
+The number is any constant expression, `max_size(S, mtu - 28)`, where only a literal was read. Less
+than 1 is refused, and so is an argument to a predicate that takes none: `in_place(x, 3)` held.
+
 ### 26.1971 What is asked of a whole struct is asked of what it holds
 
 Status:  settled 2026-12-31

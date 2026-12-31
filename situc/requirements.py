@@ -201,7 +201,7 @@ def _discharge_one(requirement: ast.Requirement, resolved: ResolvedSchema,
 	predicate_call = _capability_call(requirement.expr)
 	if predicate_call is not None:
 		return _discharge_capability(requirement, predicate_call, resolved,
-		                             schema)
+		                             schema, env)
 
 	return _discharge_arithmetic(requirement, env)
 
@@ -298,7 +298,7 @@ def _discharge_no_alloc(requirement: ast.Requirement, path: str,
 
 
 def _discharge_capability(requirement: ast.Requirement, call: ast.Call,
-		resolved: ResolvedSchema, schema: ast.Schema) -> Outcome:
+		resolved: ResolvedSchema, schema: ast.Schema, env: Env) -> Outcome:
 	predicate = PREDICATES[call.name]
 	path      = path_text(call.args[0]) if call.args else None
 
@@ -333,6 +333,8 @@ def _discharge_capability(requirement: ast.Requirement, call: ast.Call,
 			notes    = ["ask it of a member: `aligned(header.sequence, 4)`, "
 			            "counted from where the message starts"]))
 
+	primary = _required_value(predicate, call, env)
+
 	# No axis of one path: what it reaches answers, once it is a path.
 	if call.name == "no_alloc":
 		return _discharge_no_alloc(requirement, path, schema, resolved)
@@ -344,8 +346,7 @@ def _discharge_capability(requirement: ast.Requirement, call: ast.Call,
 	# its name does; and where only the secondary one fails -- a writable field
 	# under a tag -- the diagnostic is about the tag, which is the thing the
 	# author has to decide about.
-	failed  = None
-	primary = _required_value(predicate, call)
+	failed = None
 
 	for demand in predicate.demands:
 		required = primary if demand.axis is predicate.axis else demand.required
@@ -436,11 +437,12 @@ def _within_max_size(actual: Value, required: Value) -> tuple[bool, Value]:
 
 	if actual.base == "Unbounded":
 		return False, actual
-	if actual.base == "Fixed":
-		return int(actual.params[0]) <= limit, actual
 
-	worst = int(actual.params[-1])
-	return worst <= limit, actual
+	# A whole byte, or bits of one.
+	worst = actual.params[-1]
+	most  = -(-int(worst.removesuffix("bit")) // 8) \
+		if worst.endswith("bit") else int(worst)
+	return most <= limit, actual
 
 
 def _member_blame(entries: list[Resolved], axis: Axis, required: Value) -> list[Weakening]:
@@ -453,8 +455,14 @@ def _member_blame(entries: list[Resolved], axis: Axis, required: Value) -> list[
 	return found
 
 
-def _required_value(predicate: Predicate, call: ast.Call) -> Value:
+def _required_value(predicate: Predicate, call: ast.Call, env: Env) -> Value:
 	if not predicate.takes_argument:
+		if len(call.args) != 1:
+			raise error(
+				f"`{predicate.name}` takes one path",
+				call.args[1].span,
+				label = "nothing reads this",
+			)
 		return predicate.required
 
 	if len(call.args) != 2:
@@ -465,14 +473,15 @@ def _required_value(predicate: Predicate, call: ast.Call) -> Value:
 		)
 
 	argument = call.args[1]
-	if not isinstance(argument, ast.IntLiteral):
+	number   = evaluate(argument, env)
+	if number < 1:
 		raise error(
-			f"`{predicate.name}` needs a literal second argument",
+			f"`{predicate.name}` of {number} bytes asks nothing",
 			argument.span,
-			label = "expected an integer",
+			label = "expected 1 or more",
 		)
 
-	return Value(predicate.required.base, (str(argument.value),))
+	return Value(predicate.required.base, (str(int(number)),))
 
 
 def _capability_failure(requirement: ast.Requirement, call: ast.Call,

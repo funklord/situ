@@ -291,7 +291,8 @@ def _axes(vector: Vector, core: bool = True) -> str:
 		shown.extend((axis, vector.get(axis)) for axis in CORE_AXES)
 
 	for axis, value in vector.items():
-		if axis in CORE_AXES and core:
+		# A struct's line opens with its extent.
+		if axis in CORE_AXES if core else axis is Axis.SIZE:
 			continue
 		if value.base != DOMAINS[axis][0]:
 			shown.append((axis, value))
@@ -305,8 +306,10 @@ def summary(resolved: ResolvedSchema) -> str:
 	for name in sorted(resolved.structs):
 		struct = resolved.structs[name]
 		layout = struct.layout
-		size   = (f"{layout.size_bytes} bytes" if layout.is_byte_sized
-		          else f"{layout.size_bits} bits")
+		size   = _struct_size(layout)
+		size   = (size[:-3] + " bits" if size.endswith("bit")
+		          else f"{size.removesuffix('..')} or more bytes"
+		          if size.endswith("..") else f"{size} bytes")
 		weakened = sorted({
 			axis.value
 			for entry in struct.entries

@@ -190,9 +190,41 @@ def test_aligned_fails_below_the_requested_boundary() -> None:
 	assert "align(S.a) is Aligned(1), required Aligned(4)" in report
 
 
-def test_aligned_needs_a_literal() -> None:
-	with pytest.raises(SituError, match="needs a literal second argument"):
-		discharge("const N = 4;\nstruct S { u32 a; }\nrequire aligned(S.a, N);")
+def test_a_predicate_takes_a_constant_by_name() -> None:
+	"""A header's size bound is a `const` its reader has too (26.1972)."""
+	body = "const N = 4;\nstruct S { u32 a; }\n"
+	assert discharge(body + "require aligned(S.a, N);")[0].satisfied
+	assert discharge(body + "require max_size(S, N * 2);")[0].satisfied
+	assert not discharge(body + "assert max_size(S, N - 1);")[0].satisfied
+
+
+@pytest.mark.parametrize("asked, said", [
+	("aligned(S.a, S)", "not a compile-time constant"),
+	("aligned(S.a, 0)", "asks nothing"),
+	("max_size(S, 1 - 1)", "asks nothing"),
+	("in_place(S.a, 3)", "takes one path"),
+])
+def test_an_argument_that_asks_nothing_is_refused(asked: str,
+		said: str) -> None:
+	with pytest.raises(SituError, match=said):
+		discharge(f"struct S {{ u32 a; }}\nrequire {asked};")
+
+
+@pytest.mark.parametrize("asked, holds", [
+	("max_size(S, 258)", False), ("max_size(S, 259)", True),
+	("max_size(T, 4096)", False), ("max_size(U, 1)", False),
+	("max_size(U, 2)", True), ("max_size(U.a, 1)", True),
+])
+def test_max_size_of_a_struct_is_its_most(asked: str, holds: bool) -> None:
+	"""A struct's own size was its least, called `Fixed`: a buffer of
+	`max_size(S, 4)` bytes held S by the compiler's word, and S runs to 259
+	(26.1972)."""
+	outcome = discharge(
+		"bit_order msb_first;\nstruct S { u8 n; u8 d[n]; u16 z; e k; }\n"
+		"enum e : u8 { a = 1 }\n"
+		"struct T { u8 n; u8 rest[remaining]; }\n"
+		f"struct U {{ bit a; u7 b; u4 c; }}\nassert {asked};")[0]
+	assert outcome.satisfied is holds
 
 
 def test_predicate_on_an_unknown_path_is_rejected() -> None:

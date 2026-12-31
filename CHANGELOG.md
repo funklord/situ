@@ -62,6 +62,10 @@ of every file: regenerate when you take one.
   and `no_tag_invalidation(S)` of a whole struct** ask its members. They held
   of every struct, or of one no single tag covered whole. `aligned(S, n)`, which
   held for any `n`, is an error: ask a member. (26.1971)
+- **`require max_size(S, n)` of a whole struct is its most**, where it compared
+  the least: it held of any struct that can be longer than `n`. `n` is any
+  constant expression. **A hand-written buffer sized by such a `require` may be
+  too small.** (26.1972)
 - **A `while` names an enum's member**, `chunk cs[] while (kind !=
   chunk_type.iend)`, of an enum over bytes too: a PNG's chunks end at `IEND`.
   A `switch` and a `when` read such a label in a nested struct, `switch

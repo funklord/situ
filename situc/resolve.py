@@ -23,7 +23,7 @@ from situc.layout import (BITS_PER_BYTE, Placement, SchemaLayout,
                           StructLayout, regions_covered_by,
                           transform_covers)
 from situc.names import elements_named
-from situc.propagate import Context, Resolved, apply
+from situc.propagate import Context, Resolved, apply, render_size
 
 
 @dataclass
@@ -278,10 +278,21 @@ def _struct_vector(layout: StructLayout, entries: list[Resolved]) -> Vector:
 
 	vector = _force(vector, Axis.OFFSET, Value("AbsoluteStatic"))
 	vector = _force(vector, Axis.ALIGN, Value("Aligned"))
-	vector = _force(vector, Axis.SIZE, Value("Fixed", (
-		str(layout.size_bytes) if layout.is_byte_sized else f"{layout.size_bits}bit",)))
+	vector = _force(vector, Axis.SIZE, _whole_struct_size(layout))
 	vector = _force(vector, Axis.AUTH, _whole_struct_auth(layout))
 	return vector
+
+
+def _whole_struct_size(layout: StructLayout) -> Value:
+	"""How far the struct reaches, as its map line says it. It was its least
+	extent under the name `Fixed`, so `max_size(S, 4)` held of one that runs
+	to 259 bytes (26.1972)."""
+	least, most = layout.size_bits, layout.size_max_bits
+	if most is None:
+		return Value("Unbounded")
+	if most == least:
+		return Value("Fixed", (render_size(least),))
+	return Value("Bounded", (render_size(least), render_size(most)))
 
 
 def _whole_struct_auth(layout: StructLayout) -> Value:
