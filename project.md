@@ -2930,7 +2930,10 @@ cost of equalizing them.
 **It may switch on arithmetic over what was read**: `switch (flags & 3)`,
 `switch (kind >> 4)`, a `let`, or a comparison, which is 1 or 0. The value is
 held to 0..2^31-1 at every step, so that all readers compute the same, and
-a case the expression can never be is refused (26.1882).
+a case the expression can never be is refused (26.1882). Cases that are every
+value it can be, `case 0` and `case 1` of a `u1` or of `k & 1`, need no
+`default` (26.1985). To switch on ranges, count the thresholds passed in a
+named value: `let u8 kind = (first >= 32) + (first >= 247);`.
 
 **A variant may state its size**: `variant body[length] switch (kind)` is
 `length` bytes whichever arm is there -- the Remaining Length of MQTT 3.1.1, 2.2.3.
@@ -10971,6 +10974,20 @@ UPDATE announces routes is what its length leaves after two regions.
 Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
+
+### 26.1985 Cases that are every value need no `default`
+
+Status:  settled 2026-12-31
+
+`switch (supplemented)` over a `u1` with a case for 0 and one for 1 was refused for want of a `default`, as if
+only an enum could say what there is. The arm it asked for could never be taken, and `default: error;` there
+tells a reader that something may be refused. What a discriminant can be is worked out from its type and its
+arithmetic now, `flags & 3`, `k >> 6` or a named value.
+
+- **Not from its `[max]`**: an accessor is asked of messages nothing has validated, where it is not true yet.
+- **A range is not a case.** `case 32..246:` was wanted for CFF's operands and is a named value over two
+  comparisons: `let u8 kind = (first >= 32) + (first >= 247);` counts the thresholds passed, 0, 1 or 2, in
+  every reader there is. Sugar for that would be a second way to say it.
 
 ### 26.1983 A number whose width is another field's
 

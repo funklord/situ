@@ -16,13 +16,15 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import NoReturn
 
 import difflib
+import functools
 import re
 
 from situc.tally import TERM as TALLY
 from situc import ast, element as elements
 from situc.diagnostics import Diagnostic, Label, Severity, SituError, Span, error
-from situc.expr import (Interval, build_env, comparison_order, evaluate, path_text,
-                        let_field_intervals, signed_operation)
+from situc.expr import (Env, Interval, build_env, comparison_order, evaluate,
+                        let_field_intervals, let_interval, path_text,
+                        signed_operation)
 from situc.invariant import BUILTINS, paths_in
 from situc.traverse import ARGUMENT_PREFIX, beside_a_total
 from situc.types import (MAX_WIDTH, NUMERIC_BOUNDS, TEXT_ENCODINGS, ScalarKind,
@@ -63,6 +65,7 @@ def check(schema: ast.Schema) -> None:
 	check_unique_attributes(schema)
 	check_attribute_names(schema)
 	check_types_resolve(schema)
+	check_token_sets(schema)
 	check_variant_exhaustiveness(schema)
 	check_variant_sizes(schema)
 	check_codec_bindings(schema)
@@ -79,7 +82,6 @@ def check(schema: ast.Schema) -> None:
 	check_spellings(schema)
 	check_byte_run_equality(schema)
 	check_byte_enums(schema)
-	check_token_sets(schema)
 	check_located_names(schema)
 	check_peeked_members(schema)
 	check_parameters(schema)
@@ -8634,10 +8636,13 @@ def check_variant_exhaustiveness(schema: ast.Schema) -> None:
 	"""
 	enums   = {decl.name: decl for decl in schema.enums()}
 	structs = {decl.name for decl in schema.structs()}
+	# Worked out where a variant asks: this check comes before the ones that
+	# say what is wrong with a constant.
+	env     = functools.cache(lambda: build_env(schema))
 
 	for struct in schema.structs():
 		for variant in _variants(struct.members):
-			_check_one_variant(variant, struct, enums)
+			_check_one_variant(variant, struct, enums, env)
 			for arm in variant.arms:
 				_check_arm_member_is_not_located(arm, structs)
 
@@ -8700,19 +8705,43 @@ def _variants(members: tuple[ast.Member, ...]) -> list[ast.Variant]:
 	return found
 
 
+def _takes_every_value(variant: ast.Variant, struct: ast.StructDecl,
+		env: Callable[[], Env]) -> bool:
+	"""Whether the cases of a variant are every value its discriminant holds.
+
+	Of its type, and not of its `[max]`: an accessor is asked of a message
+	nothing has validated."""
+	reach = let_interval(variant.discriminant,
+	                     let_field_intervals(tuple(_fields(struct.members))),
+	                     env().consts)
+	if reach is None or reach.hi is None or not reach.lo_known \
+			or reach.hi - reach.lo >= len(variant.arms):
+		return False
+	cases = set()
+	for arm in variant.arms:
+		if arm.value is not None:
+			try:
+				cases.add(evaluate(arm.value, env()))
+			except SituError:
+				return False
+	return all(one in cases for one in range(reach.lo, reach.hi + 1))
+
+
 def _check_one_variant(variant: ast.Variant, struct: ast.StructDecl,
-		enums: dict[str, ast.EnumDecl]) -> None:
+		enums: dict[str, ast.EnumDecl], env: Callable[[], Env]) -> None:
 	enum = _discriminant_enum(variant, struct, enums)
 	if enum is None:
 		# Not switching on an enum, so there is no set of values to be
-		# exhaustive over. A default arm is then the only way to be total.
-		if variant.default_arm is None:
+		# exhaustive over but what so many bits hold: `switch (flags & 1)`
+		# with a case for 0 and one for 1 is every one there is (26.1985).
+		if variant.default_arm is None \
+				and not _takes_every_value(variant, struct, env):
 			raise error(
 				f"variant `{variant.name}` has no `default` arm",
 				variant.span,
 				label = "not exhaustive",
-				notes = ["the discriminant is not an enum, so the compiler cannot "
-				         "tell which values are covered",
+				notes = ["the discriminant is not an enum, and it can hold a value "
+				         "no case names",
 				         "add `default: error;` to reject the rest, which is the "
 				         "safe choice (project.md section 14.5)"],
 			)

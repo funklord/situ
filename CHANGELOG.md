@@ -44,6 +44,8 @@ of every file: regenerate when you take one.
   (26.1983)
 - **The dissector counts by a number whose digits a field counts**, `decimal
   u32 v[n]; u8 body[v];`, where it read 0. (26.1983)
+- **A variant needs no `default` where its cases are every value there is**: 0
+  and 1 of a `u1`, or of `k & 1`. (26.1985)
 
 ## Since 1.24
 
