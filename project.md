@@ -3334,6 +3334,8 @@ output can be read against this table directly.
 | `codec-needs-decode` | a codec that is neither systematic nor length-preserving | `stage := TransformTime`, `access := Sequential` |
 | `codec-whole-region-rewrite` | a length-preserving codec that is not seekable | `mutate := RewriteRequired` |
 | `codec-block-granularity` | a length-preserving codec with block granularity | `mutate := InPlaceSlack` |
+| `codec-recoded-in-place` | a codec that makes its region longer, by an amount the length alone decides | `mutate := InPlaceSlack` |
+| `codec-recoded-whole` | a codec whose output moves with its input | `mutate := RewriteRequired` |
 | `codec-permuted` | a codec whose output positions are a permutation | `address := Unstable` |
 | `codec-blockwise` | a codec whose output positions move within a block | `address := Unstable` |
 | `codec-not-deterministic` | a codec that is not `deterministic` | `canonical := NonCanonical` |
@@ -4093,6 +4095,8 @@ Given a region `R` with codec `C` and interior schema `S`:
 | `expansion = unbounded` | region `size := Unbounded`; following members `offset := Dynamic` |
 | `systematic` | interior fields readable **without decoding**, at computable offsets; `stage` stays at `ParseTime` for reads; writes require parity recompute over the containing block |
 | not `systematic`, not `length_preserving` | interior `stage := TransformTime`; no access before decode |
+| not `length_preserving`, extent from the length alone, and `systematic` or seekable | `mutate := InPlaceSlack` (26.1960) |
+| any other that is not `length_preserving` | `mutate := RewriteRequired` (26.1960) |
 | `error_propagating` | advisory only; reported in the map, no capability effect |
 | not `invertible` | region is read-only; `mutate := Immutable` |
 | `authenticated` | see 14.2 |
@@ -10910,6 +10914,26 @@ UPDATE announces routes is what its length leaves after two regions.
 Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
+
+### 26.1960 What a codec makes longer is not written in place
+
+Status:  settled 2026-12-31
+
+The table of 13.5 says of a `systematic` codec that a write needs its parity computed again over
+the block, and no row of the propagation said it: `mutate` stayed `InPlaceFixed`. The predicate for
+one, `_is_systematic`, stood unused in `propagate.py`, which is how it was found. Asking the same
+of the other codecs that are not `length_preserving` was worse: the table names no `mutate` for
+them, only that nothing is read before decoding, so `require in_place(d.body.a)` held for a field in
+a deflated region.
+
+- Where the length alone decides the coded extent, and the codec is `systematic` or seekable, the
+  coded units holding the field are found by its place and coded again there: `InPlaceSlack`.
+- Any other is coded again whole: `RewriteRequired`. A fixed `+N` that is neither says nothing of
+  where a byte goes, so it is one of these.
+
+The generated code never offered such a write, there being no accessor into a coded region but the
+decoder; the map, `explain` and `require` said it. The maps of gzip, png, slip, smtp, zip and
+`edges.situ` move, and nothing any language is given.
 
 ### 26.1959 A known item is written from its value
 

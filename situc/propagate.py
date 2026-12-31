@@ -507,20 +507,6 @@ def _codec_region(context: Context) -> bool:
 	return context.codec is not None and context.placement.kind == "coded"
 
 
-def _interior_in_place(context: Context) -> bool:
-	"""Length-preserving, byte-granular, linearly seekable: the CTR-mode case.
-
-	Re-transforming a single byte range is possible, so a same-size field write
-	stays in place. This is the row the whole transform design exists to reach.
-	"""
-	codec = context.codec
-	return (_inside_codec(context)
-	        and codec is not None
-	        and codec.expansion is ast.Expansion.PRESERVING
-	        and codec.seekable is ast.Seekable.LINEAR
-	        and codec.granularity is ast.Granularity.BYTE)
-
-
 def _interior_block_slack(context: Context) -> bool:
 	codec = context.codec
 	return (_inside_codec(context)
@@ -569,6 +555,34 @@ def _needs_decode_first(context: Context) -> bool:
 	        and codec.expansion is not ast.Expansion.PRESERVING)
 
 
+#: A coded extent the length of what goes in decides, whatever the bytes are.
+_LENGTH_SAYS = (ast.Expansion.FIXED_ADD, ast.Expansion.RATIO_EXACT,
+                ast.Expansion.RATIO_PADDED)
+
+
+def _interior_recoded_in_place(context: Context) -> bool:
+	"""Longer coded than plain, and a write changes no extent: the coded
+	units that hold it are found, and coded again where they stand (26.1960).
+
+	A systematic code has the byte itself there, and its parity follows it."""
+	codec = context.codec
+	return (_inside_codec(context)
+	        and codec is not None
+	        and codec.expansion in _LENGTH_SAYS
+	        and (codec.systematic
+	             or codec.seekable is not ast.Seekable.NONE))
+
+
+def _interior_recoded_whole(context: Context) -> bool:
+	"""Another length coded than plain, and what a write changes is not found
+	short of coding the region again: a compressor (26.1960)."""
+	codec = context.codec
+	return (_inside_codec(context)
+	        and codec is not None
+	        and codec.expansion is not ast.Expansion.PRESERVING
+	        and not _interior_recoded_in_place(context))
+
+
 def _not_deterministic(context: Context) -> bool:
 	"""A transform that may encode the same input more than one way.
 
@@ -581,21 +595,10 @@ def _not_deterministic(context: Context) -> bool:
 	return codec is not None and not codec.deterministic
 
 
-def _is_systematic(context: Context) -> bool:
-	codec = context.codec
-	return _inside_codec(context) and codec is not None and codec.systematic
-
-
 def _not_invertible(context: Context) -> bool:
 	codec = context.codec
 	return (context.codec is not None and codec is not None
 	        and not codec.invertible)
-
-
-def _error_propagating(context: Context) -> bool:
-	codec = context.codec
-	return (_codec_region(context) and codec is not None
-	        and codec.error_propagating)
 
 
 def _is_tlv(context: Context) -> bool:
@@ -1465,6 +1468,32 @@ TABLE: tuple[Row, ...] = (
 			remedy    = "byte granularity narrows that to the bytes that changed",
 		),
 		applies = _interior_block_slack,
+	),
+	Row(
+		rule = Rule(
+			name      = "codec-recoded-in-place",
+			construct = "a codec that makes its region longer, by an amount "
+			            "the length alone decides",
+			effects   = (Effect(Axis.MUTATE, Value("InPlaceSlack"),
+			                    "a write codes its unit again where it "
+			                    "stands, the parity or tag with it"),),
+			remedy    = "keep a field that is written often outside the "
+			            "region; a length-preserving codec of byte "
+			            "granularity changes only the bytes written",
+		),
+		applies = _interior_recoded_in_place,
+	),
+	Row(
+		rule = Rule(
+			name      = "codec-recoded-whole",
+			construct = "a codec whose output moves with its input",
+			effects   = (Effect(Axis.MUTATE, Value("RewriteRequired"),
+			                    "a write changes what every later byte is "
+			                    "coded as, so the region is coded again"),),
+			remedy    = "move the field out of the region, or decode, write "
+			            "and encode it whole",
+		),
+		applies = _interior_recoded_whole,
 	),
 	Row(
 		rule = Rule(

@@ -177,11 +177,11 @@ struct central_directory64 size=0..3627570668839057034641365 access=Sequential m
   central_directory64.entries[].extra    offset=Dynamic size=Bounded(0, 65535) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
   central_directory64.entries[].comment  offset=Dynamic size=Bounded(0, 65535) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
 
-struct deflated size=0..4294967295 access=Sequential mutate=Shifting repr=ValueConverted atomic=NonAtomic canonical=NonCanonical stage=TransformTime
+struct deflated size=0..4294967295 access=Sequential mutate=RewriteRequired repr=ValueConverted atomic=NonAtomic canonical=NonCanonical stage=TransformTime
   deflated.packed                        parameter
   deflated.unpacked                      parameter
   deflated.body                          offset=AbsoluteStatic(0x00) size=Bounded(0, 4294967295) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting canonical=NonCanonical
-  deflated.body.content                  offset=AbsoluteStatic(0x00) size=Bounded(0, 4294967295) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=Shifting canonical=NonCanonical stage=TransformTime
+  deflated.body.content                  offset=AbsoluteStatic(0x00) size=Bounded(0, 4294967295) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=RewriteRequired canonical=NonCanonical stage=TransformTime
 
 struct end_record size=22 repr=ValueConverted
   end_record.signature                   offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
@@ -193,7 +193,7 @@ struct end_record size=22 repr=ValueConverted
   end_record.cd_offset                   offset=AbsoluteStatic(0x10) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
   end_record.comment_len                 offset=AbsoluteStatic(0x14) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
 
-struct local_file size=30..4295098395 access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical stage=TransformTime
+struct local_file size=30..4295098395 access=Sequential mutate=RewriteRequired address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical stage=TransformTime
   local_file.packed                      parameter
   local_file.unpacked                    parameter
   local_file.signature                   offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
@@ -210,11 +210,11 @@ struct local_file size=30..4295098395 access=Sequential mutate=Shifting address=
   local_file.name                        offset=AbsoluteStatic(0x1E) size=Bounded(0, 65535) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
   local_file.extra                       offset=Dynamic size=Bounded(0, 65535) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
   local_file.data                        offset=Dynamic size=Bounded(0, 4294967295) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical
-  local_file.data.deflated               offset=Dynamic size=Bounded(0, 4294967295) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical stage=TransformTime
+  local_file.data.deflated               offset=Dynamic size=Bounded(0, 4294967295) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=RewriteRequired address=Unstable canonical=NonCanonical stage=TransformTime
   local_file.data.deflated.packed        parameter
   local_file.data.deflated.unpacked      parameter
   local_file.data.deflated.body          offset=FrameStatic(0x00) size=Bounded(0, 4294967295) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable canonical=NonCanonical
-  local_file.data.deflated.body.content  offset=FrameStatic(0x00) size=Bounded(0, 4294967295) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=Shifting address=FrameStable canonical=NonCanonical stage=TransformTime
+  local_file.data.deflated.body.content  offset=FrameStatic(0x00) size=Bounded(0, 4294967295) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=RewriteRequired address=FrameStable canonical=NonCanonical stage=TransformTime
 
 struct zip64_end size=56 repr=ValueConverted atomic=NonAtomic
   zip64_end.signature                    offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord

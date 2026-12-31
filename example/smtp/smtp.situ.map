@@ -19,9 +19,9 @@ struct command size=3..528 access=Sequential mutate=Shifting address=Unstable ca
   command.verb                           offset=AbsoluteStatic(0x00) size=Bounded(1, 16) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting canonical=NonCanonical
   command.argument                       offset=Scanned size=Bounded(2, 512) align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
 
-struct data_block size=5.. access=Sequential mutate=Shifting atomic=NonAtomic stage=TransformTime effect=EffectOnRead
+struct data_block size=5.. access=Sequential mutate=RewriteRequired atomic=NonAtomic stage=TransformTime effect=EffectOnRead
   data_block.body                        offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
-  data_block.body.content                offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=Shifting stage=TransformTime
+  data_block.body.content                offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=RewriteRequired stage=TransformTime
 
 struct reply_line size=6..516 mutate=Shifting repr=TextConverted atomic=NonAtomic
   reply_line.code                        offset=AbsoluteStatic(0x00) size=Fixed(3) align=Aligned(8) repr=TextConverted atomic=NonAtomic

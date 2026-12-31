@@ -48,6 +48,12 @@ of every file: regenerate when you take one.
   type the read hands out, beside the `_write_` that takes its bytes. In C, C++,
   Rust and Python. A `known` name may no longer be `REGION_put_NAME` of another.
   (26.1959)
+- **What a codec makes longer is not written in place**: a field inside a
+  compressed, stuffed or parity-coded region was mapped `mutate = InPlaceFixed`,
+  so `require in_place(body.x)` held where the byte is not there to write. It is
+  `RewriteRequired`, or `InPlaceSlack` where the codec is systematic or seekable
+  and its extent fixed. Such a `require` may now be refused; a `.situ.map` moves,
+  and no generated code. (26.1960)
 - **The dissector shows what a `known` item holds**: `fields: 08e907 (user_id):
   1001`, an enum by name, a run by its first eight, each struct of a run of them.
   CoAP's options are named by their number; they had no names. (26.1958)

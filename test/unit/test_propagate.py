@@ -565,6 +565,8 @@ def test_reachable_rows_are_all_tested() -> None:
 		"codec-needs-decode",
 		"codec-whole-region-rewrite",
 		"codec-block-granularity",
+		"codec-recoded-in-place",
+		"codec-recoded-whole",
 		"codec-permuted",
 		"codec-blockwise",
 		# Phase 8. Exercised in test_crypto.py, which keeps the cryptographic
@@ -1074,6 +1076,33 @@ def test_a_non_systematic_codec_gates_the_interior_behind_decoding() -> None:
 	body = coded("expansion = ratio_exact(3, 1); seekable = linear; invertible;")
 	assert axis_of(body, "S.b.x", Axis.STAGE) == Value("TransformTime")
 	assert "codec-needs-decode" in rules_for(body, "S.b.x", Axis.STAGE)
+
+
+@pytest.mark.parametrize("codec, wanted, rule", [
+	# Data verbatim and parity after it: the byte is written, and the parity.
+	("expansion = +4; systematic; invertible;", "InPlaceSlack",
+	 "codec-recoded-in-place"),
+	("expansion = ratio_exact(255, 223); granularity = block(223);"
+	 " systematic; invertible;", "InPlaceSlack", "codec-recoded-in-place"),
+	# Its own symbols, found by its place.
+	("expansion = ratio_exact(2, 1); seekable = linear;"
+	 " granularity = symbol(1); invertible;", "InPlaceSlack",
+	 "codec-recoded-in-place"),
+	# A compressor: another byte in is another length out.
+	("expansion = unbounded; granularity = stream; invertible;",
+	 "RewriteRequired", "codec-recoded-whole"),
+	("expansion = ratio_bounded(2, 1); granularity = stream; invertible;",
+	 "RewriteRequired", "codec-recoded-whole"),
+	# A fixed length that says nothing of where: chained from the start.
+	("expansion = +16; invertible;", "RewriteRequired", "codec-recoded-whole"),
+])
+def test_what_a_codec_makes_longer_is_not_written_as_plain_bytes(
+		codec: str, wanted: str, rule: str) -> None:
+	"""`require in_place(b.x)` held inside a compressed region, whose bytes
+	are not there to write (26.1960)."""
+	body = coded(codec)
+	assert axis_of(body, "S.b.x", Axis.MUTATE) == Value(wanted)
+	assert rule in rules_for(body, "S.b.x", Axis.MUTATE)
 
 
 def test_error_propagating_is_advisory_only() -> None:

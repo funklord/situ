@@ -15,6 +15,6 @@
 # unverified: run `situc gen-codec-tests` to falsify a lying one.
 codec slip derived expansion=ratio_bounded(2,1)+1 seekable=none granularity=byte invertible deterministic
 
-struct frame size=1.. access=Sequential mutate=Shifting atomic=NonAtomic stage=TransformTime effect=EffectOnRead
+struct frame size=1.. access=Sequential mutate=RewriteRequired atomic=NonAtomic stage=TransformTime effect=EffectOnRead
   frame.datagram                         offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
-  frame.datagram.payload                 offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=Shifting stage=TransformTime
+  frame.datagram.payload                 offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=RewriteRequired stage=TransformTime

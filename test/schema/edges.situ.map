@@ -225,10 +225,10 @@ struct constrained size=1..5 repr=ValueConverted atomic=NonAtomic stage=ParseTim
   constrained.how                        offset=AbsoluteStatic(0x03) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord stage=ParseTime
   constrained.pad                        offset=AbsoluteStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord stage=ParseTime
 
-struct corrected_nibble size=9 atomic=NonAtomic
+struct corrected_nibble size=9 mutate=InPlaceSlack atomic=NonAtomic
   corrected_nibble.head                  offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
   corrected_nibble.body                  offset=AbsoluteStatic(0x01) size=Fixed(8) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic
-  corrected_nibble.body.payload          offset=AbsoluteStatic(0x01) size=Fixed(4) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic
+  corrected_nibble.body.payload          offset=AbsoluteStatic(0x01) size=Fixed(4) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=InPlaceSlack
 
 struct count_cell size=0.. mutate=Shifting repr=TextConverted
   count_cell.value                       offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=TextConverted atomic=AtomicWord mutate=Shifting
@@ -439,9 +439,9 @@ struct exact_frame size=3 repr=ValueConverted atomic=NonAtomic
   exact_frame.kind                       offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
   exact_frame.value                      offset=AbsoluteStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
 
-struct externally_stuffed size=1.. access=Sequential mutate=Shifting atomic=NonAtomic stage=TransformTime effect=EffectOnRead
+struct externally_stuffed size=1.. access=Sequential mutate=RewriteRequired atomic=NonAtomic stage=TransformTime effect=EffectOnRead
   externally_stuffed.body                offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
-  externally_stuffed.body.content        offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=Shifting stage=TransformTime
+  externally_stuffed.body.content        offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=RewriteRequired stage=TransformTime
 
 struct fixed_row size=10 repr=ValueConverted atomic=NonAtomic
   fixed_row.month                        offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
@@ -1258,19 +1258,19 @@ struct spoken size=3.. access=Sequential mutate=Shifting address=Unstable canoni
 struct stuffed_opaque_tail size=3..514 access=Sequential mutate=Immutable address=Unstable repr=ValueConverted atomic=NonAtomic stage=TransformTime
   stuffed_opaque_tail.n                  offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
   stuffed_opaque_tail.body               offset=AbsoluteStatic(0x01) size=Bounded(0, 511) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
-  stuffed_opaque_tail.body.content       offset=AbsoluteStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=Shifting stage=TransformTime
+  stuffed_opaque_tail.body.content       offset=AbsoluteStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=RewriteRequired stage=TransformTime
   stuffed_opaque_tail.after              offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Immutable address=Unstable stage=TransformTime
 
 struct stuffed_seal size=18.. access=Sequential mutate=Immutable address=Unstable atomic=NonAtomic stage=VerifyGated effect=EffectOnRead
   stuffed_seal.lead                      offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
   stuffed_seal.body                      offset=AbsoluteStatic(0x01) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting stage=VerifyGated auth=Covered(seal_sig) effect=EffectOnRead
-  stuffed_seal.body.inner                offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord access=Sequential stage=VerifyGated auth=Covered(seal_sig)
+  stuffed_seal.body.inner                offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=InPlaceSlack stage=VerifyGated auth=Covered(seal_sig)
   stuffed_seal.seal_sig                  offset=Scanned size=Fixed(16) align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Immutable address=Unstable
 
-struct stuffed_then_field size=4.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic stage=TransformTime effect=EffectOnRead
+struct stuffed_then_field size=4.. access=Sequential mutate=RewriteRequired address=Unstable repr=ValueConverted atomic=NonAtomic stage=TransformTime effect=EffectOnRead
   stuffed_then_field.n                   offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
   stuffed_then_field.body                offset=AbsoluteStatic(0x01) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
-  stuffed_then_field.body.content        offset=AbsoluteStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=Shifting stage=TransformTime
+  stuffed_then_field.body.content        offset=AbsoluteStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=RewriteRequired stage=TransformTime
   stuffed_then_field.after               offset=Scanned size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
 
 struct summed_ahead size=3..258 mutate=Immutable address=Unstable atomic=NonAtomic auth=Covered(sum)
