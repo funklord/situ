@@ -185,6 +185,56 @@ CASES: list[tuple[str, str, str, tuple[str, ...]]] = [
 	 "  low: {seq: [{id: x, size: _parent.key.value >> 3}]}\n" + LOW_FIRST,
 	 "top  two  12 aa bb 81 01 07\n\tz = 7\n"
 	 "top  one  09 aa 81 07\n\tz = 7\n", ("one number, without",)),
+	# -- a member called what Kaitai has a method by (26.1910) ---------------
+	("a member called `length`, up the tree and beside", HEAD
+	 + "  - {id: h, type: head}\n  - {id: o, type: one}\n"
+	 "  - {id: y, size: h.size}\n  - {id: z, type: u1}\ntypes:\n"
+	 "  head: {seq: [{id: length, type: u1}, {id: size, type: u1}]}\n"
+	 "  one: {seq: [{id: b, size: _parent.h.length - 1}]}\n",
+	 "top  one  03 01 aa bb cc 07\n\ty = cc\n\tz = 7\n",
+	 ("may be negative",)),
+	# -- a member wrapped twice (26.1908) -----------------------------------
+	("bytes placed under a condition, sized beside it", HEAD
+	 + "  - {id: r, type: rec}\n  - {id: z, type: u1}\ntypes:\n  rec:\n"
+	 "    seq:\n      - {id: ofs, type: u1}\n      - {id: n, type: u1}\n"
+	 "    instances:\n      body: {pos: ofs, size: n, if: n != 0}\n",
+	 "top  there  04 02 07 00 aa bb\n\tr.n = 2\n\tz = 7\n"
+	 "top  absent  04 00 07\n\tz = 7\n", ()),
+	("a struct in both wrappers, that reads two structs up", HEAD
+	 + "  - {id: m, type: u1}\n  - {id: r, type: rec}\n"
+	 "  - {id: z, type: u1}\ntypes:\n  rec:\n    seq:\n"
+	 "      - {id: n, type: u1}\n"
+	 "      - {id: body, size: n, type: kid, if: n != 0}\n"
+	 "  kid:\n    seq:\n"
+	 "      - {id: a, size: _parent._parent.m}\n"
+	 "      - {id: b, size: _parent.n - _parent._parent.m}\n",
+	 "top  there  01 03 aa bb cc 07\n\tz = 7\n"
+	 "top  absent  01 00 07\n\tz = 7\n", ("may be negative",)),
+	# -- a number written as text (26.1906) ---------------------------------
+	("a size and a count in digits", HEAD
+	 + "  - {id: n, type: str, size: 3}\n"
+	 "  - {id: m, type: str, terminator: 0x3b}\n"
+	 "  - {id: x, size: n.to_i}\n"
+	 "  - {id: y, type: u1, repeat: expr, repeat-expr: m.to_i}\n"
+	 "  - {id: z, type: u1}\n",
+	 "top  one  30 30 32 31 3b aa bb cc 07\n\tn = 2\n\tx = aabb\n\tz = 7\n",
+	 ("read as a decimal number alone", "read as a decimal number alone")),
+	("a number in digits through a member, and one below zero", HEAD
+	 + "  - {id: head, type: head}\n  - {id: x, size: head.n.to_i}\n"
+	 "  - {id: z, type: u1}\ntypes:\n  head:\n    seq:\n"
+	 "      - {id: n, type: str, size: 2}\n"
+	 "      - {id: v, type: strz}\n"
+	 "    instances: {value: {value: v.to_i}}\n",
+	 "top  one  30 32 2d 35 00 aa bb 07\n\thead.v = -5\n\tx = aabb\n"
+	 "\tz = 7\n",
+	 ("read as a decimal number alone", "read as a decimal number alone")),
+	("the number of a label, a flag and a number", HEAD
+	 + "  - {id: k, type: u1, enum: kind}\n  - {id: f, type: b1}\n"
+	 "  - {id: g, type: b7}\n"
+	 "  - {id: x, size: 'k.to_i == kind::two.to_i ? 1 : f.to_i + g.to_i'}\n"
+	 "  - {id: z, type: u1}\nenums: {kind: {2: two}}\n",
+	 "top  two  02 00 aa 07\n\tz = 7\ntop  sum  01 82 aa bb cc 07\n"
+	 "\tz = 7\n", ()),
 	# -- one element of a run (26.1895) -------------------------------------
 	("a size that is an element", HEAD + "  - {id: k, type: u1}\n"
 	 "  - {id: lens, type: u2, repeat: expr, repeat-expr: 2}\n"
@@ -315,11 +365,89 @@ def test_what_only_resembles_a_number_is_no_number(text: str) -> None:
 	assert "varint_type" not in schema and lossy
 
 
+#: A name, the members one `valid` is on, and what it takes and refuses.
+CHECKS: list[tuple[str, str, tuple[str, ...], tuple[str, ...]]] = [
+	("one of a list", "  - {id: v, type: u1, valid: {any-of: [4, 9]}}\n",
+	 ("04", "09"), ("05", "00")),
+	("one of an enum's labels", "  - {id: v, type: u1, enum: kind, "
+	 "valid: {in-enum: true}}\nenums: {kind: {1: a, 2: b, 3: c, 7: d}}\n",
+	 ("01", "03", "07"), ("00", "04", "08")),
+	("one of an enum's labels, by name", "  - {id: v, type: u1, enum: kind, "
+	 "valid: {any-of: ['kind::a', 'kind::d']}}\n"
+	 "enums: {kind: {1: a, 2: b, 7: d}}\n", ("01", "07"), ("02",)),
+	("an expression", "  - {id: v, type: u2, valid: {expr: _ % 4 == 0 or "
+	 "_ == 7}}\n", ("0000", "0700", "0801"), ("0100", "0601")),
+	("an expression over what is read after it", "  - {id: v, type: u1, "
+	 "valid: {expr: _ < w}}\n  - {id: w, type: u1}\n", ("0102",),
+	 ("0202", "0100")),
+	("bit fields", "  - {id: f, type: b1, valid: true}\n"
+	 "  - {id: g, type: b7, valid: {max: 5}}\n", ("85", "80"),
+	 ("05", "86")),
+	("a number inside a struct", "  - {id: v, type: one, valid: {expr: "
+	 "'_.q >= 2 and _.q <= 4'}}\ntypes: {one: {seq: [{id: q, type: u1}]}}\n",
+	 ("02", "04"), ("01", "05")),
+	("a bound that is a conditional", "  - {id: a, type: u1}\n"
+	 "  - {id: v, type: u1, valid: {max: 'a == 1 ? 3 : 7'}}\n",
+	 ("0103", "0007"), ("0104", "0008")),
+	("a 64-bit number held to another field", "  - {id: a, type: u8}\n"
+	 "  - {id: v, type: u8, valid: {min: a.as<u8>}}\n",
+	 ("ffffffffffffff7f" "0000000000000080", "00" * 16),
+	 ("0000000000000080" "ffffffffffffff7f",)),
+	("a bound over the struct's size", "  - {id: v, type: u2, valid: {min: "
+	 "_sizeof}}\n  - {id: w, type: u2}\n", ("04000000",), ("03000000",)),
+	("a conditional truth", "  - {id: a, type: u1}\n  - {id: v, type: u1, "
+	 "valid: {expr: 'a == 1 ? _ < 3 : _ > 7'}}\n", ("0102", "0208"),
+	 ("0103", "0207")),
+	("what another struct holds", "  - {id: a, type: u1}\n"
+	 "  - {id: v, type: one}\ntypes: {one: {seq: [{id: q, type: u1, "
+	 "valid: {max: _parent.a}}]}}\n", ("0303", "0300"), ("0304",)),
+	("a check that has no member", "  - {id: a, type: u1}\n  - {id: b, "
+	 "type: u1}\n  - {size: 0, if: a > 2, valid: {expr: b == 1}}\n",
+	 ("0201", "0200", "0301"), ("0300",)),
+]
+
+
+@pytest.mark.parametrize("what, members, taken, refused", CHECKS)
+def test_a_check_no_bound_says_is_a_rule(what: str, members: str,
+		taken: tuple[str, ...], refused: tuple[str, ...], tmp_path: Path
+		) -> None:
+	"""What Kaitai refuses is refused, and nothing it takes (26.1905)."""
+	schema, lossy = translate(HEAD + members, "one.ksy")
+	assert not lossy and ("\nwhen !(" in schema or "[max = parent_a]" in schema
+	                      ), f"{what}: {lossy}\n{schema}"
+	source = tmp_path / "one.situ"
+	source.write_text(schema, encoding="utf-8")
+	for target in ("python", "c"):
+		built = _run(sys.executable, "-m", "situc", "build", "--target",
+		             target, "--out", str(tmp_path), str(source))
+		assert built.returncode == 0, schema + built.stderr
+	if (compiler := shutil.which("gcc") or shutil.which("cc")) is not None:
+		compiled = _run(compiler, "-Wall", "-Wextra", "-Werror", "-c",
+		                f"-I{ROOT / 'runtime' / 'c'}", f"-I{tmp_path}",
+		                str(tmp_path / "one.c"), "-o", str(tmp_path / "one.o"))
+		assert compiled.returncode == 0, schema + compiled.stderr
+	(tmp_path / "ask.py").write_text(
+		"import sys\nfrom one import top\nfrom situ_runtime import *\n"
+		"import inspect\nfor said in sys.argv[1:]:\n"
+		"\tdata = bytearray.fromhex(said)\n"
+		"\tsize = [len(data)] * ('length' in "
+		"inspect.signature(top.at).parameters)\n"
+		"\ttry:\n\t\ttop.at(Message(data), 0, *size).validate()\n"
+		"\t\tprint('takes')\n\texcept SituError:\n\t\tprint('refuses')\n",
+		encoding="utf-8")
+	asked = subprocess.run(
+		[sys.executable, str(tmp_path / "ask.py"), *taken, *refused],
+		capture_output=True, text=True, timeout=60,
+		env={"PYTHONPATH": f"{ROOT / 'runtime' / 'python'}"})
+	assert asked.stdout.split() == ["takes"] * len(taken) \
+		+ ["refuses"] * len(refused), f"{what}: {asked.stderr}\n{schema}"
+
+
 def test_a_check_situ_has_no_words_for_is_said() -> None:
-	"""On a struct, and a 64-bit number held to another field, which situ
-	refuses only when a target is built."""
+	"""On a struct held to a number, and a member read only at times."""
 	schema, lossy = translate(HEAD + (
-		"  - {id: n, type: u1}\n  - {id: v, type: u8, valid: {max: n}}\n"
+		"  - {id: n, type: u1}\n"
+		"  - {id: v, type: u1, if: n == 1, valid: {any-of: [1, 3]}}\n"
 		"  - {id: s, type: one, valid: 3}\n  - {id: z, type: u1}\n"
 		"types:\n  one: {seq: [{id: q, type: u1}]}\n"), "one.ksy")
 	assert " z;" in schema, schema

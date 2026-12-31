@@ -33,6 +33,15 @@ of every file: regenerate when you take one.
 
 ### The compiler's own tools
 
+- `import-ksy` reads a member called `length`, `size` or another of Kaitai's
+  methods as the member it is: DNS packets come through whole. (26.1910)
+- `import-ksy` keeps a member that is placed or sized under a condition, `body:
+  {pos: ofs, size: n, if: n != 0}`, where it had cut the struct short. (26.1908)
+- `import-ksy` keeps a `valid` that is no plain bound -- a list, an enum's
+  labels, an expression, one on a bit field -- as a `when`, where it had
+  accepted what Kaitai refuses. (26.1905)
+- `import-ksy` reads a text member asked only for its `.to_i` as `decimal`, so
+  what it counts is kept. (26.1906)
 - `import-ksy` reads `vlq_base128_be` and `vlq_base128_le` as a varint, so what
   they size is kept: MIDI, protobuf and dex come through whole. (26.1904)
 - `import-ksy` writes `size: (- _io.pos) % 4` as `pad_to(4)` where the struct

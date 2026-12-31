@@ -19,6 +19,9 @@ thing -- members in order, each with a width or an extent:
     b1..b64                     uN, bit-packed, padded to the byte the
                                 way Kaitai aligns the next byte member
     size / size-eos             u8 x[size] / u8 x[remaining]
+    valid                       [min, max, must_eq], else a `when`
+                                (26.1905)
+    a str asked for its .to_i   decimal u64 x[n] [padded] (26.1906)
     vlq_base128_be, _le         a `varint_type`, by the shape of the type
                                 (26.1904)
     size: (- _io.pos) % n       pad_to(n), where the struct starts at a
@@ -83,7 +86,7 @@ from dataclasses import dataclass, field
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from situc import ksy_padding, ksy_varint
+from situc import ksy_padding, ksy_text, ksy_varint
 from situc.names import ELEMENT_TOKEN, with_elements
 
 __all__ = ["KsyError", "load_yaml", "translate"]
@@ -635,6 +638,8 @@ class _Expr:
 		#: Whether `and`, `or` and `not` are spelled as arithmetic: a `let`
 		#: has no logic, and a conditional's arms are multiplied by it.
 		self.arithmetic = scope.in_let or ("op", "?") in self.tokens
+		#: What was joined by one of `&&` and `||`, and by which.
+		self.chains: dict[str, str] = {}
 		#: What was spelled as 0 or 1.
 		self.truths: set[str] = set()
 
@@ -666,8 +671,12 @@ class _Expr:
 			one, other = self._truth(left), self._truth(right)
 			out = (f"{one} * {other}" if op == "&&"
 			       else f"({one} + {other}) != 0")
+		elif self.chains.get(left) == op:
+			out = f"{_unwrapped(left)} {op} {right}"		# `a || b || c`
 		else:
 			out = f"{left} {op} {right}"
+		if op in ("&&", "||"):
+			self.chains[f"({out})"] = op
 		if op in ("&&", "||", "==", "!=", "<", "<=", ">", ">="):
 			self.truths.add(out)
 		return f"({out})"
@@ -775,6 +784,18 @@ class _Expr:
 			        f" + (({held}) == 0) * ({_unwrapped(no)}))")
 		return left
 
+	def _number_wanted(self) -> bool:
+		"""Take a `.to_i`, or a cast to 64 bits: of a number, a flag or a
+		label, it is what situ reads already (26.1906)."""
+		ahead = [one[1] for one in self.tokens[self.at:self.at + 5]]
+		if ahead[:2] == [".", "to_i"]:
+			self.at += 2
+			return True
+		if ahead in ([".", "as", "<", "u8", ">"], [".", "as", "<", "s8", ">"]):
+			self.at += 5
+			return True
+		return False
+
 	def _unary(self) -> str:
 		if self._peek() in ("-", "~"):
 			op = self._take()[1]
@@ -793,6 +814,7 @@ class _Expr:
 			inner = self._binary(0)
 			if self._take()[1] != ")":
 				raise _Loss("unbalanced parentheses")
+			self._number_wanted()
 			return f"({_unwrapped(inner)})"
 		if kind != "name":
 			raise _Loss(f"`{token}` in an expression")
@@ -803,7 +825,7 @@ class _Expr:
 			while self._peek() == "::":
 				self._take()
 				path.append(self._take()[1])
-			if self.until:
+			if self._number_wanted() or self.until:
 				# A run's condition names the element's own fields and
 				# nothing qualified, so the label is its number there.
 				return str(self.scope.importer.enum_number(
@@ -817,7 +839,9 @@ class _Expr:
 				           and set(up) <= {"_parent"})
 				if following.startswith("_") and not further:
 					break
-				if following in _METHODS and set(up) - {"_parent"}:
+				if following in _METHODS and set(up) - {"_parent"} \
+						and not self.scope.importer.is_member(up[-1],
+						                                      following):
 					# The first name is always a member: nothing up the
 					# tree is a number or a string to have a method.
 					break
@@ -828,9 +852,12 @@ class _Expr:
 				up.append(self._take()[1])
 			if not set(up) - {"_parent"}:
 				raise _Loss(f"`{token}` reaching further than a member")
+			self._number_wanted()		# a parameter is a number
 			if self._peek() in (".", "["):
 				raise _Loss(f"`{token}.{'.'.join(up)}` read further")
 			return self.scope.param((token[1:], tuple(up)))
+		if token == "_sizeof" and self._peek() not in (".", "["):
+			return f"size({self.scope.kind.name})"
 		if token.startswith("_") and token != "_":
 			raise _Loss(f"`{token}`")
 		parts: list[str] = []
@@ -843,7 +870,10 @@ class _Expr:
 			parts.append(self.scope.head(token))
 			struct = self.scope.type_of(token)
 			width = self.scope.width_of(token)
+		numeric = self.scope.is_number(token)
 		while self._peek() in (".", "["):
+			if numeric and self._number_wanted():
+				continue
 			if self._take()[1] == "[":
 				if len(parts) != 1 or self.until \
 						or token not in self.scope.runs():
@@ -871,13 +901,15 @@ class _Expr:
 				if width:
 					return str(width)
 				raise _Loss("`_sizeof` of a member that is not fixed")
-			if self._peek() == "(" or attribute in _METHODS \
-					or attribute.startswith("_"):
+			if self._peek() == "(" or attribute.startswith("_") \
+					or attribute in _METHODS and (
+						struct is None or attribute not in _held(struct)):
 				raise _Loss(f"the method `.{attribute}`")
 			if struct is None:
 				raise _Loss(f"`.{attribute}` of something not a struct")
 			inline = self.scope.importer.inline_value(struct, attribute, parts)
 			if inline is not None:
+				self._number_wanted()
 				if self._peek() in (".", "["):
 					raise _Loss(f"a member of `{attribute}`, a value")
 				if self.until:
@@ -886,6 +918,7 @@ class _Expr:
 			parts.append(self.scope.importer.spell(struct, attribute))
 			if "[" in parts[0] and self.scope.reads_signed(struct, attribute):
 				self.scope.signed().add(".".join(parts))
+			numeric = self.scope.importer.numbered(struct, attribute)
 			struct, width = self.scope.field_of(struct, attribute)
 		if "[" in (parts[0] if parts else "") and struct is not None:
 			raise _Loss("an element of a run that is a struct")
@@ -908,7 +941,7 @@ _BITS = re.compile(r"b([1-9][0-9]*)(le|be)?$")
 _IGNORED = frozenset({
 	"id", "doc", "doc-ref", "-orig-id", "-webide-representation",
 	"-webide-parse-mode", "-affected-by", "encoding", "pad-right",
-	"consume", "include", "-situ-outlined", "-situ-tried",
+	"consume", "include", "-situ-outlined", "-situ-tried", ksy_text.MARK,
 })
 
 #: Words situ reads where a member starts, beyond those `import-svd` keeps
@@ -946,6 +979,17 @@ def _stem(name: str) -> str:
 
 def _byte(value: Any) -> str:
 	return f"{value:#04x}" if isinstance(value, int) else repr(value)
+
+
+def _held(kind: "_Type") -> dict[str, dict[str, Any]]:
+	"""The members of a type, its `params` and values among them, by name."""
+	spec = kind.spec
+	return {str(one.get("id")): one
+	        for one in [*(spec.get("params") or []), *(spec.get("seq") or []),
+	                    *(dict(one, id=name) for name, one
+	                      in (spec.get("instances") or {}).items()
+	                      if isinstance(one, dict))]
+	        if isinstance(one, dict)}
 
 
 def _plain_kind(kind: Any) -> bool:
@@ -1083,6 +1127,14 @@ class _Scope:
 	def width_of(self, raw: str) -> int:
 		return self.importer.state.widths.get(raw, 0)
 
+	def is_number(self, raw: str) -> bool:
+		"""Whether `raw` reads as an integer here."""
+		state = self.importer.state
+		return raw in state.inlined \
+			or self.importer.spell(self.kind, raw) in state.lets \
+			or (state.alias.get(raw) in state.scalars if raw in state.alias
+			    else self.importer.spell(self.kind, raw) in state.scalars)
+
 	def field_of(self, kind: _Type, raw: str) -> tuple["_Type | None", int]:
 		"""`raw` as a member of `kind`, which must be read there whatever
 		the message holds: a value instance of another struct, or a member
@@ -1158,6 +1210,9 @@ class _Within(_Scope):
 		except _Loss:
 			return None
 
+	def is_number(self, raw: str) -> bool:
+		return self.importer.numbered(self.kind, raw)
+
 	def width_of(self, raw: str) -> int:
 		try:
 			return self.field_of(self.kind, raw)[1]
@@ -1226,6 +1281,8 @@ class _State:
 	tail: int | None = None
 	#: Value instances read as their expression, a `let` unable to.
 	inlined: dict[str, str] = field(default_factory=dict)
+	#: Members whose `valid` no attribute says, for a `when` (26.1905).
+	checks: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
 	#: The parameters this struct declares, by what each carries.
 	params: dict[_Want, str] = field(default_factory=dict)
 	#: Names whose value may be negative, situ-spelled.
@@ -1296,6 +1353,8 @@ class _Importer:
 		self.state = _State()
 		#: Which structs start at a multiple of a number, by the number.
 		self.starts: dict[int, ksy_padding.Starts] = {}
+		#: The names of the rules written.
+		self.rules: set[str] = set()
 		#: The `varint_type` declared for each encoding met.
 		self.varints: dict[str, str] = {}
 
@@ -1310,12 +1369,21 @@ class _Importer:
 		if self._taken(name):
 			name = _name("_".join(path))
 		base, number = name, 1
-		while self._taken(name):
+		while self._taken(name) or number == 1 and name != _name(path[-1]) \
+				and self._is_a_path(path):
 			number += 1
-			name = f"{base}_{number}"
+			name = f"{_stem(base)}_{number}"
 		self.taken.add(name)
 		self.pascal.add(_pascal_key(name))
 		return name
+
+	def _is_a_path(self, path: tuple[str, ...]) -> bool:
+		"""Whether the members along `path` are named as the types are, so
+		that the accessors of the last are named as a struct of the path
+		would be: LVM2's `label_header` holds a `label_header_` (26.1910)."""
+		return len(path) > 1 and all(
+			path[:at] in self.types and path[at] in _held(self.types[path[:at]])
+			for at in range(1, len(path)))
 
 	def _taken(self, name: str) -> bool:
 		return name in self.taken or _pascal_key(name) in self.pascal
@@ -1495,6 +1563,40 @@ class _Importer:
 				return self.enums[base + tuple(parts)]
 		raise _Loss(f"the enum `{'::'.join(parts)}` is not declared here")
 
+	def is_member(self, name: str, inner: str) -> bool:
+		"""Whether `inner`, a word Kaitai has a method by, is a member of
+		what `name` names up the tree: SOME/IP's `_parent.header.length`
+		(26.1910). It is where every member called `name` is a struct
+		holding one."""
+		found = [self._member_type(kind, name) for kind in self.types.values()
+		         if name in _held(kind)]
+		return bool(found) and all(one is not None and inner in _held(one)
+		                           for one in found)
+
+	def _member_type(self, kind: _Type, name: str) -> _Type | None:
+		"""The struct one member of `kind` is, or None."""
+		attr = _held(kind)[name]
+		if "repeat" in attr or not isinstance(attr.get("type"), str):
+			return None
+		try:
+			return self.resolve_type(attr["type"], kind)
+		except _Loss:
+			return None
+
+	@staticmethod
+	def numbered(kind: _Type, raw: str) -> bool:
+		"""Whether `raw` of `kind` reads as an integer."""
+		held = [*(kind.spec.get("seq") or []),
+		        *(dict(one, id=name) for name, one
+		          in (kind.spec.get("instances") or {}).items()
+		          if isinstance(one, dict))]
+		return any(isinstance(one, dict) and str(one.get("id")) == raw
+		           and "repeat" not in one
+		           and ("value" in one or ksy_text.MARK in one
+		                or bool(_INTEGER.match(str(one.get("type"))))
+		                or bool(_BITS.match(str(one.get("type")))))
+		           for one in held)
+
 	def inline_value(self, kind: _Type, raw: str, prefix: list[str],
 	                 depth: int = 0) -> str | None:
 		"""A value instance of another struct, which situ has no path to,
@@ -1527,6 +1629,9 @@ class _Importer:
 			            "value"):
 				if key in attr:
 					texts.append(str(attr[key]))
+			valid = attr.get("valid")
+			texts.extend(str(one) for one in (
+				valid.values() if isinstance(valid, dict) else [valid or ""]))
 			kind = attr.get("type")
 			if isinstance(kind, dict):
 				texts.append(str(kind.get("switch-on", "")))
@@ -1559,7 +1664,8 @@ class _Importer:
 				for match in pattern.finditer(text):
 					path: list[str] = []
 					for part in match.group(2).split(".")[1:]:
-						if part in _METHODS and set(path) - {"_parent"}:
+						if part in _METHODS and set(path) - {"_parent"} \
+								and not self.is_member(path[-1], part):
 							break
 						path.append(part)
 					want = (match.group(1), tuple(path))
@@ -1647,6 +1753,8 @@ class _Importer:
 		if holder.spec.get("-situ-through"):
 			own = {str(one.get("id")) for one in (holder.spec.get("seq") or [])}
 			own |= {str(raw) for raw in (holder.spec.get("instances") or {})}
+			own |= {str(one.get("id")) for one in (holder.spec.get("params")
+			                                       or [])}
 			return None if path[0] in own else want
 		return ("parent", path[1:]) if path[0] == "_parent" else None
 
@@ -1730,6 +1838,8 @@ class _Importer:
 		"""A number's situ type, its enum's where it names one and `enum`
 		asks; None for anything else. A parameter takes the number alone:
 		situ's must be a scalar, an enum being a type of its own."""
+		if ksy_text.MARK in attr:
+			return str(attr[ksy_text.MARK])
 		text = str(attr.get("type", ""))
 		match = _INTEGER.match(text)
 		bits = _BITS.match(text)
@@ -1920,6 +2030,8 @@ class _Importer:
 				# not one: the spelled conditional is a size's and a
 				# `let`'s, not a bound's (dfu's version, 26.1366).
 				raise _Loss("a conditional expression (`?:`) in a bound")
+			if "size(" in text:
+				raise _Loss("a size in a bound")
 			if not re.fullmatch(r"-?[0-9]+", text) \
 					and re.match(r"u8", str(attr.get("type"))):
 				# situ compares in a signed 64-bit type, which does not
@@ -2058,11 +2170,8 @@ class _Importer:
 		kind = attr.get("type")
 		try:
 			attrs = self._valid(attr, scope)
-		except _Loss as why:
-			# A constraint moves no byte: the member stays, and accepts
-			# what Kaitai would refuse.
-			self.state.notes.append(f"its `valid` is not kept ({why}); "
-			                        "it accepts what Kaitai refuses")
+		except _Loss:
+			self.state.checks.append((self.member_at[1], attr))
 			attrs = []
 		if isinstance(kind, dict):
 			if "repeat" in attr:
@@ -2070,6 +2179,8 @@ class _Importer:
 			if attrs:
 				self._unheld("a `switch-on`")
 			return self._switch(attr, kind, scope, name), 0
+		if ksy_text.MARK in attr:
+			return [self._decimal(attr, name)], 0
 		if kind is None or kind in ("str", "strz"):
 			if "repeat" in attr:
 				return [self._strings(attr, scope, name, attrs)], 0
@@ -2100,7 +2211,7 @@ class _Importer:
 			if bits and count:
 				raise _Loss("a run of bit fields")
 			if bits and attrs:
-				self._unheld("a bit field")
+				self.state.checks.append((self.member_at[1], attr))
 				attrs = []
 			if count and attrs:
 				# situ bounds a number, not a run of them: the constraint
@@ -2112,7 +2223,7 @@ class _Importer:
 			tail = f" [{', '.join(attrs)}]" if attrs else ""
 			return [f"{situ} {name}{count}{tail};"], bits
 		if attrs:
-			self._unheld("a struct")
+			self.state.checks.append((self.member_at[1], attr))
 		target, used = self.use(kind, scope,
 		                        "size" in attr or bool(attr.get("size-eos")))
 		if target.name in self.incomplete and "size" not in attr:
@@ -2128,6 +2239,103 @@ class _Importer:
 			        f"({self._discriminant(size)}) {{",
 			        f"\tdefault: {used} {name};", "}"], 0
 		return [f"{used} {name}{self._count(attr, scope, target)};"], 0
+
+	def _rule(self, raw: str, attr: dict[str, Any], kind: _Type
+	          ) -> list[str]:
+		"""A member's `valid` as a `when` over the struct, where it is no
+		one bound (26.1905): it refuses what Kaitai refuses, and what it
+		cannot say is a loss of the check alone, no byte moving."""
+		state, member = self.state, (kind.key, f"{raw}?valid")
+		state.notes = []
+		try:
+			if refused := self.refused.get(member):
+				raise _Loss(f"situ refuses it: {refused[-1]}")
+			if "repeat" in attr:
+				raise _Loss("on a run")
+			if "if" in attr and attr.get("size") != 0:
+				raise _Loss("of a member read only under a condition")
+			held = _unwrapped(_Expr(self._asked(raw, attr, kind),
+			                        _Scope(self, kind, numbers=True)).text())
+			heads = state.fields | {one.split(".")[0]
+			                        for one in state.alias.values()}
+			held = re.sub(r"(?<![\w.])[a-z_]\w*(?!\w*\()",
+			              lambda hit: f"{kind.name}.{hit[0]}"
+			              if hit[0] in heads else hit[0], held)
+		except _Loss as why:
+			self.lossy.append(f"{kind.where}.{raw}: its `valid` is not kept "
+			                  f"({why}); it accepts what Kaitai refuses")
+			return []
+		self.lossy.extend(f"{kind.where}.{raw}: {note}"
+		                  for note in dict.fromkeys(state.notes))
+		name = base = f"{self.spell(kind, raw)}_valid"
+		if name in self.rules:
+			name = base = f"{kind.name}_{base}"
+		number = 1
+		while name in self.rules:
+			number += 1
+			name = f"{base}_{number}"
+		self.rules.add(name)
+		what = f"`{raw}`" if attr.get("id", raw) and not re.fullmatch(
+			r"_unnamed\d+", raw) else kind.name
+		return self._tag([f"when !({held})",
+		                  f"\trefuse {name} \"{what} is not valid\";"],
+		                 member[1]) + [""]
+
+	def _asked(self, raw: str, attr: dict[str, Any], kind: _Type) -> str:
+		"""What a `valid` asks, as one Kaitai expression."""
+		valid = attr["valid"]
+		said: list[str] = []
+
+		def one_of(text: Any) -> str:
+			return (str(text) if re.fullmatch(r"[\w.:]+", str(text))
+			        else f"({text})")
+
+		for key, value in (valid if isinstance(valid, dict)
+		                   else {"eq": valid}).items():
+			if isinstance(value, bool):
+				value = str(value).lower()
+			if key in ("eq", "min", "max"):
+				sign = {"eq": "==", "min": ">=", "max": "<="}[key]
+				said.append(f"{raw} {sign} {one_of(value)}")
+			elif key == "any-of" and isinstance(value, list):
+				said.append(" or ".join(f"{raw} == {one_of(one)}"
+				                        for one in value))
+			elif key == "in-enum" and "enum" in attr:
+				if value == "true":
+					said.append(self._labelled(raw, self.resolve_enum(
+						str(attr["enum"]).split("::"), kind)))
+			elif key == "expr":
+				said.append(re.sub(r"(?<![\w.])_(?!\w)", raw, str(value)))
+			else:
+				raise _Loss(f"`valid: {key}`")
+		if attr.get("size") == 0 and "if" in attr:
+			said = [f"not ({attr['if']}) or ({' and '.join(said) or 'true'})"]
+		return " and ".join(f"({one})" for one in said) or "true"
+
+	@staticmethod
+	def _labelled(raw: str, enum: _Enum) -> str:
+		"""Whether `raw` is one of an enum's labels, in stretches."""
+		stretches: list[list[int]] = []
+		for one in sorted(int(value) for value in enum.spec):
+			if stretches and stretches[-1][1] == one - 1:
+				stretches[-1][1] = one
+			else:
+				stretches.append([one, one])
+		return " or ".join(
+			f"{raw} == {low}" if low == high
+			else f"({raw} >= {low} and {raw} <= {high})"
+			for low, high in stretches) or "false"
+
+	def _decimal(self, attr: dict[str, Any], name: str) -> str:
+		"""Text whose number alone is asked for, as the number (26.1906)."""
+		situ = attr[ksy_text.MARK]
+		self.state.notes.append(
+			"read as a decimal number alone: its digits, and nothing before "
+			"them, where Kaitai's `to_i` is the target language's")
+		if "size" in attr:
+			return f"decimal {situ} {name}[{attr['size']}] [padded];"
+		end = attr.get("terminator", 0)
+		return f'decimal {situ} {name} until "\\x{end:02x}" max 20;'
 
 	def _varint(self, attr: dict[str, Any]) -> str:
 		"""The `varint_type` a number of varying length is of (26.1904)."""
@@ -2698,8 +2906,10 @@ class _Importer:
 					state.runs[raw] = self.resolve_type(kind_text, kind)
 		if "repeat" in attr:
 			return
-		if match or _BITS.match(str(kind_text)):
+		if match or _BITS.match(str(kind_text)) or ksy_text.MARK in attr:
 			state.scalars.append(name)
+			if attr.get(ksy_text.MARK) == "i64":
+				state.signed.add(name)
 			if match:
 				state.widths[raw] = int(match.group(2))
 				if match.group(1) == "s":
@@ -2807,9 +3017,8 @@ class _Importer:
 				# guard, `size: 0` and a `valid` (26.1353). It moves no
 				# byte, so it goes, and its check with it.
 				state.dropped.add(raw)
-				if "valid" in attr or "if" in attr:
-					self.lossy.append(f"{where}.{raw}: a zero-byte member's "
-					                  "check; left out")
+				if "valid" in attr:
+					state.checks.append((raw, attr))
 				continue
 			try:
 				if refused and origin != "let":
@@ -2908,6 +3117,8 @@ class _Importer:
 			self.lossy.append(f"{where}: {unread} member(s) after `{cut_at}` "
 			                  "not read")
 		lines.append("}")
+		for raw, attr in state.checks:
+			state.extra.extend(self._rule(raw, attr, kind))
 		if state.straddle:
 			self.attrs.setdefault(kind.name, []).append("allow_straddle")
 		extra += state.extra
@@ -3275,11 +3486,14 @@ def _texts(member: dict[str, Any]) -> list[str]:
 	return found
 
 
-def _rewrite(text: str, names: set[str], prefix: str) -> str:
+def _rewrite(text: str, names: set[str], prefix: str,
+             deeper: bool = True) -> str:
 	"""`text` with each of `names` read through `prefix`. Into a struct put
 	between it and where it was, whose own names go by `_parent.`,
-	`_parent` is one level further up."""
-	if prefix == "_parent.":
+	`_parent` is one level further up -- unless it was in such a struct
+	already, `deeper` False: those are no level of their own, however many
+	there are (26.1908)."""
+	if prefix == "_parent." and deeper:
 		text = re.sub(r"(?<![\w.])_parent\b", "_parent._parent", text)
 	return re.sub(r"(?<![\w.:])([a-z_][a-z0-9_]*)(?![\w(]|::)",
 	              lambda hit: (f"{prefix}{hit.group(1)}"
@@ -3287,25 +3501,25 @@ def _rewrite(text: str, names: set[str], prefix: str) -> str:
 	              text)
 
 
-def _rewritten(member: dict[str, Any], names: set[str],
-               prefix: str) -> dict[str, Any]:
+def _rewritten(member: dict[str, Any], names: set[str], prefix: str,
+               deeper: bool = True) -> dict[str, Any]:
 	"""A member with its expressions rewritten, and of its type only the
 	arguments: a type is often named as a member is, `header: header`."""
 	def used(kind: Any) -> Any:
 		if not isinstance(kind, str) or "(" not in kind:
 			return kind
 		name, _, arguments = kind.partition("(")
-		return f"{name}({_rewrite(arguments, names, prefix)}"
+		return f"{name}({_rewrite(arguments, names, prefix, deeper)}"
 
 	copy = dict(member)
 	for key in _EXPRESSION_KEYS:
 		if key in copy:
-			copy[key] = _rewrite(str(copy[key]), names, prefix)
+			copy[key] = _rewrite(str(copy[key]), names, prefix, deeper)
 	if isinstance(copy.get("type"), dict):
 		switch = dict(copy["type"])
 		if "switch-on" in switch:
 			switch["switch-on"] = _rewrite(str(switch["switch-on"]), names,
-			                               prefix)
+			                               prefix, deeper)
 		switch["cases"] = {label: used(arm) for label, arm
 		                   in (switch.get("cases") or {}).items()}
 		copy["type"] = switch
@@ -3354,6 +3568,8 @@ def _outline(spec: dict[str, Any], key: tuple[str, ...], raw: str,
 		| {str(one) for one in instances} \
 		| {str(one.get("id")) for one in (kind.get("params") or [])
 		   if isinstance(one, dict)}
+	while param in siblings:
+		param += "_"
 	inner = {name: value for name, value in attr.items() if name not in outside}
 	inner["id"] = raw		# an instance's is its key
 	argument = ""
@@ -3371,7 +3587,8 @@ def _outline(spec: dict[str, Any], key: tuple[str, ...], raw: str,
 	if remedy in ("element", "frame") and re.search(
 			r"(?<!\w)_(?!\w)", str(attr.get("repeat-until", ""))):
 		return		# it asks the element, which is now one level down
-	held = _rewritten(inner, siblings - {param, raw}, "_parent.")
+	held = _rewritten(inner, siblings - {param, raw}, "_parent.",
+	                  deeper=not kind.get("-situ-through"))
 	types = kind.setdefault("types", {})
 	name = f"{raw}_{suffix}"
 	while name in types or name in siblings:
@@ -3507,6 +3724,7 @@ def translate(text: str, source: str, resolve: Resolver | None = None,
 		_imported(spec, resolve, base,
 		          {str((spec.get("meta") or {}).get("id"))})
 		ksy_varint.replace(spec)
+		ksy_text.mark(spec, _texts)
 		_group_conditions(spec)
 	incomplete: set[str] = set()
 	placing = _Placing(frozenset(), {})

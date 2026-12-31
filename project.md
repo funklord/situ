@@ -6405,6 +6405,10 @@ situ/
     svd.py                    CMSIS-SVD in (26.1266) and out (26.1269)
     ksy.py                    Kaitai Struct in (26.1320), and the YAML
                               subset its `.ksy` files are written in
+    ksy_padding.py            the padding it finds in Kaitai's arithmetic,
+                              as `pad_to` (26.1903)
+    ksy_text.py               numbers a spec writes as text (26.1906)
+    ksy_varint.py             Kaitai's varint types, as `varint_type`s
     doc.py                    `situc doc`: RFC-style diagrams and a field table
     dissector.py              `situc gen-dissector`: a Wireshark dissector in
                               Lua (decision 0021), over the same traversal the
@@ -10880,6 +10884,23 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1910 A member called `length` is a member
+
+Status:  settled 2026-12-31
+
+Kaitai's texts have a method `.length`, and SOME/IP's option header has a
+member of that name, which `import-ksy` took for the method: `size:
+_parent.header.length - 1` cut the option short in each of its four specs, and
+DNS's `_.length == 0`, where a label's own field is meant, every name. What is
+asked for a word Kaitai has a method by is looked at first: a struct has no
+methods.
+
+Of the 195 specs, 273 structs are cut where 294 were, and 104 have none.
+`dns_packet` is one, nine cuts before: a reply written by hand, its names
+compressed one through another, reads as tshark reads it. `lvm2`, read further
+than it had been, named a struct after its path where every member on the way is
+named as its type, which is what the accessors are named after; it is numbered.
+
 ### 26.1909 A number is a truth in the dissector where it is not zero
 
 Status:  settled 2026-12-31
@@ -10893,6 +10914,24 @@ compared before either is asked. The compiled languages, Python, the walkers
 and PicoLisp, whose 0 is true as well, were right. Found by the bare
 numbers of 26.1907.
 
+### 26.1908 A member import-ksy wraps twice reads what is beside it
+
+Status:  settled 2026-12-31
+
+`body: {pos: ofs, size: n, if: n != 0}`, a body placed under a condition, was
+cut short in every spec that has one in a type of its own: "`_parent._parent.n`,
+which no parameter carries". The importer puts the condition in one struct of
+its own making and the size in a second (26.1782). Rewriting an expression into
+the second counted the first as a level of `_parent`, and handing the
+parameter down did not. They are no level, however many there are, and what the
+first takes as its own parameter is found in it. A parameter whose name the
+struct has a member of already is spelled apart now, too.
+
+Of the 195 specs, 294 structs are cut where 313 were, and 101 have none.
+`iso9660` is one: the directory tree of memtest86+'s image, read by the
+imported schema, is the one 7-Zip lists, name, size and time. Of
+VirtualBox's it stops at a sector's end, as Kaitai's own spec does.
+
 ### 26.1907 A number asked as a truth compiles
 
 Status:  settled 2026-12-31
@@ -10903,6 +10942,33 @@ Status:  settled 2026-12-31
 found the product, in rpm; the drawn rules of
 `test_a_whens_arithmetic_is_exact.py`, which had only ever compared, ask bare
 numbers too now and found the other three.
+
+### 26.1906 import-ksy reads a number written as text
+
+Status:  settled 2026-12-31
+
+`num_images.to_i` over a text member lost what it counts: NITF's every table,
+and all of PHP's serialized values. situ says it where the member is declared,
+so a text member asked for its number and for nothing else is `decimal`, a
+fixed width of it `[padded]`. One read through a path, `header.num.to_i`, is
+known by its name alone and taken only where one type has such a member. Of
+a flag, a label or a number `.to_i` changes nothing, and neither does a cast to
+64 bits; both had lost the expression.
+
+### 26.1905 import-ksy keeps a check no bound says as a rule
+
+Status:  settled 2026-12-31
+
+A `valid` that is no plain bound was dropped and said so, "it accepts what
+Kaitai refuses": 148 over Kaitai's 195 specs, among them every check on a bit
+field, every list of values, every enum's labels. `when` says all of these.
+It is written behind the struct, over the member's own path, so it may name
+what is read after the member as Kaitai's may, and a check that hangs on no
+member, `size: 0` with a `valid`, is one like another. What the check reads of
+the struct above is handed down as a parameter, as a size's is. 46 are left:
+strings compared, a member read only under a condition, a run.
+
+With 26.1906: 313 structs cut where 344 were, and 98 specs with none, of 95.
 
 ### 26.1904 import-ksy reads Kaitai's variable-length number as one
 
