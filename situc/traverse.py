@@ -3048,9 +3048,14 @@ def covered_members(struct: "ResolvedStruct",
 	# here returned an empty span for dtls and keystore, and the packer's
 	# images changed under a refactor that was meant to change nothing.
 	skip = arm_paths(struct)
+	# Nor a member of an element, which is at no place of this struct's: the
+	# run is covered as one. A `minimal` varint in one was asked for by a
+	# name no reader has, and C++ and Rust did not compile (26.1991).
+	inside = tag.path.count("[]")
 	return [entry.placement for entry in struct.entries
 	        if set(entry.placement.regions) & set(tag.tag_covers)
 	        and entry.placement.kind == "field"
+	        and entry.placement.path.count("[]") == inside
 	        and entry.placement.path not in skip]
 
 

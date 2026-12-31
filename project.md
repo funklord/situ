@@ -10975,6 +10975,16 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1991 A tag covers a run, not what its elements hold
+
+Status:  settled 2027-01-01
+
+XZ's index is a count and that many records under one CRC, and a record's two numbers are `minimal`. The span the
+tag covers asked each of them for its spelling, by a name of the struct's that no reader has: C++ and Rust did
+not compile, and Python raised `AttributeError` where the CRC was checked. A member of an element stands at no
+place of the struct holding the run, and `covered_members` leaves it out now. The element's own validator asks
+what it always asked. No code and no packed image of the corpus changed.
+
 ### 26.1990 A run whose elements an argument sizes is stepped over
 
 Status:  settled 2026-12-31
