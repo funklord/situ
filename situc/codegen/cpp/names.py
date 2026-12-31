@@ -126,8 +126,9 @@ SUFFIXES = frozenset({
 	"located",
 	"raw_len", "read", "self_span", "span",
 	# A TLV region's item writer, and `write_` the start of one named for
-	# a `known` item, `fields_write_username` (26.1255).
-	"write", "write_",
+	# a `known` item, `fields_write_username` (26.1255); `put_` that of one
+	# written from its value (26.1959).
+	"write", "write_", "put_",
 	# Whether the bytes at an offset are the tag that ends a region
 	# (26.1261).
 	"end_len",
