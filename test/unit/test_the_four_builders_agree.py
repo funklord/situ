@@ -34,7 +34,7 @@ from situc.codegen import plain_build			# noqa: E402
 from situc.codegen.plain_build import Unit			# noqa: E402
 from situc.codegen.c.build import (ARG, INDEXED, LOCATED, SEALED, SEALTAG, ArmOf, BITS, CHOSEN, ENDED, MARKER, NESTED, REPEAT,	# noqa: E402
                                    OPAQUE, RUN, SCALAR, SIZE, SPAN, TAG, VARINT, VARRUN, WIDE,
-                                   Part, arm_name, arms)
+                                   Part, arm_maker, arm_name, arms)
 from situc.codegen.c.names import bare_name, c_name, ident	# noqa: E402
 from situc.codegen.cpp.build import _arm_type as cpp_arm_type	# noqa: E402
 from situc.codegen.python.build import _arm_type as py_arm_type	# noqa: E402
@@ -435,8 +435,7 @@ def _c_driver(stem: str, cases: list[tuple[Unit, Given]]) -> str:
 
 		def arm_value(part: Part, arm: ArmOf, args: list[str],
 				unit: Unit = unit) -> str:
-			name = traverse.local_name(unit.struct, part.placement)
-			return (f'{ident("situ", unit.struct.name, name, "arm", arm.name)}'
+			return (f'{arm_maker(unit.struct, part, arm, "situ")}'
 			        f'({", ".join(args)})')
 
 		values = _called(unit, spelt, arm_value)

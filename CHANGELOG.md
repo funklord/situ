@@ -55,6 +55,8 @@ of every file: regenerate when you take one.
   chooses it: `switch (first & 3)`, `switch (hdr.kind)`, `switch (remaining)`.
   It built a message that read as the other arm. C, C++, Rust and Python.
   (26.1987)
+- **An arm named `t` compiles in a C builder** that takes it as a value; its
+  maker is `situ_s_v_arm_t_`. (26.1989)
 - **PicoLisp has a getter to each named value**, as the other four do. (26.1986)
 - **A variant needs no `default` where its cases are every value there is**: 0
   and 1 of a `u1`, or of `k & 1`. (26.1985)

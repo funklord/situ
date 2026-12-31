@@ -10975,6 +10975,14 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1989 An arm named `t` in a C builder
+
+Status:  settled 2026-12-31
+
+Where a struct has two variants, C's builder takes each arm as a value of `situ_s_v_arm_t`, made by
+`situ_s_v_arm_<name>`: for an arm named `t` those are one name, and the header did not compile. Its maker takes a
+trailing `_`, as a name of ours that is taken does everywhere else.
+
 ### 26.1987 A builder of one arm wrote a message of another
 
 Status:  settled 2026-12-31

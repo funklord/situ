@@ -4156,6 +4156,15 @@ def _arm_type(struct: ResolvedStruct, part: Part, prefix: str) -> str:
 	return f"{ident(prefix, struct.name, name, 'arm')}_t"
 
 
+def arm_maker(struct: ResolvedStruct, part: Part, arm: ArmOf,
+		prefix: str) -> str:
+	"""What makes that value of one arm: `_t` behind the type's stem is the
+	type, so an arm named `t` takes a `_` more (26.1989)."""
+	made = ident(prefix, struct.name,
+	             traverse.local_name(struct, part.placement), "arm", arm.name)
+	return f"{made}_" if made == _arm_type(struct, part, prefix) else made
+
+
 def _arm_fields(struct: ResolvedStruct, arm: ArmOf, prefix: str,
 		enums: Mapping[str, object]) -> list[str]:
 	"""What a caller gives this arm, as C declarations."""
@@ -4194,7 +4203,7 @@ def _arm_values(struct: ResolvedStruct, part: Part, prefix: str,
 		"",
 	]
 	for (at, held), arm in zip(fields, part.arms):
-		maker = ident(prefix, struct.name, name, "arm", arm.name)
+		maker = arm_maker(struct, part, arm, prefix)
 		tag   = (f"(uint64_t){arm.tag.local}" if arm.tag is not None
 		         else f"(uint64_t){arm.value or 0}ll")
 		lines.extend([

@@ -76,7 +76,7 @@ struct behind {
 	u8  first;
 	variant v switch (first & 1) {
 	case 0: u8  s;
-	case 1: u8  u;
+	case 1: u8  t;
 	}
 	variant w switch (first >> 7) {
 	case 0: u8  p;
@@ -87,7 +87,7 @@ struct digits {
 	decimal u8  first[2] [padded];
 	variant v switch (first & 1) {
 	case 0: u8  s;
-	default: u8 u;
+	default: u8 t;
 	}
 }
 struct both {
@@ -113,8 +113,8 @@ CHOOSES: dict[str, Callable[[int, int], set[str]]] = {
 	"masked": lambda first, _: {("zero", "one", "more", "more")[first & 3]},
 	"nested": lambda first, _: {{1: "one", 2: "two"}.get(first, "other")},
 	"framed": lambda _, size: {{2: "two", 4: "four"}.get(size, "any")},
-	"digits": lambda first, _: {"su"[first & 1]} if first < 100 else set(),
-	"behind": lambda first, _: {"su"[first & 1], "pq"[first >> 7]},
+	"digits": lambda first, _: {"st"[first & 1]} if first < 100 else set(),
+	"behind": lambda first, _: {"st"[first & 1], "pq"[first >> 7]},
 	"both":   lambda first, _: {
 		("no", "yes")[first & 1],
 		{1: "two", 2: "three"}.get(first >> 6, "neither")}}
