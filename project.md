@@ -10915,6 +10915,21 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1969 `import-ksy` reads a switch over strings
+
+Status:  settled 2026-12-31
+
+PNG's chunks came through as bytes: `switch-on: type`, with a case for each of `"PLTE"` and `"IDAT"`,
+was "a switch over strings", and so were OpenSSH's keys, MCAP's chunks, Blender's blocks and a TrueType
+font's tables. situ switches on a number, and which string it is is one: `situc/ksy_switch.py` gives
+each case its own, `(type == "PLTE") * 1 + (type == "IDAT") * 2`, handed to a struct that holds the
+variant, whose cases say in a comment which string they are. A name for the bytes as text,
+`type_raw.to_s("ASCII")`, is read as the bytes. 159 of 160 PNG files read chunk for chunk as a reader
+written apart from it reads them, and keys of ssh-keygen's of three kinds; the one other file has a
+second PNG behind its `IEND`, where Kaitai stops and situ's run, which cannot ask an element's bytes,
+does not. That was said before and is now. Not reached: a string read up to its terminator, JPEG's
+`"Exif"`, since an element is read of a counted run alone.
+
 ### 26.1968 `import-ksy` compares bytes with bytes written out
 
 Status:  settled 2026-12-31

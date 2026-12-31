@@ -884,3 +884,42 @@ def test_bytes_compared_with_bytes_written_out(
 	read = _run(sys.executable, str(probe))
 	assert read.stdout.strip() == repr(list(values.values())), \
 		schema + read.stdout + read.stderr
+
+
+def test_a_switch_over_strings(tmp_path: Path) -> None:
+	"""PNG's chunks were bytes, their bodies chosen by `type`, which is
+	`type_raw.to_s('ASCII')`; and OpenSSH's keys nothing (26.1969)."""
+	schema, lossy = translate(HEAD + (
+		"  - {id: rows, type: row, repeat: expr, repeat-expr: 4}\n"
+		"types:\n  row:\n    seq:\n      - {id: raw, size: 2}\n"
+		"      - {id: name, type: named}\n"
+		"      - {id: body, size: 2, type: {switch-on: kind, cases: "
+		"{'\"AB\"': one, \"'CD'\": two}}}\n"
+		"      - {id: more, type: {switch-on: name.text, cases: "
+		"{'\"xyz\"': one, '\"\"': two, _: named}}}\n"
+		"    instances: {kind: {value: raw.to_s('ASCII')}}\n"
+		"  named: {seq: [{id: n, type: u1}, "
+		"{id: text, type: str, size: n, encoding: ASCII}]}\n"
+		"  one: {seq: [{id: a, type: u2}]}\n"
+		"  two: {seq: [{id: b, type: u1}, {id: c, type: u1}]}\n"), "one.ksy")
+	assert "body_ab;\t// \"AB\"" in schema, schema
+	assert not any("body" in one or "more" in one for one in lossy), lossy
+	(tmp_path / "one.situ").write_text(schema, encoding="utf-8")
+	built = _run(sys.executable, "-m", "situc", "build", "--target",
+	             "python", "--single-file", "--out", str(tmp_path),
+	             str(tmp_path / "one.situ"))
+	assert built.returncode == 0, schema + built.stderr
+	raw = (b"AB\x03xyz\x01\x02\x03\x04" b"CD\x00\x05\x06\x07\x08"
+	       b"CD\x03xyw\x05\x06\x01q" b"EF\x02xy\x05\x06\x00")
+	probe = tmp_path / "probe.py"
+	probe.write_text(
+		f"import one\nraw = bytearray({raw!r})\n"
+		"view = one.top.at(one.Message(raw), 0, len(raw))\nview.validate()\n"
+		"a, b, c, d = [view.rows(at) for at in range(4)]\n"
+		"print(a.body.body_body_ab.a, a.more.more_more_xyz.a, "
+		"b.body.body_body_cd.b, b.more.more_more_2.c, "
+		"c.body.body_body_cd.c, bytes(c.more.more_more_other.text), "
+		"d.more.more_more_other.n)\n", encoding="ascii")
+	read = _run(sys.executable, str(probe))
+	assert read.stdout.split() == ["513", "1027", "5", "8", "6", "b'q'", "0"], \
+		schema + read.stdout + read.stderr

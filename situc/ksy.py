@@ -31,9 +31,12 @@ thing -- members in order, each with a width or an extent:
     contents                    preamble
     repeat expr / eos / until   x[n] / x[remaining] / x[] while (!(c))
     if                          a variant with an empty arm
-    switch-on                   a variant
+    switch-on                   a variant, over strings by which it is
+                                (26.1969)
+    x == [1, 2], x == 'ab'      each byte compared (26.1968)
     type with size              a sized variant (26.1040)
-    instances: pos              `at`
+    instances: pos              `at`; `_io.size - n`, the last member,
+                                behind `u8 before_x[remaining]` (26.1967)
     instances: value            `let`, where it is an integer
     _parent.p, _root.p, params  parameters handed down (0068, 26.1321),
                                 `_parent._parent.p` through each type
@@ -86,7 +89,8 @@ from dataclasses import dataclass, field
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from situc import ksy_padding, ksy_text, ksy_varint, ksy_width
+from situc import (ksy_padding, ksy_switch, ksy_text, ksy_varint,
+                   ksy_width)
 from situc.names import ELEMENT_TOKEN, with_elements
 
 __all__ = ["KsyError", "load_yaml", "translate"]
@@ -613,7 +617,7 @@ def _literal_bytes(tokens: list[tuple[str, str]], at: int
 		held = said[1:-1]
 		if said[0] == '"' and "\\" in held:
 			return None, at		# an escape Kaitai reads and this does not
-		return held or None, at + 1
+		return held, at + 1
 	out: list[int] = []
 	if at >= len(tokens) or tokens[at][1] != "[":
 		return None, at
@@ -848,6 +852,9 @@ class _Expr:
 			return None
 		self.at = at
 		if isinstance(size, int) and len(found) != size:
+			self.scope.importer.state.notes.append(
+				f"`{'.'.join(path)}` is {size} byte(s), never the "
+				f"{len(found)} it is compared with, in Kaitai as here")
 			return "0" if op == "==" else "1"
 		each = [f"({text}[{index}] == {value})"
 		        for index, value in enumerate(found)]
@@ -1233,6 +1240,13 @@ class _Scope:
 			             if isinstance(one, dict) and one.get("id") == raw),
 			            (kind.spec.get("instances") or {}).get(raw)
 			            if len(path) == 1 else None)
+			same = re.fullmatch(
+				r"\s*([a-z_][a-z0-9_]*)\s*\.\s*to_s\s*"
+				r"\(\s*[\"']([^\"']+)[\"']\s*\)\s*",
+				str(attr.get("value", ""))) if isinstance(attr, dict) else None
+			if same is not None and same[1] != raw:
+				held = self.bytes_of([same[1]])
+				return held and (held[0], held[1], same[2])
 			if not isinstance(attr, dict) or "io" in attr or {
 					"if", "repeat", "process", "-situ-outlined"} & set(attr):
 				return None
@@ -1246,9 +1260,10 @@ class _Scope:
 			except _Loss:
 				return None
 			size = attr.get("size")
-			if isinstance(size, str) and len(path) == 1 \
-					and "pos" not in attr:
-				size = self.importer.state.counts.get(raw)
+			if isinstance(size, str) and "pos" not in attr:
+				size = (self.importer.state.counts.get(raw)
+				        if len(path) == 1 else
+				        self._told_size(size.strip(), kind, parts[:-1]))
 			if size is None or type(size) is int and size < 1 \
 					or attr.get("type") not in (None, "str") \
 					or attr.get("type") == "str" and {
@@ -1258,6 +1273,19 @@ class _Scope:
 				str(attr.get("encoding") or kind.encoding or "ascii")
 				if attr.get("type") == "str" else None)
 		return None
+
+	def _told_size(self, size: str, kind: _Type, prefix: list[str]
+	               ) -> str | None:
+		"""The length of a member of `kind`, a struct held at `prefix`, where
+		it is a number of that struct's own."""
+		if not re.fullmatch(r"[a-z_][a-z0-9_]*", size) \
+				or not self.importer.numbered(kind, size):
+			return None
+		try:
+			self.field_of(kind, size)
+		except _Loss:
+			return None
+		return f"({'.'.join([*prefix, self.importer.spell(kind, size)])})"
 
 	def named_index(self) -> bool:
 		"""Whether this struct has a member called `index`, which the name
@@ -2833,10 +2861,15 @@ class _Importer:
 		         + (f"[{size}]" if size and size != "remaining" else "")
 		         + f" switch ({on}) {{"]
 		for case, arm_text in arms:
-			tail = _name(case.split(".")[-1]).strip("_")
+			label = str((kind.get(ksy_switch.LABELS) or {}).get(
+				int(case) if case.isdigit() else None, ""))
+			tail = _name(label.strip("\"'") if label[:1] in ("'", '"')
+			             else case.split(".")[-1]).strip("_") or case
 			arm_name = self._fresh(f"{_stem(name)}_{tail}")
 			lines.append(f"\tcase {case}: "
-			             f"{self._arm(arm_text, scope, arm_name, size)}")
+			             f"{self._arm(arm_text, scope, arm_name, size)}"
+			             + (f"\t// {label}" if label.isascii() and label
+			                else ""))
 		if default is not None:
 			lines.append(f"\tdefault: "
 			             f"{self._arm(default, scope, self._fresh(_stem(name) + '_other'), size)}")
@@ -4258,6 +4291,7 @@ def translate(text: str, source: str, resolve: Resolver | None = None,
 		          {str((spec.get("meta") or {}).get("id"))})
 		ksy_varint.replace(spec)
 		ksy_text.mark(spec, _texts)
+		ksy_switch.number(spec)
 		_group_conditions(spec)
 	incomplete: set[str] = set()
 	placing = _Placing(frozenset(), {})

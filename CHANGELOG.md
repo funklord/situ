@@ -54,6 +54,8 @@ of every file: regenerate when you take one.
   `RewriteRequired`, or `InPlaceSlack` where the codec is systematic or seekable
   and its extent fixed. Such a `require` may now be refused; a `.situ.map` moves,
   and no generated code. (26.1960)
+- **`import-ksy` reads a switch over strings**: PNG's chunks, OpenSSH's
+  public keys, MCAP, Blender and a TrueType font's tables. (26.1969)
 - **`import-ksy` compares bytes with a list or a string**, `magic == [0x54,
   0x52]`, `kind == 'MM'`: UEFI signature lists and old cpio. (26.1968)
 - **`import-ksy` reads a trailer**, `pos: _io.size - 128`, as the last member
