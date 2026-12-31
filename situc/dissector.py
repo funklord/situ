@@ -272,6 +272,8 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema,
 		       for name, held in _MESSAGES.items() for when in held) \
 		or not _UNROOTED and any(entry.placement.located is not None
 		       and not entry.placement.located_from_self
+		       or entry.placement.index_table is not None
+		       and entry.placement.index_table.base == "message"
 		       for struct in resolved.structs.values()
 		       for entry in struct.entries)
 	if _ROOTED:
@@ -3028,7 +3030,7 @@ def _field(resolved: ResolvedSchema, struct: ResolvedStruct,
 	# error (26.968).
 	if placement.type_name in resolved.structs \
 			and placement.array_count is None and not data_sized(placement) \
-			and placement.located is None:
+			and placement.kind != "indexed" and placement.located is None:
 		return ""			# a nested struct: its own Proto dissects it
 
 	# -- what is shown as CHARACTERS, and where that stops -----------------
@@ -3084,7 +3086,8 @@ def _field(resolved: ResolvedSchema, struct: ResolvedStruct,
 	# there is nothing here to read yet. That is 26.330's question, and
 	# this branch is not the place to guess at it.
 
-	if data_sized(placement) or placement.array_count is not None:
+	if data_sized(placement) or placement.array_count is not None \
+			or placement.kind == "indexed":
 		return (f"{_lua(struct.name)}.fields.{_lua(name)} = "
 		        f"ProtoField.bytes(\"{abbrev}\", \"{name}\")")
 
@@ -5759,6 +5762,9 @@ def _member_body(resolved: ResolvedSchema, struct: ResolvedStruct,
 			                     " render")
 		return walked
 
+	if placement.kind == "indexed":
+		return _offset_table(resolved, struct, placement, field, seek)
+
 	if placement.kind == "variant":
 		return _variant(resolved, struct, placement, seek)
 
@@ -5794,8 +5800,11 @@ def _member_body(resolved: ResolvedSchema, struct: ResolvedStruct,
 			begins = f"{_lua(_local(struct, placement))}_start"
 			lines.append(f"\tlocal {begins} = at")
 			_starts[placement.path] = begins
+		# One with an offset table ends, to every reader, where the table
+		# does, and its elements stand past that: it is handed what is left.
+		window = "at" if _holds_a_table(resolved, nested) else f"at, {size}"
 		dissect = (f"Dissector.get(\"{placement.type_name}\"):call("
-		           f"tvb(at, {size}):tvb(), pinfo, subtree)")
+		           f"tvb({window}):tvb(), pinfo, subtree)")
 		measure = f"{_extent_name(nested)}(tvb, at)"
 		if placement.arguments:
 			# The child's reads go through `<type>_arg`, so the call is
@@ -7830,6 +7839,11 @@ def _length(resolved: ResolvedSchema, struct: ResolvedStruct,
 	if placement.kind == "variant":
 		return _variant_length(resolved, struct, placement, base, where)
 
+	entry = traverse.index_entry_bytes(placement)
+	if entry is not None:
+		count = _table_entries(struct, placement, base)
+		return None if count is None else _clamped(count, entry)
+
 	# `[size = N]`: N bytes, whatever the message says of what is in them.
 	footprint = pinned_bytes(placement)
 	if footprint is not None:
@@ -8882,6 +8896,95 @@ def _unended(struct: ResolvedStruct,
 	return (f"{_lua(local)}_ended",
 	        _raise(struct, local, "terminated",
 	               f"`{local}` does not end by its own rule"))
+
+
+def _holds_a_table(resolved: ResolvedSchema, struct: ResolvedStruct,
+		seen: frozenset[str] = frozenset()) -> bool:
+	"""Whether `struct` has an offset table, itself or in a struct it holds
+	one of."""
+	return any(held.kind == "indexed"
+	           or held.type_name in resolved.structs
+	           and held.type_name not in seen
+	           and nests_one_struct(resolved.structs, held)
+	           and _holds_a_table(resolved, resolved.structs[held.type_name],
+	                              seen | {struct.name})
+	           for held in own_members(struct))
+
+
+def _table_entries(struct: ResolvedStruct, placement: Placement,
+		base: str) -> str | None:
+	"""How many entries an offset table holds, as Lua over `base`."""
+	table = placement.index_table
+	assert table is not None
+	if table.count_fixed is not None:
+		return str(table.count_fixed)
+	return _counted_count(struct, placement, base)
+
+
+def _offset_table(resolved: ResolvedSchema, struct: ResolvedStruct,
+		placement: Placement, field: str, seek: list[str]) -> list[str]:
+	"""An `indexed` region: its table as one row, and each element where its
+	entry says (9.3, 26.1915).
+
+	The elements were laid one after another from the table's first byte, so
+	a SQLite page's cells were read out of its pointers. The cursor goes past
+	the table and no further, as every reader places what follows. An entry
+	that leads past the message is malformed, as `validate` has it.
+	"""
+	table = placement.index_table
+	assert table is not None
+	entry = traverse.index_entry_bytes(placement)
+	count = _table_entries(struct, placement, "0")
+	order = _little(placement)
+	if entry is None or count is None:
+		return _uncomputable(placement.path, "an offset table whose entries"
+		                     " this dissector cannot count")
+	name  = _lua(_local(struct, placement))
+	lines = [
+		f"\t-- {placement.path}: an offset table, and its elements where"
+		" it says",
+		*seek,
+		f"\tlocal {name}_table = at",
+		f"\tlocal {name}_n = math.max(0, math.min({count}, tvb:len() + 1))",
+		f"\tat = math.min(at + {name}_n * {entry}, tvb:len())",
+		f"\tif at > {name}_table then",
+		f"\t\tsubtree:add({field}, tvb({name}_table, at - {name}_table))",
+		"\tend",
+		*([f"\tif {name}_table + {name}_n * {entry} > tvb:len()"
+		   f" then{_bump()} end"] if _CHECKED or _CUT else []),
+	]
+	element = resolved.structs.get(table.element or "")
+	stride  = None if element is None else _element_stride(resolved, element)
+	origin: str | None = f"{name}_table"
+	if table.base == "message":
+		origin = "0"
+	elif table.base == "member":
+		held = next((one for one in own_members(struct)
+		             if one.name == table.base_member), None)
+		origin = None if held is None or held.offset_bits is None \
+			else str(held.offset_bits // BITS_PER_BYTE)
+	if element is None or stride is None or order is None or origin is None or entry > 4 \
+			or table.base == "message" and not _ROOTED:
+		return [*lines, f"\t-- {placement.path}: the elements are not shown,"
+		        " this dissector having no way to place one or to say how"
+		        " long it is"]
+	return [
+		*lines,
+		f"\tfor i = 0, math.floor((at - {name}_table) / {entry}) - 1 do",
+		f"\t\tlocal at = {origin} + situ_uint(tvb,"
+		f" {name}_table + i * {entry}, {entry}, {order})",
+		*(["\t\tlocal tvb = situ_root.message"]
+		  if table.base == "message" else []),
+		f"\t\tlocal size = at < tvb:len() and {stride} or 0",
+		"\t\tif at + size > tvb:len()"
+		+ ("" if traverse.may_be_empty(resolved.structs, element.name)
+		   else " or size == 0") + f" then{_bump()}",
+		"\t\telseif size > 0 then",
+		f"\t\t\tDissector.get(\"{placement.type_name}\"):call("
+		"tvb(at, size):tvb(), pinfo, subtree)",
+		"\t\tend",
+		"\tend",
+	]
 
 
 def _repeated(resolved: ResolvedSchema, struct: ResolvedStruct,

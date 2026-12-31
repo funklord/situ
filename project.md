@@ -10884,6 +10884,21 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1915 A dissector follows an offset table
+
+Status:  settled 2026-12-31
+
+`indexed(offset_type = u16, count = n) { cell cells[]; }` was a run of cells to
+the Wireshark dissector: it laid them one after another from the table's first
+byte. `example/sqlite`, the worked example of the construct, read a page's cells
+out of its pointers, and behind a table of fixed-size elements every member
+stood where no other reader has it. The table is a row of its own now, each
+element is dissected where its entry says, from the region, a member or the
+message, and what follows stands behind the table. An entry that leads past the
+message is malformed, as `validate` has it. Found
+by 26.1896's drawn schemas; `indexed` stood in no dissector test. Held by
+`test_a_dissector_follows_an_offset_table`, with a page SQLite writes.
+
 ### 26.1914 The walkers know that an arm's run is measured
 
 Status:  settled 2026-12-31
