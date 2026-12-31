@@ -252,6 +252,70 @@ TEXT = {
 }
 
 
+#: By family, what writes a number as few bytes as it needs, for the ones a
+#: tlv item is written with. The caller has held the number to its type.
+PUT = {
+	"marked": """\
+(de {p}_vi_marked:put (V Max Direct First Widths Big Mask)
+	(if (< V Direct)
+		(list V)
+		(let N (find '((N) (< V (>> (* -8 N) 1))) Widths)
+			(cons
+				(+ First (dec (index N Widths)))
+				(if Big ({p}_write_be V N) ({p}_write_le V N)) ) ) ) )
+""",
+	"leb": """\
+(de {p}_vi_leb:put (V Max)
+	(make
+		(while (>= V 128)
+			(link (| 128 (& 127 V)))
+			(setq V (>> 7 V)) )
+		(link V) ) )
+""",
+	"sleb": """\
+(de {p}_vi_sleb:put (V Max)
+	(let (N ({p}_vi_sleb:len V Max)
+			W (if (lt0 V) (+ V (>> (* -7 N) 1)) V) )
+		(make
+			(for I N
+				(link (if (= I N) W (| 128 (& 127 W))))
+				(setq W (>> 7 W)) ) ) ) )
+""",
+	"be": """\
+(de {p}_vi_be:put (V Max Term)
+	(let L NIL
+		(if (and (= 8 Term) (>= ({p}_groups V) Max))
+			(prog
+				(push 'L (& 255 V))
+				(setq V (>> 8 V))
+				(do (dec Max)
+					(push 'L (| 128 (& 127 V)))
+					(setq V (>> 7 V)) ) )
+			(push 'L (& 127 V))
+			(while (gt0 (setq V (>> 7 V)))
+				(push 'L (| 128 (& 127 V))) ) )
+		L ) )
+""",
+	"quic": """\
+(de {p}_vi_quic:put (V Max)
+	(let N ({p}_vi_quic:len V Max)
+		({p}_write_be
+			(+ V (>> (- 2 (* 8 N)) (dec (index N '(1 2 4 8)))))
+			N ) ) )
+""",
+	"utf8": """\
+(de {p}_vi_utf8:put (V Max)
+	(if (< V 128)
+		(list V)
+		(let (N ({p}_vi_utf8:len V Max)  L NIL)
+			(do (dec N)
+				(push 'L (| 128 (& 63 V)))
+				(setq V (>> 6 V)) )
+			(cons (+ V (- 256 (>> (- N 8) 1))) L) ) ) )
+""",
+}
+
+
 def family(decl: ast.VarintDecl) -> tuple[str, str]:
 	"""The reader of an encoding, and what it takes after `Msg At` -- the
 	same arguments `:len` takes after the value."""
@@ -281,5 +345,6 @@ def runtime(prefix: str, families: set[str]) -> list[str]:
 	if not families:
 		return []
 	texts = [GROUPS] if families & {"leb", "be", "prefixed", "lebprefix"} else []
-	texts += [TEXT[one] for one in TEXT if one in families]
+	texts += [TEXT[one] + (PUT[one] if f"{one}:put" in families else "")
+	          for one in TEXT if one in families]
 	return [one.format(p=prefix, mask=MASK) for one in texts]

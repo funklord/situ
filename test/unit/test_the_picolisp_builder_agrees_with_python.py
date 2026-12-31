@@ -72,6 +72,10 @@ def _value(rng: random.Random, struct: object, name: str,
 			and (held.sized_by is not None):
 		size = rng.choice([0, 1, 5, 17, 300])
 		return bytes(rng.randrange(256) for _ in range(size))
+	# A tlv region is its items' bytes: CoAP's and protobuf's, whole and not.
+	if held.kind == "tlv":
+		return rng.choice([b"", b"\xff", b"\xb1a\xff", b"\x08\x01",
+		                   b"\xb1a\x01b", b"\x12\x03abc", b"\x12\x05ab"])
 	bits = held.scalar.bits
 	low, high = ((-(1 << (bits - 1)), (1 << (bits - 1)) - 1)
 	             if held.scalar.signed else (0, (1 << bits) - 1))

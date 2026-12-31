@@ -54,6 +54,12 @@ of every file: regenerate when you take one.
   `RewriteRequired`, or `InPlaceSlack` where the codec is systematic or seekable
   and its extent fixed. Such a `require` may now be refused; a `.situ.map` moves,
   and no generated code. (26.1960)
+- **PicoLisp reads and writes a tlv region**: `(situ_m_fields Msg)` lists its
+  items, `(situ_m_fields:user_id Msg)` the values of a `known` one,
+  `(situ_m_fields:put_user_id 150)` writes one, and a builder takes them
+  appended. A region with an extended tag or an `end`, CoAP's options, is walked,
+  and what stands behind it read. A struct of varying size with a constraint has
+  a builder, which validates what it built. (26.1961)
 - **The dissector shows what a `known` item holds**: `fields: 08e907 (user_id):
   1001`, an enum by name, a run by its first eight, each struct of a run of them.
   CoAP's options are named by their number; they had no names. (26.1958)

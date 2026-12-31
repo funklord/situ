@@ -10915,6 +10915,35 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1961 PicoLisp reads and writes a tlv region
+
+Status:  settled 2026-12-31
+
+The fifth language walked a tlv region to check it (26.1672) and handed out nothing of it: a
+protobuf message could be refused and not read, and CoAP's options were declined whole, with the
+payload behind them and `validate`.
+
+- **The walk that checks is the walk that reads.** `:whole` takes a second argument, under which it
+  asks nothing of an item but its extent and keeps `(KEY AT SIZE TAG PART...)`. `(situ_m_fields Msg)`
+  is that list, as far as the items are whole, which is where Python's iterator stops.
+- **A `known` name gives a list of values**, every item of the tag in order and a run's elements one
+  by one, read as `tlv_read` says for the other four. There is no `next`: a list is what the
+  language walks. A value that is not of its type is NIL in its place. A struct's is its bytes, which
+  is a message; a float has no number in PicoLisp and is its bytes too.
+- `:write` makes an item from its parts, `:write_NAME` from a `known` item's bytes and `:put_NAME`
+  from its value (26.1959). Each is a list, or NIL where the others refuse, so items are put together
+  with `append` and the builder takes the result. A varint is written in LEB128, SLEB128, be128,
+  QUIC's, UTF-8's or a marked encoding; a region with a length in any other has no `:write`, and says so.
+- An extended tag part and an `end` tag are walked, and `:len` says how much of the frame the region
+  takes, so what follows it is read.
+- **The builder validates what `validate` answers for**, as Python's does whatever the size. It did
+  so for a struct of fixed size alone and declined any other that states a constraint; a length in
+  bits, CoAP's `token_length`, is written from its run as one of whole bytes was.
+
+Held in `test_picolisp_hands_out_a_regions_items.py` to the generated Python, over made messages that
+are whole, cut short and broken, for protobuf, CoAP and two regions of a length each; and to the items
+`protoc` writes.
+
 ### 26.1960 What a codec makes longer is not written in place
 
 Status:  settled 2026-12-31

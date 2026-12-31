@@ -255,7 +255,10 @@ def _reads_as_python(schema: Path, tmp_path: Path) -> str:
 	asked: dict[str, list[str]] = {}
 	for shape in resolved.structs.values():
 		for placement in shape.layout.placements:
+			# A tlv region is a list of items, which
+			# `test_picolisp_hands_out_a_regions_items` compares.
 			if f"(de {pil(shape.name, placement.name)} (Msg At)" in text \
+					and placement.kind != "tlv" \
 					and placement.path == f"{shape.name}.{placement.name}" \
 					and placement.type_name not in resolved.structs:
 				asked.setdefault(shape.name, []).append(placement.name)

@@ -2277,6 +2277,21 @@ which it cannot read.` (26.1560). A member named like one of its struct's own
 functions, `size` beside `situ_section_header_size`, takes a trailing `_`, as
 in the other languages (26.1559).
 
+A `tlv` region is a list of its items, each `(KEY AT SIZE TAG PART...)`, and a
+`known` name the list of its values, NIL for one that is not of its type; a
+struct's value is its bytes, and so is a float's. `:write` makes an item of its
+parts and its value's bytes, `:put_NAME` of its value, and a builder takes them
+appended (26.1961):
+
+```
+(situ_coap_options:uri_path Msg)                     # ((97) (98))
+(situ_proto_message_fields:user_id Msg)              # (150)
+(situ_proto_message_build
+   (append
+      (situ_proto_message_fields:put_user_id 150)
+      (situ_proto_message_fields:write_username '(97 98 99)) ) )
+```
+
 ## Is your format worth a schema?
 
 Situ is worth its cost above a floor, and the floor is not a field count. Nine
