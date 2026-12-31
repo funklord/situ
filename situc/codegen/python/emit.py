@@ -10287,7 +10287,7 @@ class Emitter:
 			return None
 		if traverse.out_of_the_parents_reach(
 				struct, self.resolved.structs, placement) \
-				and plain_steps(struct, placement, handed=1):
+				and plain_steps(struct, placement, handed=True):
 			# Asked of the struct that places it, over its own bytes
 			# (26.1393).
 			first, rest = local_name(struct, placement).split(".", 1)

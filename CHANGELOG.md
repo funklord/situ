@@ -101,6 +101,8 @@ of every file: regenerate when you take one.
   (26.1938)
 - The walkers list nothing behind a run whose size the image does not carry;
   they took the run for its least and listed other bytes. (26.1943)
+- A size, a place or an argument reads a number two or more structs down,
+  `a.b.n`, where `b` is handed an argument too; it stopped `situc`. (26.1942)
 
 ### The dissector
 

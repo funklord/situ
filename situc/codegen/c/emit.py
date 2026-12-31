@@ -3049,10 +3049,11 @@ class Emitter:
 
 	def _descent(self, owner: ResolvedStruct, steps: list[str], view: str,
 			refuse: str, first: int = 0, given: dict[str, str] | None = None
-			) -> tuple[list[str], ResolvedStruct, str]:
+			) -> tuple[list[str], ResolvedStruct, str, dict[str, str] | None]:
 		"""The lines that take `view`, of `owner`, down through `steps`, and
-		the struct and the view they end at. Each step by the accessor of the
-		view in hand, and `refuse` where the frame does not reach it.
+		the struct and the view they end at and what that struct's arguments
+		are. Each step by the accessor of the view in hand, and `refuse` where
+		the frame does not reach it.
 
 		`given` is what `owner`'s own arguments are, where it is handed any."""
 		lines: list[str] = []
@@ -3066,10 +3067,14 @@ class Emitter:
 				f"\t\t{refuse}",
 				"\t}",
 			]
-			view  = f"in{depth}"
-			owner = self.resolved.structs[found.placement.type_name or ""]
-			given = None		# only the first struct is handed any
-		return lines, owner, view
+			# What it hands on is read where it stands, over the view in hand.
+			inner = self.resolved.structs[found.placement.type_name or ""]
+			given = dict(zip(
+				map(self._argument_name, self._arguments(inner)),
+				(self._in_given(one, given) for one in self._child_values(
+					owner, found.placement, view))))
+			view, owner = f"in{depth}", inner
+		return lines, owner, view, given
 
 	def _given_args(self, owner: ResolvedStruct, placement: Placement,
 			given: dict[str, str] | None) -> str:
@@ -3103,8 +3108,8 @@ class Emitter:
 		if not plain_steps(struct, placement):
 			return None
 		steps = local_name(struct, placement).split(".")
-		lines, owner, view = self._descent(struct, steps[:-1], "view",
-		                                   "return;")
+		lines, owner, view, _ = self._descent(struct, steps[:-1], "view",
+		                                      "return;")
 		held = self.resolved.find(f"{owner.name}.{steps[-1]}")
 		if held is None or held.placement.scalar is None:
 			return None
@@ -6458,7 +6463,7 @@ class Emitter:
 			return None
 		if traverse.out_of_the_parents_reach(
 				struct, self.resolved.structs, placement) \
-				and plain_steps(struct, placement, handed=1) and not gated:
+				and plain_steps(struct, placement, handed=True) and not gated:
 			local = c_name(local_name(struct, placement))
 			outer = self.resolved.find(
 				f"{struct.name}.{local_name(struct, placement).split('.')[0]}")
@@ -15190,9 +15195,9 @@ class Emitter:
 					or f"{struct.name}.{steps[0]}" != outer.path \
 					or not traverse.out_of_the_parents_reach(
 						struct, self.resolved.structs, held) \
-					or not plain_steps(struct, held, handed=1):
+					or not plain_steps(struct, held, handed=True):
 				continue
-			below, owner, view = self._descent(
+			below, owner, view, given = self._descent(
 				self.resolved.structs[outer.type_name or ""], steps[1:-1],
 				"one", "return 0;", given=self._handed_as(struct, outer))
 			found = self.resolved.find(f"{owner.name}.{steps[-1]}")
@@ -15204,10 +15209,8 @@ class Emitter:
 			own   = found.placement
 			fits  = self._fits(owner, own, width) \
 				or f"situ_in_bounds(view, {own.offset_bytes}u, {width}u)"
-			fits  = re.sub(r"\bview\b", view, fits)
-			if view == "one":
-				# Its own arguments are what this struct hands it.
-				fits = self._in_given(fits, self._handed_as(struct, outer))
+			# Its own arguments are what it was handed on the way.
+			fits  = self._in_given(re.sub(r"\bview\b", view, fits), given)
 			lines += [
 				"",
 				"static inline int"
@@ -15259,14 +15262,12 @@ class Emitter:
 			steps = local.split(".")[1:]
 			which = ("value" if held.varint is not None
 			         or held.radix is not None else "get")
-			below, owner, view = self._descent(
+			below, owner, view, given = self._descent(
 				self.resolved.structs[outer.type_name or ""], steps[:-1],
 				"one", "return 0;", given=self._handed_as(struct, outer))
 			found = self.resolved.find(f"{owner.name}.{steps[-1]}")
 			assert found is not None
-			handed = self._given_args(
-				owner, found.placement,
-				self._handed_as(struct, outer) if view == "one" else None)
+			handed = self._given_args(owner, found.placement, given)
 			lines += [
 				"",
 				f"static inline {ctype}"

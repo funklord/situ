@@ -543,7 +543,7 @@ def read_through_its_struct(struct: ResolvedStruct,
 		nest = nest_of(struct, local)
 		if nest is None or (placement.radix is None and nest[1] == 1):
 			return None
-	if not plain_steps(struct, placement, handed=1):
+	if not plain_steps(struct, placement, handed=True):
 		return None
 	first = f"{struct.name}.{local.split('.')[0]}"
 	return next(entry.placement for entry in struct.entries
@@ -563,7 +563,7 @@ def placed_from_outside(
 		for entry in struct.entries:
 			for named in fields_named(struct, entry.placement.located or ""):
 				if not out_of_the_parents_reach(struct, structs, named) \
-						or not plain_steps(struct, named, handed=1):
+						or not plain_steps(struct, named, handed=True):
 					continue
 				owner, name = last_step(struct, structs, named)
 				found.setdefault(owner.name, set()).add(name)
@@ -594,12 +594,12 @@ def least_bytes(structs: dict[str, ResolvedStruct],
 
 
 def plain_steps(struct: ResolvedStruct, placement: Placement,
-		handed: int = 0) -> bool:
+		handed: bool = False) -> bool:
 	"""Whether each step on the way to a nested member is one struct, there
 	in every message and handed no argument, so that its view is enough.
 
-	`handed` lets that many of the first steps take arguments, for a caller
-	that hands them over with the view it makes (26.1863)."""
+	`handed` lets a step take arguments, for a caller that hands them over with
+	the view it makes (26.1863) at each step (26.1942)."""
 	by_local = by_local_name(struct)
 	parts = local_name(struct, placement).split(".")
 	for length in range(1, len(parts)):
@@ -608,7 +608,7 @@ def plain_steps(struct: ResolvedStruct, placement: Placement,
 				or held.array_count is not None or data_sized(held) \
 				or held.repeat_while is not None or held.delimiters \
 				or held.since is not None \
-				or (held.arguments and length > handed):
+				or (held.arguments and not handed):
 			return False
 	return True
 
@@ -660,7 +660,7 @@ def bounds_from_inside(struct: ResolvedStruct, placement: Placement) -> bool:
 	        and "[" not in placement.path
 	        and not placement.parameter and placement.since is None
 	        and not is_float(placement)
-	        and plain_steps(struct, placement, handed=1))
+	        and plain_steps(struct, placement, handed=True))
 
 
 def is_varint_run(placement: Placement) -> bool:

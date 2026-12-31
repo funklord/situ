@@ -612,6 +612,45 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" struct s { p(k = 1) one; u8 z; }",
 		"s", "aa" "01" "01023b" "01" "77" "61623b" "55",
 		("one ok=1 extent=10", "z 85", "validate 0")),
+	# A number two structs down, each handed an argument (26.1942).
+	"an argument from two structs down": (
+		"struct s0 { u8 v; } struct lace { parameter u8 k [stream]; u8 b[k]; }"
+		" struct s1 { parameter u8 k [stream]; variant m0 switch (k) {"
+		" case 1: s0 am0[k]; default: u8 bm0; } u8 nm0; }"
+		" struct s2 { u8 p; s1(k = p) m0; u8 q; }"
+		" struct s { s2 m1; lace(k = m1.m0.nm0) rest[2]; u8 z; }",
+		"s", "01770209" "a1a2" "b1b2" "55",
+		("m1 ok=1 extent=4", "z 85", "validate 0")),
+	"a size and a place from two structs down": (
+		"struct s0 { u8 v; } struct lace { parameter u8 k [stream]; u8 b[k]; }"
+		" struct s1 { parameter u8 k [stream]; variant m0 switch (k) {"
+		" case 1: s0 am0[k]; default: u8 bm0; } u8 nm0; }"
+		" struct s2 { parameter u8 j [stream]; u8 p; s1(k = min(p + j, 9)) m0;"
+		" u8 q; }"
+		" struct s { u8 e; s2(j = e) m1; u8 a[m1.m0.nm0 + 1]; u8 z;"
+		" u8 c at m1.m0.nm0; }",
+		"s", "01" "00770209" "a1a2a3" "55",
+		("a len=3 first=161", "z 85", "c_value ok=1 value=119", "validate 0")),
+	"a size and a place from two structs down, behind a run": (
+		"struct s0 { u8 v; } struct lace { parameter u8 k [stream]; u8 b[k]; }"
+		" struct s1 { parameter u8 k [stream]; variant m0 switch (k) {"
+		" case 1: s0 am0[k]; default: u8 bm0; } u8 nm0; }"
+		" struct s2 { parameter u8 j [stream]; u8 p; s1(k = min(p + j, 9)) m0;"
+		" u8 q; }"
+		" struct s { u8 e; u8 pad[e]; s2(j = e) m1; u8 a[m1.m0.nm0 + 1];"
+		" lace(k = m1.m0.nm0) o; u8 z; u8 c at m1.m0.nm0; }",
+		"s", "01aa" "00770309" "a1a2a3a4" "b1b2b3" "55",
+		("a len=4 first=161", "o ok=1 extent=3", "z 85",
+		 "c_value ok=1 value=119", "validate 0")),
+}
+
+
+#: What the image says it cannot carry, so that no walker judges it; what one
+#: does list has still to be right (26.1943).
+UNCARRIED = {
+	"an argument from two structs down",
+	"a size and a place from two structs down",
+	"a size and a place from two structs down, behind a run",
 }
 
 
@@ -647,7 +686,8 @@ def test_every_reader_says_the_same(shape: str, tmp_path: Path) -> None:
 	schema.write_text(HEAD + text + "\n", encoding="ascii")
 	command = fourway.build(tmp_path, schema)
 	parsed  = parse_text(HEAD + text)
-	raw     = pack(parsed, resolve(parsed, solve(parsed)), metadata=True)[0]
+	raw, said_of = pack(parsed, resolve(parsed, solve(parsed)), metadata=True)
+	assert bool(said_of.unencodable) == (shape in UNCARRIED)
 	image   = load(raw)
 	drive   = _build_driver(tmp_path, b"", VERDICT)
 	(tmp_path / "img").write_bytes(raw)
@@ -671,6 +711,8 @@ def test_every_reader_says_the_same(shape: str, tmp_path: Path) -> None:
 					("walker", python_verdict(raw, message, index)),
 					("C walker", c_verdict(tmp_path, raw, message, index,
 					                       drive=drive))):
+				if verdict == "cannot-say" and shape in UNCARRIED:
+					continue
 				if (verdict == "0") != fine:
 					wrong.append(f"{name} {message.hex()} {walker}: {verdict},"
 					             f" python: {own}")

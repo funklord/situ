@@ -3397,8 +3397,7 @@ class Emitter:
 		         if (entry.placement.scalar is not None
 		             or entry.placement.varint is not None)
 		         # Each accessor on the way hands on what its member takes.
-		         and plain_steps(element, entry.placement,
-		                         handed=entry.placement.path.count("."))]
+		         and plain_steps(element, entry.placement, handed=True)]
 
 		# The same enum problem `_over_fields` has, in the other rewriter:
 		# `next_header == 43` over an `enum class` does not compile, and
@@ -5804,7 +5803,7 @@ class Emitter:
 			return None
 		if traverse.out_of_the_parents_reach(
 				struct, self.resolved.structs, placement) \
-				and plain_steps(struct, placement, handed=1):
+				and plain_steps(struct, placement, handed=True):
 			# Asked of the struct that places it (26.1393).
 			first, *steps = local_name(struct, placement).split(".")
 			outer = self.resolved.find(f"{struct.name}.{first}")

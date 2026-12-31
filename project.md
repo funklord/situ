@@ -10904,6 +10904,20 @@ can answer now, `index` where no element is handed it, and what follows is not l
 says what it does not carry, as before. The walkers' answers over 26.1942's shapes hold it, in
 `test_small_shapes_read_alike.py`.
 
+### 26.1942 A number two structs down, where the second is handed an argument
+
+Status:  settled 2026-12-31
+
+`u8 a[m1.m0.nm0 + 1]`, an `at` or an argument reading it, where `m1` holds `s1(k = p) m0` and
+`nm0` stands behind what `k` sizes: situc ended in `UnknownName: 'm1.m0.nm0'` for C, C++, Rust
+and Python. A read through a view the reader makes was allowed an argument at its first step
+only (26.1863), though C++, Rust and Python make each view by the accessor above it, which hands
+the argument on. C goes down by the views' own functions and forgot the arguments after the
+first; each step now works them out over the view it stands in. 1.23 fails alike. Found by
+drawn schemas; three shapes in `test_small_shapes_read_alike.py`. The image carries no such
+read: a walker finds the arguments of a struct by where it sits, and of this struct's own
+members only (26.1874).
+
 ### 26.1941 C completed a call and never cut one short
 
 Status:  settled 2026-12-31
