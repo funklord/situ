@@ -291,6 +291,11 @@ def build_parser() -> argparse.ArgumentParser:
 		"import-proto", help="import a .proto as a description of its wire format")
 	proto_cmd.add_argument("proto", type=Path)
 	proto_cmd.add_argument("-o", "--out", type=Path, required=True)
+	proto_cmd.add_argument("-I", "--include", type=Path, action="append",
+	                       default=[], metavar="DIR",
+	                       help="where the files it imports are, as protoc's "
+	                            "`-I`; the file's own directory and protoc's "
+	                            "are looked in as well")
 	proto_cmd.add_argument("--accept-lossy", action="store_true",
 	                       help="take the schema anyway, with the fidelity "
 	                            "report as warnings")
@@ -1748,16 +1753,34 @@ def cmd_import_proto(args: argparse.Namespace) -> int:
 	"""
 	from situc import proto
 
-	text     = read_source(args.proto).text
-	imported = proto.read(text)
-	name     = args.proto.name
+	name  = args.proto.name
+	# As protoc looks: the directories named, then where the file is, then
+	# where protoc keeps the well-known types.
+	where = [*args.include, args.proto.parent, Path("/usr/local/include"),
+	         Path("/usr/include")]
 
-	if imported.lossy:
-		print(proto.report(imported, name), file=sys.stderr)
-		if not args.accept_lossy:
-			print(f"situc: refusing to write {args.out} from a lossy import",
-			      file=sys.stderr)
-			return 1
+	def find(wanted: str) -> str | None:
+		for directory in where:
+			held: Path = directory / wanted
+			if held.is_file():
+				return held.read_text(encoding = "utf-8", errors = "replace")
+		return None
+
+	try:
+		imported = proto.read(args.proto.read_text(encoding = "utf-8",
+		                                           errors = "replace"),
+		                      name, find)
+	except proto.ProtoError as exc:
+		print(f"situc: {exc}", file=sys.stderr)
+		return 1
+
+	said = proto.report(imported, name)
+	if said:
+		print(said, file=sys.stderr)
+	if imported.lossy and not args.accept_lossy:
+		print(f"situc: refusing to write {args.out} from a lossy import",
+		      file=sys.stderr)
+		return 1
 
 	if not imported.messages:
 		print(f"situc: {name} declares no messages", file=sys.stderr)

@@ -5586,31 +5586,38 @@ semantics.
 Translates mechanically:
 
 - `message` -> `struct` containing a `tlv` region
-- field numbers and types -> `known` entries with the correct wire type
-- `repeated` -> `duplicate_tags = allowed`
+- field numbers and types -> `known` entries with the wire type an encoder
+  writes, a message field with the struct its bytes are
+- `repeated` -> `type = T[]` and `duplicate_tags = allowed`; packed, by the
+  file's word or its syntax's, -> one length-delimited item
+- `map<K, V>` -> `repeated` entries of a struct of a key and a value, which is
+  protobuf's own definition of it
 - `enum` -> `enum` with `default = pass` (protobuf semantics) and a warning
-- nested messages -> nested `tlv` with `prefixed(pb_varint)` sizing
-- `oneof` -> `variant`, with a note that the "at most one set" invariant is a
+- nested types -> structs and enums spelled with what they are in,
+  `outer_inner`
+- `import` -> the files, found as protoc finds them (`-I`), and of what they
+  declare the types this file's messages reach
+- `extend` -> `known` entries of the message extended, where a file read
+  declares it
+- `oneof` -> its fields, with a note that the "at most one set" invariant is a
   semantic constraint the layout cannot enforce
 
-Does **not** translate, and must be reported rather than silently dropped:
+Does **not** translate, and is refused unless `--accept-lossy` is given,
+because the schema would leave bytes undescribed or guess at them:
 
-- `map<K,V>` -- unordered, non-canonical, and its entry encoding is an
-  implementation detail; emit an error with the recommendation to model it as
-  `repeated` entries explicitly
-- `Any`, `Struct`, `Value` and other reflection-dependent well-known types
-- proto3's absent-versus-zero indistinguishability for scalars, which is a
-  semantic property with no layout expression
-- service and RPC definitions, which are out of scope entirely
-- groups (wire types 3 and 4)
-- field-number-based evolution semantics; the generated schema is a snapshot of
-  one revision, and Section 19.1 versioning applies from then on
+- groups (wire types 3 and 4), and an edition's DELIMITED messages
+- a field of a type no file read declares, and an `import` nobody has
+
+Is said and refuses nothing, because no byte carries it: services and RPCs,
+proto3's absent scalar that reads as zero, the numbers `extensions` keeps for
+others (26.1953).
 
 **The importer must emit a fidelity report** listing every construct it could
 not represent, with the source location in the `.proto` and the reason. An
 importer that silently produces a plausible-looking schema is worse than no
 importer, because the user will trust it. Exit non-zero if anything in the
-not-translated list appears, unless `--accept-lossy` is given.
+not-translated list appears, unless `--accept-lossy` is given. A file that does
+not read is refused where it stops.
 
 Direction is one-way. There is no `.situ` to `.proto` export and there should
 never be one; Situ can express layouts protobuf cannot represent.
@@ -6095,7 +6102,7 @@ situc gen-dissector <schema>      Wireshark dissector in Lua [--out DIR]
 situc lsp                         language server over stdio (26.19)
 situc dump-ast <schema>           debugging aid, phase 1 deliverable
 situc gen-codec-tests <schema>    property tests from codec signatures
-situc import-proto <proto> -o <schema>   [--accept-lossy]
+situc import-proto <proto> -o <schema>   [-I <dir>] [--accept-lossy]
 situc import-svd <svd> -o <schema>       CMSIS-SVD registers (26.1266)
                                          [--accept-lossy]
 situc import-ksy <ksy> -o <schema>       Kaitai Struct (26.1320)
@@ -10896,6 +10903,37 @@ UPDATE announces routes is what its length leaves after two regions.
 Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
+
+### 26.1953 The `.proto` importer reads whole files
+
+Status:  settled 2026-12-31
+
+The holder's aim is protobuf's use case whole (section 2), and `import-proto` was as phase 6 left
+it. Of the 67 `.proto` files on this machine it took 9 as they are and 49 with `--accept-lossy`,
+and 9 it could not import at all: every proto3 file was a loss for being proto3; a `map` and an
+`Any` were refused; an `import` was not followed, so a field of an imported enum was described as a
+length-delimited message; two nested types of one name were one struct declared twice; and
+protobuf's own `type.proto` gave a schema that did not compile, having a field `fields`. Worse was
+what it did not say: a file was read a line at a time, so a field written over two lines was
+missing with no loss reported. 59 import as they are now, and the rest name an `import` that needs
+its `-I`, but for one that declares no message.
+
+The language is parsed whole now, proto2, proto3 and the editions, and 19.2 says what becomes of
+each construct. Three decisions in it:
+
+- **A loss is bytes; the rest is a note.** What refuses an import is what leaves bytes undescribed
+  or guessed at. That proto3 does not send a zero, or that a file declares a service, is said and
+  refuses nothing: a flag every proto3 file needs is a flag nobody reads the reasons for.
+- **A nested type carries its holder's name always**, not only where the short one is taken:
+  otherwise a second `Inner` added elsewhere renames the first.
+- **A message field's `type` is the struct**, where it was `u8`, so the dissector shows the message
+  in the message. `validate` still asks nothing of a value whose struct has no fixed size
+  (26.1167).
+
+Held to protoc: 60 of the 67 files, 531 messages of 1735 fields, have protoc's own descriptor's
+names, numbers, types and packing; the other seven protoc refuses as well without a directory.
+`test_every_field_is_what_protoc_says_it_is` keeps it, over a file of every construct and
+protobuf's own.
 
 ### 26.1952 A builder runs an arm's size backwards
 

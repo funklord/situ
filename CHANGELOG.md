@@ -26,6 +26,13 @@ of every file: regenerate when you take one.
   `length - n`. The builder is handed the arm and writes the length; a length no
   value states is refused. In C, C++, Rust and Python. (26.1952)
 
+- **`import-proto` reads whole files**: `import` is followed (`-I DIR`, as
+  protoc's), `map`, `extend`, packed fields and the editions are translated, and
+  a proto3 file needs no `--accept-lossy`. A field written over two lines was
+  left out and nothing said. **Names move**: a nested type is `outer_inner`, was
+  `inner`; a message field's `known` entry has `type = outer_inner`, was `u8`; a
+  repeated one `type = T[]`. A file that does not read is refused. (26.1953)
+
 ## Since 1.23
 
 - **Children behind each other in a sized arm are no nesting**: with `struct
