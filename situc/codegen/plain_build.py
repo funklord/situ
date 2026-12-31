@@ -107,9 +107,7 @@ def _serves(part: Part, parts: list[Part]) -> bool:
 		                 and one.placement is part.sizes), None)
 		if measured is not None and measured.role == INDEXED:
 			return part.solved is None	# the offsets' count (26.1195)
-		if part.role == SIZE and part.solved is None and not part.inner \
-				and any(one.role == SCALAR and one.placement is part.sizes
-				        for one in parts):
+		if part.width is not None and not part.inner:
 			return True		# an arm of one number: its width (26.1575)
 		if measured is None or measured.delimiter:
 			return False		# the delimiter is not the caller's to count

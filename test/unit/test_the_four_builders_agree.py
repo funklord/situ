@@ -978,3 +978,76 @@ def test_an_upper_case_minimal_number_is_written_in_upper_case(
 	said = four_say(schema, out, [], cases).splitlines()
 	assert [line.split()[-1] for line in said] == [
 		b"FF,".hex(), b"A,".hex()], said
+
+
+SIZED_ARMS = """target buffer;
+endian big;
+bit_order msb_first;
+varint_type uvar {
+	encoding = leb128;
+	max_bits = 32;
+}
+struct pair { u8 p; u16 q; }
+struct whole {
+	u8 kind; u8 length;
+	variant body[length] switch (kind) {
+		case 1: u16 number; case 2: pair both; case 3: u8 rest[remaining];
+		default: error;
+	}
+}
+struct units {
+	u8 kind; u8 length [min = 1];
+	variant body[length * 4 - 2] switch (kind) {
+		case 1: u16 number; case 2: u48 wide; case 3: u8 rest[remaining];
+		case 4: u32 never; default: error;
+	}
+}
+struct bits {
+	u8 kind; u4 spare; u4 words;
+	variant body[words] switch (kind) {
+		case 1: u16 number; case 2: pair both; case 3: u8 rest[remaining];
+		default: error;
+	}
+}
+struct bit_units {
+	u8 kind; u4 spare; u4 words;
+	variant body[words * 2 + 2] switch (kind) {
+		case 1: u16 number; case 3: u8 rest[remaining]; default: error;
+	}
+}
+struct varied {
+	u8 kind; uvar length;
+	variant body[length] switch (kind) {
+		case 1: u16 number; case 3: u8 rest[remaining]; default: error;
+	}
+}
+"""
+
+
+@pytest.mark.skipif(not fourway.COMPLETE, reason="needs gcc, g++ and rustc")
+def test_a_sized_arm_is_written_with_the_size_that_states_it(
+		tmp_path: Path) -> None:
+	"""A variant's size runs backwards from the arm, whatever the field that
+	states it (26.1952). An arm of one number has no length to compute from:
+	C read a `number_len` nothing declared where the field was bits."""
+	schema = tmp_path / "sized_arms.situ"
+	schema.write_text(SIZED_ARMS, encoding="ascii")
+	parsed   = load_schema(schema)
+	parsed, resolved = described(parsed, resolve(parsed, solve(parsed)))
+	units    = plain_build.units(resolved, plain_build.shape(parsed, resolved))
+	names    = {f"{unit.struct.name}.{unit.suffix}" for unit in units
+	            if unit.suffix}
+	assert names == {
+		"whole.number", "whole.both", "whole.rest",
+		"units.number", "units.wide", "units.rest",
+		"bits.number", "bits.both", "bits.rest",
+		"bit_units.number", "bit_units.rest",
+		"varied.number", "varied.rest"}, sorted(names)
+	out = tmp_path / "out"
+	out.mkdir()
+	said = set(four_say(schema, out, units, []).splitlines())
+	# The size beside the kind: 2, (2 + 2) / 4, 2 in four bits, (2 - 2) / 2,
+	# and three bytes that no `words * 2 + 2` is.
+	assert {"whole.number 01021415", "units.number 01011415",
+	        "bits.number 01621516", "bit_units.number 01601516",
+	        "bit_units.rest refused", "varied.number 01021415"} <= said, said

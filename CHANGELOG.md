@@ -21,6 +21,11 @@ of every file: regenerate when you take one.
   by C whatever its version, where it is an element or a member; C++, Rust and
   Python took one of version 2, for whose `late` there is no room. (26.1950)
 
+- **A builder for a variant whose size is arithmetic over one field**: `variant
+  body[length * 8 - 2] switch (type)`, an ICMPv6 option, and JPEG's and BGP's
+  `length - n`. The builder is handed the arm and writes the length; a length no
+  value states is refused. In C, C++, Rust and Python. (26.1952)
+
 ## Since 1.23
 
 - **Children behind each other in a sized arm are no nesting**: with `struct

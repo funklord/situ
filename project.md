@@ -10897,6 +10897,22 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1952 A builder runs an arm's size backwards
+
+Status:  settled 2026-12-31
+
+`variant body[length * 8 - 2] switch (type)`, an ICMPv6 option, had no builder in any language:
+an arm's size was computed only where one field is the size (26.1040), though a run's was run
+backwards through arithmetic since 26.610's `invariant.invertible`. The arm goes the same way now,
+and with it JPEG's marker segments, `length - 2`, and BGP's message, `length - 19`: 18 arms in the
+corpus. A size of two fields still has none.
+
+An arm that is one number has no length to compute from, so what the field holds is a constant
+of the schema, and an arm no value of the field can state has no builder and the message says so.
+26.1575 had that for a field of whole bytes; for one of bits, or a varint, C's builder read an
+`a_len` nothing declared and did not compile, and the other three declined. `_widths_stated`
+settles all of them in the plan, where the four read it.
+
 ### 26.1951 C hands a member what it takes and no more
 
 Status:  settled 2026-12-31
@@ -14575,8 +14591,9 @@ variant, and no check**, the arm being no member a reader can name. A
 nested struct in an arm keeps its own members' identity, as any nested
 struct does. Both walkers follow it now. Generated C's `check` still has
 an id per arm -- public constants a consumer may compare against -- and
-moving them is its own change, left with this rule's owner; the
-comparison 26.383 carved out holds it out as before.
+keeps them: a rename breaks whoever compares, and an arm's id says more
+than the variant's (settled 2026-12-31, the holder leaving it to the
+project). The comparison 26.383 carved out holds it out as before.
 
 Beside it, gitidx's `names` under a count of 0x08000000: a counted run
 past the frame is `fits_frame` in both walkers below 2^29 elements, and

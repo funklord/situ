@@ -867,8 +867,8 @@ def _write(struct: ResolvedStruct, part: Part, parts: list[Part]
 		                else f"{local}.to_bits()")]
 	if part.role == SIZE:
 		measured = next(one for one in parts if one.placement is part.sizes)
-		if measured.role == SCALAR:
-			return _size(part, str(measured.bytes))	# its width (26.1575)
+		if part.width is not None:
+			return _size(part, str(part.width))	# its width (26.1575)
 		if measured.role == INDEXED:
 			return _size(part, f"{_composed(measured.local)}_offsets.len()")
 		if part.inner:

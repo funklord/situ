@@ -92,18 +92,40 @@ def test_a_negative_size_is_refused(tmp_path: Path) -> None:
 		analyse(path)
 
 
-def test_a_builder_computes_the_size_only_from_a_field(tmp_path: Path) -> None:
-	"""MQTT's size is a field and its builders compute it from the arm; an
-	arithmetic size has no one field to write, and the builder says so."""
-	path = tmp_path / "twice.situ"
+def _built(tmp_path: Path, size: str, target: str) -> str:
+	path = tmp_path / "sized.situ"
 	path.write_text("struct one { u8 n; }\n"
-	                "struct m { u8 k; u8 len; variant v[len * 2] switch (k) {"
-	                " case 1: one a; default: error; } }\n",
-	                encoding = "ascii")
+	                f"struct m {{ u8 k; u8 len [min = 1]; variant v[{size}] switch (k) {{"
+	                " case 1: one a; case 2: u8 b[remaining]; default: error;"
+	                " } }\n", encoding = "ascii")
 	done = subprocess.run([sys.executable, "-m", "situc", "build", str(path),
-	                       "--target", "c", "--layer", "edit", "--out",
+	                       "--target", target, "--layer", "edit", "--out",
 	                       str(tmp_path)], capture_output = True, text = True,
 	                      cwd = ROOT)
 	assert done.returncode == 0, done.stderr
+	return done.stderr
+
+
+def test_a_builder_runs_the_size_backwards(tmp_path: Path) -> None:
+	"""An ICMPv6 option's body is `length * 8 - 2` bytes: the builder is
+	handed the arm and `length` is the one value that states it, or there
+	is none and it refuses (26.1952)."""
+	for target in ("c", "cpp", "rust", "python"):
+		assert "no builder" not in _built(tmp_path, "len * 4 - 2", target)
+	code = ("import sys; sys.path[:0] = [sys.argv[1], sys.argv[2]]\n"
+	        "import sized_build as made\n"
+	        "room = bytearray(99)\n"
+	        "print(room[:made.build_m_b(room, b'abcdef')].hex())\n"
+	        "try: made.build_m_b(room, b'abcde')\n"
+	        "except Exception as said: print(type(said).__name__)\n")
+	done = subprocess.run([sys.executable, "-c", code, str(tmp_path),
+	                       str(ROOT / "runtime" / "python")],
+	                      capture_output = True, text = True)
+	assert done.stdout.split() == ["0202616263646566", "ConstraintError"], \
+	       done.stdout + done.stderr
+
+
+def test_a_size_of_two_fields_is_no_builders_to_compute(tmp_path: Path
+		) -> None:
 	assert "`v` states its size, which is the arm's length and computed " \
-	       "only" in done.stderr, done.stderr
+	       "only" in _built(tmp_path, "len * k", "c")

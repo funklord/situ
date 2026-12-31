@@ -216,6 +216,9 @@ class Part:
 		self.declared: ast.VarintDecl | None = None
 					# a varint's own declaration, which
 					# says its encoding and its limits
+		#: What a size field holds for an arm that is one number, whose
+		#: width no caller hands over (26.1575, 26.1952).
+		self.width: int | None = None
 		self.length = ""		# where a run's length comes from,
 					# where it is not the caller's `_len`
 		#: The same as facts, for the other three to spell: the struct
@@ -407,6 +410,38 @@ def _settled(parts: list["Part"], placement: Placement,
 		if part.placement is placement:
 			return part.local
 	return _local(struct, placement)
+
+
+def _widths_stated(struct: ResolvedStruct, parts: list["Part"]) -> str:
+	"""Settle what a size field holds for an arm that is one number.
+
+	The arm's width is the schema's and the caller hands over a value, so
+	there is no `_len` to compute from: the field holds one number, known
+	here, and where its arithmetic states no such width no message has the
+	arm. Returns that refusal, or nothing.
+	"""
+	numbers = {part.placement.path: part for part in parts
+	           if part.role == SCALAR}
+	for part in parts:
+		arm = numbers.get(part.sizes.path) if part.sizes is not None else None
+		if arm is None:
+			continue
+		value, left = arm.placement.size_bits // BITS_PER_BYTE, 0
+		if part.solved is not None:
+			value, left = divmod(value - part.solved.offset, part.solved.scale)
+		bits = part.value if part.role == VARINT else \
+			part.placement.scalar.bits if part.placement.scalar else 0
+		if left or value < 0 or value >> bits:
+			return f"`{_local(struct, part.placement)}` can state no size " \
+			       f"of {arm.placement.size_bits // BITS_PER_BYTE} bytes, " \
+			       f"which `{_local(struct, arm.placement)}` is"
+		part.solved = None
+		if part.role == SIZE:
+			part.width = value
+		else:
+			# Bits, or a varint: written as one the arm decides.
+			part.stated, part.sizes = value, None
+	return ""
 
 
 def _length_of(part: "Part") -> str:
@@ -1849,6 +1884,7 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 	# the member that comes later.
 	by_name = {held.name: held for held in members}
 	measures: dict[str, Placement] = {}
+	solved: dict[str, invariant.Linear] = {}
 	twins: dict[str, Placement] = {}
 	for held in members:
 		# A VARIANT THAT STATES ITS SIZE (26.1040) is measured by the arm
@@ -1860,8 +1896,22 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 			written_arm = (_arm_placement(struct, str(arm.member))
 			          if isinstance(arm, Arm) and arm.member is not None
 			          else None)
+			inside = (written_arm is not None
+			          and written_arm.path.startswith(f"{held.path}."))
+			inverse = (invariant.invertible(held.size_ast)
+			           if held.size_ast is not None and not held.sized_by
+			           else None)
+			if written_arm is not None and inside and inverse is not None \
+					and inverse.path in by_name \
+					and not by_name[inverse.path].parameter \
+					and inverse.path not in measures:
+				# Stated by arithmetic: an ICMPv6 option's `length * 8 - 2`
+				# is run backwards, as a run's size is (26.1952).
+				measures[inverse.path] = written_arm
+				solved[inverse.path]   = inverse
+				continue
 			if written_arm is None or held.sized_by not in by_name \
-					or not written_arm.path.startswith(f"{held.path}."):
+					or not inside:
 				return [], f"`{held.name}` states its size, which is the " \
 				           "arm's length and computed only where one arm " \
 				           "is written and a field states it"
@@ -1924,7 +1974,6 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 	# expression alone, which cannot see that the field is a struct
 	# argument or already measures something -- and answered "does not
 	# determine `block`" about an expression that determines it exactly.
-	solved: dict[str, invariant.Linear] = {}
 	accounted: dict[str, invariant.Linear] = {}
 	declined: dict[str, str] = {}
 	# How long a run is where a struct ARGUMENT says so, as C. The
@@ -2879,6 +2928,10 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 		return [], f"`{traverse.local_name(struct, held)}` has no stated " \
 		           "length, so nothing says when the writer should stop"
 
+	why = _widths_stated(struct, parts)
+	if why:
+		return [], why
+
 	# One more pass for the same reason, over names that are legal C and
 	# still cannot stand where they are: the writer's own locals, and each
 	# other -- a `value` span emits a `value_len`, which a member of that
@@ -3708,8 +3761,10 @@ def _invert(part: Part, run: str, local: str, limit: int) -> list[str]:
 	assert part.sizes is not None
 	many = f"{run}_count" if _counts_elements(part.sizes) else f"{run}_len"
 	return [
-		f"\t/* {local}: what `{part.sizes.size_expr}` must hold for "
-		f"`{run}`",
+		# An arm's size is its variant's to state, and no part of the arm.
+		f"\t/* {local}: what "
+		+ (f"`{part.sizes.size_expr}`" if part.sizes.size_expr
+		   else "the variant's size") + f" must hold for `{run}`",
 		f"\t * to be {many} "
 		f"{'element(s)' if many.endswith('_count') else 'bytes'}. */",
 		f"\t{SOLVED} = (int64_t){many}{shift};",
@@ -4173,17 +4228,15 @@ def _written(struct: ResolvedStruct, writing: list[Part], parts: list[Part],
 				"",
 			]
 		elif part.role == SIZE and part.sizes is not None \
-				and any(one.placement is part.sizes and one.role == SCALAR
-				        for one in parts):
+				and part.width is not None:
 			# A variant's arm that is one number, sized by the field: its
 			# width, which no caller hands over. DHCP's lease time is four
 			# bytes, and the builder read a `_count` and a `_len` that no
 			# parameter declared (26.1575).
-			width = part.sizes.size_bits // BITS_PER_BYTE
 			lines += [
 				f"\t/* {local}: the width of `{part.sizes.name}`, one "
 				f"`{part.sizes.type_name}`. */",
-				*_value(part, f"{width}u", local),
+				*_value(part, f"{part.width}u", local),
 				"",
 			]
 		elif part.role == SIZE and part.sizes is not None \

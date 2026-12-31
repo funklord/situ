@@ -258,8 +258,8 @@ def test_every_claim_in_the_table_is_one_the_builder_emits() -> None:
 		# (26.1189); one with members after it is the population, and
 		# no schema here has one.
 		"is a TLV region",
-		# A sized variant whose size is arithmetic: MQTT's is a field and is
-		# computed, so 26.1040's test reaches the refusal inline.
+		# A sized variant whose size is not one field's to state: the
+		# corpus has some, and 26.1952's test reaches it inline.
 		"states its size, which is the arm's length and computed only",
 		# 26.1021's test reaches it inline: several delimiters and an
 		# escape, which no corpus schema has.
