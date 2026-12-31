@@ -10975,6 +10975,21 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1992 A rule walks a run that ends at a delimiter
+
+Status:  settled 2027-01-01
+
+XZ's blocks follow each other until the byte that begins the index, and the index says how many there
+were: `when stream.listed.count != count(stream.blocks)`. A rule walked a counted run and a `while` run and
+refused this one, *count it, or end it by a condition*, which a format that is as it is cannot.
+
+- **Nothing was missing but the permission.** A rule's walk goes by the run's own count, and a delimited run has
+  had one in every reader since it had a cursor. Every kind of rule is asked of it: `any`, `all`, over neighbours,
+  `count`, `sum`, an element by its number, and `unique` where a `max` bounds the pairs.
+- **What `| end` and `before` accept stands** (26.1702): a run the frame cuts inside an element ended in front of
+  it, and a rule is asked of the elements that are there.
+- Held to a model written from the schema, in six readers, PicoLisp and the dissector.
+
 ### 26.1991 A tag covers a run, not what its elements hold
 
 Status:  settled 2027-01-01

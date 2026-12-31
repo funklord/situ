@@ -4039,10 +4039,7 @@ def rule_run_fault(structs: dict[str, ResolvedStruct],
 	element = structs.get(placement.type_name or "")
 	if element is None:
 		return "its elements are not structs"
-	if placement.delimiters:
-		return ("a run a terminator ends is not walked by a rule yet: "
-		        "count it, or end it by a condition")
-	if not is_struct_run(structs, placement):
+	if not placement.delimiters and not is_struct_run(structs, placement):
 		return "it is not a run"
 	if element.layout.is_fixed_size:
 		return None

@@ -1267,7 +1267,8 @@ when any(r in permit.rules: r.kind == none) && count(permit.rules) > 1
 	refuse none_alone "`none` stands alone";
 ```
 
-`any`, `all`, `count(r in run: pred)` and `count(run)`, the run walked once;
+`any`, `all`, `count(r in run: pred)` and `count(run)`, the run walked once
+however it ends -- by a count, a `while` or a delimiter;
 `unique(r in run: r.name)` says no two elements share a key, over a run
 whose size bounds how many pairs that is.
 A rule's body reads its element's members and constants, and a number of

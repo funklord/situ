@@ -5937,7 +5937,7 @@ def _check_arguments(schema: ast.Schema, struct: ast.StructDecl,
 
 def _counts_a_rule_run(schema: ast.Schema, arg: ast.Expr) -> bool:
 	"""Whether `count(arg)` names a run a `when` can count: one a rule
-	walks (26.1170), a counted or `while` run of structs, or a run of
+	walks (26.1170), however its structs end (26.1992), or a run of
 	bytes, whose count is its bytes with no terminator among them
 	(26.1171) -- a member of the struct the path starts at. Anything else
 	has no reader counting it, as before."""
@@ -5958,8 +5958,8 @@ def _counts_a_rule_run(schema: ast.Schema, arg: ast.Expr) -> bool:
 			and (member.array is not None or member.until is not None):
 		return True
 	return member.type_ref.name in decls \
-		and member.until is None \
-		and (member.array is not None or member.repeat is not None)
+		and (member.array is not None or member.repeat is not None
+		     or member.until is not None)
 
 
 def check_when_calls(schema: ast.Schema) -> None:

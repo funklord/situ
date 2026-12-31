@@ -50,6 +50,8 @@ of every file: regenerate when you take one.
 - **Builders in C++, Rust and Python take a number whose digits an expression
   counts**, `decimal u32 v[n - 1]`; in Rust and C++ it did not compile, and in
   Python the build raised. (26.1984)
+- **A rule walks a run that ends at a delimiter**: `count(s.blocks)`,
+  `any(...)` and the rest over `block blocks[] before "\x00"`. (26.1992)
 - **A checksum over a run of structs with `minimal` numbers compiles** in C++
   and Rust, and is checked in Python. (26.1991)
 - **A run whose elements an argument sizes is not walked one by one**: CFF's
