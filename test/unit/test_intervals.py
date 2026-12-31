@@ -181,12 +181,13 @@ def test_a_dividend_with_no_known_lower_bound_is_refused() -> None:
 	one whose lower bound is negative, and only the second was exercised.
 	Dropping `not left.lo_known` left every test here green."""
 	with pytest.raises(SituError) as caught:
-		# `_and_interval` widens to unknown for a possibly-negative operand,
-		# which is sound and deliberately imprecise -- and is the only way to
-		# reach a dividend whose lower bound is not merely negative but
-		# absent.
-		interval("(n & -1) / 3", "\tu16 n;\n")
+		# `|` widens to unknown for a possibly-negative operand, which is
+		# sound and deliberately imprecise: a dividend whose lower bound is
+		# not merely negative but absent. `&` does only where both may be,
+		# since one that may not bounds it (26.1982).
+		interval("(n | -1) / 3", "\tu16 n;\n")
 	assert "truncate toward zero" in caught.value.diagnostic.render()
+	assert interval("(n & -1) / 3", "\tu16 n;\n") == Interval(0, 21845)
 
 
 def test_a_bounded_dividend_is_accepted() -> None:
