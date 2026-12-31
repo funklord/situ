@@ -37,6 +37,8 @@ of every file: regenerate when you take one.
 - The dissector asks a rule over a run whose elements are handed an argument by
   that argument; it measured them by the preferences, and flagged messages the
   readers take. (26.1897)
+- `situc import-ksy` carries `_index` over in what a repeated member's type is
+  handed and in its `size`: Ogg's pages are read whole. (26.1897)
 - A size, a count, a placement or an argument reads a member of an earlier
   variant's arm: `u8 body[opt.len]` behind `variant opt switch (flags & 1) {
   case 1: u16 len; ... }`. It is 0 where that arm is not the one chosen. An

@@ -858,6 +858,8 @@ class _Expr:
 			return self.scope.param((token[1:], tuple(up)))
 		if token == "_sizeof" and self._peek() not in (".", "["):
 			return f"size({self.scope.kind.name})"
+		if token == "_index":
+			return self.scope.index()
 		if token.startswith("_") and token != "_":
 			raise _Loss(f"`{token}`")
 		parts: list[str] = []
@@ -936,6 +938,11 @@ class _Expr:
 _INTEGER = re.compile(r"([us])([1248])(le|be)?$")
 _FLOAT_TYPE = re.compile(r"f([48])(le|be)?$")
 _BITS = re.compile(r"b([1-9][0-9]*)(le|be)?$")
+
+#: What a run's arguments call the number of the element handed them, and
+#: an expression that reads Kaitai's `_index`, which is the same.
+INDEX = "index"
+_INDEXED = re.compile(r"(?<![\w.])_index\b")
 
 #: Keys that say nothing about the bytes, or nothing situ keeps.
 _IGNORED = frozenset({
@@ -1113,6 +1120,26 @@ class _Scope:
 		"""The runs an element may be read of here, and the struct each is
 		of, None of numbers."""
 		return self.importer.state.runs if self.elements else {}
+
+	def named_index(self) -> bool:
+		"""Whether this struct has a member called `index`, which the name
+		then means."""
+		named = [*(self.kind.spec.get("seq") or []),
+		         *(self.kind.spec.get("params") or [])]
+		names = {str(one.get("id")) for one in named if isinstance(one, dict)} \
+			| {str(raw) for raw in (self.kind.spec.get("instances") or {})}
+		return INDEX in {_name(raw) for raw in names} \
+			| set(self.importer.state.params.values())
+
+	def index(self) -> str:
+		"""Kaitai's `_index`, the number of the element being read, which
+		situ says in what a run hands its elements and there alone
+		(26.1897)."""
+		if not (self.elements and self.importer.state.repeated):
+			raise _Loss("`_index` outside what a run hands its elements")
+		if self.named_index():
+			raise _Loss("`_index` beside a member called `index`")
+		return INDEX
 
 	@staticmethod
 	def reads_signed(kind: _Type, raw: str) -> bool:
@@ -1303,6 +1330,9 @@ class _State:
 	params: dict[_Want, str] = field(default_factory=dict)
 	#: Names whose value may be negative, situ-spelled.
 	signed: set[str] = field(default_factory=set)
+	#: Whether what is being written is handed to each element of a run,
+	#: where `_index` is a number.
+	repeated: bool = False
 	#: A bit field read through the struct its run was gathered into.
 	alias: dict[str, str] = field(default_factory=dict)
 
@@ -2196,6 +2226,12 @@ class _Importer:
 		except _Loss:
 			self.state.checks.append((self.member_at[1], attr))
 			attrs = []
+		if "size" in attr and "repeat" in attr \
+				and kind not in (None, "str", "strz") \
+				and _INDEXED.search(str(attr["size"])):
+			# Its size is one of the numbers a table holds: the element
+			# is a struct handed that number (26.1897).
+			raise _Loss("a run of members sized by `_index`", "frame")
 		if isinstance(kind, dict):
 			if "repeat" in attr:
 				raise _Loss("a run of a `switch-on`", "element")
@@ -2247,8 +2283,12 @@ class _Importer:
 			return [f"{situ} {name}{count}{tail};"], bits
 		if attrs:
 			self.state.checks.append((self.member_at[1], attr))
-		target, used = self.use(kind, scope,
-		                        "size" in attr or bool(attr.get("size-eos")))
+		self.state.repeated = "repeat" in attr
+		try:
+			target, used = self.use(
+				kind, scope, "size" in attr or bool(attr.get("size-eos")))
+		finally:
+			self.state.repeated = False
 		if target.name in self.incomplete and "size" not in attr:
 			raise _Loss(f"`{target.name}` is cut short, so where it ends is "
 			            "not known")
@@ -2429,7 +2469,11 @@ class _Importer:
 		if "contents" in one:
 			body = [f"\t{self._magic(one)}"]
 		elif "size" in one and not isinstance(one["size"], int):
-			size = self._size(one["size"], scope)
+			self.state.repeated = True
+			try:
+				size = self._size(one["size"], scope)
+			finally:
+				self.state.repeated = False
 			self._trimmed(one, scope)
 			handed = f"(n_bytes = {size})"
 			body = ["\tparameter u64 n_bytes [stream];",
@@ -2980,7 +3024,7 @@ class _Importer:
 		"""Refuse `value` where it reads something that is not an integer:
 		a float, bytes, a struct."""
 		state = self.state
-		called = {"size", "max", "min"}
+		called = {"size", "max", "min"} | ({INDEX} if state.repeated else set())
 		value, read = _without_elements(value)
 		text = re.sub(r"size\([a-z_][a-z0-9_]*\)", "0", value)
 		for name in re.findall(r"[a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*)*",
@@ -3419,6 +3463,15 @@ class _Importer:
 			               if one.name == element), None)
 			for one in re.split(r",\s*(?![^()]*\))", args):
 				param, value = (part.strip() for part in one.split("=", 1))
+				read = set(re.findall(r"[a-z_]\w*", value))
+				if INDEX in read and not _Scope(self, kind).named_index():
+					# The number of an element is known where the run is,
+					# in the wrapper, and what it picks is not.
+					if read != {INDEX}:
+						raise _Loss("`pos` on a run whose elements are handed "
+						            "what `_index` picks")
+					forwarded.append(f"{param} = {value}")
+					continue
 				want = next((held for held in self.wants.get(
 				                 target.name if target else "", [])
 				             if self.param_name(held) == param), None)
@@ -3714,13 +3767,22 @@ def _outline(spec: dict[str, Any], key: tuple[str, ...], raw: str,
 		inner["type"] = dict(attr["type"], **{"switch-on": param})
 	elif remedy == "frame":
 		argument, inner["size"] = str(attr["size"]), param
+	repeated = "repeat" in attr and "repeat" in outside
 	if any(re.search(r"[\"']|\b_io\b", text) for text in _texts(inner)) \
-			or re.search(r"[\"'_]index\b", argument) \
+			or not repeated and _INDEXED.search(argument) \
 			or raw == param:
 		return
 	if remedy in ("element", "frame") and re.search(
 			r"(?<!\w)_(?!\w)", str(attr.get("repeat-until", ""))):
 		return		# it asks the element, which is now one level down
+	handed = [(param, argument, "s8" if remedy == "switch" else "u8")] \
+		if param else []
+	if repeated and any(_INDEXED.search(text) for text in _texts(inner)):
+		# The element's number is the run's to know (26.1897).
+		inner = _rewritten(inner, {"_index"}, "nth")
+		if "nth_index" in siblings:
+			return
+		handed.append(("nth_index", "_index", "u8"))
 	held = _rewritten(inner, siblings - {param, raw}, "_parent.",
 	                  deeper=not kind.get("-situ-through"))
 	types = kind.setdefault("types", {})
@@ -3731,12 +3793,14 @@ def _outline(spec: dict[str, Any], key: tuple[str, ...], raw: str,
 	types[name] = {
 		"seq": [held] if where == "seq" else [],
 		"instances": {raw: held} if where == "instances" else {},
-		"params": [{"id": param, "type": "s8" if remedy == "switch"
-		            else "u8", "-situ-held": remedy}] if param else [],
+		"params": [{"id": id_, "type": type_, "-situ-held":
+		            remedy if id_ == param else "index"}
+		           for id_, _, type_ in handed],
 		"-situ-through": True}
 	outer = {name_: value for name_, value in attr.items()
 	         if name_ in outside or name_ in ("id", "doc", "-situ-tried")}
-	outer["type"] = f"{name}({argument})" if param else name
+	outer["type"] = (f"{name}({', '.join(value for _, value, _ in handed)})"
+	                 if handed else name)
 	outer["-situ-outlined"] = remedy
 	if where == "instances":
 		outer["pos"] = 0

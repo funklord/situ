@@ -11420,6 +11420,15 @@ and theirs are the only dissectors of the corpus that change.
 says that it does: the getter needs the argument, was called without it, and
 the rule compared NIL.
 
+**`import-ksy` says `_index` where Kaitai hands it**: in what a repeated
+member's type is handed, and in its `size`, where the element becomes a struct
+that is handed the number. What a repeated member reads of the element before
+(gguf, minix, the varints) stays a loss by name. 14 of the 195 specs were
+stopped at it. Ogg is now carried over whole, a Dune 2 archive's files and
+nt_mdt's blocks are read, and none reads less; the others stop at the next
+thing: a struct that is itself cut short, a parameter of one byte handed a
+number that may not fit, an element of nothing in a run that has no count.
+
 ### 26.1896 A size and a place read a member of a variant's arm {#arm-in-a-size}
 
 Status:  settled 2026-12-31

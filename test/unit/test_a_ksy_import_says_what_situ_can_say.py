@@ -294,6 +294,52 @@ CASES: list[tuple[str, str, str, tuple[str, ...]]] = [
 	 "types:\n  row: {seq: [{id: n, type: u1}, {id: b, size: n}]}\n",
 	 "top  one  01 01 aa\n\tn = 1\n",
 	 ("situ refuses it: `rows[0].n` reads an element of `rows`",)),
+	# -- what `_index` picks (26.1897) ---------------------------------------
+	("bytes of a size a table gives each", HEAD + "  - {id: n, type: u1}\n"
+	 "  - {id: lens, type: u1, repeat: expr, repeat-expr: n}\n"
+	 "  - {id: x, size: 'lens[_index]', repeat: expr, repeat-expr: n}\n"
+	 "  - {id: z, type: u1}\n",
+	 "top  one  03 02 00 03 a1 a2 c1 c2 c3 07\n\tz = 7\n",
+	 ("reads element `index` of `lens`, 0 where there is none",)),
+	("a struct of a size a table gives each", HEAD + "  - {id: n, type: u1}\n"
+	 "  - {id: lens, type: u1, repeat: expr, repeat-expr: n}\n"
+	 "  - {id: x, type: one, size: 'lens[_index]', repeat: expr,"
+	 " repeat-expr: n}\n  - {id: z, type: u1}\n"
+	 "types:\n  one: {seq: [{id: a, type: u1}]}\n",
+	 "top  one  03 02 01 03 a1 a2 b1 c1 c2 c3 07\n\tz = 7\n",
+	 ("reads element `index` of `lens`, 0 where there is none",)),
+	("a struct handed its number and an entry", HEAD + "  - {id: n, type: u1}\n"
+	 "  - {id: lens, type: u1, repeat: expr, repeat-expr: n}\n"
+	 "  - {id: x, type: 'one(_index, lens[_index])', repeat: expr,"
+	 " repeat-expr: n}\n  - {id: z, type: u1}\n"
+	 "types:\n  one:\n    params: [{id: k, type: u1}, {id: l, type: u1}]\n"
+	 "    seq: [{id: a, size: l}, {id: b, size: k}]\n",
+	 "top  one  03 02 00 01 a1 a2 b2 c1 c2 c3 07\n\tz = 7\n",
+	 ("reads element `index` of `lens`, 0 where there is none",)),
+	("a run placed by a number, each handed its own", HEAD
+	 + "  - {id: at_, type: u1}\n  - {id: z, type: u1}\ninstances:\n"
+	 "  x: {pos: at_, type: 'one(_index)', repeat: expr, repeat-expr: 3}\n"
+	 "types:\n  one:\n    params: [{id: k, type: u1}]\n"
+	 "    seq: [{id: a, type: u1}, {id: b, size: k}]\n",
+	 "top  one  02 07 01 02 b1 03 c1 c2\n\tz = 7\n", ()),
+	("a size of what was read of the run itself", HEAD
+	 + "  - {id: n, type: u1}\n  - {id: x, type: 'one(x[_index - 1].a)',"
+	 " repeat: expr, repeat-expr: n}\n"
+	 "types:\n  one:\n    params: [{id: k, type: u1}]\n"
+	 "    seq: [{id: a, type: u1}, {id: b, size: k}]\n",
+	 "top  one  03\n\tn = 3\n",
+	 ("`x` is not read before here; the struct is cut short here",)),
+	("a member called index", HEAD + "  - {id: n, type: u1}\n"
+	 "  - {id: index, type: u1}\n  - {id: x, type: 'one(_index)',"
+	 " repeat: expr, repeat-expr: n}\n"
+	 "types:\n  one:\n    params: [{id: k, type: u1}]\n"
+	 "    seq: [{id: a, type: u1}, {id: b, size: k}]\n",
+	 "top  one  03 02\n\tn = 3\n",
+	 ("`_index` beside a member called `index`",)),
+	("a number for each up to the end, which has an end", HEAD
+	 + "  - {id: n, type: u1}\n  - {id: x, size: '_index', repeat: eos}\n",
+	 "top  one  03\n\tn = 3\n",
+	 ("an element of it may have none",)),
 ]
 
 
