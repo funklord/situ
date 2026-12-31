@@ -10975,6 +10975,21 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1993 A vector states what an element of a run holds
+
+Status:  settled 2027-01-01
+
+XZ's vectors could say an index has one record and not what the record says, nor what a block's header is: an
+expectation named a member of the message or of a struct in it, and `blocks[0].head.size = 4` was *malformed*.
+
+- **An element is a step of a path**, counted from 0, wherever a reader hands one out by its number: a run of
+  structs however it ends, in the message, in a struct it holds, in another run's element or in a struct placed
+  by `at`; and a run of numbers of two bytes or more, whose element is the value itself. A run of bytes is stated
+  whole, as it was.
+- **An arm's own run is not one**, since no reader numbers its elements: the path is refused as naming no field.
+- `situc verify` and all five suites compare it. C's leaves out a struct taking an argument, as it does for any
+  member of one, and PicoLisp's a later version's run too, which its header counts.
+
 ### 26.1992 A rule walks a run that ends at a delimiter
 
 Status:  settled 2027-01-01

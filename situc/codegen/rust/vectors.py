@@ -35,8 +35,9 @@ from situc.codegen import (byte_run, comparable, enum_constants,
                            refuse_only_arguments, refuse_parameters,
                            tally)
 from situc.codegen.c.names import c_name
-from situc.codegen.c.vectors import (Case, _check, _symbol, an_arm, is_placed,
-                                     placed_leaf, vector_steps, written)
+from situc.codegen.c.vectors import (Case, _check, _symbol, an_arm,
+                                     element_step, is_placed, placed_leaf,
+                                     vector_steps, written)
 from situc.codegen.rust.emit import (_ident, _pascal, _pascal_part, clippy_allowed,
                                      schema_module)
 from situc.resolve import ResolvedSchema
@@ -340,6 +341,7 @@ def _expectations(basename: str, resolved: ResolvedSchema, enums: set[str],
 		found = written(resolved, f"{case.struct}.{path}")
 		if found is not None and (found.placement.varint is not None
 		                          or found.placement.radix is not None
+		                          or path.endswith("]")
 		                          or an_arm(resolved, case.struct, path)):
 			right = f"Ok({right})"
 
@@ -375,13 +377,18 @@ def _reach(resolved: ResolvedSchema, path: str, case: Case,
 	a bounds check per level is what section 12.3 asks for -- and "`one`
 	failed" would not say which level.
 	"""
+	def asked(step: str, suffix: str = "") -> str:
+		name, index = element_step(step)
+		return (f"{_ident(c_name(name) + suffix)}"
+		        f"({'' if index is None else index})")
+
 	parts = vector_steps(resolved, case.struct, path)
 	reached = "view"
 	struct  = case.struct
 	for step in parts[:-1]:
 		call = (f"{_ident(c_name(step) + '_view')}(&BYTES)"
 		        if is_placed(resolved, struct, step)
-		        else f"{_ident(c_name(step))}()")
+		        else asked(step))
 		reached += (f".{call}"
 		            f".expect(\"`{case.struct}.{step}` must be reachable\")")
 		found  = written(resolved, f"{struct}.{step}")
@@ -389,4 +396,4 @@ def _reach(resolved: ResolvedSchema, path: str, case: Case,
 	if placed_leaf(resolved, case.struct, path):
 		# Its bytes and its number are handed the message (26.1850).
 		return f"{reached}.{_ident(c_name(parts[-1]) + suffix)}(&BYTES)"
-	return f"{reached}.{_ident(c_name(parts[-1]) + suffix)}()"
+	return f"{reached}.{asked(parts[-1], suffix)}"

@@ -2706,6 +2706,9 @@ pseudo-headers), and the one file that is situ's own output, `packet`'s, says
 so in its first paragraph: a vector that agrees only with its own compiler has
 demonstrated nothing and is not counted as though it had. Vectors from
 outside have disagreed with a schema on arrival, which is what they are for.
+Under its bytes a vector states what is in them, a field to a line: `length =
+1500`, `head.flags.check = 4`, and of an element of a run
+`records[0].size = 44`.
 
 ## Licence
 

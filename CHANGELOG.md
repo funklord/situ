@@ -58,6 +58,9 @@ of every file: regenerate when you take one.
   offsets, OpenType's kerning pairs, PNG's lines. Element `i`, and what is
   behind the run, cost the same however long it is, and the capability map
   calls it `Random`. (26.1990)
+- **A vector states what an element of a run holds**: `blocks[0].head.size =
+  4`, `offsets[2] = 0x40`. `situc verify` and every language's suite compare it.
+  (26.1993)
 - **A vector states a named value** as it does a member: `kind = 6`, `one.both
   = 0x506`. `situc verify` and every language's suite compare it, and
   PicoLisp's compares a field behind a variant's arm. (26.1988)

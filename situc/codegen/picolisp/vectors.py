@@ -31,7 +31,7 @@ from situc import __version__, ast
 from situc.codegen import (byte_run, comparable, enum_constants,
                            refuse_only_arguments, refuse_parameters)
 from situc.codegen.c.names import c_name
-from situc.codegen.c.vectors import (Case, _check, _symbol,
+from situc.codegen.c.vectors import (Case, _check, _symbol, element_step,
                                      vector_steps, written)
 from situc.resolve import ResolvedSchema
 
@@ -69,6 +69,18 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, cases: list[Case],
 				return name
 		return None
 
+	def numbered(struct: str, member: str, what: str) -> str | None:
+		"""What hands out one element of a run: where it stands, `:at`, or
+		its value."""
+		name = f"{prefix}_{struct}_{member}:{what}"
+		return name if defined(name, "(Msg At I)") else None
+
+	def numbering(at: str, index: int | None) -> str:
+		"""A getter's arguments, with the element's number behind them."""
+		if index is None:
+			return at
+		return f"{at} NIL {index}" if at == "Msg" else f"{at} {index}"
+
 	body: list[str] = []
 	compared = 0
 	declined: dict[str, int] = {}
@@ -91,20 +103,25 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, cases: list[Case],
 			steps = vector_steps(resolved, case.struct, path)
 			at, owner = "Msg", case.struct
 			for step in steps[:-1]:
-				held  = written(resolved, f"{owner}.{step}")
-				outer = getter(owner, c_name(step))
+				held = written(resolved, f"{owner}.{step}")
+				name, index = element_step(step)
+				outer = (getter(owner, c_name(name)) if index is None else
+				         numbered(owner, c_name(name), "at"))
 				if held is None or outer is None \
 						or held.placement.type_name not in resolved.structs \
 						or held.placement.array_count is not None:
 					owner = ""
 					break
-				at = f"Msg ({outer} {at})"
+				at = f"Msg ({outer} {numbering(at, index)})"
 				owner = held.placement.type_name
-			read = getter(owner, c_name(steps[-1])) if owner else None
+			last, index = element_step(steps[-1])
+			read = None if not owner else getter(owner, c_name(last)) \
+				if index is None else numbered(owner, c_name(last), "value")
 			if read is None:
 				decline("a field inside a nested struct" if "." in path
 				        else "a field with no PicoLisp getter")
 				continue
+			at = numbering(at, index)
 			raw = byte_run(resolved, case, path, value, nested=True)
 			if raw is not None and defined(f"{read}:len"):
 				want = " ".join(str(one) for one in raw)

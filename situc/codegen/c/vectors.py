@@ -24,6 +24,7 @@ the layout rather than guessed from how the value is spelled:
 
     mac    = 00:1A:2B:3C:4D:5E    a byte run, compared as bytes
     a.s    = 42                   a nested struct's field, through its own view
+    r[1].s = 42                   a field of an element of a run, counted from 0
 
 Both were written as though every field were a scalar. The first is why ARP --
 twenty of its twenty-eight bytes addresses -- could state almost nothing about
@@ -56,7 +57,12 @@ from situc.codegen.c import selfcheck
 #: run is written as bytes, and `00 1A 2B 3C 4D 5E` is six of them. Which of
 #: the two a value is depends on the field it names, not on how it is spelled,
 #: so the decision is made against the layout in `_expectation_lines`.
-EXPECTATION = re.compile(r"\A\s*([A-Za-z_][A-Za-z0-9_.]*)\s*=\s*(\S.*?)\s*\Z")
+EXPECTATION = re.compile(
+	r"\A\s*([A-Za-z_][A-Za-z0-9_.]*(?:\[\d+\][A-Za-z0-9_.]*)*)"
+	r"\s*=\s*(\S.*?)\s*\Z")
+
+#: A step of a path that names one element of a run, `records[3]`.
+ELEMENT = re.compile(r"\A(.*)\[(\d+)\]\Z")
 
 
 @dataclass
@@ -343,6 +349,53 @@ def _named_value(resolved: ResolvedSchema, path: str) -> Resolved | None:
 	return resolved.lets.get(f"{holder}.{name}")
 
 
+def element_step(step: str) -> tuple[str, int | None]:
+	"""A step of a vector path, and which element of it where it says."""
+	found = ELEMENT.match(step)
+	return (step, None) if found is None else (found[1], int(found[2]))
+
+
+def _in_an_element(resolved: ResolvedSchema, path: str) -> Resolved | None:
+	"""What a path through an element of a run names: the element itself, or
+	what the rest of the path names in its struct (26.1993).
+
+	None in a run of an arm, whose elements no reader hands out by number."""
+	run, _, rest = path.partition("[")
+	rest  = rest.partition("]")[2]
+	found = written(resolved, run)
+	holder = run.rpartition(".")[0]
+	outer  = written(resolved, holder) if "." in holder else None
+	if found is None or not _is_a_run(found.placement) \
+			or (outer is not None and outer.placement.kind == "variant"):
+		return None
+	placement = found.placement
+	if placement.type_name in resolved.structs:
+		if rest:
+			return written(resolved, f"{placement.type_name}{rest}")
+	elif rest or not _by_number(resolved, found):
+		return None
+	return dataclasses.replace(found, placement=dataclasses.replace(
+		placement, array_count=None, delimiters=(), sized_by=None,
+		size_expr=None, repeat_while=None))
+
+
+def _is_a_run(placement: Placement) -> bool:
+	return (placement.array_count is not None or data_sized(placement)
+	        or bool(placement.delimiters) or placement.repeat_while is not None)
+
+
+def _by_number(resolved: ResolvedSchema, run: Resolved) -> bool:
+	"""Whether every reader hands out a value of this run by its number: one
+	of numbers of two bytes or more. A run of bytes is stated whole."""
+	placement = run.placement
+	return (placement.scalar is not None
+	        and placement.scalar.bits > 8 and placement.scalar.bits % 8 == 0
+	        and placement.scalar.kind in (ScalarKind.UINT, ScalarKind.SINT)
+	        and placement.varint is None and placement.radix is None
+	        and placement.located is None and placement.since is None
+	        and placement.type_name not in resolved.layout.env.enums)
+
+
 def written(resolved: ResolvedSchema, path: str) -> Resolved | None:
 	"""What a path in a vector names, as the schema has it.
 
@@ -352,6 +405,8 @@ def written(resolved: ResolvedSchema, path: str) -> Resolved | None:
 	is the member it was written as (26.1893). A named value is one too,
 	read by its getter as a number of the message is (26.1988).
 	"""
+	if "[" in path:
+		return _in_an_element(resolved, path)
 	found = resolved.find(path)
 	head, _, rest = path.partition(".")
 	struct = resolved.find_struct(head)
@@ -408,6 +463,7 @@ def an_arm(resolved: ResolvedSchema, struct: str, path: str) -> bool:
 	`header_crc.crc16` was the first vector to name a scalar one (26.1183).
 	A `[since]` member's getter refuses an older message and is the same
 	(26.1893)."""
+	path   = element_step(path)[0]
 	member = resolved.find(f"{struct}.{path}")
 	if member is not None and (
 			member.placement.since is not None
@@ -483,6 +539,10 @@ def _expectation_lines(resolved: ResolvedSchema, case: Case, path: str,
 		taker = resolved.find_struct(inner)
 		if taker is not None and traverse.arguments(taker):
 			return []
+		member, index = element_step(member)
+		reach = (ident(prefix, case.struct, member, "view") if index is None
+		         else ident(prefix, case.struct, member, "at"))
+		which = "" if index is None else f"{index}u, "
 		# A name per level. Each level was `sub`, so two levels down --
 		# `packet.transmit.fraction` -- the inner declaration shadowed the
 		# outer and `transmit_view(sub, &sub)` read the uninitialised one:
@@ -495,15 +555,20 @@ def _expectation_lines(resolved: ResolvedSchema, case: Case, path: str,
 			"\t{",
 			f"\t\tsitu_view_t {sub};",
 			"",
-			f"\t\tsitu_check_eq({ident(prefix, case.struct, member, 'view')}"
-			f"({message}{held}, &{sub}), SITU_OK);",
+			f"\t\tsitu_check_eq({reach}({message}{held}, {which}&{sub}),"
+			" SITU_OK);",
 			*[f"\t{line}" for line in
 			  _expectation_lines(resolved, Case(inner, case.name, b""),
 			                     rest, value, prefix, sub)],
 			"\t}",
 		]
 
-	local = c_name(path)
+	name, index = element_step(path)
+	which = "" if index is None else f"{index}u, "
+	if index is not None and not an_arm(resolved, case.struct, path):
+		return [f"\tsitu_check_eq({ident(prefix, case.struct, name, 'get')}"
+		        f"({held}, {index}u), {value});"]
+	local = c_name(name)
 	count = _byte_run(resolved, case.struct, path)
 
 	run = written(resolved, f"{case.struct}.{path}")
@@ -558,7 +623,7 @@ def _expectation_lines(resolved: ResolvedSchema, case: Case, path: str,
 				f"\t\t{kind} got = 0;",
 				"",
 				f"\t\tsitu_check_eq({ident(prefix, case.struct, local, 'get')}"
-				f"({held}, &got), SITU_OK);",
+				f"({held}, {which}&got), SITU_OK);",
 				f"\t\tsitu_check_eq(got, {value});",
 				"\t}",
 			]

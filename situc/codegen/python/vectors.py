@@ -33,8 +33,8 @@ from situc import __version__, ast, traverse
 from situc.codegen import (byte_run, comparable, enum_constants,
                            refuse_only_arguments, refuse_parameters,
                            tally)
-from situc.codegen.c.vectors import (Case, _check, _symbol, is_placed,
-                                     vector_steps, written)
+from situc.codegen.c.vectors import (Case, _check, _symbol, element_step,
+                                     is_placed, vector_steps, written)
 from situc.codegen.python.emit import py_name
 from situc.resolve import ResolvedSchema
 
@@ -221,7 +221,9 @@ def _chain(resolved: ResolvedSchema, struct: str, path: str) -> str:
 		names.append(reader_of(resolved, struct, step))
 		found = written(resolved, f"{struct}.{step}")
 		struct = (found.placement.type_name or "") if found else ""
-	last = steps[-1]
+	last, index = element_step(steps[-1])
+	if index is not None:
+		return ".".join(["view", *names, f"{py_name(last)}({index})"])
 	# The number of a scalar placed by `at`; its name is its bytes (26.959).
 	if (found := written(resolved, f"{struct}.{last}")) is not None \
 			and traverse.located_value(found.placement):
@@ -232,5 +234,9 @@ def _chain(resolved: ResolvedSchema, struct: str, path: str) -> str:
 def reader_of(resolved: ResolvedSchema, struct: str, step: str) -> str:
 	"""The property that hands back a member of `struct` as its own struct:
 	the member's name, and `<name>_view` for one placed by `at`, whose name
-	is its bytes (26.976, 26.1789)."""
+	is its bytes (26.976, 26.1789). An element of a run is asked for by its
+	number."""
+	name, index = element_step(step)
+	if index is not None:
+		return f"{py_name(name)}({index})"
 	return py_name(step) + ("_view" if is_placed(resolved, struct, step) else "")

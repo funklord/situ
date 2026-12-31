@@ -29,8 +29,9 @@ from situc.codegen import (byte_run, comparable, enum_constants,
                            tally)
 from situc.codegen.c.names import bare_name
 from situc.codegen.cpp.names import class_name, type_word
-from situc.codegen.c.vectors import (Case, _check, _symbol, an_arm, is_placed,
-                                     placed_leaf, vector_steps, written)
+from situc.codegen.c.vectors import (Case, _check, _symbol, an_arm,
+                                     element_step, is_placed, placed_leaf,
+                                     vector_steps, written)
 from situc.codegen.cpp.emit import ctype
 from situc.resolve import ResolvedSchema
 
@@ -213,7 +214,7 @@ def _reach(resolved: ResolvedSchema, case: Case,
 		sub   = f"sub{depth}"
 		call  = (f"{bare_name(step + '_view')}(msg.raw(), {sub})"
 		         if is_placed(resolved, struct, step)
-		         else f"{bare_name(step)}({sub})")
+		         else f"{_element_of(resolved, struct, step)}{sub})")
 
 		lines.extend([
 			f"\t\t::situ::{class_name(resolved.structs[inner])} {sub};",
@@ -229,6 +230,22 @@ def _reach(resolved: ResolvedSchema, case: Case,
 		struct = inner
 
 	return (lines, holder, parts[-1])
+
+
+def _element_of(resolved: ResolvedSchema, struct: str, step: str) -> str:
+	"""The call that hands back a nested view, up to its out-parameter: of an
+	element of a run by `<name>_at`, or by the name alone where the run ends
+	at a condition or a delimiter, or has one count and one stride."""
+	name, index = element_step(step)
+	if index is None:
+		return f"{bare_name(name)}("
+	run = written(resolved, f"{struct}.{name}")
+	assert run is not None
+	inner = resolved.structs[run.placement.type_name]
+	alone = (run.placement.repeat_while is not None or run.placement.delimiters
+	         or run.placement.array_count is not None
+	         and inner.layout.is_fixed_size)
+	return f"{bare_name(name + ('' if alone else '_at'))}({index}u, "
 
 
 def _expectations(resolved: ResolvedSchema, constants: dict[str, int],
@@ -292,6 +309,8 @@ def _expectations(resolved: ResolvedSchema, constants: dict[str, int],
 		if not lines:
 			lines.append("")
 		reach, holder, leaf = _reach(resolved, case, path)
+		name, index = element_step(leaf)
+		which = "" if index is None else f"{index}u"
 
 		# A text number's getter is fallible: an out-parameter and a code,
 		# where every other getter here returns the value. So its own block,
@@ -309,7 +328,7 @@ def _expectations(resolved: ResolvedSchema, constants: dict[str, int],
 		          and found.placement.scalar is not None)
 		placed = placed_leaf(resolved, case.struct, path)
 		call   = (f"{bare_name(leaf + '_value')}(msg.raw(), got)" if placed
-		          else f"{bare_name(leaf)}(got)")
+		          else f"{bare_name(name)}({which}{', ' if which else ''}got)")
 		if found is not None and (varint is not None or armed or placed
 		                          or (found.placement.radix is not None
 		                              and found.placement.scalar is not None)):
@@ -346,7 +365,8 @@ def _expectations(resolved: ResolvedSchema, constants: dict[str, int],
 			])
 			continue
 
-		got = f"static_cast<unsigned long long>({holder}.{bare_name(leaf)}())"
+		got = (f"static_cast<unsigned long long>({holder}.{bare_name(name)}"
+		       f"({which}))")
 		want = f"static_cast<unsigned long long>({literal})"
 		if reach:
 			# A scope, because the sub-view is a declaration and the flat
