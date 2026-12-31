@@ -197,6 +197,15 @@ def _schema(choose: random.Random) -> str:
 				step = choose.choice(
 					["", "", "", " & 3", " >> 1", " % 4", " > 1", " + 1 == 2"])
 				chosen, truth = number() + step, step[-3:] in ("> 1", "= 2")
+				if choose.random() < .3:
+					# A comparison computed with (26.1966).
+					left, right = number(), number()
+					chosen, truth = choose.choice([
+						(f"({left} > 1) + ({right} == 1)", False),
+						(f"({left} >= 2 != 0) * 2 + ({right} & 1)", False),
+						(f"({left} != 0) * ({right} < 9) == 1", True),
+						(f"{left} > 1 == {right} > 1", True),
+						(f"({left} & 3) + ({right} > {left})", False)])
 				# A run of records in an arm, and what follows it (26.1877).
 				run = choose.choice(["", "", "", "[2]", f"[{number()}]",
 				                     '[] until ";"'])

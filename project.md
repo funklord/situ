@@ -10966,7 +10966,8 @@ switch is now spelled as its sizes are where one is computed with. Lua's was alr
 Wireshark and PicoLisp agree on it. An element of a run and a number of an arm stay refused in a
 switch: a size reads one by a load each reader plans for (26.1895), and a switch plans none. The
 text of such a switch has every parenthesis written, `(a >= 3) != 0`, which without them is a chain
-to Python and does not compile as Rust.
+to Python and does not compile as Rust, and Rust computes it in `i128`: a `u64` past 2^63 compared as
+an `i64` was below zero, and Rust alone took another arm. Schemas drawn of switches alone found it.
 
 **`import-ksy` puts a `value` instance as a `let` wherever situ takes one.** It wrote one that read a
 nested number, an arm or an element as `computed(is = ...) name at 0`, a struct of no bytes, since a

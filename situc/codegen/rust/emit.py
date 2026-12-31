@@ -7413,8 +7413,9 @@ class Emitter:
 			extra = {**(extra or {}), "remaining":
 			         f"situ_rt::remaining(self.bytes.len(), {start})"}
 		if source and counts_a_truth(parsed(source)):
-			# A comparison computed with is a number, as in a size.
-			text = f"({self._rule_text(struct, source, extra, 'i64')})"
+			# A comparison computed with is a number, as in a size, and it
+			# may compare a `u64`.
+			text = f"({self._rule_text(struct, source, extra, True)})"
 		else:
 			text = self._rule_text(struct, source, extra)
 			if is_truth(parsed(source)):
@@ -7862,8 +7863,9 @@ class Emitter:
 
 	def _rule_text(self, struct: ResolvedStruct, local: str,
 			extra: dict[str, str] | None = None,
-			cast: str | None = None) -> str:
-		"""A `when` over a struct's fields, as a Rust condition.
+			numbers: bool = False) -> str:
+		"""A `when` over a struct's fields, as a Rust condition, or where
+		`numbers` as the number a switch computes, its comparisons 0 or 1.
 
 		`usize` is a length's type, and a rule over a signed field is not one:
 		`i8 x; when s.x >= 0` read -1 as a huge number and refused it, where
@@ -7882,12 +7884,12 @@ class Emitter:
 		        if re.search(rf"\b{re.escape(let.name)}\b", local)]
 		signed = signed or any(let.type_ref.scalar is not None
 		                       and let.type_ref.scalar.signed for let in lets)
-		cast = cast or ("i128" if signed else "usize")
+		cast = "i128" if signed or numbers else "usize"
 		extra = {**(extra or {}),
 		         **{let.name: f"self.{_ident(c_name(let.name))}()"
 		            for let in lets}}
 		return self._over_fields(struct, local, "self", extra = extra,
-		                         cast = cast)
+		                         cast = cast, numbers = numbers)
 
 	def _remaining_from(self, struct: ResolvedStruct,
 			placement: Placement) -> dict[str, str] | None:
@@ -7914,7 +7916,8 @@ class Emitter:
 
 	def _over_fields(self, struct: ResolvedStruct, source: str,
 			held: str, cast: str = "usize", bounded: bool = False,
-			extra: dict[str, str] | None = None) -> str:
+			extra: dict[str, str] | None = None,
+			numbers: bool = False) -> str:
 		"""`cast` is `i64` and `bounded` true for a size expression (14.2b):
 		signed throughout, every leaf held to `LEAF_MAX`, one clamp at the
 		end. C's copy carries the reasoning.
@@ -8150,7 +8153,8 @@ class Emitter:
 		# zero -- FAT's table kind, a cluster count compared with 4085
 		# (26.1704). Only where there is a mark: guarding twice lifts a
 		# bitwise leaf twice.
-		marked = _mark_comparisons(source) if cast == "i64" else source
+		marked = (_mark_comparisons(source) if numbers or cast == "i64"
+		          else source)
 		if marked != source:
 			marked = _mark_comparisons(guard_divisions(source))
 		rendered = expand_calls(

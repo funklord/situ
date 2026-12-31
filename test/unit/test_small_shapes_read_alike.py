@@ -813,6 +813,11 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" variant v switch ((a & 3) * 2 + (b == 1)) { case 0: none n;"
 		" case 3: u16 x; default: u8 y; } u8 z; }",
 		"s", "ffffffffffffff01" "01" "0a0b" "0c", ("v_x ok=1 value=2571", "z 12")),
+	"a switch comparing a number past 63 bits": (
+		"struct none { } struct s { u8 a; u64 b;"
+		" variant v switch ((a <= b) * (b > 0)) { case 1: u8 x; default: none n; }"
+		" u8 z; }",
+		"s", "02" "00000000000000ff" "0b" "0c", ("v_x ok=1 value=11", "z 12")),
 	"a switch comparing a comparison": (
 		"struct none { } struct s { u8 a; u8 b;"
 		" variant v switch ((a >= 2 != 0) + (b == 1 == 0)) { case 0: none n;"
