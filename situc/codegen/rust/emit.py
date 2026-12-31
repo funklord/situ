@@ -15241,6 +15241,12 @@ class Emitter:
 			"\t\t\treturn depth;",
 			"\t\t}",
 		]
+		# A view shorter than the struct can be holds no child (26.1901).
+		parts = extent_parts(self.resolved.structs, struct)
+		if parts is not None and parts[0]:
+			lines.extend([f"\t\tif self.bytes.len() < {parts[0]} {{",
+			              "\t\t\treturn depth;",
+			              "\t\t}"])
 		# The cycle, and `own_members` rather than the flattened `entries`;
 		# and it navigates by FRAME rather than through the accessors, whose
 		# sub-views are sized by the bounded extent -- a window the bound has

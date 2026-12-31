@@ -11145,6 +11145,25 @@ two device trees QEMU ships, read by the imported schema: 138 and 448 nodes,
 each at the offset a reader written by hand finds it. Padding to a computed
 boundary (`page_size - _io.pos`) and a position kept as a number are not
 sayable still.
+### 26.1901 Nothing nests in a frame too short for it
+
+Status:  settled 2026-12-31
+
+`validate` asks a struct's least size, then how deep it nests, then its
+members in order (26.904, 26.1174). A run of trees whose last one is cut to
+three bytes, five being the least, is BOUNDS for that tree. C and C++ said so.
+Rust and Python counted the levels under it all the same: its first byte was
+`ff`, a count of kids, and a kid of it would have been past `[depth = 3]`, so
+they answered CONSTRAINT for a struct that is not there. C's count has
+stopped at a view shorter than the struct's fixed bytes since 26.1127, and
+C++'s with it. Rust's and Python's stop there now. A message that does nest
+too deep, in bytes that are there, is CONSTRAINT as before.
+
+Both walkers cannot say how deep such a struct nests, so the witnesses are
+the bytes: held by `test_nothing_nests_in_a_frame_too_short_for_it`, nine
+messages worked out by hand. In the corpus the count of each struct that holds
+itself, JSON's and CBOR's among them, gains the test, in Rust and Python.
+
 ### 26.1900 An arm's scan ends where its variant does
 
 Status:  settled 2026-12-31
