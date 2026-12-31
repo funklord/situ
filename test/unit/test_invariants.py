@@ -282,8 +282,10 @@ def test_an_opaque_arm_is_declined_by_all_four() -> None:
 #: And 194, 258 and 277 with `example/classfile`'s constants (26.1979): nine
 #: that are one number, six pairs of indices with a method handle, and the
 #: string, which says its own length.
+#: And 196 with `edges.sized_number` (26.1983), a number of as many bytes as
+#: its struct says and a byte.
 ARM_SHAPES = {
-	("scalar", "not-struct", ""):                194,
+	("scalar", "not-struct", ""):                196,
 	("no-scalar", "struct", "fixed"):            258,
 	("no-scalar", "struct", "unmeasurable"):     277,
 	("no-scalar", "not-struct", ""):              2,

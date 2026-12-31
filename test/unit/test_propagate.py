@@ -691,6 +691,8 @@ def test_reachable_rows_are_all_tested() -> None:
 		"text-number",
 		"non-minimal-text-number",
 		"padded-text-number",
+		"sized-number",
+		"non-minimal-sized-number",
 		"versioned-member",
 		"trimmed-value",
 		"case-insensitive-token",
@@ -1415,6 +1417,20 @@ def test_a_number_whose_digits_may_stop_short_is_not() -> None:
 	body = "struct S { octal u32 mode[8] [padded]; u8 rest[remaining]; }"
 
 	assert rules_for(body, "S.mode", Axis.CANONICAL) == ["padded-text-number"]
+
+
+def test_a_number_of_as_many_bytes_as_are_said() -> None:
+	"""`00 05` and `05` are one value (26.1983). Assembled, and never digits
+	that are none, so not `TextConverted`; and a width a field says leaves no
+	place at which it could be written over."""
+	body = "struct S { u8 n; number u32 v[n]; u8 rest[remaining]; }"
+
+	assert axis_of(body, "S.v", Axis.REPR) == Value("ValueConverted")
+	assert "sized-number" in rules_for(body, "S.v", Axis.REPR)
+	assert rules_for(body, "S.v", Axis.CANONICAL) \
+		== ["non-minimal-sized-number"]
+	assert axis_of(body.replace("];", "] [minimal];", 1), "S.v",
+	               Axis.CANONICAL) == Value("Canonical")
 
 
 # -- the spec table and the rows that run (section 11.3) --------------------

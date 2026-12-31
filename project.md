@@ -3354,6 +3354,8 @@ output can be read against this table directly.
 | `text-number` | a number written as digits rather than stored as bits | `repr := TextConverted` |
 | `non-minimal-text-number` | a text number that accepts leading zeros | `canonical := NonCanonical` |
 | `padded-text-number` | a fixed-width text number whose digits may stop short | `canonical := NonCanonical` |
+| `sized-number` | an integer in as many bytes as a field says | `repr := ValueConverted` |
+| `non-minimal-sized-number` | a number that may have more bytes than it needs | `canonical := NonCanonical` |
 | `trimmed-value` | a value with optional whitespace around it | `canonical := NonCanonical` |
 | `case-insensitive-token` | a token compared without regard to case | `canonical := NonCanonical` |
 | `nul-terminated` | a nul-terminated field | `canonical := NonCanonical` |

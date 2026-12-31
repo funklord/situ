@@ -1995,6 +1995,7 @@ def test_a_value_spelled_in_characters_is_shown_as_one() -> None:
 					continue	# a nested struct, dissected by its own Proto
 				checked += 1
 				spelled = (placement.radix is not None
+				           and not placement.is_bytes
 				           or placement.type_name
 				           in resolved.layout.env.token_sets)
 				assert (declared[abbrev] == "string") == spelled, (
