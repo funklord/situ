@@ -188,6 +188,8 @@ of every file: regenerate when you take one.
 
 - Compiling a schema of many structs, or reading it for `verify`, takes from
   half to a seventh of the time. (26.1887)
+- Rust: a builder handed a holder's start, for a member placed `at E from holder`, takes it as a
+  place in the bytes it writes, as the other languages do. It read it as an address. (26.1926)
 - PicoLisp: `validate` takes a counted run whose elements have no bytes. (26.1925)
 - C++, Rust, Python: the builder of an arm is told apart from a struct of the same joined name
   by an underscore. It was a second definition, which Python let replace the first. (26.1924)

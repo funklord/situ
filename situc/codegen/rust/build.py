@@ -922,10 +922,25 @@ def _write(struct: ResolvedStruct, part: Part, parts: list[Part]
 	        f"\tsitu_at += {local}.len();"]
 
 
-def _handed(parts: list[Part]) -> str:
-	"""The struct's own arguments, as its reader's `new` takes them."""
-	return "".join(f", {_ident(traverse.argument_name(one.placement))}"
-	               for one in parts if one.role == ARG)
+def _handed(parts: list[Part], written: bool = True) -> str:
+	"""The struct's own arguments, as its reader's `new` takes them.
+
+	Where a holder's start is one of them the reader takes an address, and
+	this builder a place counted from `situ_out`, as the other languages'
+	do: an address the caller has is of a holder that begins elsewhere
+	(26.1926). Not where the message was not `written` here but is opened."""
+	found = ""
+	for one in parts:
+		if one.role != ARG:
+			continue
+		name = _ident(traverse.argument_name(one.placement))
+		if written and one.placement.located_handed is not None:
+			# Held to just past the bytes, where nothing is, so that no
+			# number a caller hands wraps to an address inside them.
+			name = (f"situ_out.as_ptr() as u64 + "
+			        f"{name}.min(situ_out.len() as u64 + 1)")
+		found += f", {name}"
+	return found
 
 
 def _parameters(struct: ResolvedStruct, parts: list[Part]) -> list[str]:
@@ -1097,7 +1112,7 @@ def _unseal(struct: ResolvedStruct, parts: list[Part]) -> list[str]:
 		") -> Result<R> {",
 		"\tlet (situ_cover, situ_at, situ_n, situ_nonce_at, situ_nonce_len, "
 		"situ_key) = {",
-		f"\t\tlet situ_view = {held}::new(&situ_buf[..]{_handed(parts)})?;",
+		f"\t\tlet situ_view = {held}::new(&situ_buf[..]{_handed(parts, False)})?;",
 		f"\t\tlet (situ_cover, situ_span) = situ_view.{tag}_covered()?;",
 		f"\t\tlet (situ_at, situ_n) = situ_view.{_composed(name + '_range')}()?;",
 		"\t\tif situ_cover > situ_at || situ_cover + situ_span != "
@@ -1129,7 +1144,7 @@ def _unseal(struct: ResolvedStruct, parts: list[Part]) -> list[str]:
 		"\t\t\treturn Err(Error::Tag);",
 		"\t\t}",
 		"\t}",
-		f"\tlet situ_view = {held}::new(&situ_buf[..]{_handed(parts)})?;",
+		f"\tlet situ_view = {held}::new(&situ_buf[..]{_handed(parts, False)})?;",
 		f"\tOk(situ_then(situ_view.{_composed('open_' + name)}(true)?))",
 		"}",
 	]

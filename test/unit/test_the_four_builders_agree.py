@@ -874,6 +874,53 @@ def test_a_minimal_hex_number_builds_its_letters(tmp_path: Path) -> None:
 		b"ff,".hex(), b"badcafe,".hex(), b"a,".hex()], said
 
 
+HANDED_START = """target buffer;
+endian big;
+struct leaf    { u16 n; }
+struct leaf_at { parameter u16 place [stream]; leaf t at place from top; }
+struct nothing {}
+struct record {
+	u16 place;
+	u16 behind;
+	variant v switch (place) {
+		case 0:  nothing none;
+		default: leaf_at(place = place) some;
+	}
+	variant w switch (place) {
+		case 0:  nothing no_more;
+		default: leaf_at(place = place) more;
+	}
+}
+struct top { u8 count; record records[count]; }
+"""
+
+
+@pytest.mark.skipif(not fourway.COMPLETE, reason="needs gcc, g++ and rustc")
+def test_a_start_handed_to_a_builder_is_a_place_in_what_it_writes(
+		tmp_path: Path) -> None:
+	"""Rust's reader takes a holder's start as an address, and its builder
+	handed the caller's number on as one: OpenType's `variation_selector` was
+	built by three and refused by Rust over the same values (26.1926). The
+	record is four bytes: two at 2 are its own, and at 3 they run past it."""
+	schema = tmp_path / "handed_start.situ"
+	schema.write_text(HANDED_START, encoding="ascii")
+	parsed   = load_schema(schema)
+	parsed, resolved = described(parsed, resolve(parsed, solve(parsed)))
+	unit     = next(one for one in plain_build.units(
+		resolved, plain_build.shape(parsed, resolved))
+	                if one.struct.name == "record")
+	cases: list[tuple[Unit, Given]] = []
+	for start, place in ((0, 0), (1, 1), (0, 3), (2**64 - 1, 1)):
+		given: Given = [(part, start if part.role == ARG else place)
+		                for part, _ in _given(_flat(unit), {})]
+		cases.append((unit, given))
+	out = tmp_path / "out"
+	out.mkdir()
+	said = four_say(schema, out, [], cases).splitlines()
+	assert [line.split()[-1] for line in said] == [
+		"00000000", "00010001", "refused", "refused"], said
+
+
 FIXED_MINIMAL_HEX = """target buffer;
 endian big;
 struct fixed_hex {

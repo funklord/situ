@@ -561,7 +561,8 @@ class Field(Member):
 	located_from: str | None	= None
 	#: Set by `holders` where it rewrote `at E from a`, `a` a struct this one
 	#: is carried in, to `at a_start + E`: `a` (26.1601). Rust reads it, the
-	#: start it is handed being an address there.
+	#: start it is handed being an address there. And on the parameter that
+	#: carries that start, which Rust's builder counts from its own (26.1926).
 	located_handed: str | None	= None
 	#: `u8 kind skip;` -- a run of bytes that precedes this member and
 	#: belongs to it. Before `until` in the declaration because it says

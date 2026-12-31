@@ -10889,6 +10889,22 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1926 A holder's start handed to a Rust builder is a place in its bytes
+
+Status:  settled 2026-12-31
+
+A struct between a holder and a member placed `at E from holder` takes the holder's start
+as an argument (26.1601), and so does its builder, whose closing validation reads the place
+in the bytes just written. In C, C++ and Python that start is an offset. Rust's reader takes
+an address, and its builder handed the caller's number on as one, so OpenType's
+`variation_selector` was built by three languages and refused by Rust over the same values;
+1.22 the same. Rust's builder adds where its bytes begin now, and all four mean one thing by
+the argument.
+
+Refusing such a builder, as the member's own struct has none (26.1606), was tried first and
+took `ifd_entry`'s of TIFF, whose near values are counted from nothing. `holders` marks the
+parameter that carries a start, so one an author wrote by the same name is not taken for it.
+
 ### 26.1925 PicoLisp takes a counted run of elements of no bytes
 
 Status:  settled 2026-12-31
@@ -10931,7 +10947,7 @@ What they brought that the corpus had little of: a struct placed by an arm chose
 four-byte tag and holding another (`[holds]`), offsets counted from any of four levels, one
 layout at two widths, a footer held to a `grammar`, and offsets that may be nought, which
 fontTools reads as absent and only ten Noto fonts had. They found 26.1890 to 26.1894, 26.1920
-to 26.1922, and 26.1924.
+to 26.1922, and 26.1924 to 26.1926.
 
 **What cannot be said, and is left to be decided:**
 

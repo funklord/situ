@@ -142,7 +142,8 @@ def _parameter(span: Span, holder: str) -> ast.Field:
 	which is an address."""
 	return ast.Field(span, start_of(holder), ast.TypeRef(span, "u64",
 	                 lookup("u64")),
-	                 attrs = (ast.Attr(span, "stream"),), parameter = True)
+	                 attrs = (ast.Attr(span, "stream"),), parameter = True,
+	                 located_handed = holder)
 
 
 def _type_of(member: ast.Member) -> str | None:
