@@ -10969,6 +10969,20 @@ there and CONSTRAINT in the four. Every reader refused it; the reason differed.
 `test_a_sized_variant_holds_its_tail_after_its_arm` failed since, and the test
 runs beside 26.1877 did not include it.
 
+### 26.1912 Two arms the walkers did not find
+
+Status:  settled 2026-12-31
+
+`switch (k)` over a `u64` with `case 0xfffffffffffffffe:` packed no row for that
+case, the slot being signed, and disowned the struct (26.442). What stands
+behind the variant is placed by the same table, so both walkers put it behind
+the default arm instead. The case is written as its bits now, as the C walker
+has always compared them, and `validate` has the struct again.
+
+`variant v[n] switch (k) { case 1: u16 one; .. }` with an `n` of 1: no backend
+has a `one`, which does not fit, and the Python walker listed its two bytes.
+Both are among the shapes of `test_small_shapes_read_alike`.
+
 ### 26.1911 `case X: error;` refuses X
 
 Status:  settled 2026-12-31

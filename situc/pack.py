@@ -4185,14 +4185,13 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 			selects = REMAINING_SELECTS
 		for arm in placement.arm_cases:
 			value, chosen, arm_kind = _arm_fields(arm)
-			# A `u64` discriminant may name a case above the slot: the
-			# label rides in the same signed 64-bit field (26.442). The
-			# arm table is what tells a walk WHICH arm a value selects, so
-			# dropping one row would make the walk choose differently from
-			# the four backends -- the whole struct is disowned instead.
-			if not fits_q(value):
-				whole = False
-				continue
+			# A `u64` discriminant may name a case above the slot, which
+			# is signed (26.442): the same bits, as the C walker has
+			# always compared them (26.1912). Such a row was left out and
+			# the struct disowned, and what reads a member behind the
+			# variant asked the table all the same.
+			if value > Q_MAX:
+				value -= 1 << 64
 			arms_blob += _struct.pack(
 				"<IIqIB3x", at, _u32(placement_index.get(chosen or "")),
 				value, _u32(selects), arm_kind)

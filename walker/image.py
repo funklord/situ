@@ -1165,6 +1165,11 @@ def load(blob: bytes, accessors: object | None = None) -> Image:
 		for i in range(records):
 			where, selected, value, selects, aflags = _struct.unpack_from(
 				"<IIqIB", blob, at + i * stride)
+			# A case past 2^63 of a discriminant that is no signed number
+			# is written as the negative one of the same bits (26.1912).
+			if value < 0 and selects < len(image.placements) \
+					and not image.placements[selects].signed:
+				value += 1 << 64
 			found_arm = image.arms.setdefault(where, (selects, []))
 			found_arm[1].append((value, selected, aflags))
 

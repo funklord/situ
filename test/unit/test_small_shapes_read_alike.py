@@ -452,6 +452,16 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		"struct a { u8 k; let u8 m = k & 3; }"
 		" struct s { a h; u8 p[3]; u8 x at h.m; }",
 		"s", "02a1a2a3", ("x_value ok=1 value=162", "validate 0")),
+	"a case past 2^63": (
+		"struct s { u64 k; variant v switch (k) { case 1: u8 one;"
+		" case 0xfffffffffffffffe: u16 top; default: u32 other; } u8 z; }",
+		"s", "fffffffffffffffe" "aabb" "07",
+		("v_top ok=1 value=43707", "v_other ok=0 value=0", "z 7",
+		 "validate 0")),
+	"a number wider than the variant it is an arm of": (
+		"struct s { u8 k; u8 n; variant v[n] switch (k) { case 1: u16 one;"
+		" default: opaque; } u8 z; }",
+		"s", "0102" "aabb" "07", ("v_one ok=1 value=43707", "validate 0")),
 }
 
 

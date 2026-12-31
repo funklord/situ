@@ -20,6 +20,8 @@ of every file: regenerate when you take one.
   holds; `validate` took such a message in C, C++, Rust and Python. PicoLisp
   refused it. A variant whose every arm is `error` is refused by the compiler.
   (26.1911)
+- An image of a variant with a `case` past 2^63 has that case; both walkers read
+  what follows the variant in the wrong place. (26.1912)
 - A size, a count, a placement or an argument reads a member of an earlier
   variant's arm: `u8 body[opt.len]` behind `variant opt switch (flags & 1) {
   case 1: u16 len; ... }`. It is 0 where that arm is not the one chosen. An
