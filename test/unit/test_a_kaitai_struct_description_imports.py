@@ -434,6 +434,7 @@ def test_an_expression_keeps_kaitai_s_grouping(kaitai: str, situ: str) -> None:
 	class Names(_Scope):
 		def __init__(self) -> None:
 			self.importer = _Importer({"meta": {"id": "names"}}, "names.ksy")
+			self.elements = False
 
 		def head(self, raw: str) -> str:
 			return raw
