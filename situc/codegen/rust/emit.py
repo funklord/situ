@@ -501,10 +501,21 @@ def _rules(placement: Placement) -> str:
 	check = spelling_check(placement)
 	return "" if check is None or check[1] is None else f", {check[1]}"
 
-def _typed_check(typed: TypedTag, keyed: str) -> list[str]:
+def _typed_check(typed: TypedTag, keyed: str,
+		selector: str | None) -> list[str]:
 	"""A known value held to its `type` (26.1167): a whole number of
-	elements, each holding its struct's own checks."""
+	elements, each holding its struct's own checks -- or one struct over
+	the whole of it (26.1956)."""
 	width = typed.element_bytes
+	if typed.fills:
+		assert typed.struct is not None
+		wired = (f" && item.{_ident(selector)} == {typed.wire}"
+		         if selector and typed.wire is not None else "")
+		return [
+			f"\t\t\t\t\tif u64::from({keyed}) == {typed.tag}{wired} {{",
+			f"\t\t\t\t\t\t{_pascal(typed.struct)}::new(&self.bytes[item.value_at"
+			"..item.value_at + item.value_len])?.validate()?;",
+			"\t\t\t\t\t}"]
 	if typed.most is not None:
 		return [f"\t\t\t\t\tif u64::from({keyed}) == {typed.tag}"
 		        f" && item.value_len > {typed.most} {{",
@@ -2232,7 +2243,7 @@ class Emitter:
 			   "\t\t\t\t\t\treturn Err(Error::Constraint);",
 			   "\t\t\t\t\t}",
 			   f"\t\t\t\t\tlast = u64::from({keyed});"] if ordered else []),
-			*[line for one in typed for line in _typed_check(one, keyed)],
+			*[line for one in typed for line in _typed_check(one, keyed, grammar.selector)],
 			"\t\t\t\t\tend  = item.next;",
 			f"\t\t\t\t\theld = self.{name}_next(&item);",
 			"\t\t\t\t}",

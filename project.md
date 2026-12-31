@@ -6373,6 +6373,8 @@ situ/
     sequence.py               a trace of register accesses held to the
                               schema's `sequence`s, for `verify --trace`
                               (26.1265)
+    tlv_read.py               how a `known` value is read as its `type`, once for
+                              the four backends: one of it, or a run
     tlv_write.py              a TLV tag's encoder, derived from `tag_decode`:
                               which parts a writer is handed, which it
                               recomputes, and which `known` items it can be
@@ -10908,6 +10910,28 @@ UPDATE announces routes is what its length leaves after two regions.
 Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
+
+### 26.1956 A message in a message is held to its struct
+
+Status:  settled 2026-12-31
+
+26.1167 held a `known` value to a struct of fixed size and left one of varying extent alone, having
+no width to divide by. That one is every message in a protobuf message: `validate` said a message
+was well formed whose nested ones were cut in the middle of a tag, where `protoc --decode` refuses
+it.
+
+Such a value is one struct over the whole of it, which is how 26.1954 reads it, and its own
+`validate` is asked in the four backends, PicoLisp and both walkers. Only on the wire its entry
+names: field 1 as a varint is not the message field 1 is declared to be. Its cost is one more walk
+of each item at each level it is in.
+
+- **What can hold the region's own struct is not looked into**: a struct reached again through a
+  `known` entry nests as deep as the bytes say, with nothing yet to bound it.
+- The image says it in the row that said "cannot", which a walker of 1.24 or older goes on reading
+  as that and declines.
+
+Held in `test_a_message_in_a_message_is_held.py`: 13 messages worked by hand, and `protoc`'s word
+for those whose framing alone decides.
 
 ### 26.1955 A tlv tag's part past 32 bits is no smaller number
 

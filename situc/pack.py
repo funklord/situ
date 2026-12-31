@@ -4469,6 +4469,19 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 				# wider than its sixteen bits -- which a walker declines.
 				if held_type is not None and held_type.element_bytes > 0xFFFF:
 					typed_form = 255
+				# One struct over the whole value (26.1956): 255 again, with
+				# the struct named and the wire it is on where the width
+				# is, which a walker of 1.24 or older declines.
+				if held_type is not None and held_type.fills \
+						and (held_type.wire or 0) < 0xFFFF:
+					tlv_known_blob += _struct.pack(
+						"<IqBBHI", at, known_tag,
+						(1 if known_admitted is not None
+						 and known_tag in known_admitted else 0)
+						| (2 if known_tag in known_once else 0), 255,
+						0xFFFF if held_type.wire is None else held_type.wire,
+						_u32(struct_index.get(held_type.struct or "")))
+					continue
 				tlv_known_blob += _struct.pack(
 					"<IqBBHI", at, known_tag,
 					(1 if known_admitted is not None

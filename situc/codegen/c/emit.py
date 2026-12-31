@@ -4483,10 +4483,30 @@ class Emitter:
 		order = _order_suffix(endian)
 		return f"(uint32_t)situ_get_{order}{suffix}(situ_base(view) + at)"
 
-	def _typed_check(self, typed: TypedTag, keyed: str) -> list[str]:
+	def _typed_check(self, typed: TypedTag, keyed: str,
+			selector: str | None) -> list[str]:
 		"""A known value held to its `type` (26.1167): a whole number of
-		elements, each holding its struct's own checks."""
+		elements, each holding its struct's own checks -- or one struct
+		over the whole of it (26.1956)."""
 		width = typed.element_bytes
+		if typed.fills:
+			assert typed.struct is not None
+			wired = (f" && item.{c_name(selector)} == {typed.wire}u"
+			         if selector and typed.wire is not None else "")
+			return [
+				f"\t\tif ({keyed} == {typed.tag}u{wired}) {{",
+				"\t\t\tsitu_view_t situ_one;",
+				"\t\t\tsitu_err_t situ_held = situ_view_sub(view,"
+				" item.value_at, item.value_len, &situ_one);",
+				"",
+				"\t\t\tif (situ_held == SITU_OK) {",
+				f"\t\t\t\tsitu_held = "
+				f"{ident(self.prefix, typed.struct, 'validate')}(situ_one);",
+				"\t\t\t}",
+				"\t\t\tif (situ_held != SITU_OK) {",
+				"\t\t\t\treturn situ_held;",
+				"\t\t\t}",
+				"\t\t}"]
 		if typed.most is not None:
 			return [f"\t\tif ({keyed} == {typed.tag}u"
 			        f" && item.value_len > {typed.most}u) {{",
@@ -4633,7 +4653,8 @@ class Emitter:
 			   "\t\t}",
 			   f"\t\tlast = (uint64_t){keyed};"] if ordered else []),
 			*[line for one in typed
-			  for line in self._typed_check(one, keyed)],
+			  for line in self._typed_check(one, keyed,
+			                                    grammar.selector)],
 			"\t\tend = item.next;",
 			f"\t\terr = {nxt}(&item);",
 			"\t}",

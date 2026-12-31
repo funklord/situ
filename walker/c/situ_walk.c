@@ -6094,7 +6094,8 @@ static situ_walk_err tlv_walk(const situ_walk_image *image,
 			return SITU_WALK_UNSUPPORTED;
 		}
 		for (uint32_t k = 0u; (policy & 8u) != 0u && k < known_n; k++) {
-			if (known[(size_t)k * image->tlv_known_stride + 13u] == 255u) {
+			const uint8_t *one = known + (size_t)k * image->tlv_known_stride;
+			if (one[13] == 255u && u32_at(one + 16) == SITU_WALK_NONE) {
 				return SITU_WALK_UNSUPPORTED;
 			}
 		}
@@ -6398,6 +6399,22 @@ static situ_walk_err tlv_walk(const situ_walk_image *image,
 				if (form == 2u) {
 					if (size > width) {
 						*stop = SITU_WALK_CONSTRAINT;
+						break;
+					}
+				} else if (form == 255u) {
+					/* One struct over the whole value, on the wire it
+					 * names (26.1956): a message in a message. */
+					situ_walk_err inner = SITU_WALK_OK;
+					if (width == 0xFFFFu || (int64_t)width == which) {
+						err = validate_deep(image, message + at, size,
+						                    u32_at(match + 16), depth + 1u,
+						                    &inner, NULL);
+						if (err != SITU_WALK_OK) {
+							return err;
+						}
+					}
+					if (inner != SITU_WALK_OK) {
+						*stop = inner;
 						break;
 					}
 				} else if (width == 0u) {

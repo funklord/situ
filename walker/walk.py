@@ -3125,6 +3125,16 @@ def _tlv_walk(view: View, index: int, policed: bool = False,
 				return count, "constraint"
 			if bits & 8 and form in (1, 3) and size % width:
 				return count, "constraint"
+			# One struct over the whole value, on the wire it names
+			# (26.1956): a message in a message.
+			if bits & 8 and form == 255 and width in (0xFFFF, which):
+				if validate is None:
+					return count, "cannot-say"
+				verdict = validate(element, at, at + size)
+				if verdict is None:
+					return count, "cannot-say"
+				if verdict:
+					return count, verdict
 			if bits & 8 and form == 3:
 				if validate is None:
 					return count, "cannot-say"

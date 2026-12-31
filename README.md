@@ -1024,7 +1024,8 @@ tlv fields (
 ```
 
 A `known` value of a struct type is held to whole structs, each by its
-own checks; a scalar type is read two ways by real formats -- a run of it,
+own checks, or to one over the whole value where the struct's extent varies,
+as a protobuf message in a message; a scalar type is read two ways by real formats -- a run of it,
 or one integer of at most its width, as CoAP's uint options are -- so it is
 held only where `form = run` or `form = number` says which (26.1167).
 

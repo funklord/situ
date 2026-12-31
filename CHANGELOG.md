@@ -33,6 +33,12 @@ of every file: regenerate when you take one.
   `inner`; a message field's `known` entry has `type = outer_inner`, was `u8`; a
   repeated one `type = T[]`. A file that does not read is refused. (26.1953)
 
+- **A message in a message is validated**: a `known` value whose `type` is a
+  struct of varying extent is held to that struct's own checks, on the wire its
+  entry names. A protobuf message whose nested one is cut short verified; it is
+  refused, as `protoc` refuses it. One that can hold its own struct is not
+  looked into. (26.1956)
+
 - **C and C++ no longer take a tlv tag's part past 32 bits for its low 32**:
   protobuf's field 4294967297 was field 1, found by name; it is 4294967295 now,
   as in Rust and Python, which matched the whole number and hold that now.

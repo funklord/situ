@@ -575,7 +575,7 @@ def test_a_whole_file_is_read_with_what_it_imports() -> None:
 			"11 : { name = validate_, wire = 2, type = u8[] }",
 			"12 : { name = first, wire = 5, type = u32 }",
 			"13 : { name = second, wire = 2, type = other_inner }",
-			"14 : { name = optional, wire = 0, type = pb_varint }",
+			"14 : { name = optional, wire = 0, type = i64 }",
 			"100 : { name = added, wire = 2, type = other_inner }"):
 		assert entry in outer, f"{entry}\n{outer}"
 	assert "\tdefault_ = -2," in source and "\tregister_ = 16," in source

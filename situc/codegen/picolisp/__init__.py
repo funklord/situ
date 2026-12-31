@@ -1135,6 +1135,16 @@ def _tlv(prefix: str, struct: ResolvedStruct, placement: Placement, at: str,
 		if typed.most is not None:
 			lines.append(f"(when (and (= {keyed} {typed.tag}) (> Size {typed.most})) {fail})")
 			continue
+		if typed.fills:
+			if typed.struct not in validated:
+				return None
+			# One struct over the whole value, whose frame ends with it.
+			wired = ("" if typed.wire is None or grammar.selector is None
+			         else f" (= {parts[grammar.selector]} {typed.wire})")
+			lines.append(f"(when (and (= {keyed} {typed.tag}){wired})\n"
+			             f"\t(unless ({prefix}_{typed.struct}_validate"
+			             f" (head Size (nth Msg (inc P)))) {fail}) )")
+			continue
 		lines.append(f"(when (and (= {keyed} {typed.tag}) (n0 (% Size {typed.element_bytes}))) {fail})")
 		if typed.struct is not None:
 			if typed.struct not in validated:
@@ -4025,6 +4035,12 @@ def _fixed(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 	ahead = {held for struct in resolved.structs.values()
 	         for placement in struct.layout.placements
 	         if (held := holds_of(placement)) in resolved.structs}
+	# So is what a tlv region's values are (26.1956).
+	ahead |= {typed.struct for struct in resolved.structs.values()
+	          for placement in struct.layout.placements
+	          if placement.kind == "tlv"
+	          for typed in tlv_typed_tags(placement, resolved.structs)
+	          if typed.struct is not None}
 	while True:
 		made, extents, validated = _generate(schema, resolved, name, prefix,
 		                                     nests, sized, asked, ahead)

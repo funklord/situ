@@ -180,10 +180,19 @@ if TYPE_CHECKING:
 
 
 
-def _typed_check(typed: TypedTag, keyed: str, name: str) -> list[str]:
+def _typed_check(typed: TypedTag, keyed: str, name: str,
+		selector: str | None) -> list[str]:
 	"""A known value held to its `type` (26.1167): a whole number of
-	elements, each holding its struct's own checks."""
+	elements, each holding its struct's own checks -- or one struct over
+	the whole of it (26.1956)."""
 	width = typed.element_bytes
+	if typed.fills:
+		assert typed.struct is not None
+		wired = (f" and item.{selector} == {typed.wire}"
+		         if selector and typed.wire is not None else "")
+		return [f"\t\t\t\tif {keyed} == {typed.tag}{wired}:",
+		        f"\t\t\t\t\t{py_name(typed.struct)}.at(self._msg, "
+		        "self._at + item.value_at, item.value_len).validate()"]
 	if typed.most is not None:
 		return [f"\t\t\t\tif {keyed} == {typed.tag} and item.value_len > {typed.most}:",
 		        f'\t\t\t\t\traise ConstraintError(f"{name}: tag {typed.tag}'
@@ -3098,7 +3107,8 @@ class Emitter:
 			   f'\t\t\t\t\traise ConstraintError(f"{name}: tag'
 			   f' {{{keyed}}} after {{last}}, against `ordering = ascending`")',
 			   f"\t\t\t\tlast = {keyed}"] if ordered else []),
-			*[line for one in typed for line in _typed_check(one, keyed, name)],
+			*[line for one in typed for line in _typed_check(
+				one, keyed, name, grammar.selector)],
 			"\t\t\t\tend  = item.next",
 			f"\t\t\t\titem = self.{name}_next(item)",
 			"\t\texcept (BoundsError, ConstraintError):",

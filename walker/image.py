@@ -1038,7 +1038,8 @@ def load(blob: bytes, accessors: object | None = None) -> Image:
 	# not carry. Each is declined as before.
 	for where, (bits, _identity, rows) in list(image.tlv_policies.items()):
 		if (bits & 14 and not rows) or (bits & 8 and any(
-				form == 255 for _flags, form, _width, _element
+				form == 255 and element == NONE
+				for _flags, form, _width, element
 				in rows.values())):
 			del image.tlv_policies[where]
 			image.tlv_unenforceable.add(where)

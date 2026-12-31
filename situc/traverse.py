@@ -5630,6 +5630,36 @@ class TypedTag:
 	#: `form = number`: the value is one integer of at most this many
 	#: bytes, and not a run.
 	most: int | None = None
+	#: One struct over the whole value, however long it is: a message in a
+	#: message (26.1956). `element_bytes` is then 0.
+	fills: bool = False
+	#: The dispatch's label an item has to have to be this one, where the
+	#: entry names a wire: a `fills` value is not looked into on another.
+	wire: int | None = None
+
+
+def _known_reaches(structs: dict[str, ResolvedStruct],
+		name: str) -> frozenset[str]:
+	"""Every struct reachable from `name`, `known` values' types included:
+	what validating one can come to call."""
+	def afresh() -> frozenset[str]:
+		found: set[str]  = set()
+		queue: list[str] = [name]
+		while queue:
+			struct = structs.get(queue.pop())
+			if struct is None:
+				continue
+			for entry in struct.entries:
+				held    = entry.placement
+				targets = {held.type_name or "", holds_of(held) or ""}
+				if held.tlv_grammar is not None:
+					targets |= {known.type_name or ""
+					            for known in held.tlv_grammar.known}
+				new = {one for one in targets if one in structs} - found
+				found |= new
+				queue += sorted(new)
+		return frozenset(found)
+	return _remembered(structs, "known_reaches", name, False, afresh)
 
 
 def tlv_typed_tags(placement: Placement,
@@ -5643,10 +5673,14 @@ def tlv_typed_tags(placement: Placement,
 	a 3-byte value, `type = u32` in 2 or 10 bytes, and a date whose BCD
 	year the struct refuses verifying inside the region.
 
-	**Only a struct of fixed size.** A scalar's `type` is read two ways by
-	the corpus -- a run of it, or one integer of at most its width -- so
-	it is held to neither; a varint sizes itself; an enum or a struct of
-	varying extent has no width to divide by.
+	A struct of varying extent is one, over the whole value: protobuf's
+	message in a message, each looked into by its own `validate`
+	(26.1956). **Not one that can hold the region's own struct**, which
+	would nest as deep as the bytes say with nothing to bound it.
+
+	A scalar's `type` is read two ways by the corpus -- a run of it, or
+	one integer of at most its width -- so it is held to neither; a varint
+	sizes itself.
 	"""
 	from situc.types import lookup
 	grammar = placement.tlv_grammar
@@ -5682,7 +5716,29 @@ def tlv_typed_tags(placement: Placement,
 				            for entry in inner.entries):
 			found.append(TypedTag(known.tag, inner.layout.size_bytes,
 			                      known.type_name))
+		elif inner is not None and not inner.layout.is_fixed_size \
+				and _sizes_a_struct(grammar, known) \
+				and not any(entry.placement.parameter
+				            for entry in inner.entries) \
+				and placement.path.split(".")[0] not in (
+					known.type_name,
+					*_known_reaches(structs, known.type_name)):
+			found.append(TypedTag(
+				known.tag, 0, known.type_name, fills=True,
+				wire=known.wire if grammar.selector is not None else None))
 	return tuple(found)
+
+
+def _sizes_a_struct(grammar: "TlvGrammar", known: "KnownTag") -> bool:
+	"""Whether every value this entry can have is bytes a struct fills,
+	rather than a varint that measures itself."""
+	if grammar.selector is None:
+		return True
+	rules = ([grammar.rule_for(known.wire)] if known.wire is not None
+	         else [one for one in grammar.rules if one.kind != "error"])
+	return bool(rules) and all(
+		one is not None and one.kind in ("prefixed", "computed", "fixed")
+		for one in rules)
 
 
 def owed_floor(structs: dict[str, ResolvedStruct], placement: Placement,
