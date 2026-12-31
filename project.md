@@ -10963,7 +10963,9 @@ anything, the packed image's included, and what is shown is what was written.
 - Rejected: `b + (a - b) * (a < b)`, which is shorter and may be below zero half way, and a `switch` refuses
   that (26.1882). `popcount` stays a size's: without an operator of its own it reads its field eight times.
 - **`x & 7` is 0 to 7 whatever `x` is.** The solver knew it only of an `x` that cannot be negative, so
-  `u8 pad[~n & 3]` and `u8 d[(n - 12) & 7]` were refused for want of a lower bound.
+  `u8 pad[~n & 3]` and `u8 d[(n - 12) & 7]` were refused for want of a lower bound. A signed field may stand
+  there too, and is masked whole, as an unsigned one is (26.1652): C, C++ and Rust held it to 2^31 - 1 first,
+  so an `i64` past that `& 7` was 7, and PicoLisp's `&` takes the magnitude of what is below zero.
 
 ### 26.1981 A truth where a size wants a number
 

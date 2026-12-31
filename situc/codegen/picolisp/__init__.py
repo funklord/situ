@@ -266,6 +266,12 @@ RUNTIME = """\
 				L )
 			V ) ) )
 
+# The bitwise function OP over whole numbers in two's complement, where
+# PicoLisp's own takes their magnitudes.
+(de {p}_bitwise (Op A B)
+	(let (M (** 2 65)  R (Op (if (lt0 A) (+ A M) A) (if (lt0 B) (+ B M) B)))
+		(if (>= R (** 2 64)) (- R M) R) ) )
+
 # The same with one leading `+` taken, as Python's `parse_uint_plus`.
 (de {p}_uint_plus (L Radix Limit)
 	({p}_uint (if (and (cdr L) (= (car L) 43)) (cdr L) L) Radix Limit) )
@@ -634,8 +640,8 @@ INTEGERS = (ScalarKind.UINT, ScalarKind.SINT, ScalarKind.BIT)
 
 #: The operators of a size, with PicoLisp's name for each. `/` truncates and
 #: integers have no width there. PicoLisp's bitwise ones take magnitudes
-#: where Python's are two's complement, and the solver refuses an operand
-#: that may be negative, as it does for `>>` (26.1670).
+#: where Python's are two's complement: `_bitwise` asks the runtime's where
+#: an operand may be negative (26.1982).
 OPERATORS = {"+": "+", "-": "-", "*": "*", "/": "/", "%": "%",
              "&": "&", "|": "|", "^": "x|"}
 
@@ -1623,6 +1629,10 @@ def _size(prefix: str, struct: ResolvedStruct, expr: ast.Expr,
 					and not isinstance(node.right, ast.IntLiteral):
 				return (f"(let D {right} (if (=0 D) 0"
 				        f" ({OPERATORS[node.op]} {left} D)))")
+			if node.op in ("&", "|", "^") and any(
+					_may_be_negative(struct, one)
+					for one in (node.left, node.right)):
+				return f"({prefix}_bitwise '{OPERATORS[node.op]} {left} {right})"
 			if node.op in OPERATORS:
 				return f"({OPERATORS[node.op]} {left} {right})"
 			if node.op in ("<<", ">>") and isinstance(node.right,
@@ -1672,6 +1682,19 @@ def _size(prefix: str, struct: ResolvedStruct, expr: ast.Expr,
 
 	found = go(expr)
 	return found if found is None or place or index else f"(max 0 {found})"
+
+
+def _may_be_negative(struct: ResolvedStruct, node: ast.Expr) -> bool:
+	"""Whether `node` reads a signed field, or takes something away: what is
+	left of a size is not below zero."""
+	if isinstance(node, ast.Unary):
+		return node.op in ("-", "~") or _may_be_negative(struct, node.operand)
+	if isinstance(node, ast.Binary):
+		return node.op == "-" or any(_may_be_negative(struct, one)
+		                             for one in (node.left, node.right))
+	return any(held.scalar is not None and held.scalar.signed
+	           or held.varint_signed for held in
+	           traverse.fields_named(struct, expr_to_source(node)))
 
 
 def _element(prefix: str, struct: ResolvedStruct, call: ast.Call,

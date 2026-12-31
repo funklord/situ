@@ -681,7 +681,7 @@ def _all_bits(text: str) -> str:
 
 
 def _held_whole(text: str, leaf: str, signed: str, whole: str,
-		held: str, cast: str = "") -> str:
+		held: str, cast: str, below: tuple[str, str]) -> str:
 	"""`situ_bits`: a bitwise subexpression's unsigned reads whole and the
 	result held as one leaf (26.1652), where its reads were held at all.
 
@@ -689,10 +689,14 @@ def _held_whole(text: str, leaf: str, signed: str, whole: str,
 	a `u64` past 2^63 read signed was below zero, and so was its remainder
 	or its shift right (26.1875).
 
-	As it was where a signed read is among them: its whole value below zero
-	would turn the held result into `LEAF_MAX`, and a negative operand of a
-	mask is a shape no schema here has."""
-	if leaf not in text or signed in text:
+	Signed where a signed read is among them, BELOW being how each target
+	reads the unsigned ones then and how it reads a signed one whole: held
+	first, an `i64` past 2^31 masked with 7 was 7 whatever it was (26.1982)."""
+	if signed in text:
+		inner = re.sub(rf"(?<![\w:]){re.escape(leaf)}", below[0], text)
+		inner = re.sub(rf"(?<![\w:]){re.escape(signed)}", below[1], inner)
+		return f"{signed}{inner})"
+	if leaf not in text:
 		return _grouped(text)
 	inner = re.sub(rf"(?<![\w:]){re.escape(leaf)}", whole, text)
 	return held.format(inner.replace(cast, whole) if cast else inner)
@@ -720,7 +724,8 @@ def c_spelling(name: str, args: list[str]) -> str:
 		return f"situ_popcount_i64({_all_bits(args[0])})"
 	if name == "situ_bits":
 		return _held_whole(args[0], "situ_leaf_u64(", "situ_leaf_i64(",
-		                   "(uint64_t)(", "situ_leaf_u64({})", "(int64_t)(")
+		                   "(uint64_t)(", "situ_leaf_u64({})", "(int64_t)(",
+		                   ("(int64_t)(", "(int64_t)("))
 	left, right = args
 	if name == "align_up":
 		return _rounded(left, right, "1u", "/")
@@ -746,7 +751,9 @@ def cpp_spelling(name: str, args: list[str]) -> str:
 		                   "::situ::rt::leaf_i(",
 		                   "static_cast<std::uint64_t>(",
 		                   "::situ::rt::leaf_u({})",
-		                   "static_cast<std::int64_t>(")
+		                   "static_cast<std::int64_t>(",
+		                   ("static_cast<std::int64_t>(",
+		                    "static_cast<std::int64_t>("))
 	return c_spelling(name, args)
 
 
@@ -783,7 +790,8 @@ def rust_spelling(name: str, args: list[str]) -> str:
 		return f"({unwrap_parens(_all_bits(args[0]))}).count_ones() as i64"
 	if name == "situ_bits":
 		return _held_whole(args[0], "situ_rt::leaf_u(", "situ_rt::leaf_i(",
-		                   "(", "situ_rt::leaf_u({})")
+		                   "(", "situ_rt::leaf_u({})", "",
+		                   ("situ_rt::bits_u(", "("))
 	left, right = args
 	if name == "align_up":
 		return _rounded(left, right, "1", "/")

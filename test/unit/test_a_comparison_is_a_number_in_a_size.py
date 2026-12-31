@@ -10,6 +10,7 @@ size's integer type now.
 from __future__ import annotations
 
 import shutil
+import struct
 import subprocess
 import sys
 from pathlib import Path
@@ -106,6 +107,21 @@ struct s {
 	u8 last;
 }
 """
+#: A signed field masked: its bits, not those of the bound a length is held
+#: to -- which said 7 of every `i64` past 2^31 -- nor, in PicoLisp, of its
+#: magnitude (26.1982).
+MASKED = """target buffer;
+endian little;
+struct s {
+	i64 f;
+	i8 g;
+	u64 h;
+	u8 a[f & 7];
+	u8 b[(g & 5) + 1];
+	u8 c[(f ^ h) & 3];
+	u8 d[(g & -8) & 24];
+}
+"""
 GZIP = (ROOT / "example" / "gzip" / "gzip.situ").read_text(encoding="utf-8")
 
 
@@ -158,6 +174,25 @@ def test_the_dissector_shows_what_the_walker_reads(
 	schema.write_text(text, encoding="ascii")
 	said = compare(schema)
 	assert said.compared >= 14 and not said.differ, said
+
+
+@pytest.mark.skipif(not fourway.COMPLETE or PIL is None,
+                    reason="needs all four toolchains and PicoLisp")
+def test_a_masked_signed_field_is_its_own_bits(tmp_path: Path) -> None:
+	schema = tmp_path / "masked.situ"
+	schema.write_text(MASKED, encoding="ascii")
+	command = fourway.build(tmp_path, schema)
+	frames  = []
+	for f, g, h in ((-5, -3, 1), (0x7F03FF0303800002, 5, 2 ** 64 - 1),
+	                (-2 ** 63, -128, 7), (2 ** 40 + 6, 127, 2 ** 63)):
+		frames.append(struct.pack("<qbQ", f, g, h) + bytes(range(1, 50)))
+		sizes = {"a": f & 7, "b": (g & 5) + 1, "c": (f ^ h) & 3,
+		         "d": g & -8 & 24}
+		for name, argv in command.items():
+			said = fourway.answers(argv, frames[-1], tmp_path)
+			assert {member: int(said.split(f"\n{member} len=")[1].split()[0])
+			        for member in sizes} == sizes, (name, f, g, h)
+	_verdicts_as_python(schema, tmp_path, {"s": [*frames, frames[0][:16]]})
 
 
 @pytest.mark.skipif(PIL is None, reason="no PicoLisp")
