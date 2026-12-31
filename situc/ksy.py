@@ -1076,9 +1076,16 @@ class _Scope:
 		state = self.importer.state
 		if raw in state.dropped:
 			raise _Loss(f"needs `{raw}`, which is left out")
+		if raw in state.arms and self.elements:
+			# A size, a place and an argument read an arm's (26.1896).
+			note = (f"reads `{raw}`, 0 where the message has none, where "
+			        "Kaitai fails")
+			if note not in state.notes:
+				state.notes.append(note)
+			return state.arms[raw]
 		if raw in state.armed:
-			# In an arm, a member is the variant's, and nothing after the
-			# variant names it.
+			# In an arm, a member is the variant's, and nothing else after
+			# the variant names it.
 			raise _Loss(f"needs `{raw}`, which is read only under a "
 			            "condition")
 		if raw in state.pending:
@@ -1086,6 +1093,9 @@ class _Scope:
 		if raw in state.inlined:
 			if "[" in state.inlined[raw] and not self.elements:
 				raise _Loss(f"needs `{raw}`, an element of a run")
+			if not self.elements and state.reads_an_arm(state.inlined[raw]):
+				raise _Loss(f"needs `{raw}`, of what is read only under a "
+				            "condition")
 			return state.inlined[raw]
 		if raw in state.alias:
 			return state.alias[raw]
@@ -1095,7 +1105,9 @@ class _Scope:
 		return name
 
 	def type_of(self, raw: str) -> "_Type | None":
-		return self.importer.state.types.get(raw)
+		state = self.importer.state
+		return state.types.get(raw) or state.arm_paths.get(
+			state.arms.get(raw, ""))
 
 	def runs(self) -> "Mapping[str, _Type | None]":
 		"""The runs an element may be read of here, and the struct each is
@@ -1277,6 +1289,10 @@ class _State:
 	enum_fields: set[str] = field(default_factory=set)
 	#: Members read under a condition, in a variant's arm.
 	armed: set[str] = field(default_factory=set)
+	#: What a size, a place and an argument read one of those by, and each
+	#: arm that names: the struct it is, None of a number (26.1896).
+	arms: dict[str, str] = field(default_factory=dict)
+	arm_paths: dict[str, "_Type | None"] = field(default_factory=dict)
 	#: The bytes the members after this one take, where all are fixed.
 	tail: int | None = None
 	#: Value instances read as their expression, a `let` unable to.
@@ -1289,6 +1305,13 @@ class _State:
 	signed: set[str] = field(default_factory=set)
 	#: A bit field read through the struct its run was gathered into.
 	alias: dict[str, str] = field(default_factory=dict)
+
+	def reads_an_arm(self, text: str) -> bool:
+		"""Whether situ text reads what only an arm holds, or one element
+		of a run: what a `let`, a `switch` and a condition cannot."""
+		return "[" in text or any(
+			re.search(rf"\b{re.escape(path)}\b", text)
+			for path in self.arm_paths)
 
 
 class _Importer:
@@ -2449,7 +2472,10 @@ class _Importer:
 	def _switch(self, attr: dict[str, Any], kind: dict[str, Any],
 	            scope: _Type, name: str) -> list[str]:
 		on_text = kind.get("switch-on", "")
-		on = _Expr(on_text, _Scope(self, scope)).text()
+		on = _Expr(on_text, _Scope(self, scope, elements=True)).text()
+		if self.state.reads_an_arm(on):
+			raise _Loss(f"a switch on `{on_text}`, which is not in every "
+			            "message", "switch")
 		if on not in self.state.scalars and not re.fullmatch(
 				r"[a-z_][a-z0-9_]*(\.[a-z_][a-z0-9_]*)+", on):
 			self._numbers(on, scope)
@@ -2532,7 +2558,10 @@ class _Importer:
 		to be a number compared with a constant, or a flag."""
 		if re.fullmatch(r"\s*not\s+_io\s*\.\s*eof\s*", str(attr["if"])):
 			return self._at_the_end(lines, scope, name)
-		condition = _Expr(attr["if"], _Scope(self, scope)).text()
+		condition = _Expr(attr["if"], _Scope(self, scope, elements=True)).text()
+		if self.state.reads_an_arm(condition):
+			raise _Loss(f"`if: {attr['if']}`, of what is not in every "
+			            "message", "condition")
 		if condition.split(" ")[0] not in self.state.enum_fields:
 			condition = _Expr(attr["if"], _Scope(self, scope,
 			                                     numbers=True)).text()
@@ -2565,6 +2594,15 @@ class _Importer:
 		if len(lines) != 1 or lines[0].startswith(("variant", "preamble")):
 			raise _Loss("a condition on a variant or a preamble", "holder")
 		if not on or not self._number_path(on, scope):
+			direct = self._switched(condition, scope, name)
+			if direct is not None and "[remaining]" not in lines[0]:
+				self.absent = True
+				return [f"variant {self._fresh(_stem(name) + '_if')} "
+				        f"switch ({direct}) {{",
+				        "\tcase 0: absent "
+				        f"{self._fresh(_stem(name) + '_absent')};",
+				        f"\tdefault: {self._wrap_run(lines, scope, name)[0]}",
+				        "}"]
 			raise _Loss(f"`if: {attr['if']}`, not a number read before it "
 			            "against a constant", "condition")
 		if "[remaining]" in lines[0] and self.state.tail != 0:
@@ -2594,6 +2632,91 @@ class _Importer:
 			        f"\tcase {case}: {lines[0]}", f"\tdefault: {none}", "}"]
 		return [f"variant {self._fresh(_stem(name) + '_if')} switch ({on}) {{",
 		        f"\tcase {case}: {none}", f"\tdefault: {lines[0]}", "}"]
+
+	def _in_an_arm(self, attr: dict[str, Any], body: list[str], kind: _Type,
+	               raw: str, name: str) -> None:
+		"""What a size behind a member under a condition may read of it: an
+		integer, or the fields of a struct (26.1896), by its variant."""
+		text  = attr.get("type")
+		found = re.match(r"variant (\w+) switch \((?!remaining\))", body[0])
+		if found is None or "repeat" in attr or "size" in attr \
+				or not isinstance(text, str) or text in ("str", "strz") \
+				or "-situ-outlined" in attr:
+			return
+		number = _INTEGER.match(text)
+		held   = None
+		if number is None:
+			if _plain_kind(text):
+				return
+			with contextlib.suppress(_Loss):
+				held = self.resolve_type(text, kind)
+			if held is None:
+				return
+		path = f"{found.group(1)}.{name}"
+		self.state.arms[raw]       = path
+		self.state.arm_paths[path] = held
+		if number is not None and number.group(1) == "s":
+			self.state.signed.add(path)
+
+	def _in_the_arms(self, body: list[str], raw: str, name: str) -> None:
+		"""A number switched on -- ELF's offsets, of 32 bits or 64 -- as its
+		arms added up, all but one of them 0 (26.1896)."""
+		found = []
+		for line in body[1:-1]:
+			if re.fullmatch(r"\t(case [^:]+|default): absent \w+;", line):
+				continue
+			arm = re.fullmatch(r"\t(?:case [^:]+|default): u\d+ (\w+)"
+			                   r"(?: \[[^]]*\])?;", line)
+			if arm is None:
+				return
+			found.append(f"{name}.{arm.group(1)}")
+		if found:
+			self.state.arm_paths.update(dict.fromkeys(found))
+			self.state.arms[raw] = (found[0] if len(found) == 1
+			                        else f"({' + '.join(found)})")
+
+	def _in_a_frame(self, attr: dict[str, Any], body: list[str],
+	                kind: _Type, raw: str) -> None:
+		"""A struct of a stated size, which is the one arm of a variant of
+		that size: BMP's header, by its fields (26.1896)."""
+		held  = re.fullmatch(r"\tdefault: \w+(?:\(.*\))? (\w+);",
+		                     body[1]) if len(body) == 3 else None
+		frame = re.match(r"variant (\w+)\[.+\] switch \((?!remaining\))",
+		                 body[0])
+		if held is None or frame is None \
+				or not isinstance(attr.get("type"), str) \
+				or _plain_kind(attr["type"]):
+			return
+		with contextlib.suppress(_Loss):
+			path = f"{frame.group(1)}.{held.group(1)}"
+			self.state.arm_paths[path] = self.resolve_type(attr["type"], kind)
+			self.state.arms[raw]       = path
+
+	def _switched(self, condition: str, scope: _Type, name: str) -> str | None:
+		"""`condition` where situ switches on it as it is (26.1882) and a
+		later member asks for this one, which a struct handed the condition
+		would put out of its reach. Elsewhere that struct is written, as it
+		was before situ could."""
+		spec  = scope.spec
+		later = [one for one in spec.get("seq") or [] if isinstance(one, dict)]
+		at    = next((index for index, one in enumerate(later)
+		              if self.spell(scope, str(one.get("id"))) == name),
+		             len(later))
+		if at == len(later) or not re.search(
+				rf"\b{re.escape(str(later[at].get('id')))}\b",
+				repr([later[at + 1:], spec.get("instances")])):
+			return None
+		number = r"(?:0|[1-9][0-9]{0,8})"
+		path   = r"[a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*)*"
+		read   = rf"(?:{path}|\({path} & {number}\)|{path} & {number})"
+		one    = rf"{read}(?: (?:==|!=|<=|>=|<|>) {number})"
+		if not re.fullmatch(rf"{one}|\({one}\)(?: (?:&&|\|\|) \({one}\))*",
+		                    condition):
+			return None
+		if any(held in self.state.signed or not self._number_path(held, scope)
+		       for held in re.findall(path, condition)):
+			return None
+		return condition
 
 	def _at_the_end(self, lines: list[str], scope: _Type, name: str
 	                ) -> list[str]:
@@ -2660,7 +2783,8 @@ class _Importer:
 		"""Whether situ text names a number read before here, which a
 		variant may switch on: one of this struct's, or a field of a member
 		struct read whatever the message holds (`flags.has_extra`)."""
-		if path in self.state.scalars:
+		if path in self.state.scalars \
+				or self.state.arm_paths.get(path, scope) is None:
 			return True
 		attr = self._path_field(path, scope)
 		if attr is None:
@@ -2672,10 +2796,16 @@ class _Importer:
 		"""The Kaitai field a dotted situ path through member structs ends
 		at (`header.num_skins`), or None."""
 		head, *rest = path.split(".")
-		raws = {self.spell(scope, raw): raw for raw in self.state.types}
-		if not rest or head not in raws:
+		held: dict[str, _Type | None] = {
+			self.spell(scope, raw): one
+			for raw, one in self.state.types.items()}
+		for arm, one in self.state.arm_paths.items():
+			if path.startswith(f"{arm}."):
+				head, rest = arm, path[len(arm) + 1:].split(".")
+				held[arm] = one
+		if not rest or held.get(head) is None:
 			return None
-		kind: _Type | None = self.state.types[raws[head]]
+		kind = held[head]
 		within = _Scope(self, scope)
 		for index, part in enumerate(rest):
 			assert kind is not None
@@ -2889,6 +3019,9 @@ class _Importer:
 			# nothing after it names it, as situ would refuse -- ELF's
 			# `tag_enum = tag` over a `tag` switched on the word size.
 			state.armed.add(raw)
+			if "if" not in attr and "repeat" not in attr:
+				self._in_the_arms(body, raw, name)
+				self._in_a_frame(attr, body, kind, raw)
 		if len(body) != 1 or body[0].startswith(("variant", "preamble")) \
 				or "if" in attr or "pos" in attr:
 			return
@@ -3046,6 +3179,7 @@ class _Importer:
 							raise _Loss("a condition on a bit field")
 						body = self._conditional(attr, body, kind, name)
 						state.armed.add(raw)
+						self._in_an_arm(attr, body, kind, raw, name)
 			except _Loss as why:
 				if why.remedy and "id" in attr \
 						and why.remedy not in attr.get("-situ-tried", ()):

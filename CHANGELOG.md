@@ -16,6 +16,7 @@ of every file: regenerate when you take one.
   variant's arm: `u8 body[opt.len]` behind `variant opt switch (flags & 1) {
   case 1: u16 len; ... }`. It is 0 where that arm is not the one chosen. An
   image that has one needs a walker of this build; nothing else moves.
+  `import-ksy` reads a member under `if:` so, where it left the reader out.
   (26.1896)
 - A size, a count, a placement or an argument reads one element of a run by its
   index: `u8 a[lens[k]]`, `u8 b[n] at table[k].offset`. It is 0 where there is

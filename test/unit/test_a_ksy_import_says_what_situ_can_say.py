@@ -235,6 +235,40 @@ CASES: list[tuple[str, str, str, tuple[str, ...]]] = [
 	 "  - {id: z, type: u1}\nenums: {kind: {2: two}}\n",
 	 "top  two  02 00 aa 07\n\tz = 7\ntop  sum  01 82 aa bb cc 07\n"
 	 "\tz = 7\n", ()),
+	# -- a member under a condition, read behind it (26.1896) ---------------
+	("a size that is there under a flag", HEAD + "  - {id: flags, type: u1}\n"
+	 "  - {id: len, type: u2, if: 'flags == 1'}\n"
+	 "  - {id: x, size: len}\n  - {id: z, type: u1}\n",
+	 "top  one  01 02 00 aa bb 07\n\tx = aabb\n\tz = 7\n",
+	 ("reads `len`, 0 where the message has none, where Kaitai fails",)),
+	("a flag that is an expression", HEAD + "  - {id: flags, type: u1}\n"
+	 "  - {id: len, type: u2, if: 'flags & 4 != 0'}\n"
+	 "  - {id: x, size: len}\n  - {id: z, type: u1}\n",
+	 "top  none  03 07\n\tz = 7\n",
+	 ("reads `len`, 0 where the message has none",)),
+	("a struct under a flag, its field a place", HEAD
+	 + "  - {id: flags, type: u1}\n  - {id: at, type: row, if: 'flags != 0'}\n"
+	 "instances:\n  body: {pos: at.ofs, size: at.len}\n"
+	 "types:\n  row: {seq: [{id: ofs, type: u2}, {id: len, type: u1}]}\n",
+	 "top  one  01 04 00 02 aa bb\n\tbody = aabb\n",
+	 ("reads `at`, 0 where the message has none",)),
+	("a size switched on", HEAD + "  - {id: wide, type: u1}\n"
+	 "  - id: len\n    type: {switch-on: wide, cases: {0: u1, 1: u2}}\n"
+	 "  - {id: x, size: len}\n  - {id: z, type: u1}\n",
+	 "top  one  01 02 00 aa bb 07\n\tx = aabb\n\tz = 7\n"
+	 "top  two  00 01 aa 07\n\tx = aa\n\tz = 7\n",
+	 ("reads `len`, 0 where the message has none",)),
+	("a size in a struct of a stated size", HEAD + "  - {id: n, type: u1}\n"
+	 "  - {id: head, type: row, size: n}\n  - {id: x, size: head.len}\n"
+	 "  - {id: z, type: u1}\n"
+	 "types:\n  row: {seq: [{id: ofs, type: u2}, {id: len, type: u1}]}\n",
+	 "top  one  04 00 00 02 ee aa bb 07\n\tx = aabb\n\tz = 7\n",
+	 ("reads `head`, 0 where the message has none",)),
+	("a condition on what is under one", HEAD + "  - {id: a, type: u1}\n"
+	 "  - {id: b, type: u1, if: 'a == 1'}\n"
+	 "  - {id: c, type: u1, if: 'b == 2'}\n  - {id: z, type: u1}\n",
+	 "top  one  01 02 03 07\n\tz = 7\ntop  none  00 07\n\tz = 7\n",
+	 ("reads `b`, 0 where the message has none",)),
 	# -- one element of a run (26.1895) -------------------------------------
 	("a size that is an element", HEAD + "  - {id: k, type: u1}\n"
 	 "  - {id: lens, type: u2, repeat: expr, repeat-expr: 2}\n"

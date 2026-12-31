@@ -11074,6 +11074,24 @@ setter moves what, which bytes `required` waits for, what a case may be. A
 struct handed the number says it with what there is, and the refusal says
 how.
 
+**`import-ksy` reads a member under `if:` by its variant** in a size, a
+place and an argument, and says that Kaitai fails where situ reads 0. A
+condition that needed a struct handed it is now a `switch` on it (26.1882)
+where a later member asks for the one under it, which that struct would put
+out of reach, and stays the struct elsewhere, so a schema imported again
+keeps its names. A number switched on is its arms added up, all but one of
+them 0, and a struct of a stated size is read by the one arm of its frame.
+
+Over the 195 specs, imported lossily: "read only under a condition" was said
+80 times in 50 of them and is said 38 times in 26; members and structs lost
+over all, 1661 and 1627. 15 specs say more of their format, among them VDI's,
+VFAT's, Mach-O's and Ethernet's, whose type is behind a VLAN tag; none says
+less, and all 195 build in C as they did. So the condition was seldom the
+last obstacle: what is behind it is now refused for what it is, most often a
+header of no fixed size, a string or a run in it, one handed an argument, or
+ELF's numbers, whose byte order the file says. A member whose condition reads
+an arm still ends what reads it in turn, as the third byte of a uleb128.
+
 ### 26.1895 A size and a place read one element of a run
 
 Status:  settled 2026-12-30
