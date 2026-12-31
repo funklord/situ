@@ -5437,7 +5437,9 @@ def arms_in_a_window(structs: dict[str, ResolvedStruct],
 			                               or element is not None):
 				found.append((arm, member, None))
 		elif member.size_bits and member.size_max_bits == member.size_bits \
-				and member.size_bits % BITS_PER_BYTE == 0:
+				and member.size_bits % BITS_PER_BYTE == 0 \
+				and not (variant.is_fixed_size
+				         and member.size_bits <= variant.size_bits):
 			found.append((arm, member, member.size_bits // BITS_PER_BYTE))
 	return found
 
@@ -8133,9 +8135,11 @@ def framing_variant(struct: ResolvedStruct,
 
 def framed_inside(struct: ResolvedStruct, placement: Placement) -> bool:
 	"""An arm that takes the rest of a variant whose size is read inside a
-	region: where it ends is said by the region's own view alone (26.1840)."""
+	region, or looks for its delimiter in it (26.1900): where it ends is said
+	by the region's own view alone (26.1840)."""
 	frame = framing_variant(struct, placement)
-	return frame is not None and placement.sized_by == "remaining" \
+	return frame is not None \
+		and (placement.sized_by == "remaining" or bool(placement.delimiters)) \
 		and a_variant_chosen_inside(struct, frame)
 
 

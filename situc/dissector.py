@@ -6117,8 +6117,9 @@ def _dynamic_width(placement: Placement) -> int | None:
 
 
 
-def _scan_call(placement: Placement, at: str) -> str:
-	"""`situ_scan(...)` for one member, from `at`.
+def _scan_call(placement: Placement, at: str,
+		end: str = "tvb:len()") -> str:
+	"""`situ_scan(...)` for one member, from `at`, as far as `end`.
 
 	Shared with `_delimited` so that the scan a length expression performs
 	and the scan the member's own row performs cannot describe the member
@@ -6126,8 +6127,8 @@ def _scan_call(placement: Placement, at: str) -> str:
 	"""
 	alts = ", ".join("{" + ", ".join(str(byte) for byte in one) + "}"
 	                 for one in placement.delimiters)
-	cap  = ("tvb:len()" if placement.delimiter_cap is None
-	        else f"math.min({at} + {placement.delimiter_cap}, tvb:len())")
+	cap  = (end if placement.delimiter_cap is None
+	        else f"math.min({at} + {placement.delimiter_cap}, {end})")
 	quote  = ("nil" if placement.delimiter_quote is None
 	          else str(placement.delimiter_quote))
 	escape = ("nil" if placement.delimiter_escape is None
@@ -8266,7 +8267,11 @@ def _variant(resolved: ResolvedSchema, struct: ResolvedStruct,
 			              "\t\tat = at + n"])
 			first = False
 			continue
-		asked = _arm_checks(resolved, struct, member, width) if shown else []
+		# To the end of a variant that states its size (26.1900).
+		asked = _arm_checks(
+			resolved, struct, member, width, "tvb:len()"
+			if placement.size_expr is None
+			else "math.min(at + n, tvb:len())") if shown else []
 		# An arm of no bytes is still asked what no bytes may break: a
 		# number has a digit, and a delimited one its delimiter.
 		bare = bool(asked) and (
@@ -8434,7 +8439,8 @@ def _arm_run(resolved: ResolvedSchema, struct: ResolvedStruct,
 
 
 def _arm_checks(resolved: ResolvedSchema, struct: ResolvedStruct,
-		member: Placement, width: str = "n") -> list[str]:
+		member: Placement, width: str = "n",
+		end: str = "tvb:len()") -> list[str]:
 	"""What `validate` holds the selected arm's bytes to, `width` of them
 	from `at` (26.1734): its class, its grammar, its delimiter, its
 	encoding and a text number's digits, and, since 26.1839, its value, the
@@ -8449,7 +8455,7 @@ def _arm_checks(resolved: ResolvedSchema, struct: ResolvedStruct,
 	stop  = f"at + {width}"
 	if member.delimiters:
 		lines.append(f"\tlocal {name}_len, {name}_end ="
-		             f" {_scan_call(member, 'at')}")
+		             f" {_scan_call(member, 'at', end)}")
 		stop = f"at + {name}_len"
 	# The bytes' class and grammar, each as a run of the struct's own has
 	# them checked (26.1485), and in that order.

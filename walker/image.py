@@ -660,6 +660,8 @@ class Image:
 	#: variant placement index -> (discriminant, [(case, selected, flags)])
 	arms: dict[int, tuple[int, list[tuple[int, int, int]]]] = \
 		field(default_factory=dict)
+	#: arm -> its variant, where that states its size: the arm's frame.
+	framed_by: dict[int, int]		= field(default_factory=dict)
 	#: struct index -> name, and placement index -> path. Empty without the
 	#: metadata tail, which a device does not carry.
 	struct_names: list[str]			= field(default_factory=list)
@@ -1194,6 +1196,10 @@ def load(blob: bytes, accessors: object | None = None) -> Image:
 
 	takes = [sum(image.placements[at].parameter for at in image.members(one))
 	         for one in image.structs]
+	image.framed_by = {
+		arm: variant for variant, (_selects, arms) in image.arms.items()
+		if image.placements[variant].size_code != NONE
+		for _case, arm, _flags in arms if arm != NONE}
 	image.unhanded = frozenset(
 		at for at, one in enumerate(image.placements)
 		if one.type_struct != NONE

@@ -24,7 +24,8 @@ from situc.parser import parse						# noqa: E402
 from walker import report						# noqa: E402
 from walker.image import load						# noqa: E402
 
-STRUCT = ("struct r { u8 n; u8 nonce[2]; tag u8 t[2] covers(w);"
+STRUCT = ("struct pair { u8 x; u8 y; }\n"
+          "struct r { u8 n; u8 nonce[2]; tag u8 t[2] covers(w);"
           " sealed w(gcm, nonce = nonce)%s { %s } }\n")
 
 #: What the region holds, a body for it, and the same made wrong. The region
@@ -40,6 +41,16 @@ INSIDE = {
 	"a size read there":	("u8 a; variant v[a] switch (a)"
 				 " { case 1: u8 e; default: u8 f[remaining]; } u8 z;",
 				 b"\x02\x01\x02\x07", b"\x09\x01\x02\x07"),
+	# The `;` is in the variant, or behind it (26.1900).
+	"a mark in an arm":	("u8 a; u8 g; variant v[g] switch (a)"
+				 ' { case 1: u8 e; default: u8 f[] until ";"; } u8 z;',
+				 b"\x02\x02A;\x07", b"\x02\x01A;\x07"),
+	"digits in an arm":	("u8 a; u8 g; variant v[g] switch (a)"
+				 ' { case 1: u8 e; default: decimal u8 f until ";"; }'
+				 " u8 z;", b"\x02\x022;\x07", b"\x02\x012;\x07"),
+	"records in an arm":	("u8 a; u8 g; variant v[g] switch (a)"
+				 ' { case 1: u8 e; default: pair f[] until ";"; } u8 z;',
+				 b"\x02\x03AB;\x07", b"\x02\x02AB;\x07"),
 }
 
 

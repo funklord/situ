@@ -2793,6 +2793,15 @@ class Emitter:
 		return (f"situ_scan_relaxed({data}, {limit}, {array}, {len(delim)}u, "
 		        f"{quote}, {escape})")
 
+	def _scan_limit(self, struct: ResolvedStruct, placement: Placement,
+			start: str) -> str:
+		"""How far the scan may run: to the cap, to the end of the variant
+		whose arm this is, or to the end of the frame (26.1900)."""
+		room = self._framed(struct, placement,
+		                    f"situ_remaining_u32(raw_.limit, {start})")
+		return room if placement.delimiter_cap is None else \
+			f"situ_min_u32({placement.delimiter_cap}u, {room})"
+
 	def _delimited(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str]:
 		"""The same three questions the C backend answers, as methods.
@@ -2818,9 +2827,7 @@ class Emitter:
 		# Measured as an AddressSanitizer SEGV before this line changed; the
 		# C backend has been saturating here since the `[remaining]` fix and
 		# these three were not.
-		room  = f"situ_remaining_u32(raw_.limit, {start})"
-		limit = (room if placement.delimiter_cap is None
-		         else f"situ_min_u32({placement.delimiter_cap}u, {room})")
+		limit = self._scan_limit(struct, placement, start)
 
 		# The same two, over a base the caller hands in. Every loop that sums
 		# offsets has the running total and called the plain form, which
@@ -2828,9 +2835,7 @@ class Emitter:
 		# so a sum over M members cost far more than the M scans it added up.
 		# Measured on an eight-member record: 620ms, against 45ms in C once C
 		# had this.
-		room_at  = "situ_remaining_u32(raw_.limit, at)"
-		limit_at = (room_at if placement.delimiter_cap is None
-		            else f"situ_min_u32({placement.delimiter_cap}u, {room_at})")
+		limit_at = self._scan_limit(struct, placement, "at")
 
 		# With `[trim]` the framing and the value are different numbers: the
 		# scan says where the next member starts, and the value is what is
@@ -5909,8 +5914,10 @@ class Emitter:
 		"""
 		# One size at every version it is there is still none in an older
 		# message, so the frame's minimum does not count it (26.1790).
-		if placement.kind != "variant" or placement.is_fixed_size \
-				and not has_a_versioned_arm(struct, placement):
+		fixed = placement.is_fixed_size \
+			and not has_a_versioned_arm(struct, placement)
+		if placement.kind != "variant" \
+				or fixed and not traverse.states_its_size(placement):
 			return []
 		# A variant of pads aligns and reads nothing, and what it aligns for
 		# is asked this question itself (26.889).
@@ -5923,13 +5930,14 @@ class Emitter:
 		if length is None:
 			return self._arm_caps(struct, placement, base, None) \
 				+ self._arms_fit(struct, placement, base)
-		return [
+		# A size the schema writes: C's says why (26.1900).
+		return ([] if fixed and placement.offset_bits is not None else [
 			f"\t\t/* {placement.path}: the arm the discriminant selects",
 			"\t\t * has to fit the frame (26.777). */",
 			f"\t\tif (situ_remaining_u32(raw_.limit, {base}) < ({length})) {{",
 			"\t\t\treturn ::situ::rt::err::bounds;",
 			"\t\t}",
-		] + self._arm_strides(struct, placement, length) \
+		]) + self._arm_strides(struct, placement, length) \
 		  + self._arm_caps(struct, placement, base, length) \
 		  + self._sized_arm_runs(struct, placement, base, length)
 
@@ -9864,13 +9872,17 @@ class Emitter:
 		# `err::version`; and the value through a gated accessor that hands
 		# back a span.
 		if placement.delimiters and scalar is not None:
+			if traverse.framed_inside(struct, placement):
+				# C's says why (26.1840).
+				return ["", f"\t/* No accessor for `{placement.path}`: it ends"
+				        " where its", "\t * variant does, whose size is read"
+				        " from inside the region. What", "\t * `inside()` gives"
+				        " reads both. */"]
 			at    = self._offset_expression(struct, placement)
 			if at is None:
 				return [*head, f"\t/* ...and `{placement.name}` starts where"
 				        " this backend cannot resolve. */"]
-			room  = f"situ_remaining_u32(raw_.limit, ({at}))"
-			cap   = (room if placement.delimiter_cap is None
-			         else f"situ_min_u32({placement.delimiter_cap}u, {room})")
+			cap   = self._scan_limit(struct, placement, f"({at})")
 			# What a member asks the scan, an arm asks: C's 26.1836.
 			many  = len(placement.delimiters) > 1
 			scan  = f"{name}_raw_len" if placement.trimmed else f"{name}_len"
@@ -15892,7 +15904,9 @@ class Emitter:
 		if placement.delimiters and scalar is not None:
 			keep = self._arm_keep(struct, placement)
 			at   = self._offset_expression(struct, placement)
-			if keep is None or at is None:
+			# Read inside a region, whose own struct asks it (26.1840, 26.1900).
+			if keep is None or at is None \
+					or traverse.framed_inside(struct, placement):
 				return []
 			name  = bare_name(local_name(struct, placement))
 			# What `[trim]` leaves, which is what `{name}_len` counts.

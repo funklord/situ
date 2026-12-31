@@ -47,6 +47,16 @@ of every file: regenerate when you take one.
   `validate` took a message whose `tail` runs past its end. (26.1877)
 - C and C++: a `when` that asks a number as a truth, `!(a * b)` or
   `max(a, 3) && b`, compiles under `-Wall -Werror`. (26.1907)
+- **An arm that ends at a delimiter ends inside the size its variant states.**
+  In `variant b[n] switch (v) { default: u8 z[] until ";"; }` the scan went on
+  behind the variant, so `z` could hold bytes of the member after it and
+  `validate` took a message with no `;` in the variant. It is refused as
+  CONSTRAINT now, and `_len`, `_span`, `_terminated` and the bytes stop at the
+  variant's end, in every language and in the dissector. In a region with
+  `[allow_unverified_read]` whose variant takes its size from a field in the
+  same region, such an arm is read through `inside()` alone. (26.1900)
+- A variant whose size the schema writes, `variant b[3]`, refuses an arm that
+  takes more, and a run of records in it without its delimiter. (26.1900)
 - Rust: a length or an argument that divides or shifts a field of a nested
   struct with a `parameter` compiles. (26.1888)
 

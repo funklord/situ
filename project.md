@@ -11145,6 +11145,39 @@ two device trees QEMU ships, read by the imported schema: 138 and 448 nodes,
 each at the offset a reader written by hand finds it. Padding to a computed
 boundary (`page_size - _io.pos`) and a position kept as a number are not
 sayable still.
+### 26.1900 An arm's scan ends where its variant does
+
+Status:  settled 2026-12-31
+
+`variant b[n] switch (v) { default: u8 z[] until ";"; } u8 e;` with
+`03 01 41 3b`: the variant has the one byte `A`, the `;` is `e`, and
+`validate` accepted it. An arm's scan ran to the end of the frame, and what
+says whether it found its delimiter compared with the same, so any `;` further
+on would do, and a second byte of the message was read as `z`'s. 26.1573 says
+an arm has no more than the size its variant states. The scan and that
+comparison end there now, whatever the arm asks of the scan -- several
+delimiters, a quote, an escape, a trim, a cap, a number in digits -- in the
+four languages, in both walkers and in the dissector. The C walker's
+`validate` was already right, and its values were not. PicoLisp reads an arm
+in a message cut at the variant's end, and was right.
+
+A run of records to a delimiter was held to the variant's end where the
+message states it (26.1683) and not where the schema does: over
+`variant b[3]` the four returned before that check, a size written in the
+schema needing no other. They ask it now, and what 26.1573 and 26.1164 ask
+of an arm in such a variant with it.
+
+Where the size is read inside a sealed region, the plain view cannot say where
+the arm ends, and gives no accessor for it, as for an arm that takes the rest
+(26.1840). `inside()` reads it and its `validate` asks for the delimiter.
+
+The walker's listing showed a number or a run of a fixed count that its variant
+is too small for, where the four refuse it. It says now that it is not there.
+
+Held by `test_an_arms_scan_ends_with_its_variant`: sixteen shapes, their
+answers worked out by hand, in six readers, PicoLisp and the dissector, and by
+three more of `test_a_text_number_inside_a_sealed_region`.
+
 ### 26.1896 A size and a place read a member of a variant's arm {#arm-in-a-size}
 
 Status:  settled 2026-12-31
@@ -11230,7 +11263,6 @@ Kaitai fails where situ reads 0. An index into an ancestor's run, 40 of the
 
 A `[secret]` field of an element decides no layout either: 26.1883 asks of it
 by the element's path.
-
 ### 26.1888 A call's argument may hold a struct in braces
 
 Status:  settled 2026-12-30

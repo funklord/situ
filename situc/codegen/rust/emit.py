@@ -4638,6 +4638,12 @@ class Emitter:
 		# test on the discriminant and a `usize` has no room to say
 		# `Error::Version`; and the slice through a gated accessor.
 		if placement.delimiters and scalar is not None:
+			if traverse.framed_inside(struct, placement):
+				# C's says why (26.1840).
+				return ["", f"\t// No accessor for `{placement.path}`: it ends"
+				        " where its", "\t// variant does, whose size is read"
+				        " from inside the region. What", "\t// `inside()` gives"
+				        " reads both."]
 			at    = self._offset_expression(struct, placement)
 			if at is None:
 				return [*head, f"\t// ...and `{placement.name}` starts where"
@@ -4647,14 +4653,11 @@ class Emitter:
 			# without it the arm ran to the end of the frame. Measured on
 			# `wide_delim_arm`, where the four answered len=6 over an
 			# unterminated frame and the walker answered 4.
-			room = (f"self.bytes.len().saturating_sub({at})"
-			        if placement.delimiter_cap is None
-			        else f"core::cmp::min({placement.delimiter_cap},"
-			             f" self.bytes.len().saturating_sub({at}))")
+			room = self._scan_limit(struct, placement, at)
 			# What a member asks the scan, an arm asks: C's 26.1836.
 			many  = len(placement.delimiters) > 1
 			scan  = f"{name}_raw_len" if placement.trimmed else f"{name}_len"
-			found = self._scan_call(placement, self._scan_slice(placement, at))
+			found = self._scan_call(placement, self._scan_slice(struct, placement, at))
 			value = f"self.{name}_raw()"
 			trims: list[str] = []
 			if placement.trimmed:
@@ -6666,7 +6669,17 @@ class Emitter:
 		return (f"situ_rt::scan_relaxed({slice_expr}, {bytes_}, "
 		        f"{quote}, {escape})")
 
-	def _scan_slice(self, placement: Placement, start: str) -> str:
+	def _scan_limit(self, struct: ResolvedStruct, placement: Placement,
+			start: str) -> str:
+		"""How far the scan may run: to the cap, to the end of the variant
+		whose arm this is, or to the end of the slice (26.1900)."""
+		room = self._framed(struct, placement,
+		                    f"self.bytes.len().saturating_sub({start})")
+		return room if placement.delimiter_cap is None else \
+			f"core::cmp::min({placement.delimiter_cap}, {room})"
+
+	def _scan_slice(self, struct: ResolvedStruct, placement: Placement,
+			start: str) -> str:
 		"""The bytes the scan may look at: to the cap, or to the end.
 
 		The start is clamped as well as the end. `start` is a sum of length
@@ -6678,6 +6691,9 @@ class Emitter:
 		is an empty scan.
 		"""
 		begin = f"core::cmp::min({start}, self.bytes.len())"
+		if traverse.framing_variant(struct, placement) is not None:
+			return (f"&self.bytes[{begin}..{begin} + "
+			        f"{self._scan_limit(struct, placement, start)}]")
 		if placement.delimiter_cap is None:
 			return f"&self.bytes[{begin}..]"
 		return (f"&self.bytes[{begin}..core::cmp::min("
@@ -6701,7 +6717,7 @@ class Emitter:
 			return ["", f"\t// {placement.path}: this backend cannot resolve"
 			        " where the scan starts."]
 
-		sliced = self._scan_slice(placement, start)
+		sliced = self._scan_slice(struct, placement, start)
 		# Saturating. `start` is a sum of length fields the message chooses,
 		# so it can exceed the frame -- `u16 n` claiming 65535 in a ten-byte
 		# view puts the scan base past the end, and an unsaturating
@@ -6709,14 +6725,10 @@ class Emitter:
 		# Measured as an AddressSanitizer SEGV before this line changed; the
 		# C backend has been saturating here since the `[remaining]` fix and
 		# these three were not.
-		room   = f"self.bytes.len().saturating_sub({start})"
-		limit  = (room if placement.delimiter_cap is None
-		          else f"core::cmp::min({placement.delimiter_cap}, {room})")
+		limit  = self._scan_limit(struct, placement, start)
 
-		sliced_at = self._scan_slice(placement, "at")
-		room_at   = "self.bytes.len().saturating_sub(at)"
-		limit_at  = (room_at if placement.delimiter_cap is None
-		             else f"core::cmp::min({placement.delimiter_cap}, {room_at})")
+		sliced_at = self._scan_slice(struct, placement, "at")
+		limit_at  = self._scan_limit(struct, placement, "at")
 
 		# With `[trim]` the framing and the value are different numbers.
 		scan = _composed(f"{base}_raw_len" if placement.trimmed else f"{base}_len")
@@ -10640,7 +10652,8 @@ class Emitter:
 		scalar = placement.scalar
 		guard  = self._arm_guard(struct, variant, arm, selected=True,
 		                         placement=placement)
-		if guard is None:
+		# Read inside a region, whose own struct asks it (26.1840, 26.1900).
+		if guard is None or traverse.framed_inside(struct, placement):
 			return []
 		name = _ident(c_name(local_name(struct, placement)))
 
@@ -11105,8 +11118,10 @@ class Emitter:
 		"""
 		# One size at every version it is there is still none in an older
 		# message, so the frame's minimum does not count it (26.1790).
-		if placement.kind != "variant" or placement.is_fixed_size \
-				and not has_a_versioned_arm(struct, placement):
+		fixed = placement.is_fixed_size \
+			and not has_a_versioned_arm(struct, placement)
+		if placement.kind != "variant" \
+				or fixed and not traverse.states_its_size(placement):
 			return []
 		# A variant of pads aligns and reads nothing, and what it aligns for
 		# is asked this question itself (26.889).
@@ -11119,13 +11134,14 @@ class Emitter:
 		if length is None:
 			return self._arm_caps(struct, placement, base, None) \
 				+ self._arms_fit(struct, placement, base)
-		return [
+		# A size the schema writes: C's says why (26.1900).
+		return ([] if fixed and placement.offset_bits is not None else [
 			f"\t\t// {placement.path}: the arm the discriminant selects",
 			"\t\t// has to fit the frame (26.777).",
 			f"\t\tif self.bytes.len().saturating_sub({base}) < ({length}) {{",
 			"\t\t\treturn Err(Error::Bounds);",
 			"\t\t}",
-		] + self._arm_strides(struct, placement, length) \
+		]) + self._arm_strides(struct, placement, length) \
 		  + self._arm_caps(struct, placement, base, length) \
 		  + self._sized_arm_runs(struct, placement, base, length)
 

@@ -1921,6 +1921,21 @@ typedef struct {
 
 static situ_walk_err remaining_from_member(void *raw, int64_t *out);
 
+/* How far into the struct's bytes a member at `at` may reach: `len`, or the
+ * end of the variant whose arm it is, where that states its size (26.1900). */
+static situ_walk_err arm_limit(const situ_walk_image *image,
+                               const uint8_t *message, uint32_t len,
+                               uint32_t shape, uint32_t index,
+                               uint32_t depth, uint32_t at, uint32_t *end);
+
+/* `situ_walk_scan`, within that. */
+static situ_walk_err arm_scan(const situ_walk_image *image,
+                              const uint8_t *message, uint32_t len,
+                              uint32_t shape, uint32_t index,
+                              uint32_t depth, uint32_t at,
+                              uint32_t *content, int *terminated,
+                              uint32_t *took);
+
 static situ_walk_err eval_lazy(const situ_walk_image *image, uint32_t at,
                                situ_walk_load load, void *ctx,
                                walk_remaining_fn remaining_of,
@@ -2297,8 +2312,8 @@ static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
 			int      terminated = 0;
 			uint32_t took       = 0u;
 
-			err = situ_walk_scan(ctx->image, ctx->message, ctx->len, index,
-			                     at_bits / 8u, &content, &terminated, &took);
+			err = arm_scan(ctx->image, ctx->message, ctx->len,
+			               ctx->shape, index, 0u, at_bits / 8u, &content, &terminated, &took);
 			if (err != SITU_WALK_OK) {
 				return err;
 			}
@@ -3897,6 +3912,11 @@ static situ_walk_err record_run_walk(const situ_walk_image *image,
 	uint32_t at = start;
 	uint32_t n  = 0u;
 
+	err = arm_limit(image, message, len, shape, index, depth, start, &len);
+	if (err != SITU_WALK_OK) {
+		return err;
+	}
+
 	/* `at + room <= len`, the generated C's guard: below it there is no
 	 * room for the terminator to stand, so there is nothing to ask. */
 	walk_sizes sizes;
@@ -4430,8 +4450,8 @@ static situ_walk_err content_bits_deep(const situ_walk_image *image,
 		uint32_t content    = 0u;
 		uint32_t took       = 0u;
 		int      terminated = 0;
-		err = situ_walk_scan(image, message, len, index, at / 8u,
-		                     &content, &terminated, &took);
+		err = arm_scan(image, message, len, shape, index, depth, at / 8u,
+		               &content, &terminated, &took);
 		if (err != SITU_WALK_OK) {
 			return err;
 		}
@@ -5312,8 +5332,8 @@ static situ_walk_err digit_span(const situ_walk_image *image,
 	if (delimiter_rules(image, index) != NULL) {
 		int      terminated = 0;
 		uint32_t took       = 0u;
-		err = situ_walk_scan(image, message, len, index, at,
-		                     &width, &terminated, &took);
+		err = arm_scan(image, message, len, shape, index, depth, at,
+		               &width, &terminated, &took);
 		if (err != SITU_WALK_OK) {
 			return err;
 		}
@@ -6275,8 +6295,8 @@ situ_walk_err situ_walk_count(const situ_walk_image *image,
 		if (err != SITU_WALK_OK) {
 			return err;
 		}
-		return situ_walk_scan(image, message, len, index, from / 8u, out,
-		                      &terminated, &took);
+		return arm_scan(image, message, len, shape, index, 0u, from / 8u,
+		                out, &terminated, &took);
 	}
 	if (held.size_code == SITU_WALK_NONE) {
 		return SITU_WALK_UNSUPPORTED;	/* not a run */
@@ -6814,8 +6834,8 @@ static situ_walk_err declared_encoding(const situ_walk_image *image,
 		int      terminated = 0;
 		uint32_t took       = 0u;
 
-		err = situ_walk_scan(image, message, len, source, at / 8u,
-		                     &content, &terminated, &took);
+		err = arm_scan(image, message, len, shape, source, 0u, at / 8u,
+		               &content, &terminated, &took);
 		if (err == SITU_WALK_UNSUPPORTED) {
 			return err;
 		}
@@ -11654,6 +11674,34 @@ static situ_walk_err remaining_from_member(void *raw, int64_t *out)
 	return SITU_WALK_OK;
 }
 
+
+static situ_walk_err arm_limit(const situ_walk_image *image,
+                               const uint8_t *message, uint32_t len,
+                               uint32_t shape, uint32_t index,
+                               uint32_t depth, uint32_t at, uint32_t *end)
+{
+	const walk_from held = {image, message, len, shape, index, depth};
+
+	*end = len;
+	return is_an_arm(image, index) ? sized_variant_end(&held, at, end)
+	                               : SITU_WALK_OK;
+}
+
+static situ_walk_err arm_scan(const situ_walk_image *image,
+                              const uint8_t *message, uint32_t len,
+                              uint32_t shape, uint32_t index,
+                              uint32_t depth, uint32_t at,
+                              uint32_t *content, int *terminated,
+                              uint32_t *took)
+{
+	uint32_t            end = len;
+	const situ_walk_err err = arm_limit(image, message, len, shape, index,
+	                                    depth, at, &end);
+
+	return err != SITU_WALK_OK ? err
+	       : situ_walk_scan(image, message, end, index, at, content,
+	                        terminated, took);
+}
 
 /* A value as walk.py holds it -- an integer -- within what a program can
  * reach: a magnitude and a sign. An UNSIGNED field past INT64_MAX reads

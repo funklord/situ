@@ -1090,12 +1090,21 @@ def _remaining_start(view: View, index: int) -> int:
 	# (26.1842).
 	if view.image.placements[index].located_code != NONE:
 		return start - (frame_end(view, index) - view.limit)
-	for variant, (_selects, arms) in view.image.arms.items():
-		if view.image.placements[variant].size_code != NONE \
-				and any(arm == index for _case, arm, _flags in arms):
-			ends = start + size_bits(view, variant) // BITS_PER_BYTE
-			return start + max(0, view.limit - view.at - ends)
-	return start
+	variant = view.image.framed_by.get(index)
+	if variant is None:
+		return start
+	ends = start + size_bits(view, variant) // BITS_PER_BYTE
+	return start + max(0, view.limit - view.at - ends)
+
+
+def _arm_limit(view: View, index: int, start: int) -> int:
+	"""Where a search from `start` in the buffer ends: with the view, or
+	with the variant whose arm this is, where that states its size
+	(26.1900)."""
+	variant = view.image.framed_by.get(index)
+	if variant is None:
+		return view.limit
+	return min(view.limit, start + size_bits(view, variant) // BITS_PER_BYTE)
 
 
 def _evaluate(view: View, code_at: int,
@@ -2025,7 +2034,7 @@ def scan(view: View, index: int) -> tuple[int, bool, int]:
 	quote, escape, cap = view.image.delimiter_rules.get(index, (NONE, NONE, NONE))
 
 	start = view.at + offset_bits(view, index) // BITS_PER_BYTE
-	limit = max(0, view.limit - start)
+	limit = max(0, _arm_limit(view, index, start) - start)
 	if cap != NONE:
 		limit = min(limit, cap)
 
@@ -3269,6 +3278,8 @@ def _record_run_walk(view: View, index: int,
 	at    = view.at + offset_bits(view, index) // BITS_PER_BYTE
 	start = at
 	count = 0
+	view  = View(view.image, view.buffer, view.struct, view.at,
+	             _arm_limit(view, index, start), view.args, view.sizes)
 
 	def stands(here: int) -> int:
 		"""The length of the longest terminator standing at `here`, or 0:

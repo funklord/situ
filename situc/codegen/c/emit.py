@@ -5317,7 +5317,7 @@ class Emitter:
 			tail   = self._reaching_tail(struct, placement)
 			call   = self._reaching_call(struct, placement)
 			start  = f"situ_base(view) + {at}"
-			limit  = self._scan_limit(placement, at)
+			limit  = self._scan_limit(struct, placement, at)
 			search = self._scan_call(placement, start, limit, sym,
 			                         "took" if many else None)
 			took   = ["\tuint32_t took = 0u;", ""] if many else []
@@ -5437,7 +5437,7 @@ class Emitter:
 				at_ptr = next(at for at, line in enumerate(scans)
 				              if line.startswith("static inline situ_err_t"))
 				scans[at_ptr:at_ptr] = self._delimited_from(
-					placement, scan, span_fn, term_fn, sym,
+					struct, placement, scan, span_fn, term_fn, sym,
 					len(placement.delimiters[0]), tail)
 			return [*scans, *self._measured_from(struct, placement, scans)]
 
@@ -8162,11 +8162,12 @@ class Emitter:
 			              f"{helper}_marked({held}, {marks}", text)
 		return text
 
-	def _delimited_from(self, placement: Placement, scan: str, span: str,
-			ended: str, sym: str, width: int, tail: str) -> list[str]:
+	def _delimited_from(self, struct: ResolvedStruct, placement: Placement,
+			scan: str, span: str, ended: str, sym: str, width: int,
+			tail: str) -> list[str]:
 		"""The scans of a carried delimited member from where the caller has
 		it, which is what `required` asks an ordinary one (26.1792)."""
-		limit = self._scan_limit(placement, "at")
+		limit = self._scan_limit(struct, placement, "at")
 		taken = f"(situ_view_t view, uint32_t at{tail})"
 		over  = (f" + ({scan}_from(view, at) < {limit} ? {width}u : 0u)"
 		         if placement.delimiter_consumed else "")
@@ -10889,7 +10890,7 @@ class Emitter:
 		# it starts.
 		tail   = self._member_tail(struct, placement)
 		args   = self._member_args(struct, placement)
-		limit  = self._scan_limit(placement, base)
+		limit  = self._scan_limit(struct, placement, base)
 
 		sym        = ident(self.prefix, struct.name, local, "delim")
 		ptr        = ident(self.prefix, struct.name, local, "ptr")
@@ -10936,9 +10937,9 @@ class Emitter:
 		] + ([
 			"\tuint32_t took = 0u;",
 			"",
-			f"\treturn {self._scan_call(placement, 'situ_base(view) + at', self._scan_limit(placement, 'at'), sym, 'took')};",
+			f"\treturn {self._scan_call(placement, 'situ_base(view) + at', self._scan_limit(struct, placement, 'at'), sym, 'took')};",
 		] if many else [
-			f"\treturn {self._scan_call(placement, 'situ_base(view) + at', self._scan_limit(placement, 'at'), sym)};",
+			f"\treturn {self._scan_call(placement, 'situ_base(view) + at', self._scan_limit(struct, placement, 'at'), sym)};",
 		]) + [
 			"}",
 			"",
@@ -10956,7 +10957,7 @@ class Emitter:
 			"{",
 			"\tuint32_t took = 0u;",
 			"",
-			f"\t(void){self._scan_call(placement, 'situ_base(view) + at', self._scan_limit(placement, 'at'), sym, 'took')};",
+			f"\t(void){self._scan_call(placement, 'situ_base(view) + at', self._scan_limit(struct, placement, 'at'), sym, 'took')};",
 			"\treturn took;",
 			"}",
 			"",
@@ -10968,7 +10969,7 @@ class Emitter:
 			"",
 			f"static inline int {terminated}_from(situ_view_t view, uint32_t at)",
 			"{",
-			f"\treturn {scan_len}_from(view, at) < ({self._scan_limit(placement, 'at')});",
+			f"\treturn {scan_len}_from(view, at) < ({self._scan_limit(struct, placement, 'at')});",
 			"}",
 			"",
 			f"static inline int {terminated}(situ_view_t view{tail})",
@@ -11001,11 +11002,11 @@ class Emitter:
 			 "\tuint32_t took = 0u;\n"
 			 "\tconst uint32_t end = "
 			 + self._scan_call(placement, 'situ_base(view) + at',
-			                   self._scan_limit(placement, 'at'), sym, 'took')
+			                   self._scan_limit(struct, placement, 'at'), sym, 'took')
 			 + ";\n\n\treturn end + took;"
 			 if many else
 			 f"\tconst uint32_t end = {scan_len}_from(view, at);\n\n"
-			 f"\treturn end + (end < ({self._scan_limit(placement, 'at')})"
+			 f"\treturn end + (end < ({self._scan_limit(struct, placement, 'at')})"
 			 f" ? {len(delim)}u : 0u);"),
 			"}",
 			"",
@@ -11893,14 +11894,17 @@ class Emitter:
 			"}",
 		]
 
-	def _scan_limit(self, placement: Placement, base: str) -> str:
-		"""How far the scan may run: to the cap, or to the end of the buffer."""
+	def _scan_limit(self, struct: ResolvedStruct, placement: Placement,
+			base: str) -> str:
+		"""How far the scan may run: to the cap, to the end of the variant
+		whose arm this is, or to the end of the buffer (26.1900)."""
+		room = self._framed(struct, placement, "view",
+		                    f"situ_remaining_u32(view.limit, {base})")
 		if placement.delimiter_cap is None:
-			return f"situ_remaining_u32(view.limit, {base})"
+			return room
 		# The smaller of the two, not the cap alone: a cap larger than what is
 		# left would read past the extent the one bounds check established.
-		return (f"situ_min_u32({placement.delimiter_cap}u, "
-		        f"situ_remaining_u32(view.limit, {base}))")
+		return f"situ_min_u32({placement.delimiter_cap}u, {room})"
 
 	def _delimiter_list(self, placement: Placement) -> str:
 		"""Every alternative, for a comment: ``"," `` or ``"]" `` or ...."""
@@ -12728,8 +12732,10 @@ class Emitter:
 		"""
 		# One size at every version it is there is still none in an older
 		# message, so the frame's minimum does not count it (26.1790).
-		if placement.kind != "variant" or placement.is_fixed_size \
-				and not has_a_versioned_arm(struct, placement):
+		fixed = placement.is_fixed_size \
+			and not has_a_versioned_arm(struct, placement)
+		if placement.kind != "variant" \
+				or fixed and not traverse.states_its_size(placement):
 			return []
 		# A variant of pads aligns and reads nothing, and what it aligns for
 		# is asked this question itself (26.889).
@@ -12740,13 +12746,15 @@ class Emitter:
 		if length is None:
 			return self._arm_caps(struct, placement, base, None) \
 				+ self._arms_fit(struct, placement, base)
-		return [
+		# One of a size the schema writes is in the frame as any fixed member
+		# is; its arms are asked whether they are inside it (26.1900).
+		return ([] if fixed and placement.offset_bits is not None else [
 			f"\t/* {placement.path}: the arm the discriminant selects has to",
 			"\t * fit the frame (26.777). */",
 			f"\tif (situ_remaining_u32(view.limit, {base}) < ({length})) {{",
 			"\t\treturn SITU_ERR_BOUNDS;",
 			"\t}",
-		] + self._arm_strides(struct, placement, length) \
+		]) + self._arm_strides(struct, placement, length) \
 		  + self._arm_caps(struct, placement, base, length) \
 		  + self._sized_arm_runs(struct, placement, base, length)
 
@@ -18687,7 +18695,9 @@ class Emitter:
 			# same name and a different signature, so reusing them compiled
 			# on nobody's machine -- measured, after reading the generated
 			# text and believing it.
-			if arm_of(struct, placement) is None:
+			# Read inside a region, whose own struct asks it (26.1840, 26.1900).
+			if arm_of(struct, placement) is None \
+					or traverse.framed_inside(struct, placement):
 				return []
 			guard = self._arm_guard(struct, placement)
 			if guard is None:

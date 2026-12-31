@@ -5133,6 +5133,12 @@ class Emitter:
 		# test on the discriminant; and the bytes through a gated property
 		# that raises `VersionError` for the arm that is not present.
 		if placement.delimiters and placement.scalar is not None:
+			if traverse.framed_inside(struct, placement):
+				# C's says why (26.1840).
+				return ["", f"\t# No accessor for `{placement.path}`: it ends"
+				        " where its", "\t# variant does, whose size is read"
+				        " from inside the region. What", "\t# `inside()` gives"
+				        " reads both."]
 			at    = self._offset_expression(struct, placement)
 			if at is None:
 				return [*head, f"\t\t# ...and `{placement.name}` starts where"
@@ -5143,10 +5149,7 @@ class Emitter:
 			# without it the arm ran to the end of the frame. Measured on
 			# `wide_delim_arm`, where the four answered len=6 over an
 			# unterminated frame and the walker answered 4.
-			room = (f"max(0, self._len - ({at}))"
-			        if placement.delimiter_cap is None
-			        else f"min({placement.delimiter_cap},"
-			             f" max(0, self._len - ({at})))")
+			room = self._scan_limit(struct, placement, f"({at})")
 			# What a member asks the scan, an arm asks: C's 26.1836.
 			many  = len(placement.delimiters) > 1
 			scan  = f"{name}_raw_len" if placement.trimmed else f"{name}_len"
@@ -7303,6 +7306,14 @@ class Emitter:
 			args.append(f"escape={placement.delimiter_escape}")
 		return f"scan({', '.join(args)})"
 
+	def _scan_limit(self, struct: ResolvedStruct, placement: Placement,
+			start: str) -> str:
+		"""How far the scan may run: to the cap, to the end of the variant
+		whose arm this is, or to the end of the frame (26.1900)."""
+		room = self._framed(struct, placement, f"max(0, self._len - {start})")
+		return room if placement.delimiter_cap is None else \
+			f"min({placement.delimiter_cap}, {room})"
+
 	def _delimited(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str]:
 		"""The same three numbers every backend gives, as properties.
@@ -7328,16 +7339,12 @@ class Emitter:
 		# Measured as an AddressSanitizer SEGV before this line changed; the
 		# C backend has been saturating here since the `[remaining]` fix and
 		# these three were not.
-		room  = f"max(0, self._len - ({start}))"
-		limit = (room if placement.delimiter_cap is None
-		         else f"min({placement.delimiter_cap}, {room})")
+		limit = self._scan_limit(struct, placement, f"({start})")
 		data  = f"self._msg.buffer[self._at + ({start}):]"
 
 		# The same two over a base handed in, so the loops that accumulate
 		# offsets stop re-deriving one per term.
-		room_at  = "max(0, self._len - at)"
-		limit_at = (room_at if placement.delimiter_cap is None
-		            else f"min({placement.delimiter_cap}, {room_at})")
+		limit_at = self._scan_limit(struct, placement, "at")
 		data_at  = "self._msg.buffer[self._at + at:]"
 
 		# With `[trim]` the framing and the value are different numbers: the
@@ -10348,8 +10355,10 @@ class Emitter:
 		"""
 		# One size at every version it is there is still none in an older
 		# message, so the frame's minimum does not count it (26.1790).
-		if placement.kind != "variant" or placement.is_fixed_size \
-				and not has_a_versioned_arm(struct, placement):
+		fixed = placement.is_fixed_size \
+			and not has_a_versioned_arm(struct, placement)
+		if placement.kind != "variant" \
+				or fixed and not traverse.states_its_size(placement):
 			return []
 		# A variant of pads aligns and reads nothing, and what it aligns for
 		# is asked this question itself (26.889).
@@ -10367,13 +10376,14 @@ class Emitter:
 			# Past the end of an older message, where no bytes is as many
 			# as are left (26.1790).
 			base = f"min({base}, self._len)"
-		return [
+		# A size the schema writes: C's says why (26.1900).
+		return ([] if fixed and placement.offset_bits is not None else [
 			f"\t\t# {placement.path}: the arm the discriminant selects",
 			"\t\t# has to fit the frame (26.777).",
 			f"\t\tif self._len - ({base}) < ({length}):",
 			f'\t\t\traise BoundsError("{placement.path}: the arm it selects is'
 				' outside the frame")',
-		] + self._arm_strides(struct, placement, length) \
+		]) + self._arm_strides(struct, placement, length) \
 		  + self._arm_caps(struct, placement, base, length) \
 		  + self._sized_arm_runs(struct, placement, base, length)
 
@@ -13648,7 +13658,8 @@ class Emitter:
 		unconditionally is to ask it conditionally, not to delete it.
 		"""
 		guard = self._arm_guard(struct, variant, arm, placement)
-		if guard is None:
+		# Read inside a region, whose own struct asks it (26.1840, 26.1900).
+		if guard is None or traverse.framed_inside(struct, placement):
 			return []
 		_absent, present = guard
 

@@ -1082,19 +1082,6 @@ def _switched_on(view: View, arm: int, selects: int) -> int:
 	return remaining_at(view, variant)
 
 
-def _in_its_variant(view: View, arm: int) -> bool:
-	"""Whether a chosen arm fits the size its variant states, which is the
-	arm's window: `u16 one` in a `variant b[n]` of one byte is not there to
-	any backend, and was listed here (26.1912)."""
-	image   = view.image
-	variant = next(index for index, (_, arms) in image.arms.items()
-	               if any(held == arm for _, held, _ in arms))
-	if image.placements[variant].size_code == NONE:
-		return True
-	return offset_bits(view, arm) + size_bits(view, arm) \
-		<= offset_bits(view, variant) + size_bits(view, variant)
-
-
 def _takes_parameters(image: Image, struct_index: int) -> bool:
 	shape = image.structs[struct_index]
 	return any(image.placements[one].parameter for one in
@@ -3369,6 +3356,14 @@ def _past_its_window(view: View, chosen: int, wide: int) -> bool:
 		return False
 
 
+def _arm_overruns(view: View, arm: int) -> bool:
+	"""Whether an arm is in a variant that states a size too small for it, so
+	that every backend's accessor refuses it (26.1573, 26.1900)."""
+	variant = view.image.framed_by.get(arm)
+	return variant is not None and variant not in view.image.region_owner \
+		and _past_its_window(view, arm, size_bits(view, variant))
+
+
 def _elements_validate(view: View, index: int,
 		elements: list[tuple[int, int]] | None,
 		found: list[tuple[int, int]] | None = None) -> int | None:
@@ -3606,7 +3601,8 @@ def _arm_lines(view: View, asked: list[tuple[int, int, int | None,
 			# answers VERSION for it (26.424, 26.947).
 			held   = _switched_on(view, arm, selects)
 			chosen = (held not in named if case is None else held == case) \
-				and not _arm_predates(view, arm) and _in_its_variant(view, arm)
+				and not _arm_predates(view, arm)
+			chosen = chosen and not _arm_overruns(view, arm)
 			value  = read_scalar(view, arm) if chosen else 0
 		except Refused:
 			# Not readable is not selected, as each driver answers it:
@@ -3940,7 +3936,8 @@ def _members(image: Image, view: View, struct_index: int,
 			value  = _switched_on(view, arm, selects)
 			chosen = (value not in asks if isinstance(asks, tuple)
 			          else value == asks) \
-				and not _arm_predates(view, arm)
+				and not _arm_predates(view, arm) \
+				and not _arm_overruns(view, arm)
 			if shape == "delimited":
 				# The same number `_delimited` renders for a plain member:
 				# the scan's content, without the delimiter and under
