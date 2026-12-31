@@ -963,7 +963,7 @@ def classify_check(struct: ResolvedStruct, placement: Placement,
 	# a length no arm justifies.
 	if placement.kind == "variant":
 		return (Check.NOTHING if unmatched_values_pass(placement)
-		        else Check.DISCRIMINANT)
+		        and not refused_cases(placement) else Check.DISCRIMINANT)
 
 	if placement.delimiters:
 		return (Check.NOTHING if placement.type_name in structs
@@ -4720,6 +4720,38 @@ def unmatched_values_pass(variant: Placement) -> bool:
 def matched_values(variant: Placement) -> tuple[Arm, ...]:
 	"""The arms with a discriminant value of their own, in schema order."""
 	return tuple(arm for arm in variant.arm_cases if arm.value is not None)
+
+
+def refused_cases(variant: Placement) -> tuple[Arm, ...]:
+	"""The `case X: error;` arms: a value the schema names to refuse it,
+	which is `default: error` for that one value (26.1911)."""
+	return tuple(arm for arm in matched_values(variant)
+	             if arm.member is None and not arm.opaque)
+
+
+def discriminant_refused(variant: Placement, held: str, both: str, either: str,
+		label: Callable[[int], str],
+		unlike: str = "!=") -> tuple[str, str] | None:
+	"""When `validate` refuses the discriminant `held` is spelled as, and what
+	a comment says of it; None where no arm takes any value, or all do.
+
+	`both` and `either` join two comparisons in the language asked for,
+	`label` spells a case's value and `unlike` that two numbers differ."""
+	def spell(arms: tuple[Arm, ...], compared: str, joined: str) -> str:
+		return joined.join(f"{held} {compared} {label(arm.value or 0)}"
+		                   for arm in arms)
+
+	refused = refused_cases(variant)
+	if unmatched_values_pass(variant):
+		return (spell(refused, "==", either),
+		        f"`error` for {_named(refused)}.") if refused else None
+	taken = tuple(arm for arm in matched_values(variant) if arm not in refused)
+	return (spell(taken, unlike, both), f"an arm for {_named(taken)}, and"
+	        " `default: error` for the rest.") if taken else None
+
+
+def _named(arms: tuple[Arm, ...]) -> str:
+	return ", ".join(arm.source or str(arm.value) for arm in arms)
 
 
 @once

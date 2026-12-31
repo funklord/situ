@@ -10916,6 +10916,28 @@ there and CONSTRAINT in the four. Every reader refused it; the reason differed.
 `test_a_sized_variant_holds_its_tail_after_its_arm` failed since, and the test
 runs beside 26.1877 did not include it.
 
+### 26.1911 `case X: error;` refuses X
+
+Status:  settled 2026-12-31
+Decides: a-case-that-is-error
+
+`case 2: error;` beside `default: u16 other;` refused nothing: all four backends
+and both walkers took a message of kind 2, the walkers as an `other`, and beside
+`default: error;` the 2 was one of the values an arm takes. PicoLisp refused it.
+14.5 says it of `default: error` alone, and 26.1735 wrote down that a case names
+its value `error` or not, as the readers had it; nobody had decided it, and no
+schema here or in a consumer writes one.
+
+It is `default: error` for that one value: VERSION from `validate`, nothing from
+the accessors, and no bytes, as a value no arm takes has none (11.6), so the
+default arm's length is not its. What refuses a discriminant is said once,
+`traverse.discriminant_refused`, for the four backends and the dissector. The
+image carried the row already, and a walker of an older build reads it as it
+did. A variant whose every arm is `error` is refused, since no message could be
+valid. Found by hand while reading 26.1896's arms. Held by
+`test_a_case_that_is_error_is_refused`, nine shapes against verdicts worked out
+by hand; no example's generated code moves.
+
 ### 26.1910 A member called `length` is a member
 
 Status:  settled 2026-12-31

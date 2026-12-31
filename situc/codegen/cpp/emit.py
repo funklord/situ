@@ -6661,16 +6661,16 @@ class Emitter:
 		and no backend rejected it. It stayed invisible while a variant had no
 		computable extent, because nothing walked one.
 		"""
-		values = matched_values(placement)
-		if not values or placement.discriminant is None:
+		if placement.discriminant is None:
 			return []
-
-		held = self._disc(struct, placement)
-		test = " && ".join(f"{held} != {traverse.case_label(arm.value)}" for arm in values)
-		named = ", ".join(arm.source or str(arm.value) for arm in values)
+		found = traverse.discriminant_refused(
+			placement, self._disc(struct, placement), " && ", " || ",
+			traverse.case_label)
+		if found is None:
+			return []
+		test, said = found
 		return [
-			f"\t\t/* {placement.path}: an arm for {named}, and"
-			f" `default: error` for the rest. */",
+			f"\t\t/* {placement.path}: {said} */",
 			f"\t\tif ({test}) {{",
 			"\t\t\treturn ::situ::rt::err::version;",
 			"\t\t}",
@@ -6724,7 +6724,12 @@ class Emitter:
 			if member is None and arm.opaque:
 				member = traverse.rest_as_a_run(placement)
 			if member is None:
-				continue		# `default: error`; falls to the zero above
+				# `error`: the zero above, or under a `default` that holds
+				# something that value's own (26.1911).
+				if arm.value is not None and chain != "0u":
+					chain = (f"({held} == {traverse.case_label(arm.value)}"
+					         f" ? 0u : {chain})")
+				continue
 			since   = member.since
 			carried = member.name.startswith(HELD)
 			member  = traverse.as_a_member(struct, member)

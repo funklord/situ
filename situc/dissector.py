@@ -8013,7 +8013,11 @@ def _variant_length(resolved: ResolvedSchema, struct: ResolvedStruct,
 	chain = "0"
 	for arm, member in reversed(arm_members(struct, placement)):
 		if member is None:
-			continue		# `default: error`; falls to the zero above
+			# `error`: the zero above, or under a `default` that holds
+			# something that value's own (26.1911).
+			if arm.value is not None and chain != "0":
+				chain = f"(({held}) == {arm.value} and 0 or {chain})"
+			continue
 		member = traverse.opaque_as_bytes(member)
 		# Where the variant starts, as `_length` measures any member: an arm
 		# after a variable member was measured from the struct's start.
@@ -8037,19 +8041,18 @@ def _no_arm_taken(struct: ResolvedStruct,
 	The readers call it VERSION, a message this build cannot read rather
 	than one that breaks a rule (26.89), so it is UNDECODED at WARN, not
 	MALFORMED. `arm` is the discriminant as every arm compares it, a
-	byte-run enum's run as its word (26.1468), and every case is asked,
-	one that selects no member too: `case 3: error;` takes its value, as
-	the walker reads it. A
+	byte-run enum's run as its word (26.1468). `case 3: error;` is refused
+	as `default: error` is, whatever the default holds (26.1911). A
 	discriminant the frame does not hold is not asked, as the walker
 	calls that BOUNDS: where the struct places it, by its bytes, and
 	elsewhere by the frame reaching the variant, which it precedes."""
-	if traverse.unmatched_values_pass(placement):
+	refused = traverse.discriminant_refused(placement, "arm", " and ", " or ",
+	                                        str, unlike="~=")
+	if refused is None:
 		return []
-	local  = _local(struct, placement)
-	values = [arm.value for arm in traverse.matched_values(placement)
-	          if arm.value is not None]
-	test   = " and ".join(["arm ~= nil",
-	                       *(f"arm ~= {value}" for value in values)])
+	local = _local(struct, placement)
+	asked = f"({refused[0]})" if " or " in refused[0] else refused[0]
+	test  = f"arm ~= nil and {asked}"
 	# Read before the variant (9.6), so a frame that ends before the
 	# variant starts may not hold it: `situ_uint` answers zero there.
 	over: str | None = None

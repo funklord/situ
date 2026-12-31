@@ -13520,16 +13520,16 @@ class Emitter:
 				is not Check.DISCRIMINANT:
 			return []
 
-		values = matched_values(placement)
-		if not values or placement.discriminant is None:
+		if placement.discriminant is None:
 			return []
-
-		held = self._disc(struct, placement, "view")
-		test = " && ".join(f"{held} != {traverse.case_label(arm.value)}" for arm in values)
-		named = ", ".join(arm.source or str(arm.value) for arm in values)
+		found = traverse.discriminant_refused(
+			placement, self._disc(struct, placement, "view"), " && ", " || ",
+			traverse.case_label)
+		if found is None:
+			return []
+		test, said = found
 		return [
-			f"\t/* {placement.path}: an arm for {named}, and"
-			f" `default: error` for the rest. */",
+			f"\t/* {placement.path}: {said} */",
 			f"\tif ({test}) {{",
 			"\t\treturn SITU_ERR_VERSION;",
 			"\t}",
@@ -13617,7 +13617,12 @@ class Emitter:
 					f"situ_remaining_u32({held}.limit, {start})") + ")"
 				continue
 			if member is None:
-				continue		# `default: error`; falls to the zero above
+				# `error`: the zero above, or under a `default` that holds
+				# something that value's own (26.1911).
+				if arm.value is not None and chain != "0u":
+					chain = (f"({held_disc} == {traverse.case_label(arm.value)}"
+					         f" ? 0u : {chain})")
+				continue
 			since  = member.since
 			member = traverse.as_a_member(struct, member)
 			if member.located is not None:

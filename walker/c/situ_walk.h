@@ -575,9 +575,9 @@ typedef struct {
 	uint8_t  flags;
 } situ_walk_arm;
 
-/* Bits of `situ_walk_arm.flags`. A row carrying either names no case value
- * to match: DEFAULT answers whatever matched nothing, and ERROR answers
- * nothing at all. */
+/* Bits of `situ_walk_arm.flags`. DEFAULT names no case value and
+ * answers whatever matched none. ERROR selects nothing: beside DEFAULT for
+ * the rest, alone for the row's own value (26.1911). */
 #define SITU_WALK_ARM_DEFAULT 0x01u
 #define SITU_WALK_ARM_ERROR   0x02u
 

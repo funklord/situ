@@ -813,8 +813,10 @@ def chosen_arm(view: View, index: int) -> int | None:
 
 	fallback = None
 	for case, arm, flags in arms:
-		if flags & 2:				# `default: error` selects nothing
-			continue
+		if flags & 2:
+			if not flags & 1 and case == value:
+				return NONE		# `case X: error`: no bytes (26.1911)
+			continue			# `default: error` selects nothing
 		if flags & 1:				# the default arm
 			fallback = arm
 			continue
@@ -3791,7 +3793,7 @@ def _sub_view(view: View, index: int, depth: int) -> View | None:
 			chosen = chosen_arm(view, index)
 		except Refused:
 			return None
-		if chosen is None:
+		if chosen is None or chosen == NONE:
 			return None
 		target = view.image.placements[chosen].type_struct
 		index  = chosen

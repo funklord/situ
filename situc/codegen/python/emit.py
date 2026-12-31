@@ -11288,16 +11288,16 @@ class Emitter:
 		all four and diffing what they said about `example/dnsname`, whose
 		label form `2` is the reserved encoding.
 		"""
-		values = matched_values(placement)
-		if not values or placement.discriminant is None:
+		if placement.discriminant is None:
 			return []
-
-		held = self._disc(struct, placement, "self")
-		test = " and ".join(f"{held} != {arm.value}" for arm in values)
-		named = ", ".join(arm.source or str(arm.value) for arm in values)
+		found = traverse.discriminant_refused(
+			placement, self._disc(struct, placement, "self"), " and ", " or ",
+			str)
+		if found is None:
+			return []
+		test, said = found
 		return [
-			f"\t\t# {placement.path}: an arm for {named}, and"
-			f" `default: error` for the rest.",
+			f"\t\t# {placement.path}: {said}",
 			f"\t\tif {test}:",
 			f'\t\t\traise VersionError("{placement.path}: no arm for'
 			f' this {placement.discriminant}")',
@@ -11354,15 +11354,22 @@ class Emitter:
 		# offset was re-derived from the start, and sixty levels of a
 		# recursion went past the call budget (the gate's polynomial test).
 		named = "_situ_d_" + re.sub(r"\W", "_", placement.path)
+		passes = traverse.unmatched_values_pass(placement)
 		valued = [arm for arm, member in arm_members(struct, placement)
-		          if member is not None and arm.value is not None]
+		          if arm.value is not None and (member is not None or passes)]
 		first = valued[0] if valued else None
 		chain = "0"
 		for arm, member in reversed(arm_members(struct, placement)):
 			if member is None and arm.opaque:
 				member = traverse.rest_as_a_run(placement)
 			if member is None:
-				continue		# `default: error`; falls to the zero above
+				# `error`: the zero above, or under a `default` that holds
+				# something that value's own (26.1911).
+				if arm.value is not None and chain != "0":
+					chain = (f"(0 if ({named} := {held})"
+					         f" == {arm.value} else {chain})" if arm is first
+					         else f"(0 if {named} == {arm.value} else {chain})")
+				continue
 			since   = member.since
 			carried = member.name.startswith(HELD)
 			member  = traverse.as_a_member(struct, member)

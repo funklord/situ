@@ -126,6 +126,23 @@ def check(schema: ast.Schema) -> None:
 	check_when_runs(schema)
 	check_relations(schema)
 	check_registries(schema)
+	check_variants_take_a_value(schema)
+
+
+def check_variants_take_a_value(schema: ast.Schema) -> None:
+	"""A variant whose every arm is `error` leaves no message valid. Asked
+	last, since a clause misplaced on one says more."""
+	for struct in schema.structs():
+		for variant in _variants(struct.members):
+			if variant.arms and all(arm.is_error for arm in variant.arms):
+				raise error(
+					f"variant `{variant.name}` takes no value",
+					variant.span,
+					label = "every arm is `error`",
+					notes = ["no message could be valid; give at least one "
+					         "value an arm, `case 0: reserved u8 [0];` where "
+					         "it has no bytes"],
+				)
 
 
 def check_encoding_place(schema: ast.Schema) -> None:

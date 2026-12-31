@@ -954,7 +954,7 @@ def _arm_values(image: Image, struct_index: int, gate: int | None = None) \
 		selects, arms = image.arms[index]
 		if selects == NONE:
 			continue
-		named = frozenset(case for case, _arm, flags in arms if not flags)
+		named = frozenset(case for case, _arm, flags in arms if not flags & 1)
 		for case, chosen, flags in arms:
 			if flags & 2 or chosen == NONE:
 				continue		# `default: error`, or an arm of nothing
@@ -1159,7 +1159,7 @@ def _struct_arms(image: Image, struct_index: int) \
 		selects, arms = image.arms[index]
 		if selects == NONE:
 			continue
-		named = frozenset(case for case, _arm, flags in arms if not flags)
+		named = frozenset(case for case, _arm, flags in arms if not flags & 1)
 		for case, chosen, flags in arms:
 			if flags & 2 or chosen == NONE:
 				continue
@@ -2711,6 +2711,8 @@ def _arm_selects(image: Image, view: View, index: int,
 			continue		# the default arm names no case
 		if case != value:
 			continue
+		if flags & 2:
+			return ERR_VERSION	# `case X: error` (26.1911)
 		# The arm the discriminant selects has to fit the frame. The
 		# accessor clamps; this is where a message that does not fit is
 		# called malformed, and it is BOUNDS rather than VERSION -- the

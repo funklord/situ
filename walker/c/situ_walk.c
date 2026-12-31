@@ -2123,7 +2123,8 @@ static uint32_t variant_of_arm(const situ_walk_image *image, uint32_t index);
 static situ_walk_err variant_arm(const situ_walk_image *image,
                                  const uint8_t *message, uint32_t len,
                                  uint32_t shape, uint32_t index,
-                                 uint32_t depth, uint32_t *out);
+                                 uint32_t depth, uint32_t *out,
+                                 int *refused);
 
 static situ_walk_err child_binding(const situ_walk_image *image,
                                    const uint8_t *message, uint32_t len,
@@ -2589,10 +2590,12 @@ static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
 		 * (26.1896). */
 		variant = variant_of_arm(ctx->image, index);
 		if (variant != SITU_WALK_NONE) {
-			uint32_t chosen = SITU_WALK_NONE;
+			uint32_t chosen  = SITU_WALK_NONE;
+			int      refused = 0;
 
 			err = variant_arm(ctx->image, ctx->message, ctx->len, ctx->shape,
-			                  variant, ctx->depth + 1u, &chosen);
+			                  variant, ctx->depth + 1u, &chosen,
+			                  &refused);
 			if (err == SITU_WALK_OK && chosen != index) {
 				return SITU_WALK_OK;
 			}
@@ -2823,7 +2826,7 @@ static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
 
 /* `image_arm.arm_flags`: which of the three kinds of arm a row is. */
 #define ARM_DEFAULT 0x01u	/* `default:` -- selected by anything unmatched */
-#define ARM_ERROR   0x02u	/* `default: error` -- selects nothing at all */
+#define ARM_ERROR   0x02u	/* `error` -- selects nothing, for a value or the rest */
 
 /* The first row of a variant's arms, or NULL where it has none.
  *
@@ -3153,7 +3156,8 @@ static situ_walk_err run_word(const situ_walk_image *image,
 static situ_walk_err variant_arm(const situ_walk_image *image,
                                  const uint8_t *message, uint32_t len,
                                  uint32_t shape, uint32_t index,
-                                 uint32_t depth, uint32_t *out)
+                                 uint32_t depth, uint32_t *out,
+                                 int *refused)
 {
 	uint32_t       count = 0u;
 	const uint8_t *rows  = arm_rows(image, index, &count);
@@ -3232,6 +3236,13 @@ static situ_walk_err variant_arm(const situ_walk_image *image,
 		const uint8_t  flags  = row[20];
 
 		if ((flags & ARM_ERROR) != 0u) {
+			/* `case X: error` has no bytes (26.1911), where `default:
+			 * error` selects nothing. */
+			if ((flags & ARM_DEFAULT) == 0u && (uint64_t)when == value) {
+				*out     = SITU_WALK_NONE;
+				*refused = 1;
+				return SITU_WALK_OK;
+			}
 			continue;
 		}
 		if ((flags & ARM_DEFAULT) != 0u) {
@@ -3292,9 +3303,10 @@ static situ_walk_err variant_bits(const situ_walk_image *image,
                                   uint32_t shape, uint32_t index,
                                   uint32_t depth, uint32_t *out)
 {
-	uint32_t      chosen = SITU_WALK_NONE;
-	situ_walk_err err    = variant_arm(image, message, len, shape, index,
-	                                   depth, &chosen);
+	uint32_t      chosen  = SITU_WALK_NONE;
+	int           refused = 0;
+	situ_walk_err err     = variant_arm(image, message, len, shape, index,
+	                                    depth, &chosen, &refused);
 
 	if (err != SITU_WALK_OK) {
 		return err;
@@ -3325,7 +3337,7 @@ static situ_walk_err variant_bits(const situ_walk_image *image,
 	uint32_t       count = 0u;
 	const uint8_t *rows  = arm_rows(image, index, &count);
 
-	for (uint32_t i = 0u; rows != NULL && i < count; i++) {
+	for (uint32_t i = 0u; !refused && rows != NULL && i < count; i++) {
 		const uint8_t *row = rows + i * image->arm_stride;
 
 		if ((row[20] & (ARM_DEFAULT | ARM_ERROR)) == ARM_DEFAULT
@@ -3355,6 +3367,7 @@ static situ_walk_err chosen_pad(const situ_walk_image *image,
 {
 	uint32_t            arms   = 0u;
 	uint32_t            chosen = SITU_WALK_NONE;
+	int                 refused = 0;
 	situ_walk_placement arm;
 
 	*out = 0u;
@@ -3362,7 +3375,7 @@ static situ_walk_err chosen_pad(const situ_walk_image *image,
 		return SITU_WALK_OK;
 	}
 	situ_walk_err err = variant_arm(image, message, len, shape, index, depth,
-	                                &chosen);
+	                                &chosen, &refused);
 	if (err != SITU_WALK_OK || chosen == SITU_WALK_NONE) {
 		return err;
 	}
@@ -8412,6 +8425,11 @@ static situ_walk_err arm_selects(const situ_walk_image *image,
 		if ((uint64_t)when != value) {
 			continue;
 		}
+		if ((flags & ARM_ERROR) != 0u) {
+			record(why, index, CHECK_ARM_SELECTED);
+			*verdict = SITU_WALK_VERSION;
+			return SITU_WALK_OK;
+		}
 		return arm_validates(image, message, len, shape, index, chosen,
 		                     depth, verdict, why);
 	}
@@ -9088,10 +9106,11 @@ static situ_walk_err element_member(const situ_walk_image *elements,
 		uint32_t            chosen = SITU_WALK_NONE;
 		uint32_t            off    = 0u;
 		uint32_t            wide   = 0u;
+		int                 refused = 0;
 		situ_walk_placement held;
 
 		if (variant_arm(elements, base, extent, element, variant,
-		                depth + 1u, &chosen) != SITU_WALK_OK
+		                depth + 1u, &chosen, &refused) != SITU_WALK_OK
 		    || chosen != arm
 		    || situ_walk_offset_bits(elements, base, extent, element,
 		                             arm, &off) != SITU_WALK_OK
