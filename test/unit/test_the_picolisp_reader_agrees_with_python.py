@@ -268,6 +268,11 @@ def _reads_as_python(schema: Path, tmp_path: Path) -> str:
 					and placement.type_name not in resolved.structs \
 					and f"(de {pil(shape.name, local)} (Msg At)" in text:
 				asked.setdefault(shape.name, []).append(local)
+	# A named value, which is computed (26.1986).
+	for decl in parsed.structs():
+		for let in decl.lets:
+			if f"(de {pil(decl.name, let.name)} (Msg At)" in text:
+				asked.setdefault(decl.name, []).append(let.name)
 	# Placed by `at`: whether a struct, whose offset is asked, or bytes.
 	elsewhere: dict[str, dict[str, bool]] = {}
 	for shape in resolved.structs.values():
@@ -1160,6 +1165,30 @@ def test_a_member_named_as_its_structs_function_moves(tmp_path: Path) -> None:
 		 f" (situ_section_header_size_ '({' '.join(map(str, header))})))",
 		 "-bye"], capture_output=True, text=True, timeout=60)
 	assert ran.stdout.split() == ["64", str(0x1234)], ran.stdout + ran.stderr
+
+
+#: Named values over fields, a run, an argument and what stands behind one,
+#: below zero, and called what the struct's own functions are.
+NAMED = """target buffer; endian big;
+struct inner { parameter u8 w [stream]; u8 a; let u16 m = a * w;
+	u8 b[m & 3]; u8 l; let u32 z = l + m; }
+struct held { u8 a; let u8 size = a + 1; let u8 fits = a & 1;
+	let i8 low = a - 200; u8 l; let u64 far = l << 60 | a; }
+struct behind { u8 n; u8 x[n & 7]; i8 y; let i16 t = y * n;
+	let u64 c = x[0] + n; held q; let u8 r = q.l / 3; let u8 u = y > 0 && n; }
+"""
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_named_value_reads_as_python_reads_it(tmp_path: Path) -> None:
+	"""A rule and a size here read one, and nothing handed one out
+	(26.1986)."""
+	schema = tmp_path / "unit.situ"
+	schema.write_text(NAMED, encoding="ascii")
+	text   = _reads_as_python(schema, tmp_path)
+	for name in ("inner_m", "inner_z", "held_size_", "held_fits_", "held_low",
+	             "held_far", "behind_t", "behind_c", "behind_r", "behind_u"):
+		assert f"(de situ_{name} (Msg At" in text, name
 
 
 @pytest.mark.skipif(PIL is None, reason="no PicoLisp")

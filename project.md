@@ -10975,6 +10975,14 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1986 PicoLisp hands out a named value
+
+Status:  settled 2026-12-31
+
+A `let` had a getter in C, C++, Rust and Python and none in PicoLisp, whose rules and sizes read one all the
+same: the arithmetic was there and no name to ask it by. `(situ_item_kind Msg At)` is it. One that reads what
+PicoLisp reads no number of has a comment in its place, as a member does.
+
 ### 26.1985 Cases that are every value need no `default`
 
 Status:  settled 2026-12-31

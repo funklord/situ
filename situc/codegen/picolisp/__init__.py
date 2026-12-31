@@ -4202,6 +4202,28 @@ def _rule(prefix: str, schema: ast.Schema, rule: ast.When,
 	return _truth(expr, known, constants, divides = not below)
 
 
+def _lets(prefix: str, schema: ast.Schema, struct: ResolvedStruct,
+		structs: dict[str, ResolvedStruct], read: Mapping[str, str],
+		constants: Mapping[str, int]) -> list[str]:
+	"""A getter to each value the struct names (26.1056), as the other four
+	have: a rule or a size here read one, and a caller could not (26.1986)."""
+	decl = next((one for one in schema.structs() if one.name == struct.name),
+	            None)
+	if decl is None:
+		return []
+	found    = []
+	readable = read_lets(structs, struct, decl)
+	for let in decl.lets:
+		shown = f"# {struct.name}.{let.name}: {expr_to_source(let.written or let.expr)}"
+		value = _let(prefix, struct, decl, let, read, constants) \
+			if let in readable else None
+		found.append(f"{shown}, which reads what is no number here."
+		             if value is None else
+		             f"{shown}\n(de {_member(prefix, struct.name, let.name)} (Msg At)\n"
+		             f"\t(default At 0)\n\t{value} )")
+	return found
+
+
 class _Unread(Exception):
 	"""A named value over a member this file does not read as a number."""
 
@@ -4512,7 +4534,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		for _ in range(16):
 			made = _fixed(schema, resolved, name, prefix, nests)
 			twice = _defined_twice(made.text)
-			moving = {(struct, held) for struct, members in _members(resolved)
+			moving = {(struct, held) for struct, members in _members(schema, resolved)
 			          for held in members
 			          if f"{prefix}_{struct}_{held}" in twice
 			          and (struct, held) not in _moved}
@@ -4633,11 +4655,16 @@ def _defined_twice(text: str) -> set[str]:
 	return twice
 
 
-def _members(resolved: ResolvedSchema) -> Iterator[tuple[str, set[str]]]:
-	"""Each struct's members by the names their functions take."""
+def _members(schema: ast.Schema, resolved: ResolvedSchema
+		) -> Iterator[tuple[str, set[str]]]:
+	"""Each struct's members and named values by the names their functions
+	take."""
+	lets = {decl.name: {let.name for let in decl.lets}
+	        for decl in schema.structs()}
 	for struct in resolved.structs.values():
 		yield struct.name, {c_name(local_name(struct, placement))
-		                    for placement in struct.layout.placements}
+		                    for placement in struct.layout.placements} \
+			| lets.get(struct.name, set())
 
 
 class Names:
@@ -5859,6 +5886,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		                 {**sizes, **({"": measured} if measured else {})})
 		if said is not None:
 			out.append(said)
+		out.extend(_lets(prefix, schema, struct, structs_by_name, read, constants))
 		out[begun:] = [names.bind("\n".join(out[begun:]) + "\n").rstrip("\n")]
 		if taken:
 			out[begun:] = [_taking("\n".join(out[begun:]), prefix,
