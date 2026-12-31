@@ -8028,14 +8028,6 @@ class Emitter:
 			        " The offsets",
 			        "\t * are still readable above. */"]
 
-		if table.base == "message" and not element.layout.is_fixed_size:
-			return ["", f"\t/* No `{name}_at`: `{element.name}` has no fixed"
-			        " size and these",
-			        "\t * offsets are measured from the message, so narrowing"
-			        " to one element",
-			        "\t * would mean measuring it through a view this frame"
-			        " cannot bound. */"]
-
 		inner  = self._struct_class(element.name)
 		origin = (self._index_member_base(struct, table)
 		          if table.base == "member" else start)
@@ -8049,17 +8041,34 @@ class Emitter:
 				" only it",
 				"\t * knows where offset zero is. */",
 				f"\t[[nodiscard]] ::situ::rt::err {name}_at("
-				f"::situ::rt::message &owner,",
+				f"const situ_msg_t *msg,",
 				f"\t\t\tstd::uint32_t index, ::{self.namespace}::{inner} &out) const noexcept",
 				"\t{",
 				"\t\tstd::uint32_t found = 0;",
 				f"\t\tconst ::situ::rt::err e = {name}_offset(index, found);",
 				"",
+				"\t\tsitu_view_t raw;",
+				"",
 				"\t\tif (e != ::situ::rt::err::ok) {",
 				"\t\t\treturn e;",
 				"\t\t}",
-				f"\t\treturn ::{self.namespace}::{inner}::at(owner, found,",
-				f"\t\t\t::{self.namespace}::{inner}::size_bytes, out);",
+				# C's says why the varying one is measured first (26.1917).
+				*([f"\t\tconst std::uint32_t size ="
+				   f" ::{self.namespace}::{inner}::size_bytes;"]
+				  if element.layout.is_fixed_size else [
+				   "\t\tif (found > msg->size",
+				   "\t\t\t|| situ_view_at(msg, found, msg->size - found,"
+				   " &raw) != SITU_OK) {",
+				   "\t\t\treturn ::situ::rt::err::bounds;",
+				   "\t\t}",
+				   f"\t\tconst std::uint32_t size = ::{self.namespace}::{inner}"
+				   f"(raw{self._child_args(struct, placement)}).extent();"]),
+				"\t\tif (situ_view_at(msg, found, size, &raw) != SITU_OK) {",
+				"\t\t\treturn ::situ::rt::err::bounds;",
+				"\t\t}",
+				f"\t\tout = ::{self.namespace}::{inner}(raw"
+				f"{self._child_args(struct, placement)});",
+				"\t\treturn ::situ::rt::err::ok;",
 				"\t}",
 			]
 
@@ -16507,13 +16516,17 @@ class Emitter:
 		asks = self._element_refuses(element)
 		name = bare_name(local_name(struct, placement))
 		inner = f"::{self.namespace}::{self._struct_class(element.name)}"
+		table = placement.index_table
+		fetch = (f"raw_.owner == nullptr || {name}_at(raw_.owner, "
+		         if table is not None and table.base == "message"
+		         else f"{name}_at(")
 		return [
 			f"\t\t/* {placement.path}: each `{element.name}` its table"
 			" reaches,",
 			"\t\t * through its own validator (26.792). */",
 			f"\t\tfor (std::uint32_t i = 0; i < {name}_count(); i++) {{",
 			f"\t\t\t{inner} one;",
-			f"\t\t\tif ({name}_at(i, one) != ::situ::rt::err::ok) {{",
+			f"\t\t\tif ({fetch}i, one) != ::situ::rt::err::ok) {{",
 			"\t\t\t\treturn ::situ::rt::err::bounds;",
 			"\t\t\t}",
 			*(["\t\t\tif (const ::situ::rt::err e = one.validate();"

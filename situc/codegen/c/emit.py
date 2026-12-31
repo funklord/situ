@@ -4850,19 +4850,8 @@ class Emitter:
 
 		# A message-relative offset is not bounded by this frame, so the
 		# accessor takes the message the same way a located member's does
-		# (9.8): only `situ_msg_t` knows where offset zero is.
-		if table.base == "message" and not element.layout.is_fixed_size:
-			return [
-				f"/* No `{local}_at`: `{element.name}` has no fixed size and"
-				" these offsets",
-				" * are measured from the message, so narrowing to one element"
-				" would",
-				" * mean measuring it through a view this frame cannot bound."
-				" The",
-				" * offsets are readable above; frame the element with"
-				f" `{ident(self.prefix, element.name, 'view')}`. */",
-			]
-
+		# (9.8): only `situ_msg_t` knows where offset zero is. One that
+		# varies is measured over the rest of the message (26.1917).
 		if table.base == "message":
 			return [
 				f"/* A view over element `index`. Its offset is measured from"
@@ -4887,8 +4876,25 @@ class Emitter:
 				"\tif (err != SITU_OK) {",
 				"\t\treturn err;",
 				"\t}",
-				f"\treturn situ_view_at(msg, found,"
-				f" {macro(self.prefix, element.name, 'SIZE_FIXED')}, out);",
+				*([f"\treturn situ_view_at(msg, found,"
+				   f" {macro(self.prefix, element.name, 'SIZE_FIXED')}, out);"]
+				  if element.layout.is_fixed_size else [
+				   "\tsitu_view_t probe;",
+				   "",
+				   "\t/* Its extent is in its own bytes: measured over the rest"
+				   " of the",
+				   "\t * message, then narrowed to. */",
+				   "\tif (found > msg->size) {",
+				   "\t\treturn SITU_ERR_BOUNDS;",
+				   "\t}",
+				   "\terr = situ_view_at(msg, found, msg->size - found,"
+				   " &probe);",
+				   "\tif (err != SITU_OK) {",
+				   "\t\treturn err;",
+				   "\t}",
+				   "\treturn situ_view_at(msg, found,",
+				   f"\t\t{ident(self.prefix, element.name, 'extent')}(probe"
+				   f"{self._child_args(struct, placement)}), out);"]),
 				"}",
 				"",
 			]
@@ -21243,6 +21249,12 @@ class Emitter:
 		count = ident(self.prefix, struct.name, local, "count")
 		at    = ident(self.prefix, struct.name, local, "at")
 		check = ident(self.prefix, element.name, "check")
+		# Offsets from the message are followed through the view's owner, as
+		# a member placed by `at` is (26.1917).
+		table = placement.index_table
+		rooted = table is not None and table.base == "message"
+		fetch  = (f"view.owner == NULL || {at}(view.owner, view" if rooted
+		          else f"{at}(view")
 		# `_at` narrows to the element's extent, so it exists only where
 		# one can be measured.
 		if not element.layout.is_fixed_size \
@@ -21260,7 +21272,7 @@ class Emitter:
 			"\t\t\tsitu_view_t one;",
 			*(["\t\t\tsitu_err_t  err;"] if asks else []),
 			"",
-			f"\t\t\tif ({at}(view, i, &one) != SITU_OK) {{",
+			f"\t\t\tif ({fetch}, i, &one) != SITU_OK) {{",
 			"\t\t\t\treturn SITU_ERR_BOUNDS;",
 			"\t\t\t}",
 			*([f"\t\t\terr = {check}(one, NULL"

@@ -4689,6 +4689,32 @@ def placed_from_the_message(structs: dict[str, ResolvedStruct]
 	return found
 
 
+def tables_nothing_stands_behind(structs: dict[str, ResolvedStruct]
+		) -> list[tuple[str, str]]:
+	"""Each `indexed` region ending its struct, and a member that holds that
+	struct with no more bytes than its own: the elements stand behind the
+	table, and nothing does there, so `validate` refuses any message whose
+	table has an entry. One counting from the message reaches past
+	(26.1917)."""
+	found: list[tuple[str, str]] = []
+	for inner in structs.values():
+		held = own_members(inner)
+		if not held or held[-1].index_table is None \
+				or held[-1].index_table.base == "message":
+			continue
+		for outer in structs.values():
+			for member in own_members(outer):
+				if member.kind == "variant":
+					if not states_its_size(member) and any(
+							one is not None and one.type_name == inner.name
+							for _arm, one in arm_members(outer, member)):
+						found.append((held[-1].path, member.path))
+				elif member.kind == "field" \
+						and member.type_name == inner.name:
+					found.append((held[-1].path, member.path))
+	return found
+
+
 def unwalked_runs(structs: dict[str, ResolvedStruct]
 		) -> list[tuple[str, str]]:
 	"""Each run no `validate` looks into, and its element: a struct whose

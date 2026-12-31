@@ -9557,6 +9557,10 @@ static situ_walk_err indexed_elements_validate(const situ_walk_image *image,
 	situ_walk_err       err = situ_walk_placement_at(image, index, &held);
 	const uint32_t      entry_bits = u32_at(row + 4);
 	uint32_t            base = 0u;
+	/* What the offsets reach over: this frame, or the whole message where
+	 * they count from its start (26.1917). */
+	const uint8_t      *from     = message;
+	uint32_t            from_len = len;
 
 	if (err != SITU_WALK_OK) {
 		return err;
@@ -9577,7 +9581,12 @@ static situ_walk_err indexed_elements_validate(const situ_walk_image *image,
 	}
 	if (row[12] == 0u) {
 		base = table_bits / 8u;
-	} else if (row[12] != 1u) {
+	} else if (row[12] == 1u) {
+		if (image->root != NULL) {
+			from     = image->root;
+			from_len = image->root_len;
+		}
+	} else {
 		const uint32_t member = image->index_stride >= 20u
 		                        ? u32_at(row + 16) : SITU_WALK_NONE;
 		uint32_t       bits   = 0u;
@@ -9606,7 +9615,7 @@ static situ_walk_err indexed_elements_validate(const situ_walk_image *image,
 		            entry_bits, &value) != SITU_WALK_OK) {
 			return SITU_WALK_OK;	/* the table's own check said so */
 		}
-		if (value >= len || base >= len - (uint32_t)value) {
+		if (value >= from_len || base >= from_len - (uint32_t)value) {
 			record(why, index, SITU_WALK_NO_CHECK);
 			*verdict = SITU_WALK_BOUNDS;
 			return SITU_WALK_OK;
@@ -9615,7 +9624,7 @@ static situ_walk_err indexed_elements_validate(const situ_walk_image *image,
 		if (fixed != SITU_WALK_NONE) {
 			extent = fixed / 8u;
 		} else {
-			err = struct_extent(&elements, message + start, len - start,
+			err = struct_extent(&elements, from + start, from_len - start,
 			                    held.type_struct, depth + 1u, &extent);
 			if (err == SITU_WALK_UNSUPPORTED) {
 				return err;
@@ -9626,13 +9635,13 @@ static situ_walk_err indexed_elements_validate(const situ_walk_image *image,
 				return SITU_WALK_OK;
 			}
 		}
-		if (extent > len - start
+		if (extent > from_len - start
 		    || (floor != SITU_WALK_NONE && extent * 8u < floor)) {
 			record(why, index, SITU_WALK_NO_CHECK);
 			*verdict = SITU_WALK_BOUNDS;
 			return SITU_WALK_OK;
 		}
-		err = validate_deep(&elements, message + start, extent, held.type_struct,
+		err = validate_deep(&elements, from + start, extent, held.type_struct,
 		                    depth + 1u, &inner_verdict, NULL);
 		if (err != SITU_WALK_OK) {
 			return err;

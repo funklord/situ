@@ -1473,16 +1473,34 @@ class Emitter:
 			        " The offsets",
 			        "\t// are still readable above."]
 
-		if table.base == "message":
-			return ["", f"\t// No `{name}_at`: these offsets are measured from"
-			        " the message, and",
-			        "\t// a struct here borrows the frame it was framed"
-			        " against rather than",
-			        "\t// the whole buffer -- so the element is not this"
-			        " view's to hand out.",
-			        "\t// The offsets are readable above."]
-
 		inner  = _pascal(element.name)
+		# A struct here borrows its own frame, so the message is handed in, as
+		# to a member placed by `at` (26.1917).
+		if table.base == "message":
+			fields = self._child_fields(struct, placement)
+			return [
+				"",
+				"\t/// Element `index`, whose offset is measured from",
+				"\t/// the start of the *message*, which is `msg`.",
+				f"\tpub fn {_composed(f'{name}_at')}<'m>(&self, msg: &'m [u8],"
+				f" index: usize) -> Result<{inner}<'m>> {{",
+				f"\t\tlet start = self.{_composed(f'{name}_offset')}(index)?;",
+				"",
+				"\t\tif start > msg.len() {",
+				"\t\t\treturn Err(Error::Bounds);",
+				"\t\t}",
+				(f"\t\tlet size  = {inner}::SIZE;"
+				 if element.layout.is_fixed_size else
+				 f"\t\tlet size  = {inner} {{ bytes: &msg[start..]{fields} }}"
+				 ".extent();"),
+				"\t\tif size > msg.len() - start {",
+				"\t\t\treturn Err(Error::Bounds);",
+				"\t\t}",
+				f"\t\tOk({inner} {{ bytes: &msg[start..start + size]"
+				f"{fields} }})",
+				"\t}",
+			]
+
 		origin = (self._index_member_base(struct, table)
 		          if table.base == "member" else start)
 
@@ -11394,12 +11412,13 @@ class Emitter:
 		# Where it is, whatever the element asks: C's 26.1380.
 		asks = self._element_refuses(element)
 		name = c_name(local_name(struct, placement))
+		msg  = "msg, " if self._rooted_table(placement) else ""
 		return [
 			f"\t\t// {placement.path}: each `{element.name}` its table"
 			" reaches,",
 			"\t\t// through its own validator (26.792).",
 			f"\t\tfor i in 0..self.{_composed(f'{name}_count')}() {{",
-			*([f"\t\t\tlet one = match self.{_composed(f'{name}_at')}(i) {{",
+			*([f"\t\t\tlet one = match self.{_composed(f'{name}_at')}({msg}i) {{",
 			   "\t\t\t\tOk(one) => one,",
 			   "\t\t\t\tErr(_) => return Err(Error::Bounds),",
 			   "\t\t\t};",
@@ -11407,7 +11426,7 @@ class Emitter:
 			   f"{self._element_validate(struct, element.name)} {{",
 			   "\t\t\t\treturn Err(e);",
 			   "\t\t\t}"] if asks else
-			  [f"\t\t\tif self.{_composed(f'{name}_at')}(i).is_err() {{",
+			  [f"\t\t\tif self.{_composed(f'{name}_at')}({msg}i).is_err() {{",
 			   "\t\t\t\treturn Err(Error::Bounds);",
 			   "\t\t\t}"]),
 			"\t\t}",
@@ -14999,6 +15018,8 @@ class Emitter:
 						                          seen):
 					return True
 		for held in own_members(struct):
+			if self._rooted_table(held):
+				return True
 			if held.located is not None:
 				if held.type_name in self.resolved.structs \
 						or traverse.placed_checks(self.resolved.structs,
@@ -15039,6 +15060,16 @@ class Emitter:
 					                          seen):
 				return True
 		return False
+
+	def _rooted_table(self, held: Placement) -> bool:
+		"""Whether `held` is a table whose offsets count from the message and
+		whose elements `validate` reads there (26.1917)."""
+		table   = held.index_table
+		element = self.resolved.structs.get(held.type_name or "")
+		return (table is not None and table.base == "message"
+		        and element is not None
+		        and (not arguments(element) or bool(held.arguments))
+		        and has_computable_extent(self.resolved.structs, element))
 
 	def _run_of_structs(self, held: Placement) -> bool:
 		"""Whether `held` is a run whose elements are structs."""

@@ -12,6 +12,10 @@ of every file: regenerate when you take one.
 
 ## Since 1.23
 
+- **`indexed(.., base = message)` around a struct builds, and reaches the
+  message**: C, C++ and Rust did not compile, and Python refused an element
+  outside the struct the table stands in. A table with nothing behind it in a
+  struct another one holds is warned about. (26.1917)
 - **`case X: error;` refuses X**, as VERSION, whatever the variant's `default`
   holds; `validate` took such a message in C, C++, Rust and Python. PicoLisp
   refused it. A variant whose every arm is `error` is refused by the compiler.

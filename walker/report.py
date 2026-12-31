@@ -3370,10 +3370,13 @@ def _elements_validate(view: View, index: int,
 	image   = view.image
 	element = image.placements[index].type_struct
 	floor   = image.structs[element].size_min_bits
+	# A table whose offsets count from the message reaches as far (26.1917).
+	rooted  = image.indexes.get(index, (0, 0, 0))[2] == 1
+	end     = len(view.buffer) if rooted else view.limit
 	for at, size in elements:
 		# Past the frame: only an indexed table's entry can point there,
 		# the runs' own walks stopping at it (26.792).
-		if at + size > view.limit:
+		if at + size > end:
 			return ERR_BOUNDS
 		if floor != NONE and size * BITS_PER_BYTE < floor:
 			return ERR_BOUNDS
@@ -3428,7 +3431,7 @@ def _indexed_elements(view: View, index: int) -> list[tuple[int, int]] | None:
 		if measured_from == 0:
 			base = table // BITS_PER_BYTE
 		elif measured_from == 1:
-			base = 0
+			base = -view.at		# the message's start, not this frame's
 		else:
 			member = image.index_bases.get(index, NONE)
 			if member == NONE:
@@ -3437,6 +3440,7 @@ def _indexed_elements(view: View, index: int) -> list[tuple[int, int]] | None:
 		count = _evaluate(view, count_code, table // BITS_PER_BYTE)
 	except Refused:
 		return None
+	end = len(view.buffer) if measured_from == 1 else view.limit
 	found: list[tuple[int, int]] = []
 	for i in range(max(count, 0)):
 		try:
@@ -3444,20 +3448,20 @@ def _indexed_elements(view: View, index: int) -> list[tuple[int, int]] | None:
 				view, index, table + i * entry_bits, entry_bits)
 		except Refused:
 			return None		# the table's own check refused it already
-		if start >= view.limit:
-			found.append((start, 1))
+		if start >= end:
+			found.append((start, end - start + 1))
 			break
 		if shape.fixed:
 			size = shape.size_bits // BITS_PER_BYTE
 		else:
 			try:
 				size = struct_extent(View(image, view.buffer, element,
-				                          start, view.limit,
+				                          start, end,
 				                          child_args(view, index)), 1)
 			except Unplaceable:
 				return None
 			except Refused:
-				found.append((start, view.limit - start + 1))
+				found.append((start, end - start + 1))
 				break
 		found.append((start, size))
 	return found

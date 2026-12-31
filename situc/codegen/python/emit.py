@@ -2340,6 +2340,10 @@ class Emitter:
 			anchor: str, make: str = "", args: str = "") -> list[str]:
 		"""Narrow to one element, measuring it first where it varies."""
 		make = make or inner
+		# An offset from the message reaches as far as the message does
+		# (26.1917).
+		reach, within = (("self._len", "region") if anchor != "0" else
+		                 ("len(self._msg.buffer)", "message"))
 		if element.layout.is_fixed_size:
 			return [
 				f"\t\treturn {make}(self._msg, {anchor} + start,"
@@ -2353,11 +2357,11 @@ class Emitter:
 			"\t\t# read and a view is what it decides. Measure over the rest"
 			" of the",
 			"\t\t# region, then narrow.",
-			"\t\tif start > self._len:",
+			f"\t\tif start > {reach}:",
 			f'\t\t\traise BoundsError(f"element {{index}} starts past the'
-			f' region")',
+			f' {within}")',
 			f"\t\tprobe = {make}(self._msg, {anchor} + start,"
-			f" self._len - start{args})",
+			f" {reach} - start{args})",
 			f"\t\treturn {make}(self._msg, {anchor} + start, probe._extent"
 			f"{args})",
 		]
@@ -10635,6 +10639,10 @@ class Emitter:
 		asks = self._element_refuses(element)
 		name = py_name(local_name(struct, placement))
 		held = f"_{name}_element"
+		table = placement.index_table
+		rooted = table is not None and table.base == "message"
+		end    = "len(self._msg.buffer)" if rooted else "self._at + self._len"
+		within = "message" if rooted else "frame"
 		return [
 			f"\t\t# {placement.path}: each `{element.name}` its table"
 			" reaches,",
@@ -10644,13 +10652,13 @@ class Emitter:
 			f"\t\t\t\t{held} = self.{name}_at(_{name}_i)",
 			"\t\t\texcept BoundsError:",
 			f'\t\t\t\traise BoundsError("{placement.path}: an element its'
-			' table points at is outside the frame")',
+			f' table points at is outside the {within}")',
 			# `_at` narrows to the element's extent without asking whether
 			# the region holds it, where the other three refuse one that
 			# runs past it: a cell whose payload overran the page.
-			f"\t\t\tif {held}._at + {held}._len > self._at + self._len:",
+			f"\t\t\tif {held}._at + {held}._len > {end}:",
 			f'\t\t\t\traise BoundsError("{placement.path}: an element its'
-			' table points at runs past the frame")',
+			f' table points at runs past the {within}")',
 			*([f"\t\t\t{held}.{self._child_validate(struct, element.name)}"]
 			  if asks else []),
 		]

@@ -10889,6 +10889,39 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1917 A table whose offsets count from the message
+
+Status:  settled 2026-12-31
+
+`indexed(.., base = message)` around a struct built in no language but Python.
+26.792 had `validate` follow every table through the region's `_at`, and with
+that base `_at` takes the message: C and C++ called it without, Rust called one
+it had said it would not write, and where the element varies neither C nor C++
+had one. Python wrote `validate`, and refused an element past the struct the
+table stands in, though the offset counts from the message; both walkers
+counted it from the struct's own start. No schema of ours has the shape, and
+the tests that name it stop at the parser.
+
+- `_at` takes the message in C, C++ (`const situ_msg_t *`, as a member placed by
+  `at` does) and Rust (`msg: &[u8]`, and so `validate_in`). An element that
+  varies is measured over the rest of the message and narrowed to.
+- `validate` asks each element where the message has it, in the four and in
+  both walkers. Behind the message's end is BOUNDS.
+
+**A table in a struct another one holds.** Counting from the region or from a
+member, its elements stand behind the table and inside the struct. A struct
+that ends at its table has none there once it is held in another: the holder
+gives it its own bytes and no more, so every entry is refused. Handing it the
+rest of the frame instead was considered and not done: its extent would then
+not be what its reader is given, for this one member kind, in seven readers.
+`situc` says so when it reads such a schema, with the two ways out: bytes behind
+the table, or `base = message`. SQLite's first page is the second, since its
+cells count from the page and not from the header behind the file's hundred.
+
+Held by `test_a_table_counts_from_the_message`: six readers over a struct, a
+run, an arm, an element that varies and one that is handed a number, each
+message cut at every byte and each byte changed.
+
 ### 26.1916 A run of records in an arm is all there or is refused
 
 Status:  settled 2026-12-31

@@ -975,7 +975,8 @@ def cmd_map(args: argparse.Namespace) -> int:
 
 def _from_the_message(resolved: ResolvedSchema) -> list[Diagnostic]:
 	"""A constant `at` in a struct carried elsewhere: counted from the
-	message, it reads another struct's byte (26.1599)."""
+	message, it reads another struct's byte (26.1599). And a table in one,
+	where its elements have no room (26.1917)."""
 	from situc import traverse
 	from situc.diagnostics import Severity
 
@@ -992,6 +993,18 @@ def _from_the_message(resolved: ResolvedSchema) -> list[Diagnostic]:
 			       "for a struct the message begins with",
 			       "`at E from s` counts from where the struct begins "
 			       "(26.1600)"]))
+	for table, holder in traverse.tables_nothing_stands_behind(
+			resolved.structs):
+		said.append(Diagnostic(
+			Severity.WARNING,
+			f"`{table}` ends its struct, and `{holder}` holds that struct with "
+			"nothing behind the table: a message whose table has an entry is "
+			"refused",
+			notes=["the elements stand behind the table, so the struct has to "
+			       "hold their bytes: `u8 heap[remaining]` after the table, or "
+			       "a length the message states",
+			       "`base = message` counts the offsets from the message, and "
+			       "reaches all of it"]))
 	return said
 
 
