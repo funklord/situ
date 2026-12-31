@@ -986,8 +986,27 @@ def _check_identity(region: ast.Tlv) -> None:
 		)
 
 
+#: What an item has beside the parts of its tag, in every language, and what
+#: an expression calls the raw tag and the value before.
+ITEM_SURFACE = frozenset({
+	"at", "next", "tag", "value_at", "value_len", "previous",
+})
+
+
 def _check_tag_decode(region: ast.Tlv) -> None:
 	"""Each part is named once and reads the raw tag and nothing else."""
+	for one in (*region.tag_decode, *region.tag_running):
+		if one.name in ITEM_SURFACE:
+			raise error(
+				f"tag part `{one.name}` is a name every item has",
+				one.span,
+				label = "rename this part",
+				notes = ["an item holds its tag's parts beside "
+				         + ", ".join(f"`{name}`" for name in
+				                     sorted(ITEM_SURFACE - {"previous"}))
+				         + ", and an expression calls the value before"
+				         " `previous`"],
+			)
 	seen: dict[str, ast.TagPart] = {}
 	for part in region.tag_decode:
 		if part.name in seen:

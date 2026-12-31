@@ -39,9 +39,10 @@ from situc.codegen import (
 	arm_label, register_action, reserved_policy as reserved_stated,
 	reserved_want, sized_shown, WALKS_HERE, walks_called, with_walks)
 from situc.codegen.c.names import (
-	KEYWORDS, RUNTIME_GUARD, bare_name, c_name)
-from situc.codegen.cpp.names import (check_collisions, class_name, renamed,
-                                    type_word)
+	KEYWORDS, MACROS, RUNTIME_GUARD, bare_name, c_name,
+	part_argument, part_name)
+from situc.codegen.cpp.names import (UNWRITABLE, check_collisions, class_name,
+                                     enumerator, renamed, type_word)
 from situc.codegen.doc import extractable
 from situc.codegen.varint import (varint_limits, varint_measure,
                                   varint_put_tail, varint_stem)
@@ -774,7 +775,7 @@ class Emitter:
 		]
 		for name, run in arms.items():
 			body = ", ".join(f"0x{byte:02X}" for byte in run)
-			lines.append(f"\tinline constexpr std::uint8_t {name}[{width}]"
+			lines.append(f"\tinline constexpr std::uint8_t {enumerator(name)}[{width}]"
 			             f" = {{ {body} }};")
 		lines.extend([
 			"",
@@ -784,7 +785,7 @@ class Emitter:
 			f"\t\tstatic constexpr const std::uint8_t *arms[] = {{",
 		])
 		for name in arms:
-			lines.append(f"\t\t\t{name},")
+			lines.append(f"\t\t\t{enumerator(name)},")
 		lines.extend([
 			"\t\t};",
 			"\t\tfor (const std::uint8_t *arm : arms) {",
@@ -813,7 +814,7 @@ class Emitter:
 			f" -- unknown values are {decl.effective_default.value} */",
 			f"enum class {type_word(decl.name)} : {self._ctype(backing)} {{",
 		]
-		lines.extend(f"\t{c_name(member.name)} = {values[member.name]},"
+		lines.extend(f"\t{enumerator(member.name)} = {values[member.name]},"
 		             for member in decl.members)
 		lines.append("};")
 
@@ -827,7 +828,7 @@ class Emitter:
 			f"constexpr bool is_known({name} value) noexcept",
 			"{",
 			"\tswitch (value) {",
-			*[f"\tcase {name}::{c_name(member.name)}:" for member in decl.members],
+			*[f"\tcase {name}::{enumerator(member.name)}:" for member in decl.members],
 			"\t\treturn true;",
 			"\tdefault:",
 			"\t\treturn false;",
@@ -931,6 +932,12 @@ class Emitter:
 		kept, self._uncalled[struct.name] = with_walks(lines, walks)
 		return kept
 
+	@staticmethod
+	def _unwritable(name: str) -> str:
+		return ("a macro" if name in MACROS else
+		        "a C++ keyword" if name in KEYWORDS else
+		        "a namespace this file writes with")
+
 	def _alias(self, struct: ResolvedStruct) -> list[str]:
 		"""The schema's name for a class that could not be called that.
 
@@ -949,11 +956,21 @@ class Emitter:
 		# class_;` is as illegal as the class declaration it was standing in
 		# for. The alias exists so a caller may write the schema's name, and a
 		# keyword is the one name they cannot write whatever situ emits.
-		if name in KEYWORDS:
+		if name in UNWRITABLE and class_name(struct) != type_word(name):
 			return [
 				"",
-				f"/* The schema calls this `{name}`, which is a C++ keyword,"
-				" so the class",
+				f"/* The schema calls this `{name}`, which is"
+				f" {self._unwritable(name)}; write `{type_word(name)}`.",
+				f" * The class is `{class_name(struct)}` because a member of"
+				f" it is called `{type_word(name)}`, and",
+				" * no member may take its class's own name. */",
+				f"using {type_word(name)} = {class_name(struct)};",
+			]
+		if name in UNWRITABLE:
+			return [
+				"",
+				f"/* The schema calls this `{name}`, which is"
+				f" {self._unwritable(name)}, so the class",
 				f" * is `{class_name(struct)}` and there is no alias -- the"
 				" name the schema",
 				" * uses cannot be written in this language at all. Every"
@@ -8352,7 +8369,7 @@ class Emitter:
 		simple = not grammar.tag_decode
 		handed = {one.name for one in found}
 		params = (f"{u64} tag" if simple else
-		          ", ".join(f"{u32} {c_name(one.name)}" for one in found))
+		          ", ".join(f"{u32} {part_argument(one.name)}" for one in found))
 		lines = [
 			"",
 			f"\t/* Write one item of `{placement.path}` at `out`: the tag",
@@ -8372,10 +8389,10 @@ class Emitter:
 		# name is built once: they are not members, and the affix census
 		# reads every interpolation as though it named one.
 		plans = tlv_write.extensions(grammar, found, width)
-		inner = {one.name: c_name(one.name) for one in found}
+		inner = {one.name: part_argument(one.name) for one in found}
 		held: dict[str, tuple[str, str, str]] = {}
 		for plan in plans:
-			value = c_name(plan.part)
+			value = part_argument(plan.part)
 			in_tag, extra, wide_of = ("situ_tag_" + value, "situ_ext_" + value,
 			                          "situ_wide_" + value)
 			held[plan.part] = (in_tag, extra, wide_of)
@@ -8429,7 +8446,7 @@ class Emitter:
 		lines += [f"\t\tconst {u32} {derived[part.name]} ="
 		          f" static_cast<{u32}>({part.source});"
 		          for part in grammar.tag_decode if part.name in derived]
-		leaves = {one: c_name(one) for one in handed} | derived
+		leaves = {one: part_argument(one) for one in handed} | derived
 		lines.append("")
 		lines += self._tlv_put_fixed_or_varint(placement, tag_varint, width,
 		                                       "tag", "\t\t", tag=True)
@@ -8814,9 +8831,9 @@ class Emitter:
 	def _tlv_item_type(self, placement: Placement, grammar: TlvGrammar,
 			item: str) -> list[str]:
 		"""One item's extent and what its tag decoded to."""
-		parts = [f"\t\tstd::uint32_t {c_name(part.name)};"
+		parts = [f"\t\tstd::uint32_t {part_name(part.name)};"
 		         f"\t/* {part.source} */" for part in grammar.tag_decode]
-		parts += [f"\t\tstd::uint32_t {c_name(part.name)};"
+		parts += [f"\t\tstd::uint32_t {part_name(part.name)};"
 		          f"\t/* carried: {part.source} */"
 		          for part in grammar.tag_running]
 
@@ -8856,7 +8873,7 @@ class Emitter:
 		message chose, and a sum over a region's worth of them is where a
 		32-bit accumulator would wrap. C's copy carries the reasoning.
 		"""
-		leaves = {one.name: f"out.{c_name(one.name)}"
+		leaves = {one.name: f"out.{part_name(one.name)}"
 		          for one in grammar.tag_decode}
 		leaves["previous"] = f"{c_name(part.name)}_in"
 		return "::situ::rt::nonneg(" + self._over_fields(
@@ -8866,21 +8883,21 @@ class Emitter:
 			grammar: TlvGrammar, item: str, name: str) -> list[str]:
 		"""Read the item at `at`: its tag, its parts, and where its value ends."""
 		tag_varint = self._tlv_tag_varint(placement)
-		assigned = ["view", "at", "tag"] + [c_name(part.name)
+		assigned = ["view", "at", "tag"] + [part_name(part.name)
 		                                    for part in grammar.tag_decode] \
-		                                 + [c_name(part.name)
+		                                 + [part_name(part.name)
 		                                    for part in grammar.tag_running]
 		width    = max(len(each) for each in assigned)
 		stored   = [f"\t\tout.{each.ljust(width)} = {value};" for each, value in
 		            (("view", "::situ::rt::view::raw()"), ("at", "at"), ("tag", "tag"))]
-		stored  += [f"\t\tout.{c_name(part.name).ljust(width)}"
+		stored  += [f"\t\tout.{part_name(part.name).ljust(width)}"
 		            f" = {self._tlv_held(placement, part)};"
 		            for part in grammar.tag_decode]
 		# Parts extended from the bytes after the tag, before the carried
 		# values that sum them (C's `_tlv_extensions`, 26.1262).
 		little = placement.endian is ast.Endian.LITTLE
 		for part, cases in grammar.extend:
-			field = f"out.{c_name(part)}"
+			field = f"out.{part_name(part)}"
 			for index, (label, wide, bias) in enumerate(cases):
 				read = " | ".join(
 					f"(static_cast<std::uint{64 if wide >= 4 else 32}_t>("
@@ -8902,7 +8919,7 @@ class Emitter:
 				]
 			if cases:
 				stored.append("\t\t}")
-		stored  += [f"\t\tout.{c_name(part.name).ljust(width)}"
+		stored  += [f"\t\tout.{part_name(part.name).ljust(width)}"
 		            f" = static_cast<std::uint32_t>"
 		            f"({self._tlv_carried(struct, grammar, part)});"
 		            for part in grammar.tag_running]
@@ -8977,7 +8994,7 @@ class Emitter:
 			return self._tlv_prefixed_size(grammar.length_type or "u8",
 			                               "\t\t", placement)
 
-		lines = [f"\t\tswitch (out.{c_name(grammar.selector)}) {{"]
+		lines = [f"\t\tswitch (out.{part_name(grammar.selector)}) {{"]
 		for rule in grammar.rules:
 			if rule.label is None:
 				continue
@@ -9013,7 +9030,7 @@ class Emitter:
 			assert rule.source is not None
 			rendered = self._over_fields(
 				struct, rule.source, bounded=True,
-				extra = {part.name: f"out.{c_name(part.name)}"
+				extra = {part.name: f"out.{part_name(part.name)}"
 				         for part in grammar.tag_decode})
 			return [f"\t\t\tsize = static_cast<std::uint32_t>"
 			        f"(::situ::rt::nonneg({rendered}));",
@@ -9113,11 +9130,11 @@ class Emitter:
 		deep = any(one.bound is not None for one in typed)
 		# The tag `find` matches on, decision 0023's part or the raw tag,
 		# held against every tag `known` names (26.738).
-		keyed   = (f"item.{c_name(grammar.identity)}" if grammar.identity
+		keyed   = (f"item.{part_name(grammar.identity)}" if grammar.identity
 		           else "item.tag")
 		unknown = " && ".join(f"{keyed} != {tag}u" for tag in admitted or ())
 		seeds  = "".join("0, " for _ in grammar.tag_running)
-		onward = "".join(f"held.{c_name(part.name)}, "
+		onward = "".join(f"held.{part_name(part.name)}, "
 		                 for part in grammar.tag_running)
 		return [
 			"",
@@ -9249,7 +9266,7 @@ class Emitter:
 		width = typed.element_bytes
 		if typed.fills:
 			assert typed.struct is not None
-			wired = (f" && item.{c_name(selector)} == {typed.wire}u"
+			wired = (f" && item.{part_name(selector)} == {typed.wire}u"
 			         if selector and typed.wire is not None else "")
 			asked = ("validate()" if typed.bound is None
 			         else "validate_within(situ_deep + 1u)")
@@ -9304,7 +9321,7 @@ class Emitter:
 		if not grammar.known:
 			return []
 
-		keyed = (f"item.{c_name(grammar.identity)}" if grammar.identity
+		keyed = (f"item.{part_name(grammar.identity)}" if grammar.identity
 		         else "static_cast<std::uint32_t>(item.tag)")
 		named = (f"the part `{grammar.identity}` decodes to" if grammar.identity
 		         else "the raw tag")
@@ -9351,7 +9368,7 @@ class Emitter:
 	def _tlv_typed(self, placement: Placement, grammar: TlvGrammar, item: str,
 			name: str) -> list[str]:
 		"""A `known` item's value, read as its `type` (`situc.tlv_read`)."""
-		keyed = (f"item.{c_name(grammar.identity)}" if grammar.identity
+		keyed = (f"item.{part_name(grammar.identity)}" if grammar.identity
 		         else "item.tag")
 		lines: list[str] = []
 		for held in tlv_read.typed_reads(
@@ -9367,7 +9384,7 @@ class Emitter:
 			unlike = [f"{keyed} != {known.tag}u"]
 			if held.wires is not None:
 				tests = " && ".join(
-					f"item.{c_name(grammar.selector or '')} != {label}u"
+					f"item.{part_name(grammar.selector or '')} != {label}u"
 					for label in held.wires)
 				unlike.append(f"({tests})" if len(held.wires) > 1 else tests)
 			lines += [

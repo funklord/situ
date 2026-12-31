@@ -21,6 +21,7 @@ understood lost fields and said nothing (26.1953).
 
 from __future__ import annotations
 
+import itertools
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -684,6 +685,10 @@ def _spell(result: Imported, package: str) -> None:
 	"""
 	from situc.types import lookup
 	taken = {"pb_varint", "pb_zigzag"}
+	# Rust's name of a type drops an underscore, so two names apart by one
+	# alone are one name there: Chromium's `BiddingLogicUrl` and
+	# `BiddingLogicURL` (26.1962).
+	merged = {_camel(one) for one in taken}
 	every: list[Message | Enum] = [*result.enums, *result.messages]
 	for held in every:
 		inner = held.whole[1:]
@@ -697,10 +702,15 @@ def _spell(result: Imported, package: str) -> None:
 		name  = short
 		if name in taken:
 			name = "_".join(_snake(part) for part in parts)
-		while name in taken or lookup(name) is not None:
+		if name in taken or _camel(name) in merged:
+			name = next(one for count in itertools.count(2)
+			            if (one := f"{name}_{count}") not in taken
+			            and _camel(one) not in merged)
+		if lookup(name) is not None:
 			name += "_"
 		held.spelled = name
 		taken.add(name)
+		merged.add(_camel(name))
 
 
 # ---------------------------------------------------------------------------

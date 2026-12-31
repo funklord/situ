@@ -182,6 +182,11 @@ def _generated(schema: ast.Schema, resolved: ResolvedSchema, target: str,
 		if not more:
 			break
 		names |= more
+		if target == "cpp":
+			# A class is named past its members, which have just moved:
+			# `extent` holding an `extent` was `extent_`, as that is.
+			for struct in resolved.structs.values():
+				struct.facts.pop("class_name", None)
 	else:
 		with _probe(target, names):
 			done = emit()

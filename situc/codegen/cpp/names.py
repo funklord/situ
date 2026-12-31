@@ -36,10 +36,14 @@ emitter so a phase that adds an accessor shape cannot leave them behind.
 from __future__ import annotations
 
 from situc import ast
-from situc.codegen.c.names import KEYWORDS, bare_name, c_name
+from situc.codegen.c.names import KEYWORDS, MACROS, bare_name, c_name
 from situc.diagnostics import Diagnostic, Label, Severity, SituError, Span
 from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.traverse import local_name, once
+
+#: What no type can be called: a keyword, a macro, and the two namespaces the
+#: generated code writes its own types with, `std::uint32_t` and `rt::err`.
+UNWRITABLE = KEYWORDS | {"std", "rt"}
 
 #: Members every generated class has, whatever the schema says. A struct named
 #: for one of these collides with it even if the struct has no members at all,
@@ -236,10 +240,18 @@ def class_name(struct: ResolvedStruct) -> str:
 	the top: the class moves and the schema keeps its name. Refusing would
 	make `class` and `operator` reserved words in one backend, and DNS has
 	fields called both.
+
+	The `_` may be a member's as well: the field `int` of a struct `int` is
+	the method `int_`, as is a second field called that. The class is
+	`int_class` there, and `int_` an alias of it (26.1962).
 	"""
-	name = c_name(struct.name)
-	collides = name in member_names(struct) or name in KEYWORDS
-	return f"{name}_" if collides else name
+	name  = c_name(struct.name)
+	taken = member_names(struct) | UNWRITABLE
+	if name not in taken:
+		return name
+	moved = next((one for one in (f"{name}_", f"{name}_class")
+	              if one not in taken), None)
+	return moved or f"{name}_class_"
 
 
 def type_word(name: str) -> str:
@@ -249,7 +261,15 @@ def type_word(name: str) -> str:
 	schema's own word reaches it. Nothing covers a keyword: the class or the
 	enum itself is `case_`, and so is every mention of it (26.1846)."""
 	word = c_name(name)
-	return f"{word}_" if word in KEYWORDS else word
+	return f"{word}_" if word in UNWRITABLE else word
+
+
+def enumerator(name: str) -> str:
+	"""How C++ writes a member of an enum. A keyword is refused before this
+	(26.1846), and a macro is moved: gzip's `unix` would not compile in the
+	mode g++ is in by itself (26.1962)."""
+	word = c_name(name)
+	return f"{word}_" if word in MACROS else word
 
 
 def renamed(struct: ResolvedStruct) -> bool:
@@ -275,7 +295,10 @@ def check_collisions(schema: ast.Schema, resolved: ResolvedSchema) -> None:
 	for name, struct in resolved.structs.items():
 		if not renamed(struct):
 			continue
-		held = declared.get(class_name(struct))
+		called = class_name(struct)
+		if called not in declared and type_word(name) != c_name(name):
+			called = type_word(name)
+		held = declared.get(called)
 		if held is None:
 			continue
 
@@ -284,12 +307,12 @@ def check_collisions(schema: ast.Schema, resolved: ResolvedSchema) -> None:
 		raise SituError(Diagnostic(
 			severity = Severity.ERROR,
 			message  = f"struct `{name}` needs another name for its C++ class, "
-			           f"and `{class_name(struct)}` is taken",
+			           f"and `{called}` is taken",
 			primary  = Label(source[2] if source else span,
 			                 f"a member of this generates `{c_name(name)}`, so "
 			                 f"the class cannot be called that"),
 			labels   = [Label(span, f"{kind} `{taken}` is already "
-			                        f"`{class_name(struct)}`")],
+			                        f"`{called}`")],
 			notes    = [
 				"C++ declares a class's own name inside the class, so no member "
 				"may take it; the class is renamed and the schema's name becomes "

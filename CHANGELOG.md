@@ -54,6 +54,15 @@ of every file: regenerate when you take one.
   `RewriteRequired`, or `InPlaceSlack` where the codec is systematic or seekable
   and its extent fixed. Such a `require` may now be refused; a `.situ.map` moves,
   and no generated code. (26.1960)
+- **A C++ class is `x_class` where a member is `x_` already**, as the field
+  `int` of a struct `int` is, and `x_` is an alias of it; it did not compile.
+  `import-proto` tells apart two messages that differ in case alone,
+  `LogicUrl` and `LogicURL`, by a number, `logic_url_2`, where it wrote
+  `logic_url_`: in Rust those are one type. (26.1962)
+- **Names that did not compile do**: a part of a tag called `class`, `value` or
+  `len`; a member, type or enum member called `unix`, `linux`, `errno`, `NULL`
+  or another macro, which takes a `_`; a struct `std` in C++. A part called
+  `tag`, `next`, `at`, `value_at` or `value_len` is refused by name. (26.1962)
 - **PicoLisp reads and writes a tlv region**: `(situ_m_fields Msg)` lists its
   items, `(situ_m_fields:user_id Msg)` the values of a `known` one,
   `(situ_m_fields:put_user_id 150)` writes one, and a builder takes them

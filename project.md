@@ -10915,6 +10915,40 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1962 Two names moved to one place
+
+Status:  settled 2026-12-31
+
+Found by importing the `.proto` files this machine has, 400 of them, and compiling what came of
+them in four languages.
+
+- protobuf-c's test of its keywords holds `message Int { repeated int32 int = 1; }`. In C++ the
+  field moves to `int_`, being a keyword, and so did the class, which no member may be named after.
+  A class whose `_` is taken is `int_class` now, and `int_` is an alias of it, so that what names the
+  type need not know. A field `a_` beside a field `a` in a struct `a` was the same fault without a
+  keyword.
+- Chromium has `BiddingLogicURL` beside `BiddingLogicUrl`. The importer writes both
+  `bidding_logic_url` and gave the second a `_`, which a Rust type's name drops: `situc` refused what
+  its own importer wrote. A number tells them apart in every language's spelling.
+
+The same words were then asked of every place a name is written, 113 of them as a struct holding
+itself, a `known` name and a part of a tag, compiled in the mode gcc and g++ are in by themselves.
+
+- **A macro is not a name.** `linux`, `unix` and `i386` are 1 without `-std=c..`; `NULL`, `EOF`,
+  `errno`, `assert` and the three streams are something else once their header is read. A member, an
+  argument, a type or an enum's member of such a name takes the `_` a keyword does (`c.names.MACROS`).
+  In C only what stands alone does, since the rest carries a prefix.
+- **`std` and `rt` are no type of the schema's in C++**, being what the generated code writes its own
+  types with. The class is `std_`.
+- **A tag's part** was written bare. ASN.1's is called `class`: that compiled nowhere but in Rust. It
+  is `class_` in an item. A part `value`, `out`, `cap`, or in Python `len`, met an argument or a
+  function of the writer; as that writer's argument it takes the `_`, and in the item it keeps its
+  word. Python's `len` compiled, and failed when an item was written.
+- `at`, `next`, `tag`, `value_at`, `value_len` and `previous` are refused as parts: an item has them,
+  and nothing would say which is meant. Python's emitter stopped on an assertion there.
+
+No generated file of the corpus moved.
+
 ### 26.1961 PicoLisp reads and writes a tlv region
 
 Status:  settled 2026-12-31

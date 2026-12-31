@@ -188,7 +188,7 @@ def _typed_check(typed: TypedTag, keyed: str, name: str,
 	width = typed.element_bytes
 	if typed.fills:
 		assert typed.struct is not None
-		wired = (f" and item.{selector} == {typed.wire}"
+		wired = (f" and item.{part_name(selector)} == {typed.wire}"
 		         if selector and typed.wire is not None else "")
 		asked = ("validate()" if typed.bound is None
 		         else "validate_within(situ_deep + 1)")
@@ -458,6 +458,21 @@ VIEW_NAMES = frozenset({
 	"_at", "_bits", "_check", "_gen", "_len", "_msg", "_read", "_set_bits",
 	"_span", "_table", "_write",
 })
+
+
+def part_name(name: str) -> str:
+	"""A part of a tag as an attribute of its item, `class_` for ASN.1's
+	`class`, as C and C++ spell it (26.1962)."""
+	return f"{name}_" if keyword.iskeyword(name) or name == "self" else name
+
+
+def part_argument(name: str) -> str:
+	"""The same as an argument of the region's writer, which has a `value`
+	of its own and calls the rest: a part `len` failed when it was run, and
+	not before (26.1962)."""
+	return f"{name}_" if name in (
+		"value", "head", "len", "bytes", "bytearray", "all", "int",
+		"nonneg", "leaf", "advance") else part_name(name)
 
 
 def py_name(path: str) -> str:
@@ -2495,7 +2510,7 @@ class Emitter:
 		simple = not grammar.tag_decode
 		handed = {one.name for one in found}
 		order  = self._order_argument(placement)
-		params = ", ".join(f"{one.name}: int" for one in found)
+		params = ", ".join(f"{part_argument(one.name)}: int" for one in found)
 		lines = [
 			"",
 			"\t@staticmethod",
@@ -2506,7 +2521,7 @@ class Emitter:
 			"\t\tbits or the value is not one its rule accepts. Parts carried",
 			"\t\tfrom item to item are the caller's to compute.\"\"\"",
 		]
-		names = [one.name for one in found]
+		names = [part_argument(one.name) for one in found]
 		lines += [f"\t\tif not all(0 <= one <= 0xFFFFFFFF for one in"
 		          f" ({', '.join(names)},)):",
 		          "\t\t\traise ConstraintError(\"a tag part is outside 32 bits\")"]
@@ -2514,10 +2529,10 @@ class Emitter:
 		# label, in the tag; any other as the first extension whose range
 		# holds it -- its label in the tag, the value less the bias after.
 		plans = tlv_write.extensions(grammar, found, width)
-		inner = {one.name: one.name for one in found}
+		inner = {one.name: part_argument(one.name) for one in found}
 		for plan in plans:
-			value = plan.part
-			inner[value] = f"tag_{value}"
+			value = part_argument(plan.part)
+			inner[plan.part] = f"tag_{value}"
 			lines += [f"\t\ttag_{value} = {value}",
 			          f'\t\text_{value} = b""']
 			reserved = [f"{value} >= {plan.direct}"] + [
@@ -2557,7 +2572,7 @@ class Emitter:
 				wanted |= {part.name for part in grammar.tag_decode
 				           if re.search(rf"\b{re.escape(part.name)}\b",
 				                        rule.source)}
-		lines += [f"\t\t{part.name} = ({_pythonic(part.source)}) & 0xFFFFFFFF"
+		lines += [f"\t\t{part_argument(part.name)} = ({_pythonic(part.source)}) & 0xFFFFFFFF"
 		          for part in grammar.tag_decode
 		          if part.name in wanted and part.name not in handed]
 		lines.append("\t\thead = bytearray(32)")
@@ -2571,8 +2586,8 @@ class Emitter:
 			          "\t\tif at == 0:",
 			          "\t\t\traise ConstraintError(f\"tag {tag} has no encoding\")"]
 		for plan in plans:
-			lines += [f"\t\thead[at:at + len(ext_{plan.part})] = ext_{plan.part}",
-			          f"\t\tat = at + len(ext_{plan.part})"]
+			lines += [f"\t\thead[at:at + len(ext_{part_argument(plan.part)})] = ext_{part_argument(plan.part)}",
+			          f"\t\tat = at + len(ext_{part_argument(plan.part)})"]
 		if grammar.selector is None:
 			lines += self._tlv_put_length(grammar.length_type or "u8", "\t\t",
 			                              placement)
@@ -2582,7 +2597,7 @@ class Emitter:
 				if rule.label is None:
 					continue
 				lines.append(f"\t\t{'if' if first else 'elif'}"
-				             f" {grammar.selector} == {rule.label}:")
+				             f" {part_argument(grammar.selector)} == {rule.label}:")
 				lines += self._tlv_put_rule(struct, grammar, rule, tag_varint,
 				                            placement)
 				first = False
@@ -2591,7 +2606,7 @@ class Emitter:
 			lines.append("\t\telse:" if not first else "\t\tif True:")
 			if default is None:
 				lines += ["\t\t\traise ConstraintError(",
-				          f'\t\t\t\tf"wire type {{{grammar.selector}}} is not one'
+				          f'\t\t\t\tf"wire type {{{part_argument(grammar.selector or "")}}} is not one'
 				          ' this schema sizes")']
 			else:
 				lines += self._tlv_put_rule(struct, grammar, default,
@@ -2729,7 +2744,7 @@ class Emitter:
 			assert rule.source is not None
 			rendered = self._over_fields(
 				struct, rule.source, "self", bounded=True,
-				extra = {part.name: part.name for part in grammar.tag_decode})
+				extra = {part.name: part_argument(part.name) for part in grammar.tag_decode})
 			return [f"\t\t\tif nonneg({rendered}) != len(value):", refuse]
 		if rule.kind == "self_delimiting":
 			return [
@@ -2741,7 +2756,7 @@ class Emitter:
 			]
 		if rule.kind == "error":
 			return ["\t\t\traise ConstraintError(",
-			        f'\t\t\t\tf"wire type {{{grammar.selector}}} is not one'
+			        f'\t\t\t\tf"wire type {{{part_argument(grammar.selector or "")}}} is not one'
 			        ' this schema sizes")']
 		return self._tlv_put_length(rule.length_type or "u8", "\t\t\t",
 		                            placement)
@@ -2758,13 +2773,14 @@ class Emitter:
 		generated module should not care how it was imported.
 		"""
 		fields = (["at", "next", "tag"]
-		          + [part.name for part in grammar.tag_decode]
-		          + [part.name for part in grammar.tag_running]
+		          + [part_name(part.name) for part in grammar.tag_decode]
+		          + [part_name(part.name) for part in grammar.tag_running]
 		          + ["value_at", "value_len"])
 		width  = max(len(name) for name in fields)
 		listed = ", ".join(f'"{name}"' for name in fields)
-		noted  = {part.name: part.source for part in grammar.tag_decode}
-		noted.update({part.name: f"carried: {part.source}"
+		noted  = {part_name(part.name): part.source
+		          for part in grammar.tag_decode}
+		noted.update({part_name(part.name): f"carried: {part.source}"
 		              for part in grammar.tag_running})
 
 		return [
@@ -2886,13 +2902,13 @@ class Emitter:
 		held     = {part.name: (f"part_{part.name}" if grammar.extend
 		                        else f"({_pythonic(part.source)})")
 		            for part in grammar.tag_decode}
-		decoded  = [(f"\t\t\t{part.name} = min({held[part.name]}, 0xFFFFFFFF),"
+		decoded  = [(f"\t\t\t{part_name(part.name)} = min({held[part.name]}, 0xFFFFFFFF),"
 		             if part.name in wide else
-		             f"\t\t\t{part.name} = {held[part.name]},")
+		             f"\t\t\t{part_name(part.name)} = {held[part.name]},")
 		            for part in grammar.tag_decode]
 		carried  = "".join(f", {part.name}_in: int"
 		                   for part in grammar.tag_running)
-		decoded += [f"\t\t\t{part.name} = "
+		decoded += [f"\t\t\t{part_name(part.name)} = "
 		            f"{self._tlv_carried(struct, grammar, part)},"
 		            for part in grammar.tag_running]
 
@@ -3113,9 +3129,9 @@ class Emitter:
 		`no-untyped-call` at every use of it (26.35).
 		"""
 		seeds  = "".join(", 0" for _ in grammar.tag_running)
-		onward = "".join(f", item.{part.name}"
+		onward = "".join(f", item.{part_name(part.name)}"
 		                 for part in grammar.tag_running)
-		keyed  = f"item.{grammar.identity}" if grammar.identity else "item.tag"
+		keyed  = f"item.{part_name(grammar.identity)}" if grammar.identity else "item.tag"
 		# No trailing tabs on the blank line: the generated module is held
 		# to this tree's own whitespace rules, and a docstring built by
 		# joining indented fragments is where one gets left behind.
@@ -3228,7 +3244,7 @@ class Emitter:
 		if not grammar.known:
 			return []
 
-		keyed = f"item.{grammar.identity}" if grammar.identity else "item.tag"
+		keyed = f"item.{part_name(grammar.identity)}" if grammar.identity else "item.tag"
 		named = (f"the part `{grammar.identity}` decodes to" if grammar.identity
 		         else "the raw tag")
 
@@ -3271,7 +3287,7 @@ class Emitter:
 	def _tlv_typed(self, placement: Placement, grammar: TlvGrammar, name: str,
 			item: str) -> list[str]:
 		"""A `known` item's value, read as its `type` (`situc.tlv_read`)."""
-		keyed = f"item.{grammar.identity}" if grammar.identity else "item.tag"
+		keyed = f"item.{part_name(grammar.identity)}" if grammar.identity else "item.tag"
 		lines: list[str] = []
 		for held in self._typed_reads(placement):
 			known  = held.known
@@ -3279,7 +3295,7 @@ class Emitter:
 			unlike = [f"{keyed} != {known.tag}"]
 			if held.wires is not None:
 				labels = ", ".join(str(label) for label in held.wires)
-				unlike.append(f"item.{grammar.selector} not in ({labels},)")
+				unlike.append(f"item.{part_name(grammar.selector or '')} not in ({labels},)")
 			self._next_emitted = self._next_emitted or held.run
 			lines += [
 				"",

@@ -151,6 +151,25 @@ def test_message_names_are_converted_to_the_tree_convention() -> None:
 	assert "struct user_profile {" in source
 
 
+def test_messages_that_differ_in_case_are_two_types_in_every_language(
+		) -> None:
+	"""Chromium's `ad_auction_service` holds both; `logic_url_` for the
+	second was `LogicUrl` in Rust, as the first is (26.1962)."""
+	from situc.codegen.rust.emit import generate as rust
+
+	source = translated("""syntax = "proto2";
+	message LogicURL { optional uint64 id = 1; }
+	message LogicUrl { optional LogicURL held = 1; }
+	message Logic_url_2 { optional LogicUrl held = 1; }
+	""")
+	assert [one.split()[1] for one in source.splitlines()
+	        if one.startswith("struct ")] == [
+		"logic_url", "logic_url_2", "logic_url_2_2"]
+	parsed = parse(Source("unit.situ", source))
+	assert "pub struct LogicUrl2" in str(vars(
+		rust(parsed, resolve(parsed, solve(parsed)), "unit")))
+
+
 # -- what does not translate, and must be reported --------------------------
 
 

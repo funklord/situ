@@ -414,6 +414,12 @@ def _writer(endian: ast.Endian | None) -> str:
 	return "write_le" if endian is ast.Endian.LITTLE else "write_be"
 
 
+def _part_argument(name: str) -> str:
+	"""A part of a tag as an argument of the region's writer, which has two
+	of its own (26.1962)."""
+	return f"{name}_" if name in ("out", "value") else _ident(name)
+
+
 def _ident(name: str) -> str:
 	"""A schema name as a Rust identifier.
 
@@ -1626,7 +1632,7 @@ class Emitter:
 		simple = not grammar.tag_decode
 		handed = {one.name for one in found}
 		params = ("tag: u64" if simple else
-		          ", ".join(f"{_ident(one.name)}: u32" for one in found))
+		          ", ".join(f"{_part_argument(one.name)}: u32" for one in found))
 		lines = [
 			"",
 			f"\t/// Write one item of `{placement.path}` at the start of",
@@ -1641,9 +1647,9 @@ class Emitter:
 		]
 		# An extended part (26.1262), as C's writer puts one.
 		plans = tlv_write.extensions(grammar, found, width)
-		inner = {one.name: _ident(one.name) for one in found}
+		inner = {one.name: _part_argument(one.name) for one in found}
 		for plan in plans:
-			value = _ident(plan.part)
+			value = _part_argument(plan.part)
 			inner[plan.part] = f"tag_{plan.part}"
 			reserved = [f"{value} >= {plan.direct}"] + [
 				f"{value} == {label}" for label in plan.labels]
@@ -1687,7 +1693,7 @@ class Emitter:
 				wanted |= {part.name for part in grammar.tag_decode
 				           if re.search(rf"\b{re.escape(part.name)}\b",
 				                        rule.source)}
-		lines += [f"\t\tlet {_ident(part.name)} = ({part.source}) as u32;"
+		lines += [f"\t\tlet {_part_argument(part.name)} = ({part.source}) as u32;"
 		          for part in grammar.tag_decode
 		          if part.name in wanted and part.name not in handed]
 
@@ -1728,7 +1734,7 @@ class Emitter:
 			lines += self._tlv_put_length(grammar.length_type or "u8", "\t\t",
 			                              placement)
 		else:
-			lines.append(f"\t\tmatch {_ident(grammar.selector)} {{")
+			lines.append(f"\t\tmatch {_part_argument(grammar.selector)} {{")
 			for rule in grammar.rules:
 				if rule.label is None:
 					continue
@@ -1927,7 +1933,7 @@ class Emitter:
 			assert rule.source is not None
 			rendered = self._over_fields(
 				struct, rule.source, "self", cast="i64", bounded=True,
-				extra = {part.name: _ident(part.name)
+				extra = {part.name: _part_argument(part.name)
 				         for part in grammar.tag_decode})
 			return [f"\t\t\t\tif situ_rt::nonneg({rendered}) as usize"
 			        " != value.len() {", *refuse]

@@ -33,7 +33,15 @@ from situc.wellformed import CPP_KEYWORDS
 #: two lists of keywords are one list that has drifted -- and the same set has
 #: to decide both what an enum member may be called and how a struct member is
 #: spelled, or a schema passes the front end and fails the compiler.
-KEYWORDS = CPP_KEYWORDS | frozenset({
+#: Names a header or the compiler itself defines as a macro, which stand for
+#: something else wherever they are written: `linux` and `unix` are 1 in the
+#: GNU mode gcc and g++ compile in unless told otherwise (26.1962).
+MACROS = frozenset({
+	"NULL", "EOF", "assert", "errno", "stdin", "stdout", "stderr",
+	"linux", "unix", "i386",
+})
+
+KEYWORDS = CPP_KEYWORDS | MACROS | frozenset({
 	"restrict", "typeof", "_Atomic", "_Bool", "_Generic",
 })
 
@@ -327,6 +335,22 @@ def c_name(path: str) -> str:
 #: which is the half a literal needs -- a list nobody checks is a list that
 #: has drifted, which is what `RUNTIME_SYMBOLS` above says about itself.
 CPP_BASE_MEMBERS = frozenset({"raw_"})
+
+
+def part_name(name: str) -> str:
+	"""A part of a tag as a member of its item: `class`, which is what
+	ASN.1 calls the top of one, is `class_` (26.1962). An item holds the
+	`view` it was read from too."""
+	word = c_name(name)
+	return f"{word}_" if word in KEYWORDS or word == "view" else word
+
+
+def part_argument(name: str) -> str:
+	"""The same as an argument of the region's writer, which has others: the
+	buffer, its room and the value."""
+	word = part_name(name)
+	return f"{word}_" if word in (
+		"out", "cap", "value", "uint32_t") else word
 
 
 def bare_name(path: str) -> str:

@@ -3469,6 +3469,21 @@ def test_a_keyword_named_struct_compiles(tmp_path: Path) -> None:
 	assert result.returncode == 0, result.stderr
 
 
+def test_a_class_moves_past_a_member_that_moved_too(tmp_path: Path) -> None:
+	"""The field `int` of a struct `int` is the method `int_`, which is where
+	the class had moved to: protobuf-c's own test of its keywords,
+	`message Int { repeated int32 int = 1; }`, did not compile. What a
+	caller writes is the alias (26.1962)."""
+	source = ("struct int { u8 int; u8 n; }\n"
+	          "struct a { u8 a; u8 a_; u8 a_class; }\n"
+	          "struct user { int one; a two; }\n")
+	header = emit(source)
+	assert "using int_ = int_class;" in header
+	assert "using a = a_class_;" in header
+	result = compiles(tmp_path, source)
+	assert result.returncode == 0, result.stderr
+
+
 def test_the_other_spelling_is_still_refused() -> None:
 	"""`class` and `class_` in one schema reach one C++ name. Decision 0013's
 	gate has refused two constructs that land on one identifier since the day
