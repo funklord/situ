@@ -5210,9 +5210,11 @@ class Solver:
 						"sub-byte codecs of phase 12",
 						"move this field before the dynamic member, or widen it "
 						"to a whole number of bytes",
-						*(["or put the run in a struct of its own, which "
-						   "starts on a byte wherever it stands"]
-						  if member.array is not None else []),
+						"or put the run in a struct of its own, which "
+						"starts on a byte wherever it stands"
+						if member.array is not None else
+						"or put it, with the bits beside it, in a struct of "
+						"its own, which starts on a byte wherever it stands",
 					],
 				)
 			return
