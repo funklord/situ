@@ -271,12 +271,12 @@ def test_a_deferral_says_why_rather_than_naming_a_phase() -> None:
 	"""
 	outcomes = discharge(
 		"struct S { u8 a; }\n"
-		"require deterministic(S);\n"
+		"require bounded_stack(S, 64);\n"
 		"require no_realloc(S);\n")
 	report = "\n".join(note.render() for note in requirements.deferrals(outcomes))
 
 	assert "phase" not in report
-	assert "property signature" in report	# deterministic: a codec question
+	assert "stack-depth model" in report	# bounded_stack
 	assert "runtime value" in report		# no_realloc: a SITU_CHECKED check
 
 

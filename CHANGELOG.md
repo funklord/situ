@@ -54,6 +54,13 @@ of every file: regenerate when you take one.
   `RewriteRequired`, or `InPlaceSlack` where the codec is systematic or seekable
   and its extent fixed. Such a `require` may now be refused; a `.situ.map` moves,
   and no generated code. (26.1960)
+- **`require no_alloc(X)` looks into the structs `X` holds**, and passed over a
+  region in one that needs storage; a path that names nothing is an error. Such
+  a `require` may now fail. **`deterministic(X)` is decided**: every codec at or
+  under `X` encodes one input one way. (26.1971)
+- **`require absolute_static(S)`, `frame_static(S)`, `static(S)`, `uncovered(S)`
+  and `no_tag_invalidation(S)` of a whole struct** ask its members. They held
+  of every struct, or of one no single tag covered whole. (26.1971)
 - **A `while` names an enum's member**, `chunk cs[] while (kind !=
   chunk_type.iend)`, of an enum over bytes too: a PNG's chunks end at `IEND`.
   A `switch` and a `when` read such a label in a nested struct, `switch

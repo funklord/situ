@@ -95,7 +95,7 @@ require size(tcp_pseudo_header) == 12;
 require absolute_static(tcp_pseudo_header);
 
 require offset(tcp_header.options) == 20;
-require absolute_static(tcp_header);
+require absolute_static(tcp_header.urgent_pointer);
 // `in_place_dirty` rather than `in_place`: the flag is still written where it
 // sits, and it is covered by the checksum now, so writing it marks the sum
 // stale. `example/icmp` says the same about its covered fields.

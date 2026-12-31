@@ -2373,6 +2373,88 @@ def test_no_alloc_fails_where_storage_is_needed() -> None:
 	assert outcome.diagnostic is not None, "a failure needs its blame chain"
 
 
+HELD = CASE_E + """
+codec drawn { length_preserving; granularity = byte; invertible; }
+struct once { packed_up p; u8 z; }
+struct many { u8 n; packed_up ps[n]; }
+struct chosen { u8 k; variant v switch (k) { case 1: packed_up p; default: u8 z; } }
+struct salted { u8 n; coded body(drawn) { u8 raw[4]; } }
+struct shelf { u8 k; variant v switch (k) { case 1: salted s; default: u8 z; } }
+"""
+
+
+@pytest.mark.parametrize("asked, held", [
+	("no_alloc(once)", "once.p.body"),
+	("no_alloc(once.p)", "once.p.body"),
+	("no_alloc(once.z)", None),
+	("no_alloc(many)", "many.ps[].body"),
+	("no_alloc(chosen.v)", "chosen.v.p.body"),
+	("no_alloc(chosen.v.z)", None),
+	("deterministic(salted)", "salted.body"),
+	("deterministic(salted.body.raw)", "salted.body.raw"),
+	("deterministic(salted.n)", None),
+	("deterministic(shelf)", "shelf.v.s.body"),
+	("deterministic(shelf.v.z)", None),
+	("deterministic(once)", None),
+])
+def test_a_predicate_asks_what_a_held_struct_holds(asked: str,
+		held: str | None) -> None:
+	"""`no_alloc(once)` passed where `once.p.body` needs storage: a region was
+	known by the name it has in its own struct. `deterministic` was deferred,
+	for want of a codec to ask (26.1971)."""
+	schema  = parse_text(HELD + f"\nassert {asked};\n")
+	outcome = requirements.discharge(schema, resolve(schema, solve(schema)))[0]
+
+	assert outcome.deferred is None
+	assert outcome.satisfied is (held is None)
+	if held is not None:
+		assert f"`{held}`" in outcome.detail
+
+
+@pytest.mark.parametrize("asked, held", [
+	("absolute_static(late)", "late.z"),
+	("frame_static(late)", "late.z"),
+	("static(late)", "late.z"),
+	("absolute_static(plain)", None),
+	("absolute_static(rows)", None),
+	("uncovered(signed)", "signed.body"),
+	("no_tag_invalidation(signed)", "signed.body"),
+	("no_tag_invalidation(carried)", "carried.s.body"),
+	("no_tag_invalidation(listed)", "listed.s[].body"),
+	("no_tag_invalidation(listed.k)", None),
+	("no_tag_invalidation(plain)", None),
+	("uncovered(rows)", None),
+])
+def test_a_whole_struct_is_asked_through_its_members(asked: str,
+		held: str | None) -> None:
+	"""Each of these held, whatever the struct holds: a type has no offset,
+	and no one tag covers all of `signed` (26.1971)."""
+	schema = parse_text("""target buffer;
+endian big;
+struct plain { u8 a; u16 b; }
+struct late { u8 n; u8 d[n]; u16 z; }
+struct rows { u8 n; plain r[n]; }
+struct signed { u8 q; authenticated body { u8 r[2]; } tag u8[2] covers(body); }
+struct carried { u8 k; signed s; }
+struct listed { u8 k; signed s[2]; }
+""" + f"assert {asked};\n")
+	outcome = requirements.discharge(schema, resolve(schema, solve(schema)))[0]
+
+	assert outcome.satisfied is (held is None)
+	if held is not None:
+		assert f"({held})" in outcome.detail
+		assert outcome.blame, "it says why"
+
+
+@pytest.mark.parametrize("name", ["no_alloc", "deterministic"])
+def test_a_predicate_asks_about_a_path_there_is(name: str) -> None:
+	"""`no_alloc(once.nothing)` held."""
+	schema = parse_text(HELD + f"\nrequire {name}(once.nothing);\n")
+	with pytest.raises(SituError) as refused:
+		requirements.discharge(schema, resolve(schema, solve(schema)))
+	assert "unknown path `once.nothing`" in refused.value.diagnostic.render()
+
+
 def test_the_reach_rises_with_a_timing_policy() -> None:
 	"""A relation reaches `relate`; one that states a retransmission policy
 	reaches `drive`, because that is the rung with something to emit for it."""

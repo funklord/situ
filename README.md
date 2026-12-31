@@ -1507,7 +1507,8 @@ correction did, and `test_cli.py` refused it -- that table is gated
 against a predicate arriving without a row, and the row is keyed on the
 bare name.
 
-Every predicate names one axis and the value it insists on:
+Every predicate names one axis and the value it insists on. Asked of a struct,
+it is asked of everything the struct holds:
 
 | predicate | axis | what it demands |
 |---|---|---|
@@ -1515,6 +1516,7 @@ Every predicate names one axis and the value it insists on:
 | `aligned` | align | the field starts on the `n`-byte boundary it takes |
 | `atomic` | atomic | the access fits in a single instruction |
 | `canonical` | canonical | exactly one byte sequence encodes a given value |
+| `deterministic` | canonical | every codec the field passes through or holds encodes one input one way |
 | `deterministic_writer` | canonical | a writer always emits the same bytes for the same value |
 | `frame_static` | offset | the offset is fixed relative to a frame base resolved once at parse time |
 | `immutable` | mutate | the field cannot be written at all |
@@ -1530,14 +1532,13 @@ Every predicate names one axis and the value it insists on:
 | `uncovered` | auth | no authentication tag covers these bytes |
 | `verify_gated` | stage | no view into these bytes can be obtained before the tag verifies |
 
-Three the language names and this build cannot decide. They are reported as
+Two the language names and this build cannot decide. They are reported as
 notes rather than passing quietly, because a requirement that neither holds
 nor fails is the one a reader must not mistake for discharged:
 
 | predicate | why not |
 |---|---|
 | `bounded_stack` | it needs a stack-depth model of the generated code, which the compiler does not build |
-| `deterministic` | it asks about a codec's property signature rather than a field's capability vector, and nothing connects a field to the codec above it |
 | `no_realloc` | it depends on a runtime value, so it is a SITU_CHECKED check rather than a compile-time discharge, and that machinery is not wired |
 
 ### Codecs, in two tiers

@@ -16,7 +16,9 @@ from every_schema import ids
 import situc
 from situc import layers
 from situc.cli import COPYRIGHT, build_parser, main
+from situc.layout import solve
 from situc.parser import parse_text
+from situc.resolve import resolve
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 
@@ -2698,10 +2700,11 @@ def test_the_floor_is_the_rung_the_schema_needs() -> None:
 	assert layers.allocating(schema) == {"payload.body"}
 	assert layers.floor(schema) == "edit"
 
-	assert layers.allocates(schema, None, "payload.body") is True   # type: ignore[arg-type]
-	assert layers.allocates(schema, None, "payload") is True        # type: ignore[arg-type]
-	assert layers.allocates(schema, None, "payload.trailer") is False  # type: ignore[arg-type]
-	assert layers.allocates(schema, None, "payload.bod") is False      # type: ignore[arg-type]
+	resolved = resolve(schema, solve(schema))
+	assert layers.allocates(schema, resolved, "payload.body") == "payload.body"
+	assert layers.allocates(schema, resolved, "payload") == "payload.body"
+	assert layers.allocates(schema, resolved, "payload.trailer") is None
+	assert layers.allocates(schema, resolved, "payload.bod") is None
 
 
 def test_an_ungenerated_relation_is_a_notice_by_default(

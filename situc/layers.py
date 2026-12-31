@@ -14,7 +14,10 @@ of "which constructs need storage" is exactly the drift `relation.py` and
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 from situc import ast
+from situc.propagate import Resolved
 from situc.resolve import ResolvedSchema
 
 #: Low rung first. `--layer` is a choice over this list and the order is the
@@ -51,7 +54,7 @@ def _walk(members: tuple[ast.Member, ...]) -> list[ast.Member]:
 	That is a wrong answer rather than a missing check. `no_alloc(X)` was
 	once one of the four predicates section 16 recorded as named and
 	undecidable (26.434); it is decided here now, and section 16 names the
-	three that remain.
+	two that remain.
 	"""
 	found: list[ast.Member] = []
 	for member in members:
@@ -100,21 +103,43 @@ def reach(schema: ast.Schema) -> str:
 	return "relate" if schema.relations() else "view"
 
 
-def allocates(schema: ast.Schema, resolved: ResolvedSchema, path: str) -> bool:
-	"""Whether anything at or under `path` needs storage rung 1 cannot give.
+def under(resolved: ResolvedSchema, path: str) -> Iterator[Resolved]:
+	"""What a schema path reaches: a struct's members or a member itself,
+	all it holds, and each struct held there. An unknown path reaches
+	nothing."""
+	struct = resolved.structs.get(path.partition(".")[0])
+	if struct is None:
+		return
+	seen  = {path} if path in resolved.structs else set()
+	queue = [entry for entry in struct.entries
+	         if path in resolved.structs
+	         or entry.placement.path == path
+	         or entry.placement.path.startswith((f"{path}.", f"{path}["))]
+	while queue:
+		entry = queue.pop(0)
+		yield entry
+		# A struct is spelled out where it is held, except inside itself.
+		held = entry.placement.type_name or ""
+		if held in resolved.structs and held not in seen:
+			seen.add(held)
+			queue.extend(resolved.structs[held].entries)
+
+
+def allocates(schema: ast.Schema, resolved: ResolvedSchema,
+		path: str) -> str | None:
+	"""What at or under `path` needs storage rung 1 cannot give, or None.
 
 	This is what makes `no_alloc(X)` a question rather than a tautology.
 	Section 16 recorded it as one of four predicates the compiler names and
 	cannot decide, on the grounds that generated code never allocates so it
 	always holds -- true until the ladder gave `--layer edit` somewhere for
-	the answer to be no.
+	the answer to be no. It is asked of what `path` holds: by the name a
+	region has in its own struct, one in a struct held there was missed, and
+	the requirement passed (26.1971).
 	"""
-	needy = allocating(schema)
-	if not needy:
-		return False
-
-	if path in needy:
-		return True
-	# A struct is asked about by name, and a member by `struct.member`, so a
-	# prefix match answers both without the caller saying which it meant.
-	return any(one == path or one.startswith(f"{path}.") for one in needy)
+	unbounded = unbounded_codecs(schema)
+	return next((entry.placement.path for entry in under(resolved, path)
+	             if entry.placement.kind in ("coded", "sealed")
+	             and entry.placement.codec in unbounded
+	             and not any(attr.name == "size"
+	                         for attr in entry.placement.attrs)), None)

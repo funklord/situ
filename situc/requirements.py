@@ -19,7 +19,7 @@ from situc.capability import Axis, Value, is_at_least
 from situc.diagnostics import Diagnostic, Label, Severity, SituError, error
 from situc.expr import Env, evaluate, path_text
 from situc.propagate import Resolved, Weakening
-from situc.resolve import ResolvedSchema
+from situc.resolve import ResolvedSchema, ResolvedStruct
 
 # Predicates decidable from the static subset, each naming the axis it reads and
 # the value it demands. Data rather than branches, for the same reason the
@@ -67,6 +67,10 @@ PREDICATES: dict[str, Predicate] = {
 	"no_alloc": Predicate(
 		"no_alloc", Axis.SIZE, Value("Unbounded"),
 		"nothing under it needs storage rung 1 cannot give (0031, 0032)"),
+	# Nor is this, which asks the codecs at, around and under it (26.1971).
+	"deterministic": Predicate(
+		"deterministic", Axis.CANONICAL, Value("NonCanonical"),
+		"every codec it passes through or holds encodes one input one way"),
 	"absolute_static": Predicate(
 		"absolute_static", Axis.OFFSET, Value("AbsoluteStatic"),
 		"the offset is known at compile time from the message base"),
@@ -143,9 +147,6 @@ PREDICATES: dict[str, Predicate] = {
 #: reading "needs phase 7" would wait for something that already happened. What
 #: is true of each of them is a reason, so that is what is recorded.
 DEFERRED_PREDICATES = {
-	"deterministic":
-		"it asks about a codec's property signature rather than a field's "
-		"capability vector, and nothing connects a field to the codec above it",
 	"bounded_stack":
 		"it needs a stack-depth model of the generated code, which the "
 		"compiler does not build",
@@ -180,13 +181,8 @@ def discharge(schema: ast.Schema, resolved: ResolvedSchema) -> list[Outcome]:
 	env      = resolved.layout.env.with_layout(resolved.layout.lookup, resolved.layout.explain)
 	outcomes = []
 
-	# Computed once and threaded down: `ResolvedSchema` carries no AST, and
-	# widening every signature to take one for a single predicate would be a
-	# worse trade than passing the answer.
-	needy = layers.allocating(schema)
-
 	for requirement in schema.requirements():
-		outcome = _discharge_one(requirement, resolved, env, needy)
+		outcome = _discharge_one(requirement, resolved, env, schema)
 		outcomes.append(outcome)
 		if outcome.is_error:
 			assert outcome.diagnostic is not None
@@ -196,7 +192,7 @@ def discharge(schema: ast.Schema, resolved: ResolvedSchema) -> list[Outcome]:
 
 
 def _discharge_one(requirement: ast.Requirement, resolved: ResolvedSchema,
-		env: Env, needy: set[str]) -> Outcome:
+		env: Env, schema: ast.Schema) -> Outcome:
 	reason = pending_reason(requirement.expr)
 	if reason is not None:
 		return Outcome(requirement, satisfied=False, deferred=reason,
@@ -205,7 +201,7 @@ def _discharge_one(requirement: ast.Requirement, resolved: ResolvedSchema,
 	predicate_call = _capability_call(requirement.expr)
 	if predicate_call is not None:
 		return _discharge_capability(requirement, predicate_call, resolved,
-		                             needy)
+		                             schema)
 
 	return _discharge_arithmetic(requirement, env)
 
@@ -233,8 +229,39 @@ def _discharge_arithmetic(requirement: ast.Requirement, env: Env) -> Outcome:
 	return outcome
 
 
+def _discharge_deterministic(requirement: ast.Requirement, path: str,
+		schema: ast.Schema, resolved: ResolvedSchema) -> Outcome:
+	"""Whether every codec `path` passes through or holds encodes one input
+	one way, its tags' included (26.1971)."""
+	codecs = {codec.name: codec for codec in schema.codecs()}
+	for entry in layers.under(resolved, path):
+		held = entry.placement
+		for name in (held.codec, held.tag_codec):
+			codec = codecs.get(name or "")
+			if codec is None or codec.deterministic:
+				continue
+			detail = (f"`{held.path}` is encoded by `{codec.name}`, which may "
+			          "write one input more than one way")
+			return Outcome(
+				requirement, satisfied=False, detail=detail,
+				diagnostic=Diagnostic(
+					severity = _severity(requirement),
+					message  = f"`deterministic({path})` does not hold",
+					labels   = [Label(requirement.span, f"by `{codec.name}`")],
+					notes    = [
+						detail,
+						"declare `deterministic;` on the codec if it is, which "
+						"`situc gen-codec-tests` then holds it to",
+						"what is compared is then what was received, never "
+						"what is encoded again (section 11.1)",
+					],
+				))
+	return Outcome(requirement, satisfied=True,
+	               detail=f"every codec at or under `{path}` is deterministic")
+
+
 def _discharge_no_alloc(requirement: ast.Requirement, path: str,
-		needy: set[str]) -> Outcome:
+		schema: ast.Schema, resolved: ResolvedSchema) -> Outcome:
 	"""Whether anything at or under `path` needs storage rung 1 cannot give.
 
 	This was one of four predicates section 16 recorded as named and
@@ -244,14 +271,14 @@ def _discharge_no_alloc(requirement: ast.Requirement, path: str,
 	bound cannot report its output extent without transforming, so it needs
 	`--layer edit` and this says so (0031 case E, 0032).
 	"""
-	reaches = any(one == path or one.startswith(f"{path}.") for one in needy)
-	if not reaches:
+	needs = layers.allocates(schema, resolved, path)
+	if needs is None:
 		return Outcome(requirement, satisfied=True,
 		               detail=f"nothing under `{path}` needs storage rung 1 "
 		                      f"cannot give")
 
-	detail = (f"`{path}` reaches a region whose codec expands without a "
-	          f"bound, so its output extent cannot be known without "
+	detail = (f"`{path}` reaches `{needs}`, a region whose codec expands "
+	          f"without a bound, so its output extent cannot be known without "
 	          f"transforming it")
 	return Outcome(
 		requirement, satisfied=False, detail=detail,
@@ -271,12 +298,9 @@ def _discharge_no_alloc(requirement: ast.Requirement, path: str,
 
 
 def _discharge_capability(requirement: ast.Requirement, call: ast.Call,
-		resolved: ResolvedSchema, needy: set[str]) -> Outcome:
+		resolved: ResolvedSchema, schema: ast.Schema) -> Outcome:
 	predicate = PREDICATES[call.name]
 	path      = path_text(call.args[0]) if call.args else None
-
-	if call.name == "no_alloc" and path is not None:
-		return _discharge_no_alloc(requirement, path, needy)
 
 	if path is None:
 		raise error(
@@ -301,6 +325,12 @@ def _discharge_capability(requirement: ast.Requirement, call: ast.Call,
 			)
 		vector = struct.vector
 
+	# No axis of one path: what it reaches answers, once it is a path.
+	if call.name == "no_alloc":
+		return _discharge_no_alloc(requirement, path, schema, resolved)
+	if call.name == "deterministic":
+		return _discharge_deterministic(requirement, path, schema, resolved)
+
 	# The first demand that fails is the one reported. Predicates are ordered
 	# with the primary axis first, so a field that fails on both reads the way
 	# its name does; and where only the secondary one fails -- a writable field
@@ -311,6 +341,16 @@ def _discharge_capability(requirement: ast.Requirement, call: ast.Call,
 
 	for demand in predicate.demands:
 		required = primary if demand.axis is predicate.axis else demand.required
+		if struct is not None and demand.axis in (Axis.OFFSET, Axis.AUTH):
+			# A struct's own vector says where a type is, which is nowhere,
+			# and which tags cover all of it. What is asked is whether all
+			# of it answers, so its members do (26.1971).
+			culprit = _member_failing(resolved, struct, demand, required)
+			if culprit is None:
+				continue
+			entry, path = culprit, culprit.placement.path
+			failed = (demand, culprit.vector.get(demand.axis), required)
+			break
 		actual   = vector.get(demand.axis)
 
 		if predicate.name == "max_size":
@@ -348,6 +388,26 @@ def _discharge_capability(requirement: ast.Requirement, call: ast.Call,
 		resolved, blame)
 
 	return outcome
+
+
+def _member_failing(resolved: ResolvedSchema, struct: ResolvedStruct,
+		demand: Demand, required: Value) -> Resolved | None:
+	"""The first of what a struct holds that fails `demand`. An element's
+	offset is from its own start, so where a run stands answers for it."""
+	name  = struct.layout.name
+	first = None
+	for entry in (layers.under(resolved, name)
+	              if demand.axis is Axis.AUTH else struct.entries):
+		if demand.axis is Axis.OFFSET and "[" in entry.placement.path:
+			continue
+		actual = entry.vector.get(demand.axis)
+		if actual.base != required.base if demand.exact \
+				else not is_at_least(demand.axis, actual, required):
+			# One that says why, before one that only holds it.
+			if entry.blame(demand.axis):
+				return entry
+			first = first or entry
+	return first
 
 
 def _within_max_size(actual: Value, required: Value) -> tuple[bool, Value]:
