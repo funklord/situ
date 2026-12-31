@@ -348,6 +348,12 @@ class Exact:
 			self.value(built), low=left.low, high=left.high + right.high)
 
 
+def enumerated(value: int) -> str:
+	"""An enum member's value in C and C++. Past `INT64_MAX` a decimal is
+	unsigned only where it says so, and drew a warning."""
+	return f"{value}u" if value > INT64[1] else str(value)
+
+
 def literal(value: int, text: str | None = None) -> Value:
 	"""A constant. An unsuffixed decimal past `int` is signed in C and one in
 	hex is not; past `INT64_MAX` a decimal is no constant at all."""
@@ -618,11 +624,15 @@ def rust_condition(schema: ast.Schema, resolved: ResolvedSchema,
 			(INT64[0] + 1, INT64[1] - 1)) for one in spans.leaves) else "i128"
 	typed, _ = _reader(schema, resolved, struct,
 	                   lambda name: read(name, kind), same, rule, outer_of)
+
+	def spelled(node: ast.Expr) -> str:
+		"""A label past `i64` is `UINT64_C(..)` in C and its digits here."""
+		held = typed(node)
+		return str(held.low) if held.literal else held.text
+
 	if amount:
-		return _rust_text(expr, kind, spans, lambda node: typed(node).text,
-		                  amount) + " as u64"
-	return unwrap_parens(_rust_text(expr, kind, spans,
-	                                lambda node: typed(node).text))
+		return _rust_text(expr, kind, spans, spelled, amount) + " as u64"
+	return unwrap_parens(_rust_text(expr, kind, spans, spelled))
 
 
 def _rust_text(expr: ast.Expr, kind: str, spans: Spans,

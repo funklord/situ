@@ -1086,6 +1086,11 @@ def _value_of(view: View, index: int) -> int:
 			if value > ceiling or (signed and value < -ceiling - 1):
 				return 0
 		return value
+	# A label of bytes is the word it is compared as, the one run an
+	# expression may name (26.1970).
+	if view.image.placements[index].array_count != NONE \
+			and is_run(view.image, index):
+		return run_word(view, index)
 	# And a varint's `_value`, for the same reason. An element cut inside its
 	# length is measured by the backends, whose read is zero there, and this
 	# refused and ended the run a member early (26.921).

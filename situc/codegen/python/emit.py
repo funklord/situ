@@ -8115,6 +8115,9 @@ class Emitter:
 				start = self._offset_expression(struct, nest[0])
 				if start is None:
 					raise UnknownName(local)
+				# A label of bytes is read as the word it is (26.1970).
+				placement = traverse.run_word_placement(
+					self.resolved.layout.env.byte_enums, placement) or placement
 				assert placement.scalar is not None
 				at    = f"{start} + {nest[1]}"
 				width = bytes_of_a_read(placement, placement.scalar)

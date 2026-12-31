@@ -1795,6 +1795,10 @@ static situ_walk_err read_deep(const situ_walk_image *image,
                                uint32_t shape, uint32_t index,
                                uint32_t depth, uint64_t *out);
 
+static situ_walk_err run_word(const situ_walk_image *image,
+                              const uint8_t *message, uint32_t len,
+                              uint32_t shape, uint32_t selects,
+                              uint64_t *value, int *run);
 static const uint8_t *region_row(const situ_walk_image *image, uint32_t index);
 static int behind_codec_output(const situ_walk_image *image, uint32_t first,
                                uint32_t index);
@@ -2906,9 +2910,24 @@ static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
 		image = &bound;
 	}
 
-	uint64_t value = 0u;
-	const situ_walk_err err = read_deep(image, message, len, shape,
-	                                    index, ctx->depth, &value);
+	/* A label of bytes is the word it is compared as, the one run an
+	 * expression may name (26.1970). */
+	uint64_t            value = 0u;
+	int                 run   = 0;
+	situ_walk_err       err;
+	situ_walk_placement label;
+
+	err = situ_walk_placement_at(image, index, &label);
+	if (err != SITU_WALK_OK) {
+		return err;
+	}
+	if (label.array_count != SITU_WALK_NONE && label.radix == 0u) {
+		err = run_word(image, message, len, shape, index, &value, &run);
+	}
+	if (!run) {
+		err = read_deep(image, message, len, shape, index, ctx->depth,
+		                &value);
+	}
 	if (err != SITU_WALK_OK) {
 		/* The lax half of a distinction every backend makes. C emits two
 		 * readers for a text number: `_get`, which returns an error when

@@ -54,6 +54,11 @@ of every file: regenerate when you take one.
   `RewriteRequired`, or `InPlaceSlack` where the codec is systematic or seekable
   and its extent fixed. Such a `require` may now be refused; a `.situ.map` moves,
   and no generated code. (26.1960)
+- **A `while` names an enum's member**, `chunk cs[] while (kind !=
+  chunk_type.iend)`, of an enum over bytes too: a PNG's chunks end at `IEND`.
+  A `switch` reads such a label in a nested struct, `switch (h.kind)`; an image
+  with one needs a walker of 1.25. A label past 2^63 in a rule or a condition
+  compiles in Rust. (26.1970)
 - **`import-ksy` reads a switch over strings**: PNG's chunks, OpenSSH's
   public keys, MCAP, Blender and a TrueType font's tables. (26.1969)
 - **`import-ksy` compares bytes with a list or a string**, `magic == [0x54,

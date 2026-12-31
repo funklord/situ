@@ -4008,9 +4008,15 @@ class Solver:
 			# name[header.namesize]` in a cpio entry names a field of the
 			# nested header that is eight hex digits, and this dropped it for
 			# having a bracket.
-			if inner.array_count is not None and inner.radix is None:
-				continue
 			tail = inner.path[len(nested.name) + 1 :]
+			if inner.array_count is not None and inner.radix is None:
+				# A label of bytes is what `switch (h.kind)` asks, one level
+				# down as at the top (26.1970).
+				label = self.enums.get(inner.type_name or "")
+				if label is not None and label.width == inner.array_count \
+						and reachable(tail):
+					state.byte_runs[f"{name}.{tail}"] = label.name
+				continue
 			if not reachable(tail):
 				continue
 

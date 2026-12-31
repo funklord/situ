@@ -8065,6 +8065,9 @@ class Emitter:
 			nest = behind_a_length(struct, name)
 			if nest is not None:
 				start = self._offset_expression(struct, nest[0])
+				# A label of bytes is read as the word it is (26.1970).
+				held_at = traverse.run_word_placement(
+					self.resolved.layout.env.byte_enums, held_at) or held_at
 				if start is None or held_at.scalar is None:
 					raise UnknownName(name)
 				place = f"situ_rt::advance({start}, {nest[1]}, self.bytes.len())"

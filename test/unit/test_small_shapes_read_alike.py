@@ -813,6 +813,59 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" variant v switch ((a & 3) * 2 + (b == 1)) { case 0: none n;"
 		" case 3: u16 x; default: u8 y; } u8 z; }",
 		"s", "ffffffffffffff01" "01" "0a0b" "0c", ("v_x ok=1 value=2571", "z 12")),
+	"a run ending at an enum's member": (
+		"enum k16 : u16 { more = 7, end = 0x102, default = pass }"
+		" struct row { u8 a; k16 kind; }"
+		" struct s { row rs[] while (kind != k16.end); u8 z; }",
+		"s", "01" "0700" "02" "0201" "0c", ("rs count=2", "z 12")),
+	"a run ending at a byte enum's member": (
+		"enum fourcc : u8[4] { iend = \"IEND\", plte = \"PLTE\","
+		" default = pass }"
+		" struct chunk { u8 n; fourcc kind; u8 body[n]; }"
+		" struct s { chunk cs[] while (kind != fourcc.iend); u8 z; }",
+		"s", "01" "504c5445" "aa" "00" "49454e44" "0c",
+		("cs count=2", "z 12")),
+	"a run ending at a byte enum's member one struct down": (
+		"enum fourcc : u8[4] { iend = \"IEND\", plte = \"PLTE\","
+		" default = pass }"
+		" struct head { u8 n; fourcc kind; } struct chunk { head h; u8 b[h.n]; }"
+		" struct s { chunk cs[] while (h.kind != fourcc.iend); u8 z; }",
+		"s", "01" "504c5445" "aa" "00" "49454e44" "0c",
+		("cs count=2", "z 12")),
+	"a switch over a byte enum's member one struct down": (
+		"enum fourcc : u8[4] { iend = \"IEND\", plte = \"PLTE\","
+		" default = pass } struct head { u8 n; fourcc kind; }"
+		" struct one { head h; variant v switch (h.kind) {"
+		" case fourcc.iend: u8 a; case fourcc.plte: u16 b;"
+		" default: u32 c; } }"
+		" struct s { one o[2]; u8 z; }",
+		"s", "01" "504c5445" "aabb" "00" "49454e44" "0c0d",
+		("z 13",)),
+	"a switch over a byte enum's member behind a length": (
+		"enum fourcc : u8[4] { iend = \"IEND\", plte = \"PLTE\","
+		" default = pass } struct head { u8 n; fourcc kind; }"
+		" struct s { u8 k; u8 pad[k]; head h; variant v switch (h.kind) {"
+		" case fourcc.iend: u8 a; case fourcc.plte: u16 b;"
+		" default: u32 c; } u8 z; }",
+		"s", "01" "ff" "01" "504c5445" "aabb" "0d", ("z 13",)),
+	"a run ending at eight bytes of a struct that starts elsewhere": (
+		"enum sig : u8[8] { png = \"\\x89PNG\\r\\n\\x1a\\n\","
+		" default = pass } struct head { u8 n; sig kind; }"
+		" struct a { u8 k; u8 pad[k]; head h; } struct b { u8 k; head h; }"
+		" struct s { a rs[] while (h.kind != sig.png);"
+		" b qs[] while (h.kind < sig.png); u8 z; }",
+		"s", "00" "05" + "41" * 8 + "0141" "05" "89504e470d0a1a0a"
+		+ "0005" + "41" * 8 + "0005" "89504e470d0a1a0a" + "0c",
+		("rs count=2", "qs count=2", "z 12")),
+	"a run ending at a member past 63 bits": (
+		"enum sig : u8[8] { png = \"\\x89PNG\\r\\n\\x1a\\n\","
+		" default = pass }"
+		" enum big : u64 { top = 0xfffffffffffffff0, default = pass }"
+		" struct a { sig kind; } struct b { big kind; }"
+		" struct s { a rs[] while (kind != sig.png);"
+		" b qs[] while (kind != big.top); u8 z; }",
+		"s", "41" * 8 + "89504e470d0a1a0a" "0300000000000000"
+		"f0ffffffffffffff" "0c", ("rs count=2", "qs count=2", "z 12")),
 	"a switch comparing a number past 63 bits": (
 		"struct none { } struct s { u8 a; u64 b;"
 		" variant v switch ((a <= b) * (b > 0)) { case 1: u8 x; default: none n; }"

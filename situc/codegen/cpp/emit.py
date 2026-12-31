@@ -814,7 +814,8 @@ class Emitter:
 			f" -- unknown values are {decl.effective_default.value} */",
 			f"enum class {type_word(decl.name)} : {self._ctype(backing)} {{",
 		]
-		lines.extend(f"\t{enumerator(member.name)} = {values[member.name]},"
+		lines.extend(f"\t{enumerator(member.name)} = "
+		             f"{exact.enumerated(values[member.name])},"
 		             for member in decl.members)
 		lines.append("};")
 
@@ -3461,6 +3462,10 @@ class Emitter:
 			if held is not None and (held.varint is not None
 			                         or held.radix is not None):
 				return f"element.{bare_name(name)}_value()"
+			# A label of bytes is the word an arm compares (26.1970).
+			if held is not None and traverse.run_word(
+					self.resolved.layout.env.byte_enums, held) is not None:
+				return f"element.{bare_name(name)}_word()"
 			if held is not None and held.type_name in self.enums \
 					and held.scalar is not None:
 				# Behind a variable member there is no offset to load at, and
@@ -3512,6 +3517,9 @@ class Emitter:
 			view = f"in{depth}"
 		value = (f"{view}.{bare_name(last)}_value()"
 		         if placement.varint is not None or placement.radix is not None
+		         else f"{view}.{bare_name(last)}_word()"
+		         if traverse.run_word(self.resolved.layout.env.byte_enums,
+		                              placement) is not None
 		         else f"static_cast<{kind}>({view}.{bare_name(last)}())")
 		return (f"[&]() noexcept -> {kind} {{{''.join(lines)}"
 		        f" return {value}; }}()")
@@ -5694,6 +5702,9 @@ class Emitter:
 				inner = bare_name(steps[-1])
 				value = (f"{found}.{inner}_value()"
 				         if held.varint is not None or held.radix is not None
+				         else f"{found}.{inner}_word()"
+				         if traverse.run_word(
+					         self.resolved.layout.env.byte_enums, held) is not None
 				         else f"static_cast<{kind}>({found}.{inner}())")
 				least = traverse.least_bytes(self.resolved.structs, through)
 				floor = (f"situ_remaining_u32(raw_.limit, ({start})) < {least}u"
@@ -5704,6 +5715,9 @@ class Emitter:
 				            f" != SITU_OK) {{ return 0; }}{below}"
 				            f" return {value}; }}()", signed)
 			if "." in name:
+				# A label of bytes is read as the word it is (26.1970).
+				held = traverse.run_word_placement(
+					self.resolved.layout.env.byte_enums, held) or held
 				# Its offset counts from a struct the message places, so the
 				# read starts there, and answers zero where the frame stops
 				# short, as any read at such an offset does (26.916).

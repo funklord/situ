@@ -1570,6 +1570,7 @@ def check_repeats(schema: ast.Schema) -> None:
 	though it were evaluated once, and it is evaluated per element.
 	"""
 	structs = {decl.name: decl for decl in schema.structs()}
+	enums = {decl.name: decl for decl in schema.enums()}
 
 	for struct in schema.structs():
 		for member in _walk_members(struct.members):
@@ -1578,7 +1579,7 @@ def check_repeats(schema: ast.Schema) -> None:
 			repeat = getattr(member, "repeat", None)
 			if repeat is None:
 				continue
-			_check_one_repeat(struct, member, repeat, structs)
+			_check_one_repeat(struct, member, repeat, structs, enums)
 
 
 def _strings_in(expr: ast.Expr) -> list[ast.StringLiteral]:
@@ -1595,7 +1596,10 @@ def _strings_in(expr: ast.Expr) -> list[ast.StringLiteral]:
 
 
 def _check_one_repeat(struct: ast.StructDecl, member: ast.Field | ast.Reserved,
-		repeat: ast.While, structs: Structs) -> None:
+		repeat: ast.While, structs: Structs,
+		enums: Mapping[str, ast.EnumDecl]) -> None:
+	"""`enums` for the labels a condition may name, and the byte enums an arm
+	and a rule read as one number (26.1468), as a condition does (26.1970)."""
 	name = getattr(member, "name", "a reserved member")
 
 	if member.array is None:
@@ -1659,6 +1663,16 @@ def _check_one_repeat(struct: ast.StructDecl, member: ast.Field | ast.Reserved,
 		# element holds and through nothing else (26.1397).
 		*steps, field = path.split(".")
 		holder = element
+		if len(steps) == 1 and steps[0] in enums \
+				and _find_member(element, steps[0]) is None:
+			if any(one.name == field for one in enums[steps[0]].members):
+				continue		# a label, which is its number (26.1970)
+			raise error(
+				f"enum `{steps[0]}` has no member `{field}`", repeat.span,
+				label = "unknown enum member",
+				notes = ["members: " + ", ".join(
+					one.name for one in enums[steps[0]].members)],
+			)
 		for step in steps:
 			inside = _nested_struct(holder, step, structs)
 			if inside is not None:
@@ -1682,7 +1696,10 @@ def _check_one_repeat(struct: ast.StructDecl, member: ast.Field | ast.Reserved,
 		# the one whose size line says `0` (26.1401). A scaled one is a pair.
 		number = getattr(found, "radix", None) is not None \
 			and not getattr(found, "scaled", False)
-		if found is not None and not number and (
+		of   = enums.get(found.type_ref.name) \
+			if isinstance(found, ast.Field) and found.until is None else None
+		word = of is not None and of.width is not None and of.width <= 8
+		if found is not None and not number and not word and (
 				getattr(found, "until", None) is not None
 				or getattr(found, "array", None) is not None):
 			raise error(
@@ -1694,7 +1711,11 @@ def _check_one_repeat(struct: ast.StructDecl, member: ast.Field | ast.Reserved,
 				         "*values* -- its integer fields -- and a byte run "
 				         "is not one (project.md 26.113)",
 				         "end the run on a field that carries a value, or "
-				         "with `until` and a terminator element"],
+				         "with `until` and a terminator element",
+				         "bytes that are one of a few spellings are such a "
+				         "field once an enum names them, `enum tag_kind : "
+				         'u8[4] { end = "IEND", default = pass }`, compared '
+				         "as `tag_kind.end` (26.1970)"],
 			)
 		if found is None:
 			raise error(

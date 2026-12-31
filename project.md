@@ -6438,8 +6438,12 @@ situ/
                               subset its `.ksy` files are written in
     ksy_padding.py            the padding it finds in Kaitai's arithmetic,
                               as `pad_to` (26.1903)
+    ksy_switch.py             its switches over strings, as over which one
+                              it is (26.1969)
     ksy_text.py               numbers a spec writes as text (26.1906)
     ksy_varint.py             Kaitai's varint types, as `varint_type`s
+    ksy_width.py              a struct whose stated size is its own, and
+                              trailers (26.1963, 26.1967)
     doc.py                    `situc doc`: RFC-style diagrams and a field table
     dissector.py              `situc gen-dissector`: a Wireshark dissector in
                               Lua (decision 0021), over the same traversal the
@@ -10914,6 +10918,24 @@ UPDATE announces routes is what its length leaves after two regions.
 Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
+
+### 26.1970 A `while` names an enum's member, of bytes too
+
+Status:  settled 2026-12-31
+
+`chunk cs[] while (kind != chunk_type.iend)` was refused twice over: a label as "a qualified name, and
+a run condition names the element's own fields", whatever the enum, and a field of a byte enum as a run
+of bytes with no value. An arm, a rule and a join read such a field as one number (26.1468), and so
+does a condition now, up to eight bytes; a longer one is refused as before, and so are bytes no enum
+names, with the enum to write. C++ read the first byte alone there, so its run never ended.
+
+One struct down, `switch (h.kind)` was "not readable before variant" where a `u32` enum's is read, and
+behind a length Rust, Python and both walkers agreed on the first byte while C and C++ had the word:
+the value written out by hand said which. Each reads the word now at the one place where it reads a
+nested field. A packed image needs a walker of 1.25 for it, whose expressions take a run of bytes as
+its word; no other schema has one. A label past 2^63 was written to Rust as C's `UINT64_C(..)`, in a
+rule as well, and did not compile; one in a relation or a condition crashed `situc pack`; the enum
+itself drew a warning in C and C++.
 
 ### 26.1969 `import-ksy` reads a switch over strings
 

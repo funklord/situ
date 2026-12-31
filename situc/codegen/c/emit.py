@@ -588,7 +588,7 @@ class Emitter:
 		]
 		for member in decl.members:
 			lines.append(f"\t{macro(self.prefix, decl.name, member.name)}"
-			             f" = {values[member.name]},")
+			             f" = {exact.enumerated(values[member.name])},")
 		lines.append(f"}} {ident(self.prefix, decl.name)}_t;")
 		lines.extend(self._enum_is_known(decl))
 		return lines
@@ -11031,6 +11031,9 @@ class Emitter:
 					f"{ident(self.prefix, struct.name, c_name(local), which)}"
 					f"({held}{self._member_args(struct, placement)})",
 					placement.scalar is not None and placement.scalar.signed)
+			# A label of bytes is read as the word it is (26.1970).
+			placement = traverse.run_word_placement(
+				self.resolved.layout.env.byte_enums, placement) or placement
 			# Its offset counts from a struct the message places, so the
 			# read starts there, and answers zero where the frame stops
 			# short, as any read at such an offset does (26.916).

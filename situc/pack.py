@@ -680,9 +680,17 @@ class Program:
 					continue
 				path = _path_of(side)
 				spot = resolve_path(path) if path else None
-				if spot is None or len(spot) != 2 or spot[1]:
+				if spot is None:
 					raise PackError(f"no placement to spell `{path}` from")
 				run = arms[other.name]
+				if (len(spot) != 2 or spot[1]) and len(run) <= 8:
+					# In a struct that starts elsewhere: as the word it is.
+					self.compile(side, resolve_path, known, folded, spelled)
+					self.number(int.from_bytes(run, "big"))
+					self.emit(Op.EQ if expr.op == "==" else Op.NE)
+					return
+				if len(spot) != 2 or spot[1]:
+					raise PackError(f"no placement to spell `{path}` from")
 				self.emit(Op.SPELLS, spot[0])
 				self.code.append(0)
 				self.code.append(len(run))
@@ -761,7 +769,7 @@ class Program:
 				# `s.a: no placement for `kv.alpha`` was its own coverage
 				# report saying so (26.484, 26.517).
 				if path is not None and path in folded:
-					self.emit(Op.PUSH, folded[path], "<q")
+					self.number(folded[path])
 					return
 				if path is not None and path in self.lets:
 					self.emit(Op.LET, self.lets[path])
@@ -834,7 +842,7 @@ class Program:
 		fallthrough is a compiler bug rather than a schema error.
 		"""
 		if isinstance(expr, ast.IntLiteral):
-			self.emit(Op.PUSH, expr.value, "<q")
+			self.number(expr.value)
 			return
 		if isinstance(expr, ast.CharLiteral):
 			self.emit(Op.PUSH, expr.code, "<q")
