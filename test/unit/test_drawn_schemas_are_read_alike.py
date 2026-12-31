@@ -108,6 +108,14 @@ NEST = (" struct nest { u8 n; u8 gap[n & 3]; row t[(n & 1) + 1]; u8 l[n & 3];"
         " struct nests { u8 f; nest i; }")
 
 
+#: A label of bytes, alone and in structs that end a run by it (26.1970).
+SIGN = (' enum mark : u8[2] { ab = "\\x01\\x01", cd = "\\x00\\x01",'
+        " default = pass }"
+        " struct sign { u8 g; mark w; }"
+        " struct chip { u8 n; mark w; u8 b[n & 3]; }"
+        " struct slab { u8 n; u8 b[n & 1]; sign h; }")
+
+
 def _seeds() -> range:
 	low, _, high = os.environ.get("SITU_DRAWN", "0:40").partition(":")
 	return range(int(low), int(high))
@@ -171,7 +179,7 @@ def _schema(choose: random.Random) -> str:
 
 		for one in range(choose.randrange(1, 5)):
 			field = f"m{one}"
-			kind  = choose.randrange(41)
+			kind  = choose.randrange(43)
 			if kind < 4:
 				rule = choose.choice(["", "", "", " [max = 9]", " [min = 1]"])
 				members.append(f"{scalar()} {field}{rule};")
@@ -371,6 +379,24 @@ def _schema(choose: random.Random) -> str:
 					   for one in [choose.choice(sorted(argued - {name}))]]
 					  if argued - {name} else [])]))
 				beside.update((ROW, " struct none { }", NEST))
+			elif kind in (41, 42):
+				# A label of bytes chooses an arm or ends a run (26.1970).
+				of, path = choose.choice([
+					("mark", ""), ("sign", ".w"), ("slab", ".h.w")])
+				arms = (f"case mark.{choose.choice(['ab', 'cd'])}: "
+				        f"{scalar()} a{field}; default: "
+				        + choose.choice(["opaque", f"u8 b{field}", "error"]))
+				test = choose.choice(["!= mark.ab", "== mark.cd"])
+				cap  = choose.choice(["", " max 4"])
+				members.append(choose.choice([
+					f"{of} {field}; variant v{field} switch ({field}{path})"
+					f" {{ {arms}; }}",
+					f"{of} {field}; variant v{field} switch ({field}{path})"
+					f" {{ {arms}; }}",
+					f"{choose.choice(['chip', 'sign'])} {field}[]"
+					f" while (w {test}){cap};",
+					f"slab {field}[] while (h.w {test}){cap};"]))
+				beside.add(SIGN)
 			elif kind == 30:
 				members.append(choose.choice([
 					f"positional {{ u16 {field}a; {scalar()} {field}b; }}",
