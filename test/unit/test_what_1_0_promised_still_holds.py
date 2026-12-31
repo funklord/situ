@@ -58,6 +58,16 @@ CHANGED: dict[str, dict[str, str]] = {
 }
 
 
+#: A statement of 1.0 that was false and unchecked, and is refused: the build
+#: is of the schema as its author has to mend it.
+MENDED = {
+	# A whole struct's `require` asked nothing of its members, and this
+	# header's payload stands behind options of any length (26.1971).
+	"example/tcp/tcp.situ": ("require absolute_static(tcp_header);",
+	                         "require absolute_static(tcp_header.urgent_pointer);"),
+}
+
+
 def _arguments_in_the_view(declared: set[str]) -> set[str]:
 	"""C's functions as 1.0 spelled them: a struct's arguments stand behind
 	the call and every view is a `situ_view_t`.
@@ -91,6 +101,9 @@ def shipped(tmp_path_factory: pytest.TempPathFactory) -> Path:
 	for name, text in SHIPPED["files"].items():
 		path = tree / name
 		path.parent.mkdir(parents=True, exist_ok=True)
+		if name in MENDED:
+			assert text.count(MENDED[name][0]) == 1
+			text = text.replace(*MENDED[name])
 		path.write_text(text, encoding="utf-8")
 	return tree
 
