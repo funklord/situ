@@ -1200,19 +1200,33 @@ def _element(prefix: str, struct: ResolvedStruct, call: ast.Call,
 	"""One element of a run, `table[k].length` (26.1895), where the run is at
 	an offset the schema says and a constant or a size read here counts it:
 	0 where the run or the message has no such element."""
-	held = elements.of_text(expr_to_source(call), struct.name,
+	held = elements.of_text(expr_to_source(call, explicit=True), struct.name,
 	                        _structs)
 	run  = held.run
 	if run.offset_bits is None or run.offset_bits % BITS_PER_BYTE:
 		return None
-	index = _size(prefix, struct, ast.element_parts(call)[1], read, "0",
-	              constants, index=True)
-	count = (str(run.array_count) if run.array_count is not None else
-	         None if run.length_ast is None else
-	         _size(prefix, struct, run.length_ast, read, "0", constants))
+	start = run.offset_bits // BITS_PER_BYTE
+	end   = "(length Msg)"
+	index: str | None = "0"
+	if held.arm is not None:
+		# A run of the one arm chosen, within the variant's stated size
+		# (26.1896).
+		count = _arm_count(prefix, struct, held, read, constants)
+		if run.size_expr is not None:
+			room = _size(prefix, struct,
+			             ast.with_elements(parsed(run.size_expr)), read, "0",
+			             constants)
+			if room is None:
+				return None
+			end = f"(min (length Msg) (+ O {room}))"
+	else:
+		index = _size(prefix, struct, ast.element_parts(call)[1], read, "0",
+		              constants, index=True)
+		count = (str(run.array_count) if run.array_count is not None else
+		         None if run.length_ast is None else
+		         _size(prefix, struct, run.length_ast, read, "0", constants))
 	if index is None or count is None:
 		return None
-	start = run.offset_bits // BITS_PER_BYTE
 	value = (f"({prefix}_read_{'be' if held.big else 'le'} Msg"
 	         f" (+ O (* K {held.stride}) {held.first}) {held.width})")
 	if held.shift:
@@ -1223,8 +1237,24 @@ def _element(prefix: str, struct: ResolvedStruct, call: ast.Call,
 		value = f"({prefix}_signed_bits {value} {held.bits})"
 	return (f"(let (N {count} K {index} O (+ At {start}))"
 	        f" (if (and (ge0 K) (> N K)"
-	        f" (>= (- (length Msg) O) (* (inc K) {held.stride})))"
+	        f" (>= (- {end} O) (* (inc K) {held.stride})))"
 	        f" {value} 0))")
+
+
+def _arm_count(prefix: str, struct: ResolvedStruct,
+		held: "elements.ElementRead", read: Mapping[str, str],
+		constants: dict[str, int]) -> str | None:
+	"""1 where the variant chose the arm `held` is of, and 0 elsewhere."""
+	assert held.arm is not None
+	ask = _switched(prefix, struct, held.run.discriminant or "", read, "0",
+	                constants)
+	if ask is None:
+		return None
+	if held.arm.value is not None:
+		return f"(if (= {ask} {held.arm.value}) 1 0)"
+	named = [str(arm.value) for arm in held.run.arm_cases
+	         if arm.value is not None]
+	return f"(if (member {ask} '({' '.join(named)})) 0 1)" if named else "1"
 
 
 def _summed(prefix: str, struct: ResolvedStruct, held: Placement | None,
@@ -1761,6 +1791,9 @@ def _run(prefix: str, struct: ResolvedStruct, placement: Placement,
 	local = f"{_member(prefix, struct.name, placement.name)}"
 	width = scalar.bits // BITS_PER_BYTE
 	what  = placement.size_expr or placement.sized_by or placement.array_count
+	if placement.size_ast is not None \
+			and elements.reads_an_arm(placement.size_ast):
+		what = placement.size_shown
 	if width == 1:
 		# All of a run the schema sizes or none, as the others hand it out:
 		# two bytes of which the frame holds one are no short label. One the

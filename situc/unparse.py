@@ -792,6 +792,8 @@ def _expr(expr: ast.Expr, parent_binding: int, explicit: bool = False,
 
 	if isinstance(expr, ast.Call) and expr.name == ast.ELEMENT:
 		run, index, path = ast.element_parts(expr)
+		if isinstance(index, ast.OnlyOne) and not explicit:
+			return f"{_expr(run, _ATOM_BINDING)}.{path}"
 		return (f"{_expr(run, _ATOM_BINDING, explicit)}"
 		        f"[{expr_to_source(index, explicit=explicit)}]"
 		        + (f".{path}" if path else ""))

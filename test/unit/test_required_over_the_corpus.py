@@ -576,6 +576,8 @@ READS_LATE: dict[tuple[str, str], str] = {
 	# What one element of a run says is read once all before the member is
 	# here, although the element may be sooner (26.1895).
 	("edges.situ", "situ_picked_table_required"): "length from an element",
+	# And what an arm says, the same (26.1896).
+	("edges.situ", "situ_flagged_lengths_required"): "length from an arm",
 	# ISO-BMFF's 64-bit size: seven bytes of 0xFF already put it past any
 	# frame, so the eighth tells `required` nothing it uses, and it asks for
 	# eight before answering. The same shape as a partial discriminant whose

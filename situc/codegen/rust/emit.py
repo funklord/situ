@@ -7044,11 +7044,22 @@ class Emitter:
 		(26.1895)."""
 		read  = elements.of_text(source, struct.name, self.resolved.structs)
 		start = self._offset_expression(struct, read.run)
-		count = self._count_expression(struct, read.run)
-		where = self._over_fields(struct, index, "self", cast="i64",
-		                          bounded=True)
+		until = ""
+		if read.arm is not None:
+			# A run of the one arm chosen; C's copy says more (26.1896).
+			count = f"usize::from({self._arm_present(struct, read.run, read.arm)})"
+			where = "0"
+			if read.run.size_expr is not None:
+				size  = self._unparen(
+					str(self._length_expression(struct, read.run)))
+				until = (f"core::cmp::min(usize::saturating_add({start},"
+				         f" {size}), self.bytes.len())")
+		else:
+			count = str(self._count_expression(struct, read.run))
+			where = self._over_fields(struct, index, "self", cast="i64",
+			                          bounded=True)
 		load  = (f"situ_rt::element(&self.bytes[core::cmp::min({start},"
-		         f" self.bytes.len())..], {self._unparen(where)}, {count},"
+		         f" self.bytes.len())..{until}], {self._unparen(where)}, {count},"
 		         f" ({read.stride}, {read.first}), {read.width},"
 		         f" {str(read.big).lower()})")
 		text = element_value(load, read.shift, read.bits, read.signed,
@@ -12121,7 +12132,7 @@ class Emitter:
 		if length is None:
 			return ["",
 			        f"\t// No accessor for {placement.path}: it is placed by",
-			        f"\t// `{placement.located}`, and how long it is is not",
+			        f"\t// `{placement.located_shown}`, and how long it is is not",
 			        "\t// something this backend can work out."]
 
 		# REFUSE where the frame does not reach the field the offset is
@@ -12145,7 +12156,7 @@ class Emitter:
 
 		return [
 			"",
-			f"\t/// {placement.path}, at `{placement.located}` bytes from the",
+			f"\t/// {placement.path}, at `{placement.located_shown}` bytes from the",
 			"\t/// start of the *message* rather than of this frame.",
 			"\t///",
 			"\t/// The offset is the message's, so nothing about this frame",
@@ -12195,7 +12206,7 @@ class Emitter:
 		return [
 			"",
 			f"\t/// {placement.path} as a `{inner.name}`, where"
-			f" `{placement.located}` places it.",
+			f" `{placement.located_shown}` places it.",
 			f"\tpub fn {name}_view<'m>(&self, msg: &'m [u8])"
 			f" -> Result<{cls}<'m>> {{",
 			f"\t\t{cls}::new(self.{name}(msg)?"
@@ -14446,7 +14457,7 @@ class Emitter:
 		}
 		checks = ["\t" + line for kind in asked for line in made[kind]()]
 		return [
-			f"\t\t// {placement.path}: at `{placement.located}` from the"
+			f"\t\t// {placement.path}: at `{placement.located_shown}` from the"
 			" start of the message.",
 			*(["\t\t{",
 			   f"\t\t\tlet {run} = self.{name}(msg)"

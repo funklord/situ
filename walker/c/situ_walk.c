@@ -2118,6 +2118,13 @@ static situ_walk_err struct_extent(const situ_walk_image *image,
                                    uint32_t shape, uint32_t depth,
                                    uint32_t *out);
 
+static uint32_t variant_of_arm(const situ_walk_image *image, uint32_t index);
+
+static situ_walk_err variant_arm(const situ_walk_image *image,
+                                 const uint8_t *message, uint32_t len,
+                                 uint32_t shape, uint32_t index,
+                                 uint32_t depth, uint32_t *out);
+
 static situ_walk_err child_binding(const situ_walk_image *image,
                                    const uint8_t *message, uint32_t len,
                                    uint32_t shape, uint32_t index,
@@ -2561,7 +2568,9 @@ static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
 		uint32_t bits  = 0u;
 		uint32_t width = 0u;
 		uint32_t start = 0u;
+		uint32_t limit = ctx->len;
 		uint64_t value = 0u;
+		uint32_t variant = SITU_WALK_NONE;
 		situ_walk_err err = situ_walk_placement_at(ctx->image, index, &run);
 
 		*out = what == SITU_WALK_ASK_ELEMENT_AT ? -1 : 0;
@@ -2576,8 +2585,22 @@ static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
 			return SITU_WALK_UNSUPPORTED;
 		}
 		width /= 8u;
-		err = situ_walk_count(ctx->image, ctx->message, ctx->len, ctx->shape,
-		                      index, &count);
+		/* An arm's member is a run of one, where its arm is the one chosen
+		 * (26.1896). */
+		variant = variant_of_arm(ctx->image, index);
+		if (variant != SITU_WALK_NONE) {
+			uint32_t chosen = SITU_WALK_NONE;
+
+			err = variant_arm(ctx->image, ctx->message, ctx->len, ctx->shape,
+			                  variant, ctx->depth + 1u, &chosen);
+			if (err == SITU_WALK_OK && chosen != index) {
+				return SITU_WALK_OK;
+			}
+			count = 1u;
+		} else {
+			err = situ_walk_count(ctx->image, ctx->message, ctx->len,
+			                      ctx->shape, index, &count);
+		}
 		if (err == SITU_WALK_OK) {
 			err = offset_bits_deep(ctx->image, ctx->message, ctx->len,
 			                       ctx->shape, index, ctx->depth, &bits);
@@ -2586,8 +2609,26 @@ static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
 			return err;
 		}
 		start = bits / 8u;
-		if (base < 0 || (uint32_t)base >= count || start > ctx->len
-		    || (uint32_t)base >= (ctx->len - start) / width) {
+		if (variant != SITU_WALK_NONE) {
+			situ_walk_placement holder;
+			uint32_t            size = 0u;
+
+			err = situ_walk_placement_at(ctx->image, variant, &holder);
+			if (err == SITU_WALK_OK && holder.size_code != SITU_WALK_NONE) {
+				err = size_bits_deep(ctx->image, ctx->message, ctx->len,
+				                     ctx->shape, variant, ctx->depth + 1u,
+				                     &size);
+				if (err == SITU_WALK_OK && start <= limit
+				    && size / 8u < limit - start) {
+					limit = start + size / 8u;
+				}
+			}
+			if (err != SITU_WALK_OK) {
+				return err;
+			}
+		}
+		if (base < 0 || (uint32_t)base >= count || start > limit
+		    || (uint32_t)base >= (limit - start) / width) {
 			return SITU_WALK_OK;
 		}
 		start += (uint32_t)base * width;
@@ -2817,14 +2858,21 @@ static const uint8_t *arm_rows(const situ_walk_image *image, uint32_t index,
 
 /* Whether a variant chooses this member: it is there for one choice and not
  * another, so it is no plain scalar of the region it stands in (26.1834). */
-static int is_an_arm(const situ_walk_image *image, uint32_t index)
+static uint32_t variant_of_arm(const situ_walk_image *image, uint32_t index)
 {
 	for (uint32_t i = 0u; i < image->arm_count; i++) {
-		if (u32_at(image->arms + i * image->arm_stride + 4) == index) {
-			return 1;
+		const uint8_t *row = image->arms + i * image->arm_stride;
+
+		if (u32_at(row + 4) == index) {
+			return u32_at(row);
 		}
 	}
-	return 0;
+	return SITU_WALK_NONE;
+}
+
+static int is_an_arm(const situ_walk_image *image, uint32_t index)
+{
+	return variant_of_arm(image, index) != SITU_WALK_NONE;
 }
 
 /* The public half of `arm_rows`, so a caller can reach an arm's placement.

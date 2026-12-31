@@ -682,6 +682,15 @@ def _not_resolvable(expr: ast.Expr, name: str, env: Env) -> Interval:
 		notes.append(f"fields in scope here: {listed}")
 	else:
 		notes.append("no fields are in scope at this point")
+	if "." in name:
+		notes.append(
+			"a member of a variant's arm, `opt.len`, is read by a size, a "
+			"count, an `at` and an argument behind the variant, in the struct "
+			"that holds it (26.1896)")
+		notes.append(
+			"a `switch` or a rule on one is written in a struct handed it: "
+			"`struct t { parameter u16 n [stream]; variant v switch (n) "
+			"{ ... } }` and `t(n = opt.len) rest;`")
 
 	raise error(
 		f"`{name}` is not in scope here",

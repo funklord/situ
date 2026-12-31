@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import operator
 
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field, fields, is_dataclass, replace
 from enum import Enum
 from typing import Any, TypeVar
@@ -44,6 +45,12 @@ class IntLiteral(Expr):
 	span: Span
 	value: int
 	text: str
+
+
+@dataclass(frozen=True)
+class OnlyOne(IntLiteral):
+	"""The index of what a variant holds, which is a run of the one arm that
+	is chosen: nobody writes it, `opt.len` being the read (26.1896)."""
 
 
 @dataclass(frozen=True)
@@ -227,29 +234,38 @@ def element_parts(call: Call) -> tuple[Expr, Expr, str]:
 		path.value if isinstance(path, StringLiteral) else ""
 
 
-def with_elements(expr: Expr) -> Expr:
+def with_elements(expr: Expr, arms: Mapping[str, Collection[str]] = {},
+		) -> Expr:
 	"""`expr`, a size, a place or an argument, with each `run[k]` and
-	`run[k].path` as its `ELEMENT` call (26.1895)."""
+	`run[k].path` as its `ELEMENT` call (26.1895), and each `variant.member`
+	too, `arms` being the variants declared so far and what their arms are
+	called (26.1896)."""
 	if isinstance(expr, (Access, Index)):
 		path: list[str] = []
 		held: Expr = expr
 		while isinstance(held, Access):
 			path.insert(0, held.name)
 			held = held.base
+		if isinstance(held, NameRef) and path \
+				and path[0] in arms.get(held.name, ()):
+			return Call(expr.span, ELEMENT, (
+				held, OnlyOne(expr.span, 0, "0"),
+				StringLiteral(expr.span, ".".join(path))))
 		if not isinstance(held, Index) or held.index is None:
 			return expr
-		args: tuple[Expr, ...] = (with_elements(held.base),
-		                          with_elements(held.index))
+		args: tuple[Expr, ...] = (with_elements(held.base, arms),
+		                          with_elements(held.index, arms))
 		if path:
 			args += (StringLiteral(expr.span, ".".join(path)),)
 		return Call(expr.span, ELEMENT, args)
 	if isinstance(expr, Binary):
-		return replace(expr, left=with_elements(expr.left),
-		               right=with_elements(expr.right))
+		return replace(expr, left=with_elements(expr.left, arms),
+		               right=with_elements(expr.right, arms))
 	if isinstance(expr, Unary):
-		return replace(expr, operand=with_elements(expr.operand))
+		return replace(expr, operand=with_elements(expr.operand, arms))
 	if isinstance(expr, Call):
-		return replace(expr, args=tuple(map(with_elements, expr.args)))
+		return replace(expr, args=tuple(with_elements(one, arms)
+		                                for one in expr.args))
 	return expr
 
 

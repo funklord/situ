@@ -10360,10 +10360,21 @@ class Emitter:
 		(26.1895)."""
 		read  = elements.of_text(source, struct.name, self.resolved.structs)
 		base  = self._base_expression(struct, read.run)
-		count = self._count_expression(struct, read.run, held)
-		where = self._over_fields(struct, index, held, bounded=True)
+		room  = f"situ_remaining_u32({held}.limit, {base})"
+		if read.arm is not None:
+			# A variant is a run of the one arm it chose, within its stated
+			# size where it has one (26.1896).
+			count = (f"({self._arm_present(struct, read.run, read.arm, held)})"
+			         " ? 1u : 0u")
+			where = "0"
+			if read.run.size_expr is not None:
+				room = (f"situ_min_u32({room},"
+				        f" {self._length_expression(struct, read.run, held)})")
+		else:
+			count = self._count_expression(struct, read.run, held)
+			where = self._over_fields(struct, index, held, bounded=True)
 		load  = (f"situ_element_u64(situ_base({held}) + {base},"
-		         f" situ_remaining_u32({held}.limit, {base}), {where}, {count},"
+		         f" {room}, {where}, {count},"
 		         f" {read.stride}u, {read.first}u, {read.width}u,"
 		         f" {int(read.big)})")
 		return element_value(load, read.shift, read.bits, read.signed,
@@ -12228,7 +12239,7 @@ class Emitter:
 		if length is None:
 			return [
 				f"/* No accessor for `{placement.name}`: it is placed by"
-				f" `{placement.located}`,",
+				f" `{placement.located_shown}`,",
 				" * and how long it is is not something this can work out. */",
 			]
 		return self._located_accessor_body(struct, placement, local, offset,
@@ -12301,7 +12312,7 @@ class Emitter:
 
 		return [
 			"",
-			f"/* `{placement.name}` sits at `{placement.located}` bytes from the",
+			f"/* `{placement.name}` sits at `{placement.located_shown}` bytes from the",
 			" * start of the *message*, not from this view. Both are taken:"
 			" the view",
 			" * reads the offset field, the message says where zero is.",
@@ -12731,7 +12742,7 @@ class Emitter:
 		  + self._sized_arm_runs(struct, placement, base, length)
 
 	def _arm_present(self, struct: ResolvedStruct, placement: Placement,
-			arm: Arm) -> str:
+			arm: Arm, over: str = "view") -> str:
 		"""The test that this arm is the one the message holds, for a check
 		over the arm: the discriminant selects it, and the message's version
 		carries it.
@@ -12740,7 +12751,7 @@ class Emitter:
 		the version: an arm a message predates is absent (26.424), so a
 		check on its bytes judged what the sender never wrote.
 		"""
-		disc   = self._disc(struct, placement, "view")
+		disc   = self._disc(struct, placement, over)
 		others = [one.value for one, _ in arm_members(struct, placement)
 		          if one.value is not None]
 		if arm.value is not None:
@@ -12753,7 +12764,7 @@ class Emitter:
 		for held, member in arm_members(struct, placement):
 			if held is arm and member is not None and member.since \
 					and member.version_field:
-				reads = self._over_fields(struct, member.version_field, "view")
+				reads = self._over_fields(struct, member.version_field, over)
 				newer = f"{reads} >= {member.since}u"
 				when  = newer if when == "1" else f"({when}) && {newer}"
 		return when
@@ -13319,7 +13330,7 @@ class Emitter:
 			# is what `offset = DataPlaced` in the map costs.
 			if placement.located is not None:
 				return run_fits + [
-					f"\t/* {placement.path}: located at `{placement.located}`"
+					f"\t/* {placement.path}: located at `{placement.located_shown}`"
 					" from the start of",
 					"\t * the MESSAGE, so whether the frame contains it is not"
 					" a question",
@@ -18290,7 +18301,7 @@ class Emitter:
 		          f"(view.owner, view, &{held}{args})")
 		must   = traverse.placed_held(asked)
 		return [
-			f"\t/* {placement.path}: at `{placement.located}` from the"
+			f"\t/* {placement.path}: at `{placement.located_shown}` from the"
 			" start of the message */",
 			"\t{",
 			f"\t\tsitu_view_t {held};",
@@ -19108,7 +19119,7 @@ class Emitter:
 			         f"\t\t{held} = ({self._ctype(scalar)})("
 			         f"{self._load_expression(scalar, placement, f'{local}_bytes.base', offset=0)});"])
 			return [
-				f"\t/* {placement.path}: at `{placement.located}` from the"
+				f"\t/* {placement.path}: at `{placement.located_shown}` from the"
 				" start of the message */",
 				"\t{",
 				f"\t\t{self._ctype(scalar)} {held} = 0;",
@@ -21074,7 +21085,7 @@ class Emitter:
 			offset, length = self._located_texts(struct, placement)
 			handed = self._argument_args_in(struct, offset, length or "")
 			return [
-				f"\t/* {placement.path} : {nested}, at `{placement.located}`"
+				f"\t/* {placement.path} : {nested}, at `{placement.located_shown}`"
 				" from the start of the message */",
 				"\t{",
 				"\t\tsitu_view_t nested;",

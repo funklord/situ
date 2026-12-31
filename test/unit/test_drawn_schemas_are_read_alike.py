@@ -143,7 +143,7 @@ def _schema(choose: random.Random) -> str:
 
 		for one in range(choose.randrange(1, 5)):
 			field = f"m{one}"
-			kind  = choose.randrange(35)
+			kind  = choose.randrange(37)
 			if kind < 4:
 				rule = choose.choice(["", "", "", " [max = 9]", " [min = 1]"])
 				members.append(f"{scalar()} {field}{rule};")
@@ -254,6 +254,39 @@ def _schema(choose: random.Random) -> str:
 					   for one in [choose.choice(sorted(argued - {name}))]]
 					  if argued - {name} else [])]))
 				lines[0] = f"{KINDS}{ROW}"
+			elif kind in (35, 36) and held:
+				# A member of an arm, by its variant (26.1896).
+				of     = choose.choice(["row", "row", "kind", scalar()])
+				path   = "" if of != "row" else choose.choice(
+					[".off", ".low", ".hi", ".lo", ".len"])
+				signed = path == ".low" or of[0] == "i"
+				size   = choose.choice(["", f"[{number()}]"]) \
+					if of == "row" else ""
+				step   = choose.choice(["", " & 1", " & 3", " > 1"])
+				other  = "row" if size else choose.choice(["row", "none"])
+				members.append(
+					f"variant v{field}{size} switch ({number()}{step}) "
+					+ choose.choice([
+						f"{{ case 1: {of} a{field}; default: {other} b{field}; }}",
+						f"{{ case 0: {other} b{field}; default: {of} a{field}; }}",
+						f"{{ case 1: {of} a{field}; case 0: {other} b{field};"
+						f" default: error; }}"]))
+				bare = read = f"v{field}.a{field}{path}"
+				if signed:
+					read = f"max({read}, 0)"
+				elif other == "row":
+					read = choose.choice([read, f"({read} + v{field}.b{field}.off)"])
+				members.append(choose.choice([
+					f"u8 {field}[{read}];", f"u16 {field}[{read} & 3];",
+					f"u8 {field}[{read}] at {number()}{counted()};",
+					f"u8 {field}[2] at {bare}{counted()};",
+					f"row {field}[{read} + 1];",
+					f"opaque {field}[{read} % 5];",
+					f"row r{field}[2]; u8 {field}[r{field}[{read}].off];",
+					*([f"{one}(k = {read}) {field};"
+					   for one in [choose.choice(sorted(argued - {name}))]]
+					  if argued - {name} else [])]))
+				lines[0] = f"{KINDS}{ROW} struct none {{ }}"
 			elif kind == 30:
 				members.append(choose.choice([
 					f"positional {{ u16 {field}a; {scalar()} {field}b; }}",

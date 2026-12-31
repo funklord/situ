@@ -390,6 +390,28 @@ struct fixed_text size=3
 struct flag_cell size=0..
   @0x0000   0..       flag_word  word  sized-by=remaining
 
+struct flagged_head size=4
+  @0x0000   1         u8         head_kind
+  @0x0001   2         u16        head_len  big
+  @0x0003   3bit      u3         head_pad  msb_first
+  @0x0003:3 5bit      u5         head_words  msb_first
+
+struct flagged_lengths size=3..65920
+  @0x0000   1         u8         told
+  @0x0001   1         u8         room
+  @0x0002   0..2      variant    opt
+  ~         0..255    variant    ext  sized-by=room
+  ~         0..65535  u8         by_flag  sized-by=opt.opt_len
+  ~         0..125    u8         by_arm  sized-by=ext.ext_head.head_words*4+opt.opt_len%2
+  ~         1         u8         after_flagged
+  ~         2         u8         by_head  big at=ext.ext_head.head_len
+  opt switch: told & 1
+  opt case 1: opt_len u16 2  big
+  opt case default: opt_none nothing_there -
+  ext switch: told
+  ext case 3: ext_head flagged_head -
+  ext case default: error
+
 struct floor_element size=4..33
   @0x0000   1         u8         len  min=3 max=32
   @0x0001   3..32     u8         body  big sized-by=len
@@ -727,6 +749,8 @@ struct nest_item size=1.. depth=8
   body switch: tag
   body case 91: as_group nest_group -
   body case default: as_byte u8 1
+
+struct nothing_there size=0
 
 struct off_switch size=3..258
   @0x0000   1         u8         pad

@@ -275,9 +275,11 @@ def test_an_opaque_arm_is_declined_by_all_four() -> None:
 #: with `edges.dated_part`, whose version is handed down (26.1793). And
 #: 177 -> 180 with `bit_runs` (26.1837): two nibbles, a run of them that the
 #: message counts, and a byte, each at its variant's place, on a byte.
+#: And 180 -> 181, 218 -> 220 with `flagged_lengths` (26.1896): a length, a
+#: struct with one in it and a struct of nothing, each at its variant's place.
 ARM_SHAPES = {
-	("scalar", "not-struct", ""):                180,
-	("no-scalar", "struct", "fixed"):            218,
+	("scalar", "not-struct", ""):                181,
+	("no-scalar", "struct", "fixed"):            220,
 	("no-scalar", "struct", "unmeasurable"):     233,
 	("no-scalar", "not-struct", ""):              2,
 }

@@ -1588,6 +1588,14 @@ def invalidating_members(
 			shared = _holds_the_continuation(members, index)
 			if shared is not None:
 				named.add(local_name(struct, shared))
+			# What a member of an arm says is there by what chooses the arm.
+			arms_read = {one.name: one for one in members[:index]
+			             if one.kind == "variant"} \
+				if any("[" in source for source in sources if source) else {}
+			sources += [arms_read[run].discriminant for run in sorted({
+				run for source in sources
+				for run, _ in elements_named(source or "")})
+				if run in arms_read]
 
 			for source in [*sources, *(sorted(named) if inside else ())]:
 				if not source:
@@ -1617,6 +1625,16 @@ def invalidating_members(
 					at = nested[name].get(run) or next(
 						(nested[name][f"{one}{run}"] for one in inside
 						 if f"{one}{run}" in nested[name]), None)
+					arm = arms_read.get(run)
+					if arm is not None:
+						# A number in an arm has no setter in any language;
+						# a field of a struct there is that one's to set
+						# (26.1896).
+						step, _, path = path.partition(".")
+						at = next((one.type_name for one
+						           in struct.layout.placements
+						           if one.path == f"{arm.path}.{step}"
+						           and one.type_name in structs), None)
 					while at is not None and path:
 						found[at].add(path)
 						step, _, path = path.partition(".")

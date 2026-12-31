@@ -453,6 +453,29 @@ struct fixed_text size=3 atomic=NonAtomic
 struct flag_cell size=0.. mutate=Shifting
   flag_cell.word                         offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
 
+struct flagged_head size=4 repr=ValueConverted atomic=NonAtomic
+  flagged_head.head_kind                 offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  flagged_head.head_len                  offset=AbsoluteStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  flagged_head.head_pad                  offset=AbsoluteStatic(0x03) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  flagged_head.head_words                offset=AbsoluteStatic(0x03:3) size=Fixed(5bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+
+struct flagged_lengths size=3..65920 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
+  flagged_lengths.told                   offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  flagged_lengths.room                   offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  flagged_lengths.opt                    offset=AbsoluteStatic(0x02) size=Bounded(0, 2) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  flagged_lengths.opt.opt_len            offset=AbsoluteStatic(0x02) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
+  flagged_lengths.opt.opt_none           offset=AbsoluteStatic(0x02) size=Fixed(0) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic
+  flagged_lengths.ext                    offset=Dynamic size=Bounded(0, 255) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical
+  flagged_lengths.ext.ext_head           offset=Dynamic size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  flagged_lengths.ext.ext_head.head_kind offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
+  flagged_lengths.ext.ext_head.head_len  offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic address=FrameStable
+  flagged_lengths.ext.ext_head.head_pad  offset=FrameStatic(0x03) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  flagged_lengths.ext.ext_head.head_words offset=FrameStatic(0x03:3) size=Fixed(5bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  flagged_lengths.by_flag                offset=Dynamic size=Bounded(0, 65535) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  flagged_lengths.by_arm                 offset=Dynamic size=Bounded(0, 125) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  flagged_lengths.after_flagged          offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  flagged_lengths.by_head                offset=DataPlaced size=Fixed(2) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable canonical=NonCanonical
+
 struct floor_element size=4..33 mutate=Shifting
   floor_element.len                      offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
   floor_element.body                     offset=AbsoluteStatic(0x01) size=Bounded(3, 32) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
@@ -844,6 +867,8 @@ struct nest_item size=1.. mutate=Shifting atomic=NonAtomic effect=EffectOnRead
   nest_item.body.as_group.open           offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
   nest_item.body.as_group.items          offset=AbsoluteStatic(0x01) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
   nest_item.body.as_byte                 offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+
+struct nothing_there size=0
 
 struct off_switch size=3..258 mutate=Shifting atomic=NonAtomic
   off_switch.pad                         offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord

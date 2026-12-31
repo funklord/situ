@@ -576,6 +576,10 @@ class Program:
 		#: and how far into the element the struct holding it is (26.1895).
 		self.element_field: "Callable[[int, str], tuple[int, int] | None]" \
 			= lambda run, path: None
+		#: The member of a variant's arm, by the variant and what it is
+		#: called (26.1896).
+		self.arm_row: "Callable[[int, str], int | None]" \
+			= lambda variant, member: None
 
 	def character(self, expr: "ast.CharLiteral") -> int:
 		"""A character literal, as the number the parser resolved it to.
@@ -882,6 +886,12 @@ class Program:
 			target, index_of, below = ast.element_parts(expr)
 			name = _path_of(target)
 			run  = resolve_path(name) if name else None
+			if isinstance(index_of, ast.OnlyOne) and run is not None:
+				# A variant's run is named by its arm's member, which says
+				# which arm has to be chosen (26.1896).
+				member, _, below = below.partition(".")
+				at  = self.arm_row(run[0], member)
+				run = None if at is None else (at, 0)
 			if run is None or len(run) != 2 or run[1]:
 				raise PackError(f"no placement for the run `{name}`")
 			held = self.element_field(run[0], below) if below else (NONE, 0)
@@ -1911,6 +1921,8 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 		(name, grammar_flat(resolved.layout.env.grammars[name])))
 	program.element_field = lambda run, path: resolve_in(
 		rows[run][1].type_name, path.split("."))
+	program.arm_row = lambda variant, member: placement_index.get(
+		f"{rows[variant][1].path}.{member}")
 	program.struct_sizes = {
 		name: struct.layout.size_bytes
 		for name, struct in resolved.structs.items()

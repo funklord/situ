@@ -699,6 +699,15 @@ class Placement:
 		return self.delimiters[0]
 
 	@property
+	def located_shown(self) -> str | None:
+		"""`located` for a comment or a message: an arm's member as the
+		schema has it, `opt.len` (26.1896)."""
+		if self.located_ast is None or not elements.reads_an_arm(
+				self.located_ast):
+			return self.located
+		return unparse.expr_to_source(self.located_ast)
+
+	@property
 	def radix_max(self) -> int | None:
 		"""The largest value this text number can hold.
 
@@ -1625,7 +1634,7 @@ class Solver:
 					self.result.lookup, self.result.explain
 				).with_fields(state.fields))
 				read = elements.read_of(call, struct, layout.placements,
-				                        self.result.structs)
+				                        self.result.structs, state.fields)
 				count = read.run.array_count
 				if which.hi is not None and which.hi < 0 \
 						or count is not None and which.lo >= count:
@@ -3016,6 +3025,11 @@ class Solver:
 
 		self.place_members(decl, (arm.member,), scope, layout,
 		                   f"{prefix}.{variant.name}", arm_state, last_in_frame)
+		# What a size behind the variant may read of this arm (26.1896).
+		name  = _arm_name(arm)
+		range_ = arm_state.fields.get(name)
+		if range_ is not None:
+			state.fields[f"{variant.name}[].{name}"] = range_
 		return arm_state.cursor.since(state.cursor)
 
 	def check_not_behind_codec(self, expr: ast.Expr, state: Walk) -> None:

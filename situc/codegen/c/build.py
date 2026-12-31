@@ -4823,7 +4823,7 @@ def _written(struct: ResolvedStruct, writing: list[Part], parts: list[Part],
 			lines += _seal(struct, part, prefix)
 		elif part.role == INSIDE:
 			lines += [
-				f"\t/* {local}: at `{held.located}`, inside what is already",
+				f"\t/* {local}: at `{held.located_shown}`, inside what is already",
 				"\t * written; the closing validation reads it where the",
 				"\t * reader does (26.1191). */",
 				"",
@@ -4832,7 +4832,7 @@ def _written(struct: ResolvedStruct, writing: list[Part], parts: list[Part],
 			struct_view = ident(prefix, struct.name, "view")
 			run_view = ident(prefix, struct.name, local, "view")
 			lines += [
-				f"\t/* {local}: at `{held.located}`, which the caller handed,",
+				f"\t/* {local}: at `{held.located_shown}`, which the caller handed,",
 				"\t * and its extent is in its own bytes: they go down there,",
 				"\t * zeros before them, and the reader is then asked where it",
 				"\t * finds them and how long they are (26.1190). */",

@@ -3111,6 +3111,11 @@ Permitted:
   a bit field at one place in each. `k` is an expression of the same kind,
   read as a size's is; the value is 0 where the run has no element `k` or
   the frame does not hold it whole (26.1895)
+- `variant.member` and `variant.member.path` in the same four places: a member
+  of an arm of a variant of the same struct, declared earlier, which is an
+  integer, an enum or a struct of one fixed size, `path` a field of the
+  latter. It is 0 where the arm is not the one chosen, or the frame or the
+  variant's stated size does not hold it whole (26.1896)
 
 - in a `when`, `any(r in s.rules: pred)`, `all(...)`, `count(r in s.rules:
   pred)` and `count(s.rules)`: a rule over a run's elements, each asked
@@ -11037,6 +11042,37 @@ two device trees QEMU ships, read by the imported schema: 138 and 448 nodes,
 each at the offset a reader written by hand finds it. Padding to a computed
 boundary (`page_size - _io.pos`) and a position kept as a number are not
 sayable still.
+### 26.1896 A size and a place read a member of a variant's arm {#arm-in-a-size}
+
+Status:  settled 2026-12-31
+Decides: arm-in-a-size
+
+`variant opt switch (flags & 1) { case 1: u16 len; default: nil none; }
+u8 body[opt.len];`. A length that is there only under a flag sized nothing
+behind it, the largest cause of members lost over the 195 specs of Kaitai's
+library.
+
+**An arm's member is the one element of a run whose count is whether the arm
+is chosen**, so this is 26.1895 again, and one reader of it: the parser gives
+the read `ast.ELEMENT` with `ast.OnlyOne` for an index, which prints as
+nothing where a person or a peer reads the expression. `element.py` finds the
+arm, and the runtimes' element helpers read it, 0 where another arm is
+chosen, none is, or the frame or the variant's stated size does not hold it.
+
+The packed image has no new opcode: `ELEMENT` over the arm's own row means
+that arm, and the arm table says which variant it is of. No released walker
+knows the opcode, so none misreads one.
+
+Refused by name: an arm of no fixed size, a float, a number in text, a
+`[since]` arm, a variant in a sealed or a coded region, one declared later or
+in another struct. A varint is no arm at all yet. A `[secret]` member decides
+no layout from an arm either.
+
+**Not in a `switch`.** `switch (opt.len > 0)` would put such a read into the
+discriminant, which over a hundred places ask about as text naming fields: which
+setter moves what, which bytes `required` waits for, what a case may be. A
+struct handed the number says it with what there is, and the refusal says
+how.
 
 ### 26.1895 A size and a place read one element of a run
 

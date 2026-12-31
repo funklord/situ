@@ -5349,10 +5349,19 @@ class Emitter:
 		(26.1895)."""
 		read  = elements.of_text(source, struct.name, self.resolved.structs)
 		start = self._offset_expression(struct, read.run)
-		count = self._count_expression(struct, read.run)
-		where = self._over_fields(struct, index, bounded=True)
+		room  = f"situ_remaining_u32(raw_.limit, {start})"
+		if read.arm is not None:
+			# A run of the one arm chosen; C's copy says more (26.1896).
+			count = f"({self._arm_present(struct, read.run, read.arm)}) ? 1u : 0u"
+			where = "0"
+			if read.run.size_expr is not None:
+				room = (f"situ_min_u32({room},"
+				        f" {self._length_expression(struct, read.run)})")
+		else:
+			count = str(self._count_expression(struct, read.run))
+			where = self._over_fields(struct, index, bounded=True)
 		load  = (f"situ_element_u64(situ_base(raw_) + ({start}),"
-		         f" situ_remaining_u32(raw_.limit, {start}), {where}, {count},"
+		         f" {room}, {where}, {count},"
 		         f" {read.stride}u, {read.first}u, {read.width}u,"
 		         f" {int(read.big)})")
 		return element_value(load, read.shift, read.bits, read.signed,
@@ -11547,7 +11556,7 @@ class Emitter:
 		if length is None:
 			return ["",
 			        f"\t/* No accessor for {placement.path}: it is placed by",
-			        f"\t * `{placement.located}`, and how long it is is not",
+			        f"\t * `{placement.located_shown}`, and how long it is is not",
 			        "\t * something this backend can work out. */"]
 
 		# REFUSE where the frame does not reach the field the offset is
@@ -11571,7 +11580,7 @@ class Emitter:
 
 		return [
 			"",
-			f"\t/* {placement.path}, at `{placement.located}` bytes from the start",
+			f"\t/* {placement.path}, at `{placement.located_shown}` bytes from the start",
 			"\t * of the *message* rather than of this view. The offset is the",
 			"\t * message's, so nothing about this frame says it is inside the",
 			"\t * buffer -- checked here, on every call, which is what",
@@ -11619,7 +11628,7 @@ class Emitter:
 		return [
 			"",
 			f"\t/* {placement.path} as a `{inner.name}`, where"
-			f" `{placement.located}` places it. */",
+			f" `{placement.located_shown}` places it. */",
 			f"\t[[nodiscard]] ::situ::rt::err {name}_view(const situ_msg_t *msg,",
 			f"\t\t\t{cls} &out) const noexcept",
 			"\t{",
@@ -15508,7 +15517,7 @@ class Emitter:
 		checks = [line for kind in asked for line in made[kind]()]
 		fetch  = f"this->{name}(raw_.owner, _placed)"
 		return [
-			f"\t\t/* {placement.path}: at `{placement.located}` from the"
+			f"\t\t/* {placement.path}: at `{placement.located_shown}` from the"
 			" start of the message */",
 			"\t\t{",
 			"\t\t\t::situ::rt::bytes _placed;",
@@ -16905,7 +16914,7 @@ class Emitter:
 			            f" {scalar.digits}));"] if scalar.is_bcd else
 			           [f"\t\t\t{held} = {stored};"])])
 			return [
-				f"\t\t/* {placement.path}: at `{placement.located}` from the"
+				f"\t\t/* {placement.path}: at `{placement.located_shown}` from the"
 				" start of the message */",
 				"\t\t{",
 				f"\t\t\t{self._ctype(scalar)} {held} = 0;",

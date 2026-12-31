@@ -6,12 +6,16 @@ cannot, is decided here once for the solver, the packer and every backend.
 
 The value is the element's, and 0 where the index is below zero or not below
 the run's count, or where the frame does not hold the element whole.
+
+A member of an earlier variant's arm, `u8 body[opt.len]`, is read the same way
+(26.1896): a variant is a run of the one arm its discriminant chooses, which
+is there or is not. The parser gives it `ast.OnlyOne` for an index.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable, Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, NoReturn, Protocol
 
 from situc import ast
@@ -20,7 +24,7 @@ from situc.expr import Interval, scalar_interval
 from situc.types import BITS_PER_BYTE, ScalarKind
 
 if TYPE_CHECKING:
-	from situc.layout import Placement, StructLayout
+	from situc.layout import Arm, Placement, StructLayout
 
 #: The widest load a reader makes for one value.
 WIDEST = 8
@@ -28,6 +32,14 @@ WIDEST = 8
 NOTES = ("the run is a counted one of this struct, declared before what reads "
          "it: `u16 lens[n]; u8 body[lens[k]];`, or of structs of one fixed "
          "size, `table[k].length` (26.1895)",)
+
+
+ARM_NOTES = ("a size, a count, an `at` and an argument read a number at a "
+             "fixed place in an arm of a variant of this struct, declared "
+             "before what reads it: `variant opt switch (flags & 1) { case 1: "
+             "u16 len; default: nothing none; } u8 body[opt.len];`, with "
+             "`struct nothing { }`, 0 where the arm is not the one chosen "
+             "(26.1896)",)
 
 
 @dataclass(frozen=True)
@@ -47,6 +59,11 @@ class ElementRead:
 	#: numbers.
 	path: str
 	interval: Interval
+	#: The arm that has it, where `run` is a variant and what is read is
+	#: there only when that one is chosen (26.1896).
+	arm: "Arm | None" = None
+	#: That arm's member.
+	member: "Placement | None" = None
 
 	@property
 	def whole(self) -> bool:
@@ -88,6 +105,11 @@ def outermost(expr: ast.Expr) -> list[ast.Call]:
 	return []
 
 
+def reads_an_arm(expr: ast.Expr) -> bool:
+	return any(isinstance(ast.element_parts(call)[1], ast.OnlyOne)
+	           for call in calls_in(expr))
+
+
 def named(expr: ast.Expr, names: Mapping[int, str]) -> ast.Expr:
 	"""`expr` with each call of `names`, by its `id`, as that name."""
 	if isinstance(expr, ast.Call):
@@ -104,16 +126,19 @@ def named(expr: ast.Expr, names: Mapping[int, str]) -> ast.Expr:
 
 
 def read_of(call: ast.Call, struct: str, placements: "Iterable[Placement]",
-		layouts: "Mapping[str, StructLayout]") -> ElementRead:
-	"""What `call` reads, or a `SituError` naming why nothing can."""
+		layouts: "Mapping[str, StructLayout]",
+		ranges: Mapping[str, Interval] = {}) -> ElementRead:
+	"""What `call` reads, or a `SituError` naming why nothing can. `ranges`
+	holds what the numbers of the arms so far may be."""
 	from situc.unparse import expr_to_source
 
-	target, _, path = ast.element_parts(call)
-	shown = expr_to_source(call)
+	target, which, path = ast.element_parts(call)
+	shown  = expr_to_source(call)
+	in_arm = isinstance(which, ast.OnlyOne)
 
 	def refuse(why: str, label: str, *notes: str) -> NoReturn:
 		raise error(f"`{shown}` reads {why}", call.span, label = label,
-		            notes = [*notes, *NOTES])
+		            notes = [*notes, *(ARM_NOTES if in_arm else NOTES)])
 
 	if not isinstance(target, ast.NameRef):
 		refuse("an element of a run this struct does not hold itself",
@@ -122,11 +147,21 @@ def read_of(call: ast.Call, struct: str, placements: "Iterable[Placement]",
 		       "element, is read by that struct's own view")
 	run = next((held for held in placements
 	            if held.path == f"{struct}.{target.name}"), None)
+	if run is None and in_arm:
+		refuse(f"an arm of `{target.name}`, which is inside a sealed or coded "
+		       "region", "not a plain member of the frame")
 	if run is None:
 		refuse(f"`{target.name}`, which is not a run declared before it in "
 		       "this struct", "no such run here")
 
 	name = f"`{target.name}`"
+	if run.kind == "variant":
+		if not in_arm:
+			refuse(f"an element of {name}, which is a variant",
+			       "one of its arms, not several",
+			       f"a member of an arm is `{target.name}.member`")
+		return _arm_read(refuse, struct, run, path, placements, layouts,
+		                 ranges)
 	if run.kind != "field" or run.located is not None \
 			or run.from_end is not None or run.codec is not None \
 			or run.sealed_by is not None:
@@ -170,14 +205,21 @@ def read_of(call: ast.Call, struct: str, placements: "Iterable[Placement]",
 		       "the same size as the next", "no place to compute",
 		       "an element is found by multiplying, so each takes the same "
 		       "whole number of bytes")
+	return _member(refuse, f"an element of {name}", run, inner, path)
+
+
+def _member(refuse: "Refusal", what: str, run: "Placement",
+		inner: "StructLayout", path: str) -> ElementRead:
+	"""A number `path` below what starts as an `inner` does, `what` saying
+	what that is."""
 	if any(held.parameter for held in inner.placements):
-		refuse(f"an element of {name}, which is handed arguments",
-		       f"`{run.type_name}` takes a `parameter`")
+		refuse(f"{what}, which is handed arguments",
+		       f"`{inner.name}` takes a `parameter`")
 
 	held = _within(inner, path)
-	where = f"`{run.type_name}.{path}`"
+	where = f"`{inner.name}.{path}`"
 	if held is None:
-		refuse(f"{where}, which `{run.type_name}` does not have",
+		refuse(f"{where}, which `{inner.name}` does not have",
 		       "no such member")
 	if held.scalar is None or held.kind != "field" \
 			or held.length_ast is not None or held.radix is not None \
@@ -194,6 +236,62 @@ def read_of(call: ast.Call, struct: str, placements: "Iterable[Placement]",
 	               inner.size_bits, path,
 	               inner.value_ranges.get(path) or scalar_interval(
 	                   held.scalar.bits, held.scalar.signed))
+
+
+def _arm_read(refuse: "Refusal", struct: str, variant: "Placement", path: str,
+		placements: "Iterable[Placement]",
+		layouts: "Mapping[str, StructLayout]",
+		ranges: Mapping[str, Interval]) -> ElementRead:
+	"""`opt.len`, or `opt.head.len` in an arm that is a struct: the run is of
+	one element, as long as the arm (26.1896)."""
+	name = f"`{variant.name}`"
+	if variant.sealed_by is not None or variant.codec is not None:
+		refuse(f"an arm of {name}, which is inside a sealed or coded region",
+		       "not a plain member of the frame")
+	member, _, below = path.partition(".")
+	where  = f"{struct}.{variant.name}.{member}"
+	held   = next((one for one in placements if one.path == where), None)
+	chosen = next((arm for arm in variant.arm_cases if arm.member == where),
+	              None)
+	if held is None or chosen is None:
+		refuse(f"an arm of {name} that is no member", "no such member")
+	named = f"`{variant.name}.{member}`"
+	if held.kind != "field" or held.located is not None \
+			or held.from_end is not None or held.codec is not None:
+		refuse(f"{named}, which is not a plain member of the arm",
+		       "placed elsewhere, or not a field")
+	if held.since is not None or variant.since is not None:
+		refuse(f"{named}, which only some versions of the message have",
+		       "a versioned arm")
+	if held.varint is not None:
+		refuse(f"{named}, whose length its own bytes decide", "a varint")
+	if held.radix is not None:
+		refuse(f"{named}, which is a number in text", "a text number")
+	if held.length_ast is not None or held.pinned_runs is not None \
+			or held.delimiters or held.repeat_while is not None or held.skip:
+		refuse(f"{named}, which is not one number", "a run")
+
+	inner = layouts.get(held.type_name)
+	if inner is not None:
+		if not below:
+			refuse(f"{named}, which is a struct", f"a `{held.type_name}`",
+			       "name a field of it")
+		if not inner.is_fixed_size or not inner.is_byte_sized:
+			refuse(f"{named}, and a `{held.type_name}` is of no fixed size",
+			       "no fixed size",
+			       "put what this reads in a struct of its own that is")
+		read = _member(refuse, named, variant, inner, below)
+	else:
+		if below:
+			refuse(f"a member of {named}, which is a number",
+			       f"a `{held.type_name}` has no members")
+		if held.scalar is None or held.scalar.bits % BITS_PER_BYTE:
+			refuse(f"{named}, which is not whole bytes",
+			       "not a number of whole bytes")
+		read = _number(refuse, named, variant, held, 0, held.scalar.bits, "",
+		               ranges.get(f"{variant.name}[].{member}")
+		               or scalar_interval(held.scalar.bits, held.scalar.signed))
+	return replace(read, arm=chosen, member=held)
 
 
 def _within(inner: "StructLayout", path: str) -> "Placement | None":
@@ -255,7 +353,14 @@ def of_text(source: str, struct: str, resolved: Mapping[str, HasLayout]
 	call = ast.with_elements(Parser(Source("<expression>", source)).parse_expr())
 	assert isinstance(call, ast.Call) and call.name == ast.ELEMENT, source
 	layouts = _Layouts(resolved)
-	return read_of(call, struct, layouts[struct].placements, layouts)
+	placements = layouts[struct].placements
+	target, _, path = ast.element_parts(call)
+	if any(one.kind == "variant" and one.path == f"{struct}.{target.name}"
+	       for one in placements if isinstance(target, ast.NameRef)):
+		call = ast.Call(call.span, ast.ELEMENT, (
+			target, ast.OnlyOne(call.span, 0, "0"),
+			ast.StringLiteral(call.span, path)))
+	return read_of(call, struct, placements, layouts)
 
 
 class _Layouts(Mapping[str, "StructLayout"]):

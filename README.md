@@ -840,6 +840,7 @@ u8   body[remaining]; u8 padding[pad]; // the frame less a length read before it
 u8   exts[total] [holds = ext_list];  // these bytes are a struct: its [remaining] ends here
 u8   chunks[sum(lens)];               // what a table of lengths adds up to
 u8   chunk[lens[k]];                  // or one length of it, by its index
+u8   extra[opt.len];                  // a variant's arm's, 0 where another arm is
 u8   name[]    until ':';             // to a delimiter, written as a character
 u8   value[]   until "\r\n" | '\n';    // or to whichever of several comes first
 u8   line[]    until "\n" | end;       // or to the end of the frame, if that is first
@@ -1114,6 +1115,8 @@ values; `popcount` over a bitmap; `size`, `offset` and `count` over the layout;
 `sum` over a table of lengths. A size, a count, an `at` and an argument read
 one element of a run too, `lens[k]` or `table[k].length`, which is 0 where
 there is no element `k`; a `when s.k >= s.n refuse ...` refuses the message.
+They read a member of an earlier variant's arm the same way, `opt.len`, 0 where
+another arm is chosen.
 
 ```situ
 u8       body[length - 8];              // arithmetic over a field already read

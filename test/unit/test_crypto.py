@@ -733,6 +733,12 @@ struct More { u8 more [secret]; Head h; }
 	 "the secret field `t[].key`"),
 	("an element's index", "u8 k; Head t[4]; u8 b[t[t[k].key].open];",
 	 "from the secret field `t[].key`"),
+	("an arm's number", "u8 k; variant v switch (k) { case 1: u8 q [secret];"
+	 " default: u8 r; } u8 b[v.q];", "from the secret field `v.q`"),
+	("an arm's struct", "u8 k; variant v switch (k) { case 1: More q;"
+	 " default: u8 r; } u8 b at v.q.h.key;", "the secret field `v.q.h.key`"),
+	("an arm handed on", "u8 k; variant v switch (k) { case 1: Head q;"
+	 " default: u8 r; } Sized(n = v.q.key) b;", "the secret field `v.q.key`"),
 ])
 def test_a_secret_one_struct_down_decides_no_layout(what: str, members: str,
 		said: str) -> None:
@@ -752,6 +758,8 @@ def test_a_secret_version_is_refused() -> None:
 	"Head h; u8 key; u8 b[key];",			# another field of the name
 	"Head h; u8 b[h.open];",
 	"u8 k; Head t[4]; u8 b[t[k].open];",
+	"u8 k; variant v switch (k) { case 1: Head q; default: u8 r; }"
+	" u8 b[v.q.open + v.r];",
 	"Sized(n = 3) b; u8 n [secret];",		# its own `n` is not this one
 	"u8 k [secret]; Judged(n = k) b;",		# lays nothing out by it
 ])

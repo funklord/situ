@@ -681,6 +681,9 @@ class Parser:
 		self.whitespace: tuple[int, ...] = ()
 		self.whitespace_shown: tuple[str, ...] = ()
 		self.pos    = 0
+		#: The variants of the struct being read, and what the arms of each
+		#: are called: a size behind one may read `opt.len` (26.1896).
+		self._arms: dict[str, frozenset[str]] = {}
 		# Set by `codec X extern { ... }`, which implies its own binding. The
 		# implied impl is appended after the declaration so both spellings of a
 		# binding reach the same place.
@@ -2205,6 +2208,7 @@ class Parser:
 		self.expect_symbol("{", "to open the struct body")
 
 		lets: list[ast.Let] = []
+		self._arms = {}
 		members = self.parse_members(lets)
 
 		self.expect_symbol("}", "to close the struct body")
@@ -2317,7 +2321,7 @@ class Parser:
 		start = self.advance()
 		name  = self.expect_ident("a region name")
 		self.expect_symbol("[", "before the region size")
-		size = ast.with_elements(self.parse_expr())
+		size = ast.with_elements(self.parse_expr(), self._arms)
 		self.expect_symbol("]", "after the region size")
 		attrs = self.parse_attrs()
 		self.expect_symbol(";", "after the opaque region")
@@ -3100,7 +3104,7 @@ class Parser:
 		# say on an array, the bytes the member occupies (26.1040).
 		size: ast.Expr | None = None
 		if self.accept_symbol("["):
-			size = ast.with_elements(self.parse_expr())
+			size = ast.with_elements(self.parse_expr(), self._arms)
 			self.expect_symbol("]", "to close the variant's size")
 		self.expect_keyword("switch", "after the variant name")
 		self.expect_symbol("(", "before the discriminant")
@@ -3126,6 +3130,9 @@ class Parser:
 		if len(defaults) > 1:
 			raise error("a variant has at most one `default` arm", defaults[1].span)
 
+		self._arms[name.text] = frozenset(
+			str(called) for arm in arms
+			if (called := getattr(arm.member, "name", None)) is not None)
 		return ast.Variant(self.span_from(start), name.text, discriminant,
 		                   tuple(arms), attrs, size)
 
@@ -3520,7 +3527,7 @@ class Parser:
 					notes = ["arguments are named, so the call still means "
 					         "the same when the child's parameters are "
 					         "reordered (decision 0068)"])
-			value = ast.with_elements(self.parse_expr())
+			value = ast.with_elements(self.parse_expr(), self._arms)
 			found.append(ast.Attr(self.span_from(name), name.text, value))
 			if self.accept_symbol(",") is None:
 				break
@@ -3576,7 +3583,7 @@ class Parser:
 			return None
 
 		self.advance()
-		where = ast.with_elements(self.parse_expr())
+		where = ast.with_elements(self.parse_expr(), self._arms)
 		self._located_from = None
 		if self.current.is_ident("from"):
 			self.advance()
@@ -3818,7 +3825,7 @@ class Parser:
 
 		size: ast.Expr | None = None
 		if not self.current.is_symbol("]"):
-			size = ast.with_elements(self.parse_expr())
+			size = ast.with_elements(self.parse_expr(), self._arms)
 
 		self.expect_symbol("]", "to close the array size")
 

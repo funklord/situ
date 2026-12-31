@@ -802,9 +802,11 @@ _PATHS = re.compile(r'"[^"]*"|\'[^\']*\'|((?<![\w.])[A-Za-z_]\w*(?:\.[A-Za-z_]\w
 
 def _paths_written(source: str) -> list[str]:
 	"""Every path an expression names, an element's field as the map has it:
-	`table[k].key` reads `table[].key` (26.1895)."""
+	`table[k].key` reads `table[].key` (26.1895), and an arm's `opt.key`,
+	which is written as `opt[0].key` here, under its own (26.1896)."""
 	return [name for name in _PATHS.findall(source) if name] + [
-		f"{run}[].{path}" for run, path in elements_named(source) if path]
+		f"{run}{of}.{path}" for run, path in elements_named(source) if path
+		for of in ("[]", "")]
 
 
 def _is_secret(name: str, secret: set[str]) -> bool:

@@ -392,6 +392,57 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" e r[t[0].a]; opaque o[t[r[0].b].b]; u8 q[t[n - 1].b] at t[0].b + 1;"
 		" u8 rest[remaining]; } struct w { u8 a; s one; }",
 		"s", "01" "ff" "0102" "0100" "aabb" "cc", ("validate 0",)),
+	# A member of an arm, by its variant (26.1896).
+	"an arm's length, its flag set": (
+		"struct nil { } struct s { u8 flags; variant opt switch (flags & 1)"
+		" { case 1: u16 len; default: nil none; } u8 body[opt.len]; u8 z; }",
+		"s", "01" "0002" "b1b2" "07",
+		("body len=2 first=177", "z 7", "validate 0")),
+	"an arm's length, its flag clear": (
+		"struct nil { } struct s { u8 flags; variant opt switch (flags & 1)"
+		" { case 1: u16 len; default: nil none; } u8 body[opt.len]; u8 z; }",
+		"s", "02" "07", ("body len=0 first=-1", "z 7", "validate 0")),
+	"an arm's bits, in a variant that says its size": (
+		"struct few { u8 len; } struct head { u8 a; u16 len; u4 hi; u4 lo; }"
+		" struct s { u8 k; u8 n; variant v[n] switch (k) { case 1: head h;"
+		" case 2: few b; default: opaque; } u8 y[v.h.lo + v.b.len];"
+		" u8 z at v.h.len; }",
+		"s", "01" "05" "11" "0001" "23" "ee" "b1b2b3",
+		("y len=3 first=177", "z_value ok=1 value=5", "validate 0")),
+	# Three bytes of the four `head` takes: no arm the variant holds.
+	"an arm longer than its variant says": (
+		"struct few { u8 len; } struct head { u8 a; u16 len; u4 hi; u4 lo; }"
+		" struct s { u8 k; u8 n; variant v[n] switch (k) { case 1: head h;"
+		" case 2: few b; default: opaque; } u8 y[v.h.lo + v.b.len]; }",
+		"s", "02" "00" "02" "b1b2", ("y len=0 first=-1",)),
+	"an arm behind a run, signed, an enum and the default": (
+		"enum e : u8 { a = 0, b = 2 } struct i { parameter u8 k [stream];"
+		" u8 q[k]; } struct s { u8 n; u8 pad[n]; variant v switch (n)"
+		" { case 0: i8 a; case 1: e kind; default: u32 wide; }"
+		" u8 b[max(v.a, 0)]; i(k = v.kind) one;"
+		" u8 w[(v.wide & 3) + v.wide % 5]; u8 z; }",
+		"s", "02" "ffff" "00000006" "d1d2d3" "07",
+		("b len=0 first=-1", "one ok=1 extent=0", "w len=3 first=209", "z 7",
+		 "validate 0")),
+	"an arm that sizes the next variant's": (
+		"endian little; struct pt { u3 hi; u5 lo; u16 w; }"
+		" struct inr { u8 k; pt p; } struct s { u8 k; variant v switch (k)"
+		" { case 7: inr one; default: u16 m; } variant u switch (k > 5)"
+		" { case 1: u8 x; default: u16 y; } u8 a[v.one.p.lo + v.one.p.w];"
+		" u8 b[u.x + (v.m & 1)]; u8 rest[remaining]; }",
+		"s", "01" "0300" "0000" "b1" "c1",
+		("a len=0 first=-1", "b len=1 first=177", "validate 0")),
+	"an arm's 64 bits by a discriminant of 64": (
+		"struct nil { } struct s { u64 k; variant v switch (k)"
+		" { case 0x7fffffffffffffff: u64 x; case 1: i64 y; default: nil no; }"
+		" u8 b[v.x & 7]; u8 c[max(v.y, 0)]; u8 z; }",
+		"s", "7fffffffffffffff" "0000000000000002" "b1b2" "07",
+		("b len=2 first=177", "c len=0 first=-1", "z 7", "validate 0")),
+	"an arm chosen by a nested struct's field, in a run's element": (
+		"struct nil { } struct h { u8 a; u4 b; u4 c; } struct inr { h hd;"
+		" variant v switch (hd.c) { case 1: h o; default: nil no; }"
+		" h rest[v.o.a]; } struct s { u8 c; inr many[c]; u8 z; }",
+		"s", "02" "0011" "0123" "aabb" "0002" "07", ("z 7", "validate 0")),
 	"a place by a nested struct's value": (
 		"struct a { u8 k; let u8 m = k & 3; }"
 		" struct s { a h; u8 p[3]; u8 x at h.m; }",

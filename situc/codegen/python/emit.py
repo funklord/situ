@@ -6479,14 +6479,14 @@ class Emitter:
 				measure = [
 					"\t\tif not 0 <= at <= len(self._msg.buffer):",
 					f'\t\t\traise BoundsError("{placement.path}: '
-					f'`{placement.located}` points outside the message")',
+					f'`{placement.located_shown}` points outside the message")',
 					f"\t\t_measured = {make}(self._msg, at,"
 					f" len(self._msg.buffer) - at{args})._extent",
 				]
 		if length is None:
 			return ["",
 			        f"\t# No accessor for {placement.path}: it is placed by",
-			        f"\t# `{placement.located}`, and how long it is is not",
+			        f"\t# `{placement.located_shown}`, and how long it is is not",
 			        "\t# something this backend can work out."]
 
 		# REFUSE where the frame does not reach the field the offset is
@@ -6511,7 +6511,7 @@ class Emitter:
 		return [
 			"", "\t@property",
 			f"\tdef {name}(self) -> memoryview:",
-			f'\t\t"""{placement.path}, at `{placement.located}` bytes from the',
+			f'\t\t"""{placement.path}, at `{placement.located_shown}` bytes from the',
 			"",
 			"\t\tstart of the *message* rather than of this view. The offset is",
 			"\t\tthe message's, so nothing about this frame says it is inside",
@@ -6520,7 +6520,7 @@ class Emitter:
 			"\t\tself._check()",
 			*([f"\t\tif not ({' and '.join(reaches)}):",
 			   f'\t\t\traise BoundsError("{placement.path}: the frame does'
-			   f' not reach `{placement.located}`")'] if reaches else []),
+			   f' not reach `{placement.located_shown}`")'] if reaches else []),
 			f"\t\tat = {offset}",
 			*measure,
 			f"\t\tn  = {length}",
@@ -6531,7 +6531,7 @@ class Emitter:
 			           self.resolved.structs, placement)) else []),
 			# Below zero as well, which a slice takes from the far end.
 			"\t\tif at < 0 or at + n > len(self._msg.buffer):",
-			f'\t\t\traise BoundsError("{placement.path}: `{placement.located}`'
+			f'\t\t\traise BoundsError("{placement.path}: `{placement.located_shown}`'
 			' points outside the message")',
 			"\t\treturn self._msg.buffer[at:at + n]",
 			# Where it is, which the bytes above cannot say: a memoryview
@@ -6544,7 +6544,7 @@ class Emitter:
 			"\t\tself._check()",
 			*([f"\t\tif not ({' and '.join(reaches)}):",
 			   f'\t\t\traise BoundsError("{placement.path}: the frame does'
-			   f' not reach `{placement.located}`")'] if reaches else []),
+			   f' not reach `{placement.located_shown}`")'] if reaches else []),
 			f"\t\treturn {offset}",
 			*self._located_value(placement, name),
 			*self._located_view(struct, placement, name, offset),
@@ -6567,7 +6567,7 @@ class Emitter:
 		return [
 			"", "\t@property",
 			f"\tdef {name}_view(self) -> \"{cls}\":",
-			f'\t\t"""{placement.path} as a `{inner.name}`, where `{placement.located}`',
+			f'\t\t"""{placement.path} as a `{inner.name}`, where `{placement.located_shown}`',
 			'\t\tplaces it in the message."""',
 			f"\t\theld = self.{name}",
 			f"\t\treturn {cls}.at(self._msg, {offset}"
@@ -7586,11 +7586,19 @@ class Emitter:
 		"""One element of a run, `table[k].length` (26.1895)."""
 		read  = elements.of_text(source, struct.name, self.resolved.structs)
 		start = self._offset_expression(struct, read.run)
-		count = self._count_expression(struct, read.run)
-		where = self._over_fields(struct, index, "self", bounded=True)
+		room  = f"self._len - ({start})"
+		if read.arm is not None:
+			# A run of the one arm chosen; C's copy says more (26.1896).
+			count = f"int({self._arm_present(struct, read.run, read.arm)})"
+			where = "0"
+			if read.run.size_expr is not None:
+				room = f"min({room}, {self._length_expression(struct, read.run)})"
+		else:
+			count = str(self._count_expression(struct, read.run))
+			where = self._over_fields(struct, index, "self", bounded=True)
 		load  = (f"_situ_element(self._msg.buffer[self._at + ({start}):],"
 		         f" {where}, {count}, {read.stride}, {read.first},"
-		         f" {read.width}, {read.big}, self._len - ({start}))")
+		         f" {read.width}, {read.big}, {room})")
 		text = element_value(load, read.shift, read.bits, read.signed,
 		                     read.width)
 		return text if held == "self" \
@@ -13292,7 +13300,7 @@ class Emitter:
 			"number":    number,
 		}
 		checks = [line for kind in asked for line in made[kind]()]
-		says   = (f"\t\t# {placement.path}: at `{placement.located}` from the"
+		says   = (f"\t\t# {placement.path}: at `{placement.located_shown}` from the"
 		          " start of the message.")
 		if traverse.placed_held(asked):
 			return [says, f"\t\t{run} = self.{name}", *checks]

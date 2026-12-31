@@ -1258,16 +1258,28 @@ def _sum(view: View, index: int) -> int:
 def _element(view: View, run: int, at: int, field: int, base: int) -> int:
 	"""One element of a run in what sizes or places a member (26.1895), as
 	`situ_element_u64` reads it: 0 where the run has no element `at`, or the
-	frame does not hold it whole."""
+	frame does not hold it whole. A run that is an arm's member has one
+	element, where its arm is the one chosen (26.1896)."""
 	placement = view.image.placements[run]
+	limit, count = view.limit - view.at, None
+	variant = next((index for index, (_, arms) in view.image.arms.items()
+	                if any(chosen == run for _, chosen, _ in arms)), None)
+	if variant is not None:
+		if chosen_arm(view, variant) != run:
+			return 0
+		count = 1
 	bits = (view.image.structs[placement.type_struct].size_min_bits
 	        if placement.type_struct != NONE else placement.element_bits)
 	if bits in (0, NONE) or bits % BITS_PER_BYTE:
 		raise Refused(f"placement {run}'s elements have no one size")
 	width = bits // BITS_PER_BYTE
 	first = offset_bits(view, run) // BITS_PER_BYTE
-	if not 0 <= at < min(_count(view, run),
-	                     max(0, view.limit - view.at - first) // width):
+	if variant is not None \
+			and view.image.placements[variant].size_code != NONE:
+		limit = min(limit, first + size_bits(view, variant) // BITS_PER_BYTE)
+	if count is None:
+		count = _count(view, run)
+	if not 0 <= at < min(count, max(0, limit - first) // width):
 		return 0
 	start = first + at * width
 	if field != NONE:

@@ -835,6 +835,8 @@ def _valued(expr: ast.Expr, env: Env, *, fields: bool) -> ast.Expr:
 	field path whose base is a struct rather than a const, and rewriting
 	inside one would turn a member name into a number.
 	"""
+	if isinstance(expr, ast.OnlyOne):		# `opt.len`, as it is written
+		return expr
 	if isinstance(expr, ast.IntLiteral):
 		return ast.IntLiteral(expr.span, expr.value, str(expr.value))
 	if isinstance(expr, ast.CharLiteral):

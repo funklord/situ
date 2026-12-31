@@ -12,9 +12,11 @@ of every file: regenerate when you take one.
 
 ## Since 1.23
 
-- **The Wireshark dissector reads an `indexed` region**: each element where the
-  offset table says. It read them out of the table itself, and placed what
-  follows wrong. (26.1915)
+- A size, a count, a placement or an argument reads a member of an earlier
+  variant's arm: `u8 body[opt.len]` behind `variant opt switch (flags & 1) {
+  case 1: u16 len; ... }`. It is 0 where that arm is not the one chosen. An
+  image that has one needs a walker of this build; nothing else moves.
+  (26.1896)
 - A size, a count, a placement or an argument reads one element of a run by its
   index: `u8 a[lens[k]]`, `u8 b[n] at table[k].offset`. It is 0 where there is
   no element `k`. An image that has one needs a walker of this build; no other
@@ -30,6 +32,9 @@ of every file: regenerate when you take one.
 
 ### The dissector
 
+- **An `indexed` region is read**: each element where the
+  offset table says. It read them out of the table itself, and placed what
+  follows wrong. (26.1915)
 - **A rule that asks a number as a truth is shown only where it holds**: `when
   s.flags & 1 && s.n == 2` was shown wherever `n` was 2, and `any(..) && ..`
   alike. A run `while (more)` over a plain number ends. (26.1909)

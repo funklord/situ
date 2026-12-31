@@ -2762,6 +2762,35 @@ struct picked_table {
 	u8          by_place[pick_lens[1]] at rows[pick].row_at;
 }
 
+// What a flag brings, read behind it (26.1896): a number, and a field of a
+// struct, each of an arm that may not be there, in a size and a place.
+struct nothing_there {
+}
+
+struct flagged_head {
+	u8   head_kind;
+	u16  head_len;
+	u3   head_pad;
+	u5   head_words;
+}
+
+struct flagged_lengths {
+	u8  told;
+	u8  room;
+	variant opt switch (told & 1) {
+		case 1:  u16            opt_len;
+		default: nothing_there  opt_none;
+	}
+	variant ext [room] switch (told) {
+		case 3:  flagged_head  ext_head;
+		default: opaque;
+	}
+	u8  by_flag[opt.opt_len];
+	u8  by_arm[ext.ext_head.head_words * 4 + opt.opt_len % 2];
+	u8  after_flagged;
+	u8  by_head[2] at ext.ext_head.head_len;
+}
+
 // A run of bytes holding a struct (26.898): records a byte length frames, and
 // records with a trailer after them. A count counts elements and `[remaining]`
 // is the frame's, so nothing else says "these records take N bytes".

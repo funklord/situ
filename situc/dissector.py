@@ -5414,7 +5414,7 @@ def _located_body(resolved: ResolvedSchema, struct: ResolvedStruct,
 		where = _over_fields(struct, placement.located or "", "0",
 		                     tree = placement.located_ast)
 		if where is None or not _ROOTED:
-			return [f"\t-- {placement.path}: placed at `{placement.located}`,"
+			return [f"\t-- {placement.path}: placed at `{placement.located_shown}`,"
 			        " which this dissector cannot read"]
 		return _in_message(resolved, struct, placement, field, name, where)
 
@@ -5432,7 +5432,7 @@ def _located_body(resolved: ResolvedSchema, struct: ResolvedStruct,
 		where = _over_fields(struct, placement.located or "", "0",
 		                     tree = placement.located_ast)
 		if where is None:
-			return [f"\t-- {placement.path}: placed by `{placement.located}`,"
+			return [f"\t-- {placement.path}: placed by `{placement.located_shown}`,"
 			        f" {why}"]
 		if not placement.located_from_self and _ROOTED:
 			return _in_message(resolved, struct, placement, field, name,
@@ -5517,7 +5517,7 @@ def _located_lines(resolved: ResolvedSchema, struct: ResolvedStruct,
 	length = _length(resolved, struct, placement, "0", f"{local}_at")
 	extent = f"{local}_n" if length is not None else None
 
-	lines = [f"\t-- {placement.path}: placed at `{placement.located}`",
+	lines = [f"\t-- {placement.path}: placed at `{placement.located_shown}`",
 	         f"\tlocal {local}_at = {where}"]
 	if extent is None:
 		lines.append(f"\tlocal {local}_n = tvb:len() - {local}_at")
@@ -7157,10 +7157,20 @@ def _element_read(struct: ResolvedStruct, source: str, index: str,
 	        if run.offset_bits is not None else
 	        f"{_measured[run.name]}_from"
 	        if base == "0" and run.name in _measured else None)
-	count = (str(run.array_count) if run.array_count is not None else
-	         _over_fields(struct, run.size_expr or run.sized_by or "", base,
-	                      tree=run.size_ast))
-	where = _over_fields(struct, index, base, tree=tree)
+	where: str | None = "0"
+	if read.arm is not None:
+		# A run of the one arm chosen, within the variant's stated size
+		# (26.1896).
+		count = _arm_count(struct, read, base)
+		if run.size_expr is not None and count is not None:
+			room  = _over_fields(struct, run.size_expr, base, tree=run.size_ast)
+			count = None if room is None else (
+				f"({room} >= {read.stride} and {count} or 0)")
+	else:
+		count = (str(run.array_count) if run.array_count is not None else
+		         _over_fields(struct, run.size_expr or run.sized_by or "",
+		                      base, tree=run.size_ast))
+		where = _over_fields(struct, index, base, tree=tree)
 	if at is None or count is None or where is None \
 			or read.width > 4 and (read.signed or not read.whole):
 		raise UnknownName(source)
@@ -7180,6 +7190,19 @@ def _element_read(struct: ResolvedStruct, source: str, index: str,
 		value = f"({value} % {1 << read.bits})"
 	return (f"situ_signed({value}, {1 << read.bits})" if read.signed
 	        else value)
+
+
+def _arm_count(struct: ResolvedStruct, read: "elements.ElementRead",
+		base: str) -> str | None:
+	"""1 where the variant chose the arm `read` is of, and 0 elsewhere."""
+	assert read.arm is not None
+	disc = _switched(struct, read.run, base)
+	if disc is None:
+		return None
+	tests = ([f"{disc} == {read.arm.value}"] if read.arm.value is not None else
+	         [f"{disc} ~= {arm.value}" for arm in read.run.arm_cases
+	          if arm.value is not None])
+	return f"({' and '.join(tests) or 'true'}) and 1 or 0"
 
 
 def _extent_functions(resolved: ResolvedSchema) -> list[str]:
