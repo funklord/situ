@@ -54,6 +54,8 @@ of every file: regenerate when you take one.
   `RewriteRequired`, or `InPlaceSlack` where the codec is systematic or seekable
   and its extent fixed. Such a `require` may now be refused; a `.situ.map` moves,
   and no generated code. (26.1960)
+- **`import-ksy` compares bytes with a list or a string**, `magic == [0x54,
+  0x52]`, `kind == 'MM'`: UEFI signature lists and old cpio. (26.1968)
 - **`import-ksy` reads a trailer**, `pos: _io.size - 128`, as the last member
   of its struct: ID3v1, TGA, Fallout 2's DAT and TSM. (26.1967)
 - **A `switch` computes with a comparison**, `switch ((a > 1) * 2 + (b > 1))`,

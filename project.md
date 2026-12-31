@@ -10915,6 +10915,19 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1968 `import-ksy` compares bytes with bytes written out
+
+Status:  settled 2026-12-31
+
+`signature_type == [0x26, 0x16, ...]` and `kind == 'MM'` were "`[` in an expression" and "a string in
+an expression". Each byte is compared, `((m[0] == 38) * (m[1] == 22)) != 0`, in what may read an
+element: a `let`, a size, a count, an argument and a condition. A length a field says is compared
+with the rest; a fixed one that differs is no comparison, as in Kaitai, where such bytes are never
+equal. UEFI's signature lists, TGA and the old binary cpio come through whole, the last read against
+an archive GNU cpio wrote. Not kept yet: a `valid` that lists several strings, and one reading a
+member of the member it checks, as Nix's archives have at every key; both accept what Kaitai refuses,
+and are said.
+
 ### 26.1967 `import-ksy` puts a trailer at the end of its struct
 
 Status:  settled 2026-12-31

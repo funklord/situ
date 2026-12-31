@@ -605,6 +605,33 @@ def _without_elements(text: str) -> tuple[str, list[str]]:
 	return re.sub(rf"\b{ELEMENT_TOKEN}[0-9]+", "0", out), read
 
 
+def _literal_bytes(tokens: list[tuple[str, str]], at: int
+                   ) -> tuple[bytes | str | None, int]:
+	"""The bytes written at `at`, `[1, 0x2f]` or a string, and what follows."""
+	if at < len(tokens) and tokens[at][0] == "string":
+		said = tokens[at][1]
+		held = said[1:-1]
+		if said[0] == '"' and "\\" in held:
+			return None, at		# an escape Kaitai reads and this does not
+		return held or None, at + 1
+	out: list[int] = []
+	if at >= len(tokens) or tokens[at][1] != "[":
+		return None, at
+	at += 1
+	while at + 1 < len(tokens) and tokens[at][0] == "number":
+		value = _plain(tokens[at][1].replace("0o", "0").replace("0O", "0"))
+		if not isinstance(value, int) or value > 255:
+			return None, at
+		out.append(value)
+		at += 1
+		if tokens[at][1] == "]":
+			return bytes(out), at + 1
+		if tokens[at][1] != ",":
+			return None, at
+		at += 1
+	return None, at
+
+
 #: Kaitai's built-in methods and properties, which read like members.
 _METHODS = frozenset({
 	"length", "size", "to_i", "to_s", "reverse", "first", "last", "min",
@@ -726,6 +753,8 @@ class _Expr:
 				self.truths.add(out)
 				return f"({out})"
 			return f"!({_unwrapped(held)})"
+		if level == _NOT_LEVEL and (same := self._same_bytes()) is not None:
+			return same
 		left = self._binary(level + 1)
 		while self._peek() in _LEVELS[level]:
 			op = _LEVELS[level][self._take()[1]]
@@ -783,6 +812,55 @@ class _Expr:
 			return (f"((({held}) != 0) * ({_unwrapped(yes)})"
 			        f" + (({held}) == 0) * ({_unwrapped(no)}))")
 		return left
+
+	def _same_bytes(self) -> str | None:
+		"""`magic == [0x54, 0x52]` and `kind == 'MM'`, bytes against as many
+		written out, as each byte compared (26.1968); None of anything
+		else, which is read or refused as ever."""
+		at = self.at
+		path: list[str] = []
+		while at < len(self.tokens) and self.tokens[at][0] == "name":
+			path.append(self.tokens[at][1])
+			at += 1
+			if at < len(self.tokens) and self.tokens[at][1] == ".":
+				at += 1
+			else:
+				break
+		op = self.tokens[at][1] if at < len(self.tokens) else ""
+		if op not in ("==", "!=") or not self.scope.elements or self.until:
+			return None
+		found, at = _literal_bytes(self.tokens, at + 1)
+		if found is None:
+			return None
+		held = self.scope.bytes_of(path)
+		if held is None:
+			return None
+		text, size, encoding = held
+		if isinstance(found, str):
+			if re.fullmatch(r"UTF-?(16|32)|UCS-?[24]", encoding or "",
+			                re.IGNORECASE):
+				return None		# which way round is not said
+			try:
+				found = found.encode(encoding or "ascii")
+			except (LookupError, UnicodeError):
+				return None
+		elif encoding is not None:
+			return None
+		self.at = at
+		if isinstance(size, int) and len(found) != size:
+			return "0" if op == "==" else "1"
+		each = [f"({text}[{index}] == {value})"
+		        for index, value in enumerate(found)]
+		if isinstance(size, str):
+			each.insert(0, f"({size} == {len(found)})")
+		# One is a truth as it stands; the product of several is a number.
+		out = _unwrapped(each[0]) if len(each) == 1 else " * ".join(each)
+		if op == "!=":
+			out = f"({out}) == 0"
+		elif len(each) > 1:
+			out = f"({out}) != 0"
+		self.truths.add(out)
+		return f"({out})"
 
 	def _number_wanted(self) -> bool:
 		"""Take a `.to_i`, or a cast to 64 bits: of a number, a flag or a
@@ -1140,6 +1218,47 @@ class _Scope:
 		of, None of numbers."""
 		return self.importer.state.runs if self.elements else {}
 
+	def bytes_of(self, path: list[str]
+	             ) -> tuple[str, int | str, str | None] | None:
+		"""A member of bytes, by its situ path, how many, as situ text where
+		a field says, and the encoding of text; None of anything else."""
+		if not path or any(one.startswith("_") for one in path):
+			return None
+		kind: _Type | None = self.kind
+		parts: list[str] = []
+		for index, raw in enumerate(path):
+			if kind is None:
+				return None
+			attr = next((one for one in (kind.spec.get("seq") or [])
+			             if isinstance(one, dict) and one.get("id") == raw),
+			            (kind.spec.get("instances") or {}).get(raw)
+			            if len(path) == 1 else None)
+			if not isinstance(attr, dict) or "io" in attr or {
+					"if", "repeat", "process", "-situ-outlined"} & set(attr):
+				return None
+			try:
+				parts.append(self.head(raw) if index == 0
+				             else self.importer.spell(kind, raw))
+				if index + 1 < len(path):
+					kind = (self.type_of(raw) if index == 0
+					        else self.field_of(kind, raw)[0])
+					continue
+			except _Loss:
+				return None
+			size = attr.get("size")
+			if isinstance(size, str) and len(path) == 1 \
+					and "pos" not in attr:
+				size = self.importer.state.counts.get(raw)
+			if size is None or type(size) is int and size < 1 \
+					or attr.get("type") not in (None, "str") \
+					or attr.get("type") == "str" and {
+						"terminator", "pad-right"} & set(attr):
+				return None
+			return ".".join(parts), size, (
+				str(attr.get("encoding") or kind.encoding or "ascii")
+				if attr.get("type") == "str" else None)
+		return None
+
 	def named_index(self) -> bool:
 		"""Whether this struct has a member called `index`, which the name
 		then means."""
@@ -1363,6 +1482,8 @@ class _State:
 	scalars: list[str] = field(default_factory=list)
 	types: dict[str, _Type] = field(default_factory=dict)
 	widths: dict[str, int] = field(default_factory=dict)
+	#: How many bytes each member of them takes where a field says.
+	counts: dict[str, str] = field(default_factory=dict)
 	#: Counted runs, and the struct each is of, None of numbers.
 	runs: dict[str, _Type | None] = field(default_factory=dict)
 	dropped: set[str] = field(default_factory=set)
@@ -3253,6 +3374,10 @@ class _Importer:
 					state.runs[raw] = self.resolve_type(kind_text, kind)
 		if "repeat" in attr:
 			return
+		counted = re.fullmatch(rf"u8 {re.escape(name)}\[([^\[\]]+)\]( \[.*\])?;",
+		                       body[0])
+		if counted and "remaining" not in counted[1]:
+			state.counts[raw] = f"({counted[1]})"
 		if match or _BITS.match(str(kind_text)) or ksy_text.MARK in attr:
 			state.scalars.append(name)
 			if attr.get(ksy_text.MARK) == "i64":

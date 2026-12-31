@@ -838,3 +838,49 @@ def test_a_trailer_that_is_not_the_end_alone_is_said(spec: str) -> None:
 	schema, lossy = translate(HEAD + spec + TRAILER, "one.ksy")
 	assert " foot;" not in schema, schema
 	assert any("foot" in one for one in lossy), lossy
+
+
+@pytest.mark.parametrize("said, message, values", [
+	# As many bytes, of bytes and of text, and not.
+	("  - {id: m, size: 2}\n  - {id: t, type: str, size: 2}\ninstances:\n"
+	 "  one: {value: 'm == [0x54, 82]'}\n  two: {value: 't == \"RT\"'}\n"
+	 "  three: {value: 'm != [0x54, 82] or t == \"RS\"'}\n",
+	 "54525254", {"view.one": 1, "view.two": 1, "view.three": 0}),
+	# Another length is another value, whatever the bytes.
+	("  - {id: m, size: 2}\ninstances:\n  one: {value: 'm == [1, 2, 3]'}\n"
+	 "  two: {value: 'm != [1]'}\n", "0102", {"view.one": 0, "view.two": 1}),
+	# A length a field says is compared with the rest.
+	("  - {id: n, type: u1}\n  - {id: m, size: n}\n"
+	 "  - {id: z, type: u1, if: 'm == [1, 2]'}\n  - {id: y, type: u1}\n"
+	 "instances: {one: {value: 'm == [1, 2]'}}\n",
+	 "0301020305", {"view.one": 0, "view.y": 5}),
+	("  - {id: n, type: u1}\n  - {id: m, size: n}\n"
+	 "  - {id: z, type: u1, if: 'm == [1, 2]'}\n  - {id: y, type: u1}\n"
+	 "instances: {one: {value: 'm == [1, 2]'}}\n",
+	 "0201020405", {"view.one": 1, "view.y": 5}),
+	# Through a struct held.
+	("  - {id: h, type: held}\ninstances: {one: {value: 'h.m == [7, 8]'}}\n"
+	 "types: {held: {seq: [{id: k, type: u1}, {id: m, size: 2}]}}\n",
+	 "010708", {"view.one": 1}),
+])
+def test_bytes_compared_with_bytes_written_out(
+		said: str, message: str, values: dict[str, object],
+		tmp_path: Path) -> None:
+	"""`magic == [0x54, 0x52]` was left out, "`[` in an expression", and
+	`== 'MM'` with it (26.1968)."""
+	schema, lossy = translate(HEAD + said, "one.ksy")
+	assert not any("in an expression" in one for one in lossy), lossy
+	(tmp_path / "one.situ").write_text(schema, encoding="utf-8")
+	built = _run(sys.executable, "-m", "situc", "build", "--target",
+	             "python", "--single-file", "--out", str(tmp_path),
+	             str(tmp_path / "one.situ"))
+	assert built.returncode == 0, schema + built.stderr
+	probe = tmp_path / "probe.py"
+	probe.write_text(
+		f"import one\nraw = bytearray.fromhex('{message}')\n"
+		"try: view = one.top.at(one.Message(raw), 0, len(raw))\n"
+		"except TypeError: view = one.top.at(one.Message(raw), 0)\n"
+		f"print([{', '.join(values)}])\n", encoding="ascii")
+	read = _run(sys.executable, str(probe))
+	assert read.stdout.strip() == repr(list(values.values())), \
+		schema + read.stdout + read.stderr
