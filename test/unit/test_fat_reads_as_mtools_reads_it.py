@@ -23,9 +23,13 @@ from typing import Any
 import pytest
 
 ROOT  = Path(__file__).resolve().parents[2]
-TOOLS = all(shutil.which(tool) for tool in
-            ("mformat", "mcopy", "mmd", "mdel", "minfo", "mdir", "mshowfat",
-             "faketime"))
+#: libfaketime itself. The `faketime` command names its shared memory by its
+#: process id and may leave it there, so that one given an id used before
+#: exits 1: five in 1500 where 170 were left (2026-12-31).
+CLOCK = next((str(one) for one in
+              Path("/usr/lib").glob("*/faketime/libfaketime.so.1")), None)
+TOOLS = CLOCK is not None and all(shutil.which(tool) for tool in
+            ("mformat", "mcopy", "mmd", "mdel", "minfo", "mdir", "mshowfat"))
 NOW   = "2026-12-25 10:31:17"
 
 #: The files each volume holds: name, content, modification time.
@@ -97,10 +101,12 @@ def _made(name: str, where: Path) -> Path:
 	image = where / f"{name}.img"
 	with image.open("wb") as out:
 		out.truncate(size)
+	held = {**_environment(), "LD_PRELOAD": str(CLOCK), "FAKETIME": NOW,
+	        "FAKETIME_DISABLE_SHM": "1"}
 	for command in commands:
-		subprocess.run(["faketime", "-f", NOW, command[0], "-i", str(image),
-		                *command[1:]], cwd=where, check=True,
-		               capture_output=True, env=_environment(), timeout=60)
+		subprocess.run([command[0], "-i", str(image), *command[1:]],
+		               cwd=where, check=True, capture_output=True, env=held,
+		               timeout=60)
 	return image
 
 
