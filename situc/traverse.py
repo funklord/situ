@@ -5545,6 +5545,38 @@ def tlv_admitted_tags(placement: Placement) -> tuple[int, ...] | None:
 	return tuple(sorted({known.tag for known in grammar.known}))
 
 
+def tlv_wide_parts(grammar: "TlvGrammar", varint: "ast.VarintDecl | None",
+		tag_bits: int | None) -> frozenset[str]:
+	"""The parts of a `tlv` tag that can exceed the 32 bits a reader holds
+	one in, and are held to the largest of them (26.1955).
+
+	Cut to 32 bits, protobuf's field 4294967297 was field 1 to C and C++ and
+	no known field to the rest: a value read from an item that is not its.
+	`varint` is the tag's declaration, `tag_bits` a scalar tag's width.
+	"""
+	most = (1 << (varint.max_bits if varint is not None
+	              else tag_bits or 32)) - 1
+
+	def reach(expr: ast.Expr) -> int:
+		"""The largest value `expr` takes over a tag of at most `most`."""
+		if isinstance(expr, ast.IntLiteral):
+			return expr.value
+		if isinstance(expr, ast.Binary):
+			left, right = reach(expr.left), reach(expr.right)
+			if expr.op == "&":
+				return min(left, right)
+			if expr.op == ">>" and isinstance(expr.right, ast.IntLiteral):
+				return left >> right
+			if expr.op in ("/", "%") and isinstance(expr.right, ast.IntLiteral) \
+					and right > 0:
+				return left // right if expr.op == "/" else right - 1
+		return most
+
+	return frozenset(part.name for part in grammar.tag_decode
+	                 if part.value is not None
+	                 and most > 0xFFFFFFFF and reach(part.value) > 0xFFFFFFFF)
+
+
 def tlv_single_tags(placement: Placement) -> tuple[int, ...]:
 	"""The tags a `tlv` region admits once at most; empty where it limits
 	none.

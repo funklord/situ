@@ -10904,6 +10904,30 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1955 A tlv tag's part past 32 bits is no smaller number
+
+Status:  settled 2026-12-31
+
+An item holds each part of its tag in 32 bits, and protobuf's tag is a varint of up to 64. C and
+C++ cut the part: field 4294967297 was field 1 to them, found by its name and handed out as its
+value, where Rust and Python matched the whole number and knew no such field. Cut the same way were
+a part a four- or eight-byte `tag_extend` read on with its bias, which C++ also shifted past 32
+bits.
+
+A part past them is 4294967295 now, in all four and both walkers, which is what a carried value
+has been since 0066: a number no schema names, and not one that belongs to another item. Refusing
+the item was the other choice, and what protobuf's own readers do of a tag over 32 bits; it would
+have made a region's `unknown = skip` refuse. A tag that cannot hold such a part -- every one but
+a wide varint or a `u64` -- reads as it did, and its generated code is unchanged.
+
+**The walkers follow a carried identity.** CoAP's option number is the sum of the deltas so far, no
+program over one tag, and both walkers declined any region that asked something of it: the image
+has the program now, reading the item before's as one slot past the parts. An older walker has no
+such slot and declines, as before. Found where CoAP's schema was given `form = number`, something to
+hold its options to.
+
+Held in `test_a_tlv_region_is_validated.py`, in the four and both walkers.
+
 ### 26.1953 The `.proto` importer reads whole files
 
 Status:  settled 2026-12-31

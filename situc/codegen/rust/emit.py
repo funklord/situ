@@ -154,6 +154,7 @@ from situc.traverse import (arm_remaining_strides, chain_link, invalidating_memb
 	remaining_stride,
 	tlv_admitted_tags,
 	tlv_single_tags,
+	tlv_wide_parts,
 	tlv_typed_tags,
 	TypedTag,
 	spelling_check,
@@ -1913,8 +1914,12 @@ class Emitter:
 		if not grammar.extend:
 			return []
 		extended = {part for part, _ in grammar.extend}
+		wide_parts = tlv_wide_parts(grammar, self._tlv_tag_varint(placement),
+		                            placement.tlv_tag_bits)
 		lines = [f"\t\tlet {'mut ' if part.name in extended else ''}"
-		         f"part_{part.name} = ({part.source}) as u32;"
+		         f"part_{part.name} = ({part.source})"
+		         f"{'.min(0xFFFF_FFFF)' if part.name in wide_parts else ''}"
+		         f" as u32;"
 		         for part in grammar.tag_decode]
 		lines.append("\t\tlet mut ext = 0usize;")
 		reader = _reader(placement.endian)
@@ -1927,7 +1932,9 @@ class Emitter:
 					"\t\t\t\treturn Err(Error::Bounds);",
 					"\t\t\t}",
 					f"\t\t\tpart_{part} = situ_rt::{reader}(self.bytes,"
-					f" at + used + ext, {wide}) as u32 + {bias};",
+					f" at + used + ext, {wide})"
+					f"{f'.min(0x{0xFFFFFFFF - bias:X})' if wide >= 4 else ''}"
+					f" as u32 + {bias};",
 					f"\t\t\text += {wide};",
 				]
 			if cases:
@@ -1938,7 +1945,11 @@ class Emitter:
 			grammar: TlvGrammar, item: str, name: str) -> list[str]:
 		"""Read the item at `at`: its tag, its parts, and where its value ends."""
 		tag_varint = self._tlv_tag_varint(placement)
+		# A part past the 32 bits an item has for it is the largest of them,
+		# which is no field `known` names (26.1955).
+		wide    = tlv_wide_parts(grammar, tag_varint, placement.tlv_tag_bits)
 		decoded = [f"\t\t\t{_ident(part.name)}: {_part_value(grammar, part)}"
+		           f"{'' if grammar.extend or part.name not in wide else '.min(0xFFFF_FFFF)'}"
 		           f"{'' if grammar.extend else ' as u32'},"
 		           for part in grammar.tag_decode]
 		carried = "".join(f", {_composed(part.name)}_in: u32"

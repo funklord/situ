@@ -153,6 +153,28 @@ struct numbered_lenient {
 		duplicate_tags = allowed,
 	);
 }
+varint_type tag64 { encoding = leb128; max_bits = 64; }
+struct wide {
+	tlv items (
+		tag_type     = tag64,
+		tag_decode   = { field = tag >> 3, wire = tag & 0x7 },
+		tag_identity = field,
+		value_size   = switch (wire) { default: 1 },
+		known        = { 1 : { name = port, type = u8 } },
+	);
+}
+struct extended {
+	tlv items (
+		tag_type     = u8,
+		tag_decode   = { delta = tag >> 4, length = tag & 0x0F },
+		tag_extend   = {
+			delta = switch (delta) { case 14: u32 + 269, case 15: u64 + 7 },
+		},
+		tag_identity = delta,
+		value_size   = switch (length) { default: length },
+		known        = { 6 : { name = port, type = u8 } },
+	);
+}
 """
 
 #: struct, label, verdict, bytes.
@@ -169,6 +191,15 @@ KNOWN_CASES = [
 	("numbered", "number 3 alone", 0, bytes([0, 0x31, 9])),
 	("numbered_lenient", "numbers 1 and 3 under `skip`", 0,
 	 bytes([0, 0x11, 9, 0x21, 9])),
+	# Field 2**32 + 1 is not field 1, nor a delta of 2**32 + 6 one of 6
+	# (26.1955): C and C++ cut both to 32 bits.
+	("wide", "field 1", 0, bytes.fromhex("0809")),
+	("wide", "field 2**32 + 1", 2, bytes.fromhex("8880808080 0109")),
+	("extended", "a delta of 6", 0, bytes.fromhex("6109")),
+	("extended", "2**32 + 6, over four bytes", 2,
+	 bytes.fromhex("e1 fffffef9 09")),
+	("extended", "2**32 + 6, over eight", 2,
+	 bytes.fromhex("f1 00000000ffffffff 09")),
 ]
 
 
@@ -196,14 +227,13 @@ def test_the_walkers_hold_a_region_to_its_known_tags(
 	an identity program and a row per known tag -- so each region gets the
 	four backends' verdict.
 
-	Except `numbered`, whose identity is a RUNNING part, `previous +
-	delta`: a program over one item's tag cannot compute it, the image has
-	none, and the walkers still decline that region rather than guess.
-	`numbered_lenient` keys on the same part and asks nothing of it."""
+	`numbered`'s identity is a RUNNING part, `previous + delta`: the walk
+	carries it from item to item, and its program reads the one before as a
+	slot past the parts (26.1955)."""
 	blob = packed_text(KNOWN)
 	for struct, label, verdict, packet in KNOWN_CASES:
 		shape    = shape_named_text(KNOWN, struct)
-		expected = "cannot-say" if struct == "numbered" else str(verdict)
+		expected = str(verdict)
 		assert python_verdict(blob, packet, shape) == expected, label
 		assert c_verdict(tmp_path, blob, packet, shape) == expected, label
 

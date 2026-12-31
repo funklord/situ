@@ -164,6 +164,7 @@ from situc.traverse import (arm_remaining_strides, chain_link,
 	remaining_stride,
 	tlv_admitted_tags,
 	tlv_single_tags,
+	tlv_wide_parts,
 	tlv_typed_tags,
 	TypedTag,
 	spelling_check,
@@ -8664,6 +8665,16 @@ class Emitter:
 			"\t};",
 		]
 
+	def _tlv_held(self, placement: Placement, part: TagPart) -> str:
+		"""A part as the 32 bits an item has for it: C's, and its reason."""
+		grammar = placement.tlv_grammar
+		assert grammar is not None
+		cast = f"static_cast<std::uint32_t>({part.source})"
+		if part.name in tlv_wide_parts(grammar, self._tlv_tag_varint(placement),
+		                               placement.tlv_tag_bits):
+			return f"({part.source}) > 0xFFFFFFFFu ? 0xFFFFFFFFu : {cast}"
+		return cast
+
 	def _tlv_carried(self, struct: ResolvedStruct, grammar: TlvGrammar,
 			part: TagPart) -> str:
 		"""One carried value, over `previous` and this item's own parts.
@@ -8690,7 +8701,7 @@ class Emitter:
 		stored   = [f"\t\tout.{each.ljust(width)} = {value};" for each, value in
 		            (("view", "this->raw()"), ("at", "at"), ("tag", "tag"))]
 		stored  += [f"\t\tout.{c_name(part.name).ljust(width)}"
-		            f" = static_cast<std::uint32_t>({part.source});"
+		            f" = {self._tlv_held(placement, part)};"
 		            for part in grammar.tag_decode]
 		# Parts extended from the bytes after the tag, before the carried
 		# values that sum them (C's `_tlv_extensions`, 26.1262).
@@ -8699,7 +8710,8 @@ class Emitter:
 			field = f"out.{c_name(part)}"
 			for index, (label, wide, bias) in enumerate(cases):
 				read = " | ".join(
-					f"(static_cast<std::uint32_t>(situ_base(raw_)[at + used"
+					f"(static_cast<std::uint{64 if wide >= 4 else 32}_t>("
+					f"situ_base(raw_)[at + used"
 					f" + {i}u]) << {8 * i if little else 8 * (wide - 1 - i)}u)"
 					for i in range(wide))
 				stored += [
@@ -8707,7 +8719,12 @@ class Emitter:
 					f"\t\t\tif (situ_remaining_u32(raw_.limit, at + used) < {wide}u) {{",
 					"\t\t\t\treturn ::situ::rt::err::bounds;",
 					"\t\t\t}",
-					f"\t\t\t{field} = ({read}) + {bias}u;",
+					# The largest an item has room for, past it (26.1955).
+					*([f"\t\t\tconst std::uint64_t more = {read};",
+					   f"\t\t\t{field} = more > {0xFFFFFFFF - bias}u ? 0xFFFFFFFFu",
+					   f"\t\t\t\t: static_cast<std::uint32_t>(more) + {bias}u;"]
+					  if wide >= 4 else
+					  [f"\t\t\t{field} = ({read}) + {bias}u;"]),
 					f"\t\t\tused = used + {wide}u;",
 				]
 			if cases:

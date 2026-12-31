@@ -2938,6 +2938,7 @@ def _tlv_walk(view: View, index: int, policed: bool = False,
 	policies = view.image.tlv_policies.get(index) if policed else None
 	seen: set[int] = set()
 	last = 0
+	carried = 0
 
 	while at < view.limit:
 		try:
@@ -2984,9 +2985,10 @@ def _tlv_walk(view: View, index: int, policed: bool = False,
 					continue
 				if view.limit - (at + used) < wide:
 					return count, "bounds"
-				parts[slot] = int.from_bytes(
+				# The 32 bits an item has for a part (26.1955).
+				parts[slot] = min(0xFFFFFFFF, int.from_bytes(
 					bytes(view.buffer[at + used:at + used + wide]),
-					"big" if tag_big else "little") + bias
+					"big" if tag_big else "little") + bias)
 				used += wide
 				extended.add(slot)
 		at += used
@@ -3100,7 +3102,10 @@ def _tlv_walk(view: View, index: int, policed: bool = False,
 				sum_of     = lambda i: _sum(view, i),
 				remaining  = max(0, view.limit - at),
 				tag        = tag,
-			parts      = parts) & 0xFFFFFFFFFFFFFFFF
+				# One slot past the parts: the identity of the item before,
+				# which a carried one is counted from (26.1955).
+				parts      = [*(parts or []), carried]) & 0xFFFFFFFFFFFFFFFF
+			carried = identity
 			flags, form, width, element = known.get(identity,
 			                                        (0, 0, 0, NONE))
 			if bits & 2 and not flags & 1:

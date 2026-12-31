@@ -33,6 +33,11 @@ of every file: regenerate when you take one.
   `inner`; a message field's `known` entry has `type = outer_inner`, was `u8`; a
   repeated one `type = T[]`. A file that does not read is refused. (26.1953)
 
+- **C and C++ no longer take a tlv tag's part past 32 bits for its low 32**:
+  protobuf's field 4294967297 was field 1, found by name; it is 4294967295 now,
+  as in Rust and Python, which matched the whole number and hold that now.
+  (26.1955)
+
 ## Since 1.23
 
 - **Children behind each other in a sized arm are no nesting**: with `struct

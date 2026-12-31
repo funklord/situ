@@ -159,6 +159,7 @@ from situc.traverse import (a_struct_behind_the_gate, a_variant_chosen_inside,
 	remaining_stride,
 	tlv_admitted_tags,
 	tlv_single_tags,
+	tlv_wide_parts,
 	tlv_typed_tags,
 	TypedTag,
 	spelling_check,
@@ -4170,6 +4171,17 @@ class Emitter:
 			"",
 		]
 
+	def _tlv_held(self, placement: Placement, part: TagPart) -> str:
+		"""A part as the 32 bits an item has for it: the largest of them for
+		one past them, which is no field `known` names (26.1955)."""
+		grammar = placement.tlv_grammar
+		assert grammar is not None
+		if part.name in tlv_wide_parts(grammar, self._tlv_tag_varint(placement),
+		                               placement.tlv_tag_bits):
+			return (f"({part.source}) > UINT32_MAX ? UINT32_MAX"
+			        f" : (uint32_t)({part.source})")
+		return f"(uint32_t)({part.source})"
+
 	def _tlv_carried(self, struct: ResolvedStruct, grammar: TlvGrammar,
 			part: TagPart) -> str:
 		"""One carried value, over `previous` and this item's own parts.
@@ -4200,7 +4212,7 @@ class Emitter:
 		stored   = [f"\tout->{name.ljust(width)} = {value};" for name, value in
 		            (("view", "view"), ("at", "at"), ("tag", "tag"))]
 		stored  += [f"\tout->{c_name(part.name).ljust(width)}"
-		            f" = (uint32_t)({part.source});"
+		            f" = {self._tlv_held(placement, part)};"
 		            for part in grammar.tag_decode]
 		# The carried values, after the parts, because each reads them. The
 		# parts are locals rather than `out->` reads here only in the sense
@@ -4308,7 +4320,10 @@ class Emitter:
 					f"\t\tif (situ_remaining_u32(view.limit, at + used) < {wide}u) {{",
 					"\t\t\treturn SITU_ERR_BOUNDS;",
 					"\t\t}",
-					f"\t\t{field} = (uint32_t){read} + {bias}u;",
+					*([f"\t\t{field} = {read} > {0xFFFFFFFF - bias}u",
+					   f"\t\t\t? UINT32_MAX : (uint32_t){read} + {bias}u;"]
+					  if wide >= 4 else
+					  [f"\t\t{field} = (uint32_t){read} + {bias}u;"]),
 					f"\t\tused = used + {wide}u;",
 				]
 			if cases:

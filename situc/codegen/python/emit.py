@@ -157,6 +157,7 @@ from situc.traverse import (arm_remaining_strides, chain_link,
 	remaining_stride,
 	tlv_admitted_tags,
 	tlv_single_tags,
+	tlv_wide_parts,
 	tlv_typed_tags,
 	TypedTag,
 	spelling_check,
@@ -2740,6 +2741,10 @@ class Emitter:
 					' {at} runs past the region")',
 					f"\t\t\tpart_{part} = int.from_bytes(data[at + used:at + used"
 					f" + {wide}], {order}) + {bias}",
+					# The largest an item has room for, as in the other
+					# three (26.1955).
+					*([f"\t\t\tpart_{part} = min(part_{part}, 0xFFFFFFFF)"]
+					  if wide >= 4 else []),
 					f"\t\t\tused = used + {wide}",
 				]
 		return lines
@@ -2754,9 +2759,16 @@ class Emitter:
 		# `n / 13` in it came out 0.846 and the dispatch compared it
 		# against 0. The same translation the size expressions get, and
 		# this splice was the one path that bypassed it (26.666).
-		decoded  = [(f"\t\t\t{part.name} = part_{part.name},"
-		             if grammar.extend else
-		             f"\t\t\t{part.name} = ({_pythonic(part.source)}),")
+		#
+		# A part past the 32 bits the other three have for it is the largest
+		# of them, which is no field `known` names (26.1955).
+		wide     = tlv_wide_parts(grammar, tag_varint, placement.tlv_tag_bits)
+		held     = {part.name: (f"part_{part.name}" if grammar.extend
+		                        else f"({_pythonic(part.source)})")
+		            for part in grammar.tag_decode}
+		decoded  = [(f"\t\t\t{part.name} = min({held[part.name]}, 0xFFFFFFFF),"
+		             if part.name in wide else
+		             f"\t\t\t{part.name} = {held[part.name]},")
 		            for part in grammar.tag_decode]
 		carried  = "".join(f", {part.name}_in: int"
 		                   for part in grammar.tag_running)

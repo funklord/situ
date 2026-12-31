@@ -1373,7 +1373,7 @@ def _number_params(decl: "ast.VarintDecl | None", name: str | None,
 def _compile_over_tag(program: "Program", expr: ast.Expr,
 		consts: dict[str, int],
 		parts: dict[str, ast.Expr] | None = None,
-		slots: dict[str, int] | None = None) -> None:
+		slots: dict[str, int] | None = None, bounded: bool = False) -> None:
 	"""Compile a `tlv` selector or value size over `tag` (9.5).
 
 	`Program.compile` resolves a bare name through a path resolver, and a
@@ -1387,7 +1387,16 @@ def _compile_over_tag(program: "Program", expr: ast.Expr,
 	it was declared as, and the image needs no part slots and no new
 	opcode. `length + 13` becomes `(tag & 0x0F) + 13`, which this compiler
 	already knew how to emit.
+
+	`bounded` holds each part and slot read to 14.2b's largest leaf, as the
+	backends hold a carried value's, so that no sum of them wraps.
 	"""
+	def held() -> None:
+		"""The leaf just compiled, held to what a leaf may be."""
+		if bounded:
+			program.emit(Op.PUSH, 0x7FFFFFFF, "<q")
+			program.emit(Op.MIN)
+
 	if isinstance(expr, ast.NameRef) and expr.name == "tag":
 		program.emit(Op.TAG)
 		return
@@ -1396,21 +1405,26 @@ def _compile_over_tag(program: "Program", expr: ast.Expr,
 	if slots is not None and isinstance(expr, ast.NameRef) \
 			and expr.name in slots:
 		program.emit(Op.PART, slots[expr.name], "<B")
+		held()
 		return
 	if parts is not None and isinstance(expr, ast.NameRef) \
 			and expr.name in parts:
 		_compile_over_tag(program, parts[expr.name], consts, parts, slots)
+		held()
 		return
 	if isinstance(expr, ast.Binary):
 		op = BINARY.get(expr.op)
 		if op is None:
 			raise PackError(f"binary `{expr.op}` in a tlv selector")
-		_compile_over_tag(program, expr.left, consts, parts, slots)
-		_compile_over_tag(program, expr.right, consts, parts, slots)
+		_compile_over_tag(program, expr.left, consts, parts, slots,
+		                  bounded)
+		_compile_over_tag(program, expr.right, consts, parts, slots,
+		                  bounded)
 		program.emit(op)
 		return
 	if isinstance(expr, ast.Unary):
-		_compile_over_tag(program, expr.operand, consts, parts, slots)
+		_compile_over_tag(program, expr.operand, consts, parts, slots,
+		                  bounded)
 		found = UNARY.get(expr.op, ...)
 		if found is ...:
 			raise PackError(f"unary `{expr.op}` in a tlv selector")
@@ -2336,8 +2350,12 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 			tlv_parts_at[placement.path] = starts
 		# The identity first, for every form: the part the region names,
 		# or the raw tag. A running part -- CoAP's `number = previous +
-		# delta` -- needs the item before it and gets no program; the
-		# walkers then decline the region's policies, as before.
+		# delta` -- reads the item before's as one slot past the parts,
+		# which a walker of 1.24 or older has no part for and declines
+		# (26.1955).
+		wide_parts = traverse.tlv_wide_parts(
+			grammar, varint_decls.get(placement.tlv_tag_varint or ""),
+			placement.tlv_tag_bits)
 		identity_part = next((one for one in grammar.tag_decode
 		                      if one.name == grammar.identity), None)
 		identity_expr = (identity_part.value if identity_part is not None
@@ -2351,6 +2369,32 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 					program.emit(Op.PART, slots[grammar.identity], "<B")
 				else:
 					_compile_over_tag(program, identity_expr, consts)
+				# The 32 bits an item has for a part (26.1955). Asked of a
+				# wide tag alone, so every other image is as it was.
+				if grammar.identity in wide_parts:
+					program.emit(Op.PUSH, 0xFFFFFFFF, "<q")
+					program.emit(Op.MIN)
+				program.emit(Op.END)
+				tlv_identity_at[placement.path] = start
+				coverage.expressions += 1
+			except PackError:
+				del program.code[start:]
+		carried = next((one for one in grammar.tag_running
+		                if one.name == grammar.identity), None)
+		if carried is not None and carried.value is not None:
+			start = len(program.code)
+			try:
+				_compile_over_tag(
+					program, carried.value, consts,
+					{one.name: one.value for one in grammar.tag_decode
+					 if one.value is not None},
+					{**(slots or {}), "previous": len(slots or {})},
+					bounded = True)
+				# 32 bits and no less than zero, as every backend carries it.
+				program.emit(Op.PUSH, 0, "<q")
+				program.emit(Op.MAX)
+				program.emit(Op.PUSH, 0xFFFFFFFF, "<q")
+				program.emit(Op.MIN)
 				program.emit(Op.END)
 				tlv_identity_at[placement.path] = start
 				coverage.expressions += 1

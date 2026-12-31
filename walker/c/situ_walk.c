@@ -6058,6 +6058,7 @@ static situ_walk_err tlv_walk(const situ_walk_image *image,
 	uint32_t       known_n       = 0u;
 	uint64_t       seen          = 0u;
 	uint64_t       last          = 0u;
+	int64_t        carried       = 0;
 	if (policy != 0u) {
 		if (image->tlv_stride < TLV_IDENTITY_READS) {
 			return SITU_WALK_UNSUPPORTED;
@@ -6128,7 +6129,7 @@ static situ_walk_err tlv_walk(const situ_walk_image *image,
 		 * applied in declaration order -- at most once a part, its cases
 		 * compared with the value the tag gave -- its bytes the item's
 		 * header. Every program below then reads the parts' slots. */
-		int64_t  parts[TLV_PARTS_MAX];
+		int64_t  parts[TLV_PARTS_MAX + 1u];
 		uint32_t part_count = 0u;
 		{
 			const uint8_t *prow = table_row(image->tlv_parts,
@@ -6199,7 +6200,9 @@ static situ_walk_err tlv_walk(const situ_walk_image *image,
 						value = (value << 8)
 						        | message[at + used + byte_at];
 					}
-					parts[slot] = (int64_t)(value + bias);
+					/* The 32 bits an item has for a part (26.1955). */
+					parts[slot] = value > UINT32_MAX - (uint64_t)bias
+					        ? (int64_t)UINT32_MAX : (int64_t)(value + bias);
 					used += wide;
 					extended |= 1u << slot;
 				}
@@ -6342,15 +6345,16 @@ static situ_walk_err tlv_walk(const situ_walk_image *image,
 		}
 		if (policy != 0u) {
 			int64_t identity = 0;
-			err = part_count != 0u
-			        ? eval_parted(image, identity_code, ctx_load, &ctx,
-			                      (int64_t)(len - at), tag, parts,
-			                      part_count, &identity)
-			        : eval_tagged(image, identity_code, ctx_load, &ctx,
-			                      (int64_t)(len - at), 1, tag, &identity);
+			/* One slot past the parts: the identity of the item before,
+			 * which a carried one is counted from (26.1955). */
+			parts[part_count] = carried;
+			err = eval_parted(image, identity_code, ctx_load, &ctx,
+			                  (int64_t)(len - at), tag, parts,
+			                  part_count + 1u, &identity);
 			if (err != SITU_WALK_OK) {
 				return err;
 			}
+			carried = identity;
 			const uint64_t key    = (uint64_t)identity;
 			uint32_t       flags  = 0u;
 			uint32_t       slot   = 0u;
