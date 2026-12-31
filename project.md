@@ -10927,9 +10927,13 @@ Status:  settled 2026-12-31
 a run condition names the element's own fields", whatever the enum, and a field of a byte enum as a run
 of bytes with no value. An arm, a rule and a join read such a field as one number (26.1468), and so
 does a condition now, up to eight bytes; a longer one is refused as before, and so are bytes no enum
-names, with the enum to write. C++ read the first byte alone there, so its run never ended.
+names, with the enum to write. It is compared as a rule compares it, `==` or `!=` with a label of its
+own enum and nothing else (26.1471): it is a spelling, not a number to order or compute with. C++ read
+the first byte alone there, so its run never ended.
 
 One struct down, `switch (h.kind)` was "not readable before variant" where a `u32` enum's is read, and
+`when s.h.kind == fourcc.iend` was told to compare with a field of the enum, which it did; both are
+taken. And
 behind a length Rust, Python and both walkers agreed on the first byte while C and C++ had the word:
 the value written out by hand said which. Each reads the word now at the one place where it reads a
 nested field. A packed image needs a walker of 1.25 for it, whose expressions take a run of bytes as

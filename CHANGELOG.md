@@ -56,8 +56,8 @@ of every file: regenerate when you take one.
   and no generated code. (26.1960)
 - **A `while` names an enum's member**, `chunk cs[] while (kind !=
   chunk_type.iend)`, of an enum over bytes too: a PNG's chunks end at `IEND`.
-  A `switch` reads such a label in a nested struct, `switch (h.kind)`; an image
-  with one needs a walker of 1.25. A label past 2^63 in a rule or a condition
+  A `switch` and a `when` read such a label in a nested struct, `switch
+  (h.kind)`; an image with one needs a walker of 1.25. A label past 2^63 in a rule or a condition
   compiles in Rust. (26.1970)
 - **`import-ksy` reads a switch over strings**: PNG's chunks, OpenSSH's
   public keys, MCAP, Blender and a TrueType font's tables. (26.1969)

@@ -853,10 +853,30 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" default = pass } struct head { u8 n; sig kind; }"
 		" struct a { u8 k; u8 pad[k]; head h; } struct b { u8 k; head h; }"
 		" struct s { a rs[] while (h.kind != sig.png);"
-		" b qs[] while (h.kind < sig.png); u8 z; }",
+		" b qs[] while (sig.png != h.kind); u8 z; }",
 		"s", "00" "05" + "41" * 8 + "0141" "05" "89504e470d0a1a0a"
 		+ "0005" + "41" * 8 + "0005" "89504e470d0a1a0a" + "0c",
 		("rs count=2", "qs count=2", "z 12")),
+	"a rule over a byte enum's member structs down, kept": (
+		"enum fourcc : u8[4] { iend = \"IEND\", plte = \"PLTE\","
+		" default = pass } struct head { u8 n; fourcc kind; }"
+		" struct chunk { u8 p; head h; }"
+		" struct s { u8 k; u8 pad[k]; chunk one; chunk cs[2]; }"
+		" when s.one.h.kind == fourcc.iend refuse a \"first ends\";"
+		" when any(o in s.cs: o.h.kind == fourcc.plte)"
+		" refuse b \"a palette\";",
+		"s", "00" "7005" "49585858" "7005" "49454e44" "7005" "50585858",
+		("validate 0",)),
+	"a rule over a byte enum's member structs down, broken": (
+		"enum fourcc : u8[4] { iend = \"IEND\", plte = \"PLTE\","
+		" default = pass } struct head { u8 n; fourcc kind; }"
+		" struct chunk { u8 p; head h; }"
+		" struct s { u8 k; u8 pad[k]; chunk one; chunk cs[2]; }"
+		" when s.one.h.kind == fourcc.iend refuse a \"first ends\";"
+		" when any(o in s.cs: o.h.kind == fourcc.plte)"
+		" refuse b \"a palette\";",
+		"s", "0178" "7005" "49454e44" "7005" "49454e44" "7005" "50585858",
+		("validate 2",)),
 	"a run ending at a member past 63 bits": (
 		"enum sig : u8[8] { png = \"\\x89PNG\\r\\n\\x1a\\n\","
 		" default = pass }"

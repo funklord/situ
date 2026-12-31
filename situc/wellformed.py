@@ -1595,6 +1595,41 @@ def _strings_in(expr: ast.Expr) -> list[ast.StringLiteral]:
 	return []
 
 
+def _labels_compared(expr: ast.Expr, element: ast.StructDecl,
+		structs: Structs, enums: Mapping[str, ast.EnumDecl]) -> set[str]:
+	"""The paths of a run condition that are a field of a byte enum and a
+	label of it, one compared with the other: what a rule may ask of bytes
+	(26.1471), and a condition too (26.1970)."""
+	if isinstance(expr, ast.Unary):
+		return _labels_compared(expr.operand, element, structs, enums)
+	if isinstance(expr, ast.Call):
+		return {path for arg in expr.args
+		        for path in _labels_compared(arg, element, structs, enums)}
+	if not isinstance(expr, ast.Binary):
+		return set()
+	if expr.op in ("==", "!="):
+		for one, other in ((expr.left, expr.right), (expr.right, expr.left)):
+			label, field = paths_in(one), paths_in(other)
+			if not isinstance(one, ast.Access) or len(label) != 1 \
+					or not isinstance(other, (ast.NameRef, ast.Access)) \
+					or len(field) != 1:
+				continue
+			enum = enums.get(label[0].rpartition(".")[0])
+			*steps, last = field[0].split(".")
+			holder: ast.StructDecl | None = element
+			for step in steps:
+				holder = _nested_struct(holder, step, structs) \
+					if holder is not None else None
+			found = _find_member(holder, last) if holder is not None else None
+			if enum is not None and enum.width is not None \
+					and enum.width <= 8 and isinstance(found, ast.Field) \
+					and found.until is None \
+					and found.type_ref.name == enum.name:
+				return {label[0], field[0]}
+	return _labels_compared(expr.left, element, structs, enums) \
+		| _labels_compared(expr.right, element, structs, enums)
+
+
 def _check_one_repeat(struct: ast.StructDecl, member: ast.Field | ast.Reserved,
 		repeat: ast.While, structs: Structs,
 		enums: Mapping[str, ast.EnumDecl]) -> None:
@@ -1653,6 +1688,7 @@ def _check_one_repeat(struct: ast.StructDecl, member: ast.Field | ast.Reserved,
 			         "against numbers"],
 		)
 
+	compared = _labels_compared(repeat.predicate, element, structs, enums)
 	for path in paths_in(repeat.predicate):
 		# Before the check below, which reads only the last component: a
 		# qualified path whose tail happens to be a field of the element
@@ -1666,7 +1702,17 @@ def _check_one_repeat(struct: ast.StructDecl, member: ast.Field | ast.Reserved,
 		if len(steps) == 1 and steps[0] in enums \
 				and _find_member(element, steps[0]) is None:
 			if any(one.name == field for one in enums[steps[0]].members):
-				continue		# a label, which is its number (26.1970)
+				if enums[steps[0]].width is None or path in compared:
+					continue	# a label, which is its number (26.1970)
+				raise error(
+					f"`{path}` is bytes, which a run condition compares "
+					"with a field of their enum alone",
+					repeat.span,
+					label = "no number to compare",
+					notes = [f"`field == {path}`, or `!=`, where `field` is "
+					         f"a `{steps[0]}` of at most eight bytes "
+					         "(26.1970)"],
+				)
 			raise error(
 				f"enum `{steps[0]}` has no member `{field}`", repeat.span,
 				label = "unknown enum member",
@@ -1696,10 +1742,7 @@ def _check_one_repeat(struct: ast.StructDecl, member: ast.Field | ast.Reserved,
 		# the one whose size line says `0` (26.1401). A scaled one is a pair.
 		number = getattr(found, "radix", None) is not None \
 			and not getattr(found, "scaled", False)
-		of   = enums.get(found.type_ref.name) \
-			if isinstance(found, ast.Field) and found.until is None else None
-		word = of is not None and of.width is not None and of.width <= 8
-		if found is not None and not number and not word and (
+		if found is not None and not number and path not in compared and (
 				getattr(found, "until", None) is not None
 				or getattr(found, "array", None) is not None):
 			raise error(
@@ -5943,22 +5986,27 @@ def check_when_fourccs(schema: ast.Schema) -> None:
 		return None
 
 	def typed(expr: ast.Expr, scope: dict[str, ast.StructDecl]) -> str | None:
-		"""The type of the field this operand reads, at its struct's own
-		level, a quantifier element's or one element's by position, or
-		None."""
-		if isinstance(expr, ast.Access) and isinstance(expr.base, ast.Index) \
-				and isinstance(expr.base.index, ast.IntLiteral):
-			holder = element(expr.base.base)
-			found = _find_member(holder, expr.name) \
-				if holder is not None else None
-			return found.type_ref.name if isinstance(found, ast.Field) \
-				else None
-		if not isinstance(expr, ast.Access) \
-				or not isinstance(expr.base, ast.NameRef):
+		"""The type of the field this operand reads, its struct's own, a
+		quantifier element's or one element's by position, or of a struct
+		one of those holds (26.1970), or None."""
+		if not isinstance(expr, ast.Access):
 			return None
-		holder = scope.get(expr.base.name) or structs.get(expr.base.name)
+		holder = held_by(expr.base, scope)
 		found = _find_member(holder, expr.name) if holder is not None else None
 		return found.type_ref.name if isinstance(found, ast.Field) else None
+
+	def held_by(base: ast.Expr, scope: dict[str, ast.StructDecl]
+	            ) -> ast.StructDecl | None:
+		if isinstance(base, ast.Index):
+			return element(base.base) \
+				if isinstance(base.index, ast.IntLiteral) else None
+		if isinstance(base, ast.NameRef):
+			return scope.get(base.name) or structs.get(base.name)
+		if isinstance(base, ast.Access):
+			holder = held_by(base.base, scope)
+			return _nested_struct(holder, base.name, structs) \
+				if holder is not None else None
+		return None
 
 	def element(run: ast.Expr) -> ast.StructDecl | None:
 		paths = paths_in(run)
