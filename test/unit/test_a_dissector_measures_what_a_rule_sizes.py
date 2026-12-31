@@ -36,6 +36,7 @@ sys.path.insert(0, str(ROOT / "runtime" / "python"))
 sys.path.insert(0, str(ROOT / "test" / "unit"))
 
 from situc import pack as packer				# noqa: E402
+from situc.diagnostics import SituError				# noqa: E402
 from situc.dissector import generate				# noqa: E402
 from situc.layout import solve					# noqa: E402
 from situc.parser import parse_text				# noqa: E402
@@ -78,10 +79,22 @@ def _drawn(rng: random.Random) -> tuple[str, int]:
 		rules.append(f"{asked} {rng.choice(['==', '!=', '<', '>='])} {other}")
 	body = ["u8 n [max = 5];", "u8 k [max = 3];",
 	        *(MEMBERS[name] for name in order), *([tail] if tail else [])]
-	return (HEAD + "struct s {\n" + "".join(f"\t{one}\n" for one in body)
-	        + "}\n" + "".join(f'when {rule} warn r{at} "r{at}";\n'
-	                          for at, rule in enumerate(rules)),
+	held  = HEAD + "struct s {\n" + "".join(f"\t{one}\n" for one in body) + "}\n"
+	rules = [rule for rule in rules if _may_hold(held, rule)]
+	return (held + "".join(f'when {rule} warn r{at} "r{at}";\n'
+	                       for at, rule in enumerate(rules)),
 	        len(rules))
+
+
+def _may_hold(held: str, rule: str) -> bool:
+	"""One no message can meet is refused (26.1974), and a draw makes some."""
+	schema = parse_text(f'{held}when {rule} warn r "r";\n')
+	try:
+		resolve(schema, solve(schema))
+	except SituError as refused:
+		assert "one answer for every message" in str(refused), rule
+		return False
+	return True
 
 
 def _python(text: str, where: Path) -> ModuleType:
