@@ -125,9 +125,11 @@ def test_every_generated_name_is_refused(tmp_path: Path) -> None:
 	Harvested from what the two backends emit for a shape with a run, an arm
 	and a region, and from `View`. A name the emitters gain and the rule does
 	not know fails here. Forced past the rule such a name is rustc's E0592, or
-	Python's assertion, or a quiet replacement of what `View` holds.
+	Python's assertion, or a quiet replacement of what `View` holds. Asked
+	beside `plain`, whose own writer is one of them.
 	"""
 	names = sorted(bound(tmp_path))
 	assert len(names) > 20, names
 	assert not [name for name in names
-	            if not refused(SHAPE.format(known = known(name)), tmp_path)]
+	            if not refused(SHAPE.format(known = known("plain", name)),
+	                           tmp_path)]

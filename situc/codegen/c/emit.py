@@ -44,7 +44,8 @@ from situc.codegen.c.names import (
 	PROVIDED, UNITS, entities, header_guard, ident, is_linked, macro)
 from situc.codegen.varint import (varint_limits, varint_measure,
                                   varint_put_tail, varint_stem)
-from situc import tlv_write
+from situc import tlv_read, tlv_write
+from situc.tlv_read import TypedRead
 from situc.diagnostics import Diagnostic, SituError
 from situc.expr import Env
 from situc.layout import (
@@ -3792,6 +3793,7 @@ class Emitter:
 		lines.extend(self._tlv_cursor(struct, placement, grammar, item,
 		                              local))
 		lines.extend(self._tlv_by_name(struct, placement, grammar, item, local))
+		lines.extend(self._tlv_typed(struct, placement, grammar, item, local))
 		lines.extend(self._tlv_write(struct, placement, grammar, local))
 		return lines
 
@@ -4721,7 +4723,8 @@ class Emitter:
 		]
 
 		for known in grammar.known:
-			accessor = ident(self.prefix, struct.name, local, c_name(known.name))
+			accessor = ident(self.prefix, struct.name, local,
+			                 self._known_name(placement, known.name))
 			described = f"tag {known.tag}"
 			if known.wire is not None:
 				described += f", wire type {known.wire}"
@@ -4738,6 +4741,169 @@ class Emitter:
 			])
 
 		return lines
+
+	#: What a region's own functions are called after its name.
+	_TLV_WORDS = frozenset({"count", "end_len", "find", "first", "item_t",
+	                        "len", "next", "offset", "read", "whole", "write"})
+
+	def _known_name(self, placement: Placement, name: str) -> str:
+		"""A `known` item's accessor after its region's name. Where the
+		region has a function of that name the item's takes a `_`, as a
+		member that is a keyword does: an Android log message has a field
+		`next`, and its header declared `fields_next` twice (26.1954)."""
+		grammar = placement.tlv_grammar
+		written = {f"write_{c_name(known.name)}"
+		           for known in (grammar.known if grammar else ())}
+		taken = self._TLV_WORDS | written | {
+			f"{'next' if held.run else 'value'}_{c_name(held.known.name)}"
+			for held in tlv_read.typed_reads(
+				placement, self.schema, self.resolved.structs,
+				self._tlv_tag_varint(placement))}
+		called = c_name(name)
+		return f"{called}_" if called in taken else called
+
+	def _tlv_typed(self, struct: ResolvedStruct, placement: Placement,
+			grammar: TlvGrammar, item: str, local: str) -> list[str]:
+		"""A `known` item's value, read as its `type` (`situc.tlv_read`)."""
+		keyed = (f"item->{c_name(grammar.identity)}" if grammar.identity
+		         else "item->tag")
+		lines: list[str] = []
+		for held in tlv_read.typed_reads(
+				placement, self.schema, self.resolved.structs,
+				self._tlv_tag_varint(placement)):
+			known  = held.known
+			name   = ident(self.prefix, struct.name, local,
+			               "next" if held.run else "value",
+			               c_name(known.name))
+			ctype  = self._typed_ctype(held)
+			taken  = (f"const {item} *item, situ_cursor_t *cursor, {ctype} *out"
+			          if held.run else f"const {item} *item, {ctype} *out")
+			unlike = [f"{keyed} != {known.tag}u"]
+			if held.wires is not None:
+				unlike.append(self._not_among(
+					f"item->{c_name(grammar.selector or '')}", held.wires))
+			lines += [
+				*self._typed_note(held),
+				f"static inline situ_err_t {name}({taken})",
+				"{",
+				"\tconst situ_view_t view = item->view;",
+				*(["\tconst uint32_t at = cursor->at;"] if held.run else []),
+				*(["\tuint64_t raw = 0u;", "\tuint32_t used;"]
+				  if held.element == "varint" else []),
+				*(["\tsitu_err_t err;"]
+				  if held.element == "struct" and held.run else []),
+				"",
+				f"\tif ({' || '.join(unlike)}) {{",
+				"\t\treturn SITU_ERR_CONSTRAINT;",
+				"\t}",
+				*(["\tif (at >= item->value_len) {",
+				   "\t\treturn SITU_ERR_BOUNDS;",
+				   "\t}"] if held.run else []),
+				*self._typed_value(held, placement),
+				"}",
+				"",
+			]
+		return lines
+
+	@staticmethod
+	def _not_among(held: str, labels: tuple[int, ...]) -> str:
+		"""`held` is none of `labels`."""
+		tests = " && ".join(f"{held} != {label}u" for label in labels)
+		return f"({tests})" if len(labels) > 1 else tests
+
+	@staticmethod
+	def _typed_note(held: TypedRead) -> list[str]:
+		"""What one typed read answers, and how it refuses."""
+		said = f"{held.known.type_name}"
+		if held.run:
+			return [
+				f"/* The next `{said}` in the value of a `{held.known.name}`",
+				" * item: the first for a zeroed cursor, SITU_ERR_BOUNDS once",
+				" * the value is over. SITU_ERR_CONSTRAINT where the item is not",
+				" * one of these, or its value ends inside an element. */"]
+		return [
+			f"/* The value of a `{held.known.name}` item, one `{said}`.",
+			" * SITU_ERR_CONSTRAINT where the item is not one of these, or its",
+			" * value is not exactly one. */"]
+
+	def _typed_ctype(self, held: TypedRead) -> str:
+		"""What a typed read hands out."""
+		if held.element == "struct":
+			return "situ_view_t"
+		if held.enum is not None:
+			return ident(self.prefix, held.enum, "t")
+		if held.scalar is not None:
+			return self._ctype(held.scalar)
+		assert held.varint is not None
+		return ("int64_t" if held.varint.transform is ast.VarintTransform.ZIGZAG
+		        else "uint64_t")
+
+	def _typed_value(self, held: TypedRead,
+			placement: Placement) -> list[str]:
+		"""The body: the value held to its extent, and read."""
+		at    = "item->value_at + at" if held.run else "item->value_at"
+		room  = "item->value_len - at" if held.run else "item->value_len"
+		ctype = self._typed_ctype(held)
+		wrong = ["\t\treturn SITU_ERR_CONSTRAINT;", "\t}"]
+
+		def on(width: str) -> list[str]:
+			return ([f"\tcursor->at = at + {width};",
+			         "\tcursor->n  = cursor->n + 1u;"] if held.run else [])
+
+		if held.element == "varint":
+			assert held.varint is not None
+			stem  = f"situ_{varint_stem(held.varint)}"
+			value = ("situ_zigzag_decode(raw)" if held.varint.transform
+			         is ast.VarintTransform.ZIGZAG else "raw")
+			if held.enum is not None and held.scalar is not None:
+				value = f"({self._ctype(held.scalar)}){value}"
+			return [
+				f"\tused = {stem}_get(situ_base(view) + {at}, {room},"
+				f" {varint_limits(held.varint, 'u')}, &raw);",
+				"\tif (used == 0u"
+				+ ("" if held.run else " || used != item->value_len") + ") {",
+				*wrong,
+				*self._tlv_spelled(held.varint, "raw", "\t"),
+				f"\t*out = ({ctype}){value};",
+				*on("used"),
+				"\treturn SITU_OK;",
+			]
+
+		if held.element == "struct":
+			if not held.run:
+				short = (f"item->value_len < {held.width}u" if held.fills
+				         else f"item->value_len != {held.width}u")
+				return [
+					*([f"\tif ({short}) {{", *wrong] if held.width else []),
+					"\treturn situ_view_sub(view, item->value_at,"
+					" item->value_len, out);"]
+			return [
+				f"\tif ({room} < {held.width}u) {{", *wrong,
+				f"\terr = situ_view_sub(view, {at}, {held.width}u, out);",
+				"\tif (err != SITU_OK) {", "\t\treturn err;", "\t}",
+				*on(f"{held.width}u"),
+				"\treturn SITU_OK;"]
+
+		assert held.scalar is not None
+		one = tlv_read.element_placement(placement, held)
+		if held.element == "number":
+			order = bit_extractor(held.scalar, one)
+			raw   = (f"situ_bits_get_{order}(situ_base(view) +"
+			         " item->value_at, 0u, item->value_len * 8u)")
+			if held.scalar.signed:
+				raw = f"situ_sign_extend({raw}, item->value_len * 8u)"
+			return [
+				f"\tif (item->value_len > {held.width}u) {{", *wrong,
+				f"\t*out = item->value_len == 0u ? ({ctype})0 : ({ctype}){raw};",
+				"\treturn SITU_OK;"]
+		load = self._load_expression(
+			held.scalar, one, f"situ_base(view) + {at}", offset=0)
+		return [
+			(f"\tif ({room} < {held.width}u) {{" if held.run
+			 else f"\tif (item->value_len != {held.width}u) {{"), *wrong,
+			f"\t*out = ({ctype})({load});",
+			*on(f"{held.width}u"),
+			"\treturn SITU_OK;"]
 
 	def _indexed_region(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str]:

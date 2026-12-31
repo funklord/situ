@@ -38,6 +38,13 @@ of every file: regenerate when you take one.
   as in Rust and Python, which matched the whole number and hold that now.
   (26.1955)
 
+- **A `known` tlv value is read as its `type`**: `m_fields_value_score(&item, &f)`
+  is a `float`, an enum its enum, a struct a view; `m_fields_next_ids(&item,
+  &cursor, &n)` hands out a run, packed or not. In C, C++, Rust and Python; the
+  accessors that find an item are as they were. `form` may be said of an enum.
+  In C a tag named as one of its region's functions -- `next`, `count`, `find`
+  -- takes a `_`: `m_fields_next_`; it did not compile. (26.1954)
+
 ## Since 1.23
 
 - **Children behind each other in a sized arm are no nesting**: with `struct

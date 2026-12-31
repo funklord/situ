@@ -45,7 +45,8 @@ from situc.codegen.cpp.names import (check_collisions, class_name, renamed,
 from situc.codegen.doc import extractable
 from situc.codegen.varint import (varint_limits, varint_measure,
                                   varint_put_tail, varint_stem)
-from situc import tlv_write
+from situc import tlv_read, tlv_write
+from situc.tlv_read import TypedRead
 from situc.diagnostics import Diagnostic, error
 from situc.expr import evaluate
 from situc.layout import (
@@ -500,6 +501,22 @@ class Emitter:
 		return containment_order(self.resolved.structs, sorted(self.structs),
 		                         self.resolved.insides)
 
+	def _carried_later(self, name: str, order: list[str]) -> list[str]:
+		"""The structs a `known` item of `name` carries and no order puts
+		first: a protobuf message holding itself, or one that holds it. A
+		value is no part of its region's layout, so this is no recursion to
+		`recursion_cycle`, and a read handing out the struct still names a
+		class not yet defined (26.1954)."""
+		return sorted({
+			held.known.type_name or ""
+			for entry in self.resolved.structs[name].entries
+			if entry.placement.kind == "tlv"
+			for held in tlv_read.typed_reads(
+				entry.placement, self.schema, self.resolved.structs,
+				self._tlv_tag_varint(entry.placement))
+			if held.element == "struct"
+			and order.index(held.known.type_name or "") > order.index(name)})
+
 	def _cycle_declarations(self) -> list[str]:
 		"""Forward declarations for the classes of every cycle.
 
@@ -511,10 +528,12 @@ class Emitter:
 		which is what a hand-written header does and what C's prototypes
 		do one language over.
 		"""
+		order = self._struct_order()
 		named = sorted({peer
 		                for name in self.structs
-		                for peer in recursion_cycle(self.resolved.structs,
-		                                            name)})
+		                for peer in (*recursion_cycle(self.resolved.structs,
+		                                              name),
+		                             *self._carried_later(name, order))})
 		if not named:
 			return []
 		return ["", "/* Declared before any is defined: these name each",
@@ -571,6 +590,7 @@ class Emitter:
 		"""
 		peers = [peer for peer in recursion_cycle(self.resolved.structs, name)
 		         if peer != name and order.index(peer) > order.index(name)]
+		peers += self._carried_later(name, order)
 		if not peers:
 			return lines, []
 
@@ -8306,6 +8326,7 @@ class Emitter:
 		                              tlv_typed_tags(placement,
 		                                             self.resolved.structs)))
 		lines.extend(self._tlv_by_name(grammar, item, name))
+		lines.extend(self._tlv_typed(placement, grammar, item, name))
 		lines.extend(self._tlv_write(struct, placement, grammar, name))
 		return lines
 
@@ -8699,7 +8720,7 @@ class Emitter:
 		                                    for part in grammar.tag_running]
 		width    = max(len(each) for each in assigned)
 		stored   = [f"\t\tout.{each.ljust(width)} = {value};" for each, value in
-		            (("view", "this->raw()"), ("at", "at"), ("tag", "tag"))]
+		            (("view", "::situ::rt::view::raw()"), ("at", "at"), ("tag", "tag"))]
 		stored  += [f"\t\tout.{c_name(part.name).ljust(width)}"
 		            f" = {self._tlv_held(placement, part)};"
 		            for part in grammar.tag_decode]
@@ -9130,7 +9151,7 @@ class Emitter:
 			lines.extend([
 				"",
 				f"\t/* `{known.name}`: {described}. */",
-				f"\t[[nodiscard]] ::situ::rt::err {c_name(known.name)}"
+				f"\t[[nodiscard]] ::situ::rt::err {bare_name(known.name)}"
 				f"({item} &item) const noexcept",
 				"\t{",
 				f"\t\treturn {name}_find({known.tag}u, item);",
@@ -9138,6 +9159,126 @@ class Emitter:
 			])
 
 		return lines
+
+	def _tlv_typed(self, placement: Placement, grammar: TlvGrammar, item: str,
+			name: str) -> list[str]:
+		"""A `known` item's value, read as its `type` (`situc.tlv_read`)."""
+		keyed = (f"item.{c_name(grammar.identity)}" if grammar.identity
+		         else "item.tag")
+		lines: list[str] = []
+		for held in tlv_read.typed_reads(
+				placement, self.schema, self.resolved.structs,
+				self._tlv_tag_varint(placement)):
+			known  = held.known
+			called = f"{name}_{'next' if held.run else 'value'}_{c_name(known.name)}"
+			ctype  = self._typed_ctype(held)
+			said   = known.type_name
+			taken  = (f"const {item} &item, ::situ::rt::cursor &cursor,"
+			          f" {ctype} &out" if held.run
+			          else f"const {item} &item, {ctype} &out")
+			unlike = [f"{keyed} != {known.tag}u"]
+			if held.wires is not None:
+				tests = " && ".join(
+					f"item.{c_name(grammar.selector or '')} != {label}u"
+					for label in held.wires)
+				unlike.append(f"({tests})" if len(held.wires) > 1 else tests)
+			lines += [
+				"",
+				*([f"\t/* The next `{said}` in the value of a `{known.name}`",
+				   "\t * item: the first for a new cursor, `bounds` once the value",
+				   "\t * is over. `constraint` where the item is not one of these,",
+				   "\t * or its value ends inside an element. */"] if held.run else
+				  [f"\t/* The value of a `{known.name}` item, one `{said}`.",
+				   "\t * `constraint` where the item is not one of these, or its",
+				   "\t * value is not exactly one. */"]),
+				f"\t[[nodiscard]] ::situ::rt::err {called}({taken}) const noexcept",
+				"\t{",
+				*(["\t\tconst std::uint32_t at = cursor.at;"] if held.run else []),
+				f"\t\tif ({' || '.join(unlike)}) {{",
+				"\t\t\treturn ::situ::rt::err::constraint;",
+				"\t\t}",
+				*(["\t\tif (at >= item.value_len) {",
+				   "\t\t\treturn ::situ::rt::err::bounds;",
+				   "\t\t}"] if held.run else []),
+				*self._typed_value(held, placement),
+				"\t}",
+			]
+		return lines
+
+	def _typed_ctype(self, held: TypedRead) -> str:
+		"""What a typed read hands out; an enum's is its number, as a
+		member's getter hands it."""
+		if held.element == "struct":
+			return (f"::{self.namespace}::"
+			        f"{self._struct_class(held.known.type_name or '')}")
+		if held.scalar is not None:
+			return self._ctype(held.scalar)
+		assert held.varint is not None
+		return ("std::int64_t"
+		        if held.varint.transform is ast.VarintTransform.ZIGZAG
+		        else "std::uint64_t")
+
+	def _typed_value(self, held: TypedRead,
+			placement: Placement) -> list[str]:
+		"""The body: the value held to its extent, and read."""
+		at    = "item.value_at + at" if held.run else "item.value_at"
+		room  = "item.value_len - at" if held.run else "item.value_len"
+		ctype = self._typed_ctype(held)
+		wrong = ["\t\t\treturn ::situ::rt::err::constraint;", "\t\t}"]
+		done  = "\t\treturn ::situ::rt::err::ok;"
+
+		def on(width: str) -> list[str]:
+			return ([f"\t\tcursor.at = at + {width};",
+			         "\t\tcursor.n  = cursor.n + 1u;"] if held.run else [])
+
+		if held.element == "varint":
+			assert held.varint is not None
+			value = ("situ_zigzag_decode(raw)" if held.varint.transform
+			         is ast.VarintTransform.ZIGZAG else "raw")
+			return [
+				"\t\tstd::uint64_t raw = 0;",
+				f"\t\tconst std::uint32_t used ="
+				f" situ_{varint_stem(held.varint)}_get(situ_base(raw_) + {at},"
+				f" {room}, {varint_limits(held.varint, 'u')}, &raw);",
+				"\t\tif (used == 0u"
+				+ ("" if held.run else " || used != item.value_len") + ") {",
+				*wrong,
+				*self._tlv_spelled(held.varint, "raw", "\t\t"),
+				f"\t\tout = static_cast<{ctype}>({value});",
+				*on("used"), done]
+
+		if held.element == "struct":
+			short = (f"{room} < {held.width}u" if held.run or held.fills
+			         else f"item.value_len != {held.width}u")
+			return [
+				*([f"\t\tif ({short}) {{", *wrong] if held.width else []),
+				"\t\tsitu_view_t one;",
+				f"\t\tconst situ_err_t e = situ_view_sub(::situ::rt::view::raw(),"
+				f" {at}, {f'{held.width}u' if held.run else 'item.value_len'},"
+				" &one);",
+				"\t\tif (e != SITU_OK) {",
+				"\t\t\treturn static_cast<::situ::rt::err>(e);",
+				"\t\t}",
+				f"\t\tout = {ctype}(one);",
+				*on(f"{held.width}u"), done]
+
+		assert held.scalar is not None
+		one = tlv_read.element_placement(placement, held)
+		if held.element == "number":
+			order = _bit_assembly(one.endian)
+			raw   = (f"situ_bits_get_{order}(situ_base(raw_) + item.value_at,"
+			         " 0, item.value_len * 8u)")
+			if held.scalar.signed:
+				raw = f"situ_sign_extend({raw}, item.value_len * 8u)"
+			return [
+				f"\t\tif (item.value_len > {held.width}u) {{", *wrong,
+				f"\t\tout = item.value_len == 0u ? static_cast<{ctype}>(0)"
+				f" : static_cast<{ctype}>({raw});", done]
+		return [
+			(f"\t\tif ({room} < {held.width}u) {{" if held.run
+			 else f"\t\tif (item.value_len != {held.width}u) {{"), *wrong,
+			f"\t\tout = {self._load(held.scalar, one, at)};",
+			*on(f"{held.width}u"), done]
 
 	def _undecoded_note(self, placement: object) -> list[str]:
 		"""Name the entry point a caller must reach for, having declined it.

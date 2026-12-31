@@ -711,11 +711,14 @@ def check_tlv_grammar(schema: ast.Schema) -> None:
 	"""
 	varints = {decl.name for decl in schema.varints()}
 	shared  = {decl.name for decl in schema.varints() if decl.shared_bits}
+	numbers = frozenset(enum.name for enum in schema.enums()
+	                    if enum.width is None
+	                    and enum.backing.scalar is not None)
 
 	for struct in schema.structs():
 		for member in _walk_members(struct.members):
 			if isinstance(member, ast.Tlv):
-				_check_one_tlv(member, varints)
+				_check_one_tlv(member, varints, numbers)
 				_check_no_shared_number(member, shared)
 				_check_end_tag(member)
 				_check_tag_extend(member)
@@ -868,13 +871,14 @@ def _check_no_shared_number(region: ast.Tlv, shared: set[str]) -> None:
 		)
 
 
-def _check_one_tlv(region: ast.Tlv, varints: set[str]) -> None:
+def _check_one_tlv(region: ast.Tlv, varints: set[str],
+		numbers: frozenset[str]) -> None:
 	_check_tag_type(region, varints)
 	_check_tag_decode(region)
 	_check_identity(region)
 	_check_tag_running(region)
 	_check_value_size(region, varints)
-	_check_known_tags(region)
+	_check_known_tags(region, numbers)
 
 
 def _check_tag_type(region: ast.Tlv, varints: set[str]) -> None:
@@ -1411,6 +1415,8 @@ def _refuse_a_taken_known_name(tag: ast.KnownTag,
 	# Here rather than at the top: `situc.codegen.cpp` imports the parser.
 	from situc.codegen.cpp.names import PREFIXES, SUFFIXES
 
+	named = [known.name for member in members if isinstance(member, ast.Tlv)
+	         for known in member.known]
 	taken = None
 	if tag.name in VIEW_SURFACE:
 		taken = "a name every view holds"
@@ -1420,10 +1426,12 @@ def _refuse_a_taken_known_name(tag: ast.KnownTag,
 		elif any(tag.name == f"{name}_{one}" for one in SUFFIXES) \
 				or any(tag.name == f"{one}_{name}" for one in PREFIXES):
 			taken = f"a name generated for `{name}`"
-		elif tag.name.startswith(f"{name}_write_"):
+		elif any(tag.name == f"{name}_{one}_{known}" for known in named
+		         for one in ("write", "value", "next")):
 			# A region's writer for a `known` item is the region's name,
-			# `_write_`, and the item's (26.1255): one known name reaching
-			# another's writer is a second definition of it.
+			# `_write_`, and the item's (26.1255), and the read of its value
+			# `_value_` or `_next_` (26.1954): one known name reaching
+			# another's is a second definition of it.
 			taken = f"a name generated for `{name}`"
 	if taken is None:
 		return
@@ -1437,13 +1445,22 @@ def _refuse_a_taken_known_name(tag: ast.KnownTag,
 		 " it changes no message"])
 
 
-def _check_known_tags(region: ast.Tlv) -> None:
-	"""Each tag is named once, and the dispatch can size what it names."""
+def _check_known_tags(region: ast.Tlv, numbers: frozenset[str]) -> None:
+	"""Each tag is named once, and the dispatch can size what it names.
+	`numbers` are the enums whose backing is a scalar."""
 	sizes = region.value_size
 	by_tag: dict[int, ast.KnownTag] = {}
 	by_name: dict[str, ast.KnownTag] = {}
 
 	for tag in region.known:
+		if tag.form is not None and (
+				tag.type_name is None
+				or tag.type_name not in numbers and lookup(tag.type_name) is None):
+			raise error(
+				"`form` is for a scalar `type`", tag.span, label = "here",
+				notes = ["a struct `type` is a run of whole structs already; a "
+				         "scalar's or an enum's is read two ways, which `form` "
+				         "chooses between (26.1167)"])
 		if tag.tag in by_tag:
 			raise _redeclaration("tag", str(tag.tag), by_tag[tag.tag], tag,
 			                     ["a tag names one item; which of the two an"

@@ -2813,6 +2813,11 @@ the schema wrote it -- `(uint32_t)(tag >> 3)` -- and each wire type is sized by
 the arm that sizes it, `default: error` becoming `SITU_ERR_CONSTRAINT` because
 a wire type the schema refuses has no extent to guess at.
 
+Beside each named tag's accessor stands a read of its value as the entry's
+`type`: `<region>_value_<name>` for one, `<region>_next_<name>` with a cursor
+for a run (26.1954). A scalar in a value of any length has one only where
+`form` says which of its two readings is meant.
+
 It went the other way round for a long time, and that is the more useful half
 of this section. `runtime/c/situ.h` carried a `situ_tlv_iter_t` with `tag >> 3`,
 `tag & 0x7` and protobuf's four wire types written into it: a description of
@@ -10927,6 +10932,54 @@ such slot and declines, as before. Found where CoAP's schema was given `form = n
 hold its options to.
 
 Held in `test_a_tlv_region_is_validated.py`, in the four and both walkers.
+
+### 26.1954 A known tlv value is read as its type
+
+Status:  settled 2026-12-31
+
+A `known` entry has said since phase 6 what an item carries -- `type = f32` on wire 5 -- and
+nothing read it: `find` handed back `value_at` and `value_len`, and a caller took the bytes from
+there by hand, in each language, with the byte order and the varint the schema already states. For
+protobuf that is every field of every message, so an imported schema framed a message and left
+reading it to its user.
+
+Each entry whose type says how its value is read has a read of its own now, in C, C++, Rust and
+Python, beside the by-name accessor and named after the region as its writer is (26.1255):
+`<region>_value_<name>(item)` for one value, `<region>_next_<name>(item, cursor)` for the next of a
+run. `situc/tlv_read.py` makes the plan once and the emitters spell it.
+
+- One value: a scalar or an enum where the wire's rule fixes exactly its width; a varint on
+  `self_delimiting`; `form = number`; a struct filling the value, handed out as a view.
+- **A scalar on a value that measures itself is the varint's low bits**: `type = i32` on
+  protobuf's wire 0 reads ten bytes of `ff` as -1, as protobuf's own readers do, and an enum with
+  it. The importer writes `i32`, `i64` and `u32` for the three types whose number that is.
+- A run: `form = run`, a varint in a value of any length, structs of one size. **A repeated number
+  reads both ways round**: an item of one, and one packed, which protobuf has every reader take
+  whichever the file declares.
+- No read where the schema leaves it open: a scalar in a value of any length without `form`
+  (26.1167), and bytes, which are the value as it stands.
+
+An item of another tag or wire is refused, and so is a value with bytes left over, short of its
+type, or spelled longer than `minimal` allows; the end of a run is BOUNDS and a cut element
+CONSTRAINT, so the two are told apart. `form` may be said of an enum, which has the same two
+readings; it was refused as no scalar.
+
+**The importer's packed enums were wrong in the schema**: `type = color[]` in a value of any length
+is a run of the enum's four bytes and the wire has varints. It writes `pb_varint[]` and the
+enum's name beside it, and `form = run` for repeated floats and fixed numbers.
+
+Building the 67 real files' schemas in four languages found three names that did not compile, all
+older than this: a tag named as a keyword or as its own message was a constructor in C++, one named
+`raw` hid the view's own, and one named `next` or `count` was the region's function a second time
+in C, where the item's takes a `_` now. C++ also needs the class of a message that holds itself
+declared ahead, the value being no part of its region's layout and so no recursion to
+`recursion_cycle`.
+
+Held in `test_a_known_value_is_read_as_its_type.py`: what `protoc --encode` wrote of a message with
+every kind of field, and 22 values worked by hand, in all four languages. CoAP's numbers say `form
+= number` now, and `observe` and `max_age` are the three and four bytes RFC 7641 and 7252 give
+them, where the schema had `u8`. PicoLisp judges a region and hands out no item, so it has no read
+either.
 
 ### 26.1953 The `.proto` importer reads whole files
 

@@ -111,8 +111,10 @@ class KnownTag:
 	wire: int | None		= None
 	type_name: str | None		= None
 	repeated: bool			= False
-	#: `run` or `number` for a scalar `type` (26.1167), or None.
+	#: `run` or `number` for a scalar `type` or an enum's (26.1167), or None.
 	form: str | None		= None
+	#: The scalar an enum `type` is stored as, None for any other type.
+	backing: str | None		= None
 
 
 @dataclass(frozen=True)
@@ -2647,7 +2649,10 @@ class Solver:
 			tlv_tag_bits  = tag_scalar.bits if tag_scalar else None,
 			tlv_tag_minimal = tag_varint.minimal if tag_varint else True,
 			tlv_wire_types = member.wire_types,
-			tlv_grammar   = _tlv_grammar(member),
+			tlv_grammar   = _tlv_grammar(member, {
+				enum.name: enum.backing.scalar.name
+				for enum in self.schema.enums()
+				if enum.width is None and enum.backing.scalar is not None}),
 			dynamic_cause      = state.cause[0] if state.cause else None,
 			dynamic_cause_span = state.cause[1] if state.cause else None,
 			dynamic_cause_size = state.cause[2] if state.cause else None,
@@ -5453,8 +5458,9 @@ def _arm_name(arm: ast.VariantArm) -> str:
 	return str(name) if name else "arm"
 
 
-def _tlv_grammar(member: ast.Tlv) -> TlvGrammar:
-	"""The region's item grammar, as a backend needs it.
+def _tlv_grammar(member: ast.Tlv, backings: dict[str, str]) -> TlvGrammar:
+	"""The region's item grammar, as a backend needs it. `backings` is what
+	each enum is stored as.
 
 	The AST nodes carry spans and the schema's own expression trees; a backend
 	needs the arithmetic and the numbers. This is the same lowering `Arm` gets
@@ -5479,7 +5485,8 @@ def _tlv_grammar(member: ast.Tlv) -> TlvGrammar:
 		rules       = tuple(_value_rule(case) for case in
 		                    (member.value_size.cases if member.value_size else ())),
 		known       = tuple(KnownTag(tag.tag, tag.name, tag.wire, tag.type_name,
-		                             tag.repeated, tag.form)
+		                             tag.repeated, tag.form,
+		                             backings.get(tag.type_name or ""))
 		                    for tag in member.known),
 		length_type = length.name if isinstance(length, ast.NameRef) else None,
 		identity    = member.identity_part(),

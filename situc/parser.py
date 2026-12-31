@@ -3122,12 +3122,6 @@ class Parser:
 				         " a tag without one cannot be reached by name"],
 			)
 
-		if form is not None and (type_name is None or lookup(type_name) is None):
-			raise error(
-				"`form` is for a scalar `type`", span, label = "here",
-				notes = ["a struct `type` is a run of whole structs already; a "
-				         "scalar's is read two ways, which `form` chooses "
-				         "between (26.1167)"])
 		return ast.KnownTag(span, tag.value, name_text, wire, type_name,
 		                    repeated, form)
 

@@ -564,7 +564,8 @@ def test_a_whole_file_is_read_with_what_it_imports() -> None:
 			"2 : { name = kind, wire = 0, type = outer_kind },\t// default B",
 			"3 : { name = loose, wire = 0, type = pb_varint[] }",
 			"4 : { name = tight, wire = 2, type = pb_zigzag[] },\t// packed",
-			"5 : { name = kinds, wire = 2, type = outer_kind[] },\t// packed",
+			"5 : { name = kinds, wire = 2, type = pb_varint[] },"
+			"\t// packed, each a `outer_kind`",
 			"6 : { name = at_, wire = 2, type = point }",
 			"7 : { name = colour, wire = 0, type = colour }",
 			"8 : { name = inners, wire = 2, type = outer_inners_entry[] }",

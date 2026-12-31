@@ -5662,7 +5662,7 @@ def tlv_typed_tags(placement: Placement,
 		# = u32` over a run of u32. Neither can be refused on the other's
 		# account, so a scalar is held to nothing here; gate g35 found the
 		# first reading's refusal in CoAP's committed vectors.
-		scalar = lookup(known.type_name)
+		scalar = lookup(known.backing or known.type_name)
 		if scalar is not None:
 			# Held only where the schema says which reading it means
 			# (`form`), and then exactly to that one.

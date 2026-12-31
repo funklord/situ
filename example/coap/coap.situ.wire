@@ -45,12 +45,12 @@ struct coap size=4..
   options tlv size 0: computed length
   options tlv size default: error
   options tlv known 3: uri_host type=u8
-  options tlv known 6: observe type=u8
-  options tlv known 7: uri_port type=u16
+  options tlv known 6: observe type=u24 form=number
+  options tlv known 7: uri_port type=u16 form=number
   options tlv known 11: uri_path type=u8
-  options tlv known 12: content_format type=u16
-  options tlv known 14: max_age type=u8
+  options tlv known 12: content_format type=u16 form=number
+  options tlv known 14: max_age type=u32 form=number
   options tlv known 15: uri_query type=u8
-  options tlv known 17: accept type=u16
+  options tlv known 17: accept type=u16 form=number
   options tlv duplicates: allowed
   options tlv unknown: preserve

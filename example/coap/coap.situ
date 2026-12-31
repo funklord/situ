@@ -69,15 +69,17 @@ struct coap {
 		tag_running  = { number = previous + delta },
 		tag_identity = number,
 		value_size   = switch (escape) { case 0: length, default: error },
+		// `form = number`: RFC 7252's uint, which leaves its leading
+		// zeros out and is no bytes at all where it is zero.
 		known = {
 			 3 : { name = uri_host,       type = u8 },
-			 6 : { name = observe,        type = u8 },
-			 7 : { name = uri_port,       type = u16 },
+			 6 : { name = observe,        type = u24, form = number },
+			 7 : { name = uri_port,       type = u16, form = number },
 			11 : { name = uri_path,       type = u8 },
-			12 : { name = content_format, type = u16 },
-			14 : { name = max_age,        type = u8 },
+			12 : { name = content_format, type = u16, form = number },
+			14 : { name = max_age,        type = u32, form = number },
 			15 : { name = uri_query,      type = u8 },
-			17 : { name = accept,         type = u16 },
+			17 : { name = accept,         type = u16, form = number },
 		},
 		duplicate_tags = allowed,
 		unknown = preserve,

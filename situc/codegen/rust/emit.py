@@ -38,7 +38,8 @@ from situc.codegen import (
 from situc.codegen.c.names import c_name
 from situc.codegen.varint import (varint_limits, varint_measure,
                                   varint_put_tail, varint_stem)
-from situc import tlv_write
+from situc import tlv_read, tlv_write
+from situc.tlv_read import TypedRead
 from situc.diagnostics import Diagnostic, error
 from situc.expr import evaluate
 from situc.layout import (
@@ -1591,6 +1592,7 @@ class Emitter:
 		                              tlv_typed_tags(placement,
 		                                             self.resolved.structs)))
 		lines.extend(self._tlv_by_name(grammar, item, name))
+		lines.extend(self._tlv_typed(placement, grammar, item, name))
 		lines.extend(self._tlv_write(struct, placement, grammar, name))
 		return lines
 
@@ -2310,6 +2312,122 @@ class Emitter:
 			])
 
 		return lines
+
+	def _tlv_typed(self, placement: Placement, grammar: TlvGrammar, item: str,
+			name: str) -> list[str]:
+		"""A `known` item's value, read as its `type` (`situc.tlv_read`)."""
+		keyed = (f"item.{_ident(grammar.identity)}" if grammar.identity
+		         else "item.tag")
+		lines: list[str] = []
+		for held in tlv_read.typed_reads(
+				placement, self.schema, self.resolved.structs,
+				self._tlv_tag_varint(placement)):
+			known  = held.known
+			called = f"{name}_{'next' if held.run else 'value'}_{c_name(known.name)}"
+			said   = known.type_name
+			unlike = [f"{keyed} != {known.tag}"]
+			if held.wires is not None:
+				labels = " | ".join(str(label) for label in held.wires)
+				chosen = f"item.{_ident(grammar.selector or '')}"
+				unlike.append(f"!matches!({chosen}, {labels})"
+				              if len(held.wires) > 1
+				              else f"{chosen} != {labels}")
+			lines += [
+				"",
+				*([f"\t/// The next `{said}` in the value of a `{known.name}`",
+				   "\t/// item: the first for a new cursor, `Bounds` once the value",
+				   "\t/// is over. `Constraint` where the item is not one of these,",
+				   "\t/// or its value ends inside an element."] if held.run else
+				  [f"\t/// The value of a `{known.name}` item, one `{said}`.",
+				   "\t/// `Constraint` where the item is not one of these, or its",
+				   "\t/// value is not exactly one."]),
+				f"\tpub fn {called}(&self, item: &{item}"
+				+ (", cursor: &mut situ_rt::Cursor" if held.run else "")
+				+ f") -> Result<{self._typed_rtype(held)}> {{",
+				f"\t\tif {' || '.join(unlike)} {{",
+				"\t\t\treturn Err(Error::Constraint);",
+				"\t\t}",
+				*(["\t\tif cursor.at >= item.value_len {",
+				   "\t\t\treturn Err(Error::Bounds);",
+				   "\t\t}",
+				   "\t\tlet at = item.value_at + cursor.at;",
+				   "\t\tlet room = item.value_len - cursor.at;"] if held.run else
+				  ["\t\tlet at = item.value_at;"]),
+				*self._typed_value(held, placement),
+				"\t}",
+			]
+		return lines
+
+	def _typed_rtype(self, held: TypedRead) -> str:
+		"""What a typed read hands back."""
+		if held.element == "struct":
+			return f"{_pascal(held.known.type_name or '')}<'_>"
+		if held.enum is not None:
+			return f"{std_option(self.resolved)}<{_pascal(held.enum)}>"
+		if held.scalar is not None:
+			return self._rust_type(held.scalar)
+		assert held.varint is not None
+		return ("i64" if held.varint.transform is ast.VarintTransform.ZIGZAG
+		        else "u64")
+
+	def _typed_value(self, held: TypedRead,
+			placement: Placement) -> list[str]:
+		"""The body: the value held to its extent, and read."""
+		wrong = ["\t\t\treturn Err(Error::Constraint);", "\t\t}"]
+
+		def on(width: str) -> list[str]:
+			return ([f"\t\tcursor.at += {width};", "\t\tcursor.n += 1;"]
+			        if held.run else [])
+
+		def number(raw: str) -> str:
+			"""`raw`, a number of 64 bits, as what is handed back."""
+			assert held.scalar is not None
+			narrow = f"{raw} as {self._rust_type(held.scalar)}"
+			return (self._enum_match(held.enum, narrow)
+			        if held.enum is not None else narrow)
+
+		if held.element == "varint":
+			assert held.varint is not None
+			value = ("situ_rt::zigzag_decode(raw)" if held.varint.transform
+			         is ast.VarintTransform.ZIGZAG else "raw")
+			end = "at + room" if held.run else "at + item.value_len"
+			return [
+				f"\t\tlet (raw, used) = situ_rt::{varint_stem(held.varint)}_get("
+				f"&self.bytes[..{end}], at, {varint_limits(held.varint)})",
+				"\t\t\t.ok_or(Error::Constraint)?;",
+				*([] if held.run else
+				  ["\t\tif used != item.value_len {", *wrong]),
+				*self._tlv_spelled(held.varint, "raw", "\t\t"),
+				*on("used"),
+				f"\t\tOk({value if held.scalar is None else number(value)})"]
+
+		if held.element == "struct":
+			made = _pascal(held.known.type_name or "")
+			size = str(held.width) if held.run else "item.value_len"
+			short = (f"room < {held.width}" if held.run else
+			         f"item.value_len {'<' if held.fills else '!='} {held.width}")
+			return [
+				*([f"\t\tif {short} {{", *wrong] if held.width else []),
+				*on(size),
+				f"\t\t{made}::new(&self.bytes[at..at + {size}])"]
+
+		assert held.scalar is not None
+		one = tlv_read.element_placement(placement, held)
+		if held.element == "number":
+			raw = (f"situ_rt::{_reader(one.endian)}(self.bytes, at,"
+			       " item.value_len)")
+			if held.scalar.signed:
+				raw = f"situ_rt::sign_extend({raw}, item.value_len * 8)"
+			return [
+				f"\t\tif item.value_len > {held.width} {{", *wrong,
+				"\t\tif item.value_len == 0 {",
+				f"\t\t\treturn Ok({number('0')});", "\t\t}",
+				f"\t\tOk({number(raw)})"]
+		return [
+			(f"\t\tif room < {held.width} {{" if held.run
+			 else f"\t\tif item.value_len != {held.width} {{"), *wrong,
+			*on(str(held.width)),
+			f"\t\tOk({self._load(one, held.scalar, 'at')})"]
 
 	def _reads_varint(self, placement: Placement) -> bool:
 		"""Whether this backend can read the varint this member is.
@@ -13788,6 +13906,18 @@ class Emitter:
 		name = c_name(placement.marker or "" if found is None else found.name)
 		return f"self.{_composed(name + '_is_little')}()"
 
+	def _enum_match(self, enum: str, held: str) -> str:
+		"""The member `held` is, or None."""
+		return ("// SAFETY-FREE: the raw value is handed back where it is\n"
+		        "\t\t// not a member; section 8.7 rejects those on parse.\n"
+		        f"\t\tmatch {held} {{\n"
+		        + "\n".join(
+		            f"\t\t\t{value} => Some({_pascal(enum)}::"
+		            f"{_pascal_part(member)}),"
+		            for member, value in
+		            self.resolved.layout.env.enums[enum].items())
+		        + "\n\t\t\t_ => None,\n\t\t}")
+
 	def _load(self, placement: Placement, scalar: ScalarType,
 			offset: str | None = None, bits: str | None = None) -> str:
 		raw   = self._raw_load(placement, scalar, offset, bits)
@@ -13797,15 +13927,9 @@ class Emitter:
 			raw = f"situ_rt::bcd_decode({raw}, {scalar.digits})"
 
 		if placement.type_name in self.enums:
-			enum = _pascal(placement.type_name or "")
-			return (f"// SAFETY-FREE: the raw value is handed back where it is\n"
-			        f"\t\t// not a member; section 8.7 rejects those on parse.\n"
-			        f"\t\tmatch {raw} as {self._rust_type(scalar)} {{\n"
-			        + "\n".join(
-			            f"\t\t\t{value} => Some({enum}::{_pascal_part(member)}),"
-			            for member, value in
-			            self.resolved.layout.env.enums[placement.type_name or ""].items())
-			        + "\n\t\t\t_ => None,\n\t\t}")
+			return self._enum_match(
+				placement.type_name or "",
+				f"{raw} as {self._rust_type(scalar)}")
 
 		if scalar.kind is ScalarKind.FLOAT and scalar.bits in (32, 64):
 			# Reinterpreted, not converted: `bits as f64` is the number

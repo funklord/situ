@@ -1028,6 +1028,24 @@ own checks; a scalar type is read two ways by real formats -- a run of it,
 or one integer of at most its width, as CoAP's uint options are -- so it is
 held only where `form = run` or `form = number` says which (26.1167).
 
+The entry's `type` is also how the value is read. `find` and the by-name
+accessor hand back an item, and a read named after it takes the item to
+its value, in the encoding and byte order the schema states:
+
+```c
+situ_proto_message_fields_item_t item;
+uint64_t id;
+
+if (situ_proto_message_fields_user_id(view, &item) == SITU_OK)
+	err = situ_proto_message_fields_value_user_id(&item, &id);
+```
+
+An `f32` on a wire of four bytes comes out a `float`, an enum its enum, a
+struct a view of it. A value that is a run -- `form = run`, or a repeated
+number, packed or not -- has `_next_` in place of `_value_`, which takes a
+cursor and hands out one element a call. Both refuse an item of another tag
+or wire, and a value that is not of its type (26.1954).
+
 A value's extent is one of five things: a literal count,
 `self_delimiting` for a type that carries its own, `prefixed(T)` for a
 length that sits before the value on the wire, `error` for a wire type the

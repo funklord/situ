@@ -210,6 +210,11 @@ def member_names(struct: ResolvedStruct) -> set[str]:
 		found.add(name)
 		found.update(f"{prefix}_{name}" for prefix in PREFIXES)
 		found.update(f"{name}_{suffix}" for suffix in SUFFIXES)
+		# A `known` tag is a method too: the Android emulator's
+		# `snapshot_service.proto` holds a message with a field of its own name (26.1954).
+		grammar = entry.placement.tlv_grammar
+		if grammar is not None:
+			found.update(bare_name(known.name) for known in grammar.known)
 
 	return found | STRUCTURAL
 

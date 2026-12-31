@@ -38,7 +38,8 @@ from situc.codegen import (
 	reserved_want, sized_shown, WALKS_HERE, walks_called, with_walks)
 from situc.codegen.varint import (varint_limits, varint_measure,
                                   varint_put_tail, varint_stem)
-from situc import tlv_write
+from situc import tlv_read, tlv_write
+from situc.tlv_read import TypedRead
 from situc.codegen.c.names import c_name
 from situc.diagnostics import Diagnostic, error
 from situc.expr import SIGNED_LIMIT as SIGN64, evaluate
@@ -2146,7 +2147,10 @@ class Emitter:
 		return any(entry.placement.scalar is not None
 		           and _is_float(entry.placement.scalar)
 		           for struct in self.resolved.structs.values()
-		           for entry in struct.entries)
+		           for entry in struct.entries) \
+			or any(held.scalar is not None and _is_float(held.scalar)
+			       for _, placement in self._tlv_items()
+			       for held in self._typed_reads(placement))
 
 	def _has_pad(self) -> bool:
 		"""Whether any placement is `pad_to(n)` padding (0043), so the import
@@ -2199,6 +2203,12 @@ class Emitter:
 			            if rule.kind == "prefixed"
 			            and rule.length_type in declared)
 
+		# And what a `known` item's value is read as (`situc.tlv_read`).
+		typed   = [held.varint for _, placement in self._tlv_items()
+		           for held in self._typed_reads(placement)
+		           if held.varint is not None]
+		read.extend(typed)
+
 		order   = ("varint", "varint_be", "varint_bertag", "varint_bijective",
 		           "varint_cbor", "varint_compactsize", "varint_der",
 		           "varint_ebml", "varint_ebml_id", "varint_hpack",
@@ -2235,12 +2245,13 @@ class Emitter:
 				members = [*members, *(declared[one] for one in named
 				                       if one in declared)]
 		reads   = {varint_stem(decl) for decl in read}
-		lengths = {varint_stem(decl) for decl in members if decl.minimal}
+		lengths = {varint_stem(decl) for decl in [*members, *typed]
+		           if decl.minimal}
 		written = {varint_stem(decl) for decl in puts}
 		needed  = [f"{stem}_get" for stem in order if stem in reads]
 		needed += [f"{stem}_len" for stem in order if stem in lengths]
 		needed += [f"{stem}_put" for stem in order if stem in written]
-		if any(decl.transform is not None for decl in members):
+		if any(decl.transform is not None for decl in [*members, *typed]):
 			needed.append("zigzag_decode")
 		return [f"\t{', '.join(needed)}," ] if needed else []
 
@@ -2429,6 +2440,7 @@ class Emitter:
 		                              tlv_typed_tags(placement,
 		                                             self.resolved.structs)))
 		lines.extend(self._tlv_by_name(grammar, name, item))
+		lines.extend(self._tlv_typed(placement, grammar, name, item))
 		lines.extend(self._tlv_write(struct, placement, grammar, name))
 		return lines
 
@@ -3136,6 +3148,126 @@ class Emitter:
 			])
 
 		return lines
+
+	def _typed_reads(self, placement: Placement) -> tuple[TypedRead, ...]:
+		"""How each `known` item of a region is read as its `type`."""
+		return tlv_read.typed_reads(placement, self.schema,
+		                            self.resolved.structs,
+		                            self._tlv_tag_varint(placement))
+
+	def _tlv_typed(self, placement: Placement, grammar: TlvGrammar, name: str,
+			item: str) -> list[str]:
+		"""A `known` item's value, read as its `type` (`situc.tlv_read`)."""
+		keyed = f"item.{grammar.identity}" if grammar.identity else "item.tag"
+		lines: list[str] = []
+		for held in self._typed_reads(placement):
+			known  = held.known
+			said   = known.type_name
+			unlike = [f"{keyed} != {known.tag}"]
+			if held.wires is not None:
+				labels = ", ".join(str(label) for label in held.wires)
+				unlike.append(f"item.{grammar.selector} not in ({labels},)")
+			self._next_emitted = self._next_emitted or held.run
+			lines += [
+				"",
+				*([f"\tdef {name}_next_{known.name}(self, item: {item},",
+				   f"\t\t\tcursor: _situ_cursor) -> {self._typed_hint(held)}:",
+				   f'\t\t"""The next `{said}` in the value of a `{known.name}`',
+				   "\t\titem: the first for a new `Cursor()`, BoundsError once the",
+				   "\t\tvalue is over. ConstraintError where the item is not one",
+				   '\t\tof these, or its value ends inside an element."""']
+				  if held.run else
+				  [f"\tdef {name}_value_{known.name}(self,"
+				   f" item: {item}) -> {self._typed_hint(held)}:",
+				   f'\t\t"""The value of a `{known.name}` item, one `{said}`.',
+				   "",
+				   "\t\tRaises ConstraintError where the item is not one of these,",
+				   '\t\tor its value is not exactly one."""']),
+				"\t\tself._check()",
+				f"\t\tif {' or '.join(unlike)}:",
+				"\t\t\traise ConstraintError(",
+				f'\t\t\t\tf"the item at {{item.at}} is no `{known.name}`")',
+				*(["\t\tif cursor.at >= item.value_len:",
+				   f'\t\t\traise BoundsError("no more `{said}` in this value")',
+				   "\t\tat   = item.value_at + cursor.at",
+				   "\t\troom = item.value_len - cursor.at"] if held.run else
+				  ["\t\tat = item.value_at"]),
+				*self._typed_value(held, placement),
+			]
+		return lines
+
+	def _typed_hint(self, held: TypedRead) -> str:
+		"""What a typed read hands back."""
+		if held.element == "struct":
+			return py_name(held.known.type_name or "")
+		if held.enum is not None:
+			return f"{py_name(held.enum)} | int"
+		return ("float" if held.scalar is not None and _is_float(held.scalar)
+		        else "int")
+
+	def _typed_value(self, held: TypedRead,
+			placement: Placement) -> list[str]:
+		"""The body: the value held to its extent, and read."""
+		wrong = ["\t\t\traise ConstraintError(",
+		         f'\t\t\t\tf"the value at {{at}} does not hold a whole'
+		         f' `{held.known.type_name}`")' if held.run else
+		         f'\t\t\t\tf"the value at {{at}} is {{item.value_len}} bytes,'
+		         f' and not one `{held.known.type_name}`")']
+
+		def on(width: str) -> list[str]:
+			return ([f"\t\tcursor.at += {width}", "\t\tcursor.n  += 1"]
+			        if held.run else [])
+
+		def named(value: str) -> str:
+			return (f"as_enum({py_name(held.enum)}, {value})"
+			        if held.enum is not None else value)
+
+		if held.element == "varint":
+			assert held.varint is not None
+			value = ("zigzag_decode(raw)" if held.varint.transform
+			         is ast.VarintTransform.ZIGZAG else "raw")
+			if held.scalar is not None:
+				value = f"{value} & {hex((1 << held.scalar.bits) - 1)}"
+				if held.scalar.signed:
+					sign  = hex(1 << (held.scalar.bits - 1))
+					value = f"(({value}) ^ {sign}) - {sign}"
+			end = "at + room" if held.run else "at + item.value_len"
+			return [
+				f"\t\tread = {varint_stem(held.varint)}_get(self._span[:{end}],"
+				f" at, {varint_limits(held.varint)})",
+				"\t\tif read is None"
+				+ ("" if held.run else " or read[1] != item.value_len") + ":",
+				*wrong,
+				"\t\traw, used = read",
+				*self._tlv_spelled(held.varint, "raw", "\t\t"),
+				*on("used"),
+				f"\t\treturn {named(value)}"]
+
+		if held.element == "struct":
+			made = py_name(held.known.type_name or "")
+			size = str(held.width) if held.run else "item.value_len"
+			short = (f"room < {held.width}" if held.run else
+			         f"item.value_len {'<' if held.fills else '!='} {held.width}")
+			return [
+				*([f"\t\tif {short}:", *wrong] if held.width else []),
+				*on(size),
+				f"\t\treturn {made}(self._msg, self._at + at, {size})"]
+
+		assert held.scalar is not None
+		one = tlv_read.element_placement(placement, held)
+		if held.element == "number":
+			return [
+				f"\t\tif item.value_len > {held.width}:", *wrong,
+				"\t\tif item.value_len == 0:",
+				f"\t\t\treturn {named('0')}",
+				"\t\treturn " + named(
+					f"self._read(at, item.value_len,"
+					f" signed={held.scalar.signed}, big={_order(one.endian)})")]
+		return [
+			(f"\t\tif room < {held.width}:" if held.run
+			 else f"\t\tif item.value_len != {held.width}:"), *wrong,
+			*on(str(held.width)),
+			f"\t\treturn {self._load(one, held.scalar, 'at')}"]
 
 	def _reads_varint(self, placement: Placement) -> bool:
 		"""Whether this backend can read the varint this member is.

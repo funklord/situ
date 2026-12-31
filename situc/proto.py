@@ -52,6 +52,17 @@ SCALARS: dict[str, tuple[int, str]] = {
 	"bytes":    (WIRE_LENGTH, "u8"),
 }
 
+#: What a wire of a fixed width carries: many in one value are a run of
+#: them, which a schema says with `form`.
+FIXED = frozenset(situ_type for wire, situ_type in SCALARS.values()
+                  if wire in (WIRE_64BIT, WIRE_32BIT))
+
+#: What one of them is once its varint is read: -1 is ten bytes of 64 bits
+#: on the wire, and a reader takes the low 32 or 64 as the field's own type.
+#: A repeated one stays the varint it is written as: a packed field's value
+#: is a run of varints, where `i32[]` would be a run of four bytes.
+NARROWED = {"int32": "i32", "int64": "i64", "uint32": "u32"}
+
 #: Scalars a `repeated` field may pack: many values in one length-delimited
 #: item. Everything but strings, bytes and messages, and enums with them.
 PACKABLE = frozenset(name for name, (wire, _) in SCALARS.items()
@@ -821,8 +832,12 @@ def _message(message: Message, imported: Imported) -> str:
 	for held in sorted(message.fields, key=lambda f: f.number):
 		wire, situ_type = _wire_and_type(held, imported)
 		many = "[]" if held.repeated else ""
+		if held.repeated and situ_type in FIXED:
+			many += ", form = run"
 		said = [note for note in (
 			"packed" if held.packed else "",
+			f"each a `{_enum_named(held, imported)}`"
+			if held.repeated and _enum_named(held, imported) else "",
 			f"default {held.default}".encode("ascii", "backslashreplace")
 			.decode("ascii") if held.default else "") if note]
 		known.append(f"\t\t\t{held.number} : {{ name = "
@@ -887,15 +902,27 @@ def _message(message: Message, imported: Imported) -> str:
 	return "\n".join(lines) + "\n"
 
 
+def _enum_named(held: Field, imported: Imported) -> str | None:
+	"""The enum a field is of, as the schema spells it."""
+	return next((one.spelled for one in imported.enums
+	             if one.whole == held.target), None) if held.target else None
+
+
 def _wire_and_type(held: Field, imported: Imported) -> tuple[int, str]:
 	"""The wire type an encoder of this file writes, and the value's type."""
 	wire, situ_type = SCALARS.get(held.proto_type, (WIRE_LENGTH, "u8"))
+	if not held.repeated:
+		situ_type = NARROWED.get(held.proto_type, situ_type)
 	if held.target:
 		every: list[Message | Enum] = [*imported.enums, *imported.messages]
 		target = next(one for one in every if one.whole == held.target)
 		situ_type = target.spelled
 		if isinstance(target, Enum):
 			wire = WIRE_VARINT
+			# Each a varint, where `type = color[]` in a value of any
+			# length would be a run of the enum's own four bytes.
+			if held.repeated:
+				situ_type = "pb_varint"
 	return (WIRE_LENGTH if held.packed else wire), situ_type
 
 
