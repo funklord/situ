@@ -1772,6 +1772,8 @@ static uint32_t spanned(const situ_walk_image *image, uint32_t index,
                         const situ_walk_placement *held, uint32_t wide);
 static int size_code_is_bytes(const situ_walk_image *image, uint32_t code_at);
 
+static uint32_t count_most(const situ_walk_image *image, uint32_t code_at);
+
 static situ_walk_err offset_bits_deep(const situ_walk_image *image,
                                       const uint8_t *message, uint32_t len,
                                       uint32_t shape, uint32_t index,
@@ -6340,9 +6342,9 @@ situ_walk_err situ_walk_count(const situ_walk_image *image,
 		count = count * 8 / (int64_t)held.element_bits;
 	}
 
-	/* The leaf's bound, which the backends hold a count to at every width of
-	 * driver (26.921). */
-	*out = count > 0x7fffffff ? 0x7fffffffu : (uint32_t)count;
+	const uint32_t most = count_most(image, held.size_code);
+
+	*out = count > (int64_t)most ? most : (uint32_t)count;
 	return SITU_WALK_OK;
 }
 
@@ -11538,6 +11540,40 @@ static int size_code_is_bytes(const situ_walk_image *image, uint32_t code_at)
 	       && (uint64_t)code_at + 1u < image->code_len
 	       && image->code[code_at] == OP_REMAINING
 	       && image->code[code_at + 1u] == OP_END;
+}
+
+/* The most a count read from a message is held to. The backends hold each
+ * value a length is computed from to 2^31 - 1 (26.921) and the length itself
+ * to 32 bits, so a count that is one of the message's numbers stops at the
+ * first, and a sum or a product of them at the second (26.1927). `walk.py`'s
+ * `_count_most` is the same walk; it ends because every step advances. */
+static uint32_t count_most(const situ_walk_image *image, uint32_t code_at)
+{
+	uint64_t at    = code_at;
+	int      grown = 0;
+
+	while (at < image->code_len && image->code[at] != OP_END) {
+		switch (image->code[at]) {
+		case 0x10u:	/* ADD */
+		case 0x12u:	/* MUL */
+			grown = 1;
+			at   += 1u;
+			break;
+		case 0x11u:	/* SUB */
+			at += 1u;
+			break;
+		case OP_FIELD:
+			at += 5u;
+			break;
+		case OP_PUSH:
+		case OP_FIELD_IN:
+			at += 9u;
+			break;
+		default:
+			return 0x7fffffffu;
+		}
+	}
+	return grown ? UINT32_MAX : 0x7fffffffu;
 }
 
 #define STACK_DEPTH 32u

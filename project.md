@@ -10889,6 +10889,23 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1927 A walker holds a computed count to 32 bits, not to a leaf's 31
+
+Status:  settled 2026-12-31
+
+The generated readers hold each value a length is computed from to 2^31 - 1 (26.921) and
+the length to 32 bits. Both walkers held a run's count to the first whatever computed it, so
+OpenType's `values[class1_count * class2_count]` counted 2147483647 there and 2207375958 in
+C over the same bytes. A count that is a sum or a product is held to 32 bits now, in both.
+Only a message whose count no frame can hold shows it, and each refuses that one.
+
+A value past 2^31 - 1 inside such a sum is still not held by itself in the walkers, so
+`n * 2` of a `u32` can differ by a few there. No schema of the corpus has shown it.
+
+`test_the_two_descriptions_overlap_enough_to_be_a_differential` counted the last record of a
+fixed run under a name no driver prints, which showed only where the run of `edges` was in
+the same session, as the gate's shards never have it.
+
 ### 26.1926 A holder's start handed to a Rust builder is a place in its bytes
 
 Status:  settled 2026-12-31
@@ -10947,7 +10964,7 @@ What they brought that the corpus had little of: a struct placed by an arm chose
 four-byte tag and holding another (`[holds]`), offsets counted from any of four levels, one
 layout at two widths, a footer held to a `grammar`, and offsets that may be nought, which
 fontTools reads as absent and only ten Noto fonts had. They found 26.1890 to 26.1894, 26.1920
-to 26.1922, and 26.1924 to 26.1926.
+to 26.1922, and 26.1924 to 26.1927.
 
 **What cannot be said, and is left to be decided:**
 

@@ -1410,8 +1410,13 @@ def printed_key(ask: Ask) -> str:
 	An element of a fixed run is printed `name[0]`, by the drivers and by the
 	walker alike, and this counted it as `name`: ten members the comparison
 	asks about -- FAT's and GPT's UTF-16 names, gitidx's fan-out, radiotap's
-	HE data and five of `edges` -- read as never compared (26.1736).
+	HE data and five of `edges` -- read as never compared (26.1736). The last
+	record of a fixed run is printed `name[1]`, and counted as `name` it was
+	matched with the walker's own `name count=2`, which no driver prints
+	(26.1927).
 	"""
+	if ask.probe is Probe.RECORD:
+		return f"{ask.local}[{(ask.count or 1) - 1}]"
 	return ask.local + {Probe.ELEMENT: "[0]", Probe.LAST: "[last]"}.get(
 		ask.probe, "")
 

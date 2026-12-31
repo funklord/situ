@@ -30,6 +30,8 @@ from situc.resolve import resolve				# noqa: E402
 from walker import report					# noqa: E402
 from walker.image import load					# noqa: E402
 
+from test_walker_c import _build_driver, _run_driver	# noqa: E402
+
 
 def _section(schema: Path, data: bytes, struct: str) -> list[str]:
 	parsed = load_schema(schema)
@@ -52,3 +54,41 @@ def test_a_varint_run_count_is_bounded_at_the_leaf() -> None:
 	said = _section(ROOT / "example" / "wasm" / "wasm.situ",
 	                bytes.fromhex("ffffffff7f" "68"), "function_section")
 	assert "type_index count=2147483647 span=1 [0]=104" in said, said
+
+
+#: A run whose count two of the message's numbers make together, and one
+#: whose count is one of them.
+COMPUTED = """target buffer;
+endian big;
+struct row    { u8 a; }
+struct table  { u16 n; u16 m; row rows[n * m]; }
+struct single { u32 n; row rows[n]; }
+"""
+
+#: What `situ_walk_count` says of a struct's last member.
+LAST_COUNT = """uint32_t n = 0;
+		if (i + 1 == count) {
+			const int err = (int)situ_walk_count(&image, msg, len, shape,
+			                                     first + i, &n);
+			printf("%d %u\\n", err, n);
+		}"""
+
+
+def test_a_computed_count_is_bounded_at_32_bits(tmp_path: Path) -> None:
+	"""The backends hold what a count is computed from to 2^31 - 1 and the
+	count to 32 bits; both walkers held the count itself to the first, so
+	OpenType's `values[class1_count * class2_count]` read 2147483647 where C
+	read 4294836225 (26.1927)."""
+	schema = tmp_path / "unit.situ"
+	schema.write_text(COMPUTED, encoding="ascii")
+	parsed = load_schema(schema)
+	blob   = packer.pack(parsed, resolve(parsed, solve(parsed)),
+	                     metadata=True)[0]
+	names  = load(blob).struct_names
+	drive  = _build_driver(tmp_path, blob, LAST_COUNT)
+	data   = bytes.fromhex("ffffffff" "01")
+	for struct, want in (("table", 4294836225), ("single", 2147483647)):
+		said = _section(schema, data, struct)
+		assert f"rows count={want}" in said, said
+		assert _run_driver(drive, tmp_path, data, names.index(struct),
+		                   True) == [f"0 {want}"], struct

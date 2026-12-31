@@ -188,6 +188,8 @@ of every file: regenerate when you take one.
 
 - Compiling a schema of many structs, or reading it for `verify`, takes from
   half to a seventh of the time. (26.1887)
+- `situ-walk` and the embedded walker hold a run's count to 32 bits where a sum or a product
+  makes it, as the generated readers do, and not to 2^31 - 1. (26.1927)
 - Rust: a builder handed a holder's start, for a member placed `at E from holder`, takes it as a
   place in the bytes it writes, as the other languages do. It read it as an address. (26.1926)
 - PicoLisp: `validate` takes a counted run whose elements have no bytes. (26.1925)

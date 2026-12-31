@@ -1224,6 +1224,30 @@ def _sizes_in_bytes(image: Image, code_at: int) -> bool:
 	        and image.code[code_at + 1] == vm.END)
 
 
+#: How long each step is that a sum or a product of fields is made of.
+_COUNT_STEPS = {vm.PUSH: 9, vm.FIELD: 5, vm.FIELD_IN: 9,
+                vm.ADD: 1, vm.SUB: 1, vm.MUL: 1}
+
+
+def _count_most(image: Image, code_at: int) -> int:
+	"""The most a count read from a message is held to.
+
+	The backends hold each value a length is computed from to 2^31 - 1
+	(26.921) and the length itself to 32 bits. So a count that is one of the
+	message's numbers stops at the first, and a sum or a product of them at
+	the second (26.1927).
+	"""
+	grown = False
+	at    = code_at
+	while image.code[at] != vm.END:
+		step = image.code[at]
+		if step not in _COUNT_STEPS:
+			return 0x7FFFFFFF
+		grown = grown or step in (vm.ADD, vm.MUL)
+		at   += _COUNT_STEPS[step]
+	return 0xFFFFFFFF if grown else 0x7FFFFFFF
+
+
 def _count(view: View, index: int) -> int:
 	placement = view.image.placements[index]
 	if placement.array_count != NONE:
@@ -2075,7 +2099,8 @@ def varint_run_count(view: View, index: int) -> int:
 		# the backends bound every leaf (14.2b): a five-byte `uleb` count
 		# past 32 bits read 34359737172 here and 2147483647 in all four
 		# (26.1142).
-		return min(max(_count(view, index), 0), 0x7FFFFFFF)
+		return min(max(_count(view, index), 0),
+		           _count_most(view.image, placement.size_code))
 	rules = view.image.varint_rules.get(index)
 	if rules is None:
 		raise Refused(f"placement {index} has no varint rules in this image")
@@ -3404,8 +3429,10 @@ def sized_run_count(view: View, index: int, depth: int = 0) -> int:
 		# the same two lines `size_bits` carries and for the same reason:
 		# this walker evaluates in Python and cannot overflow, so the
 		# bound is here to AGREE with the three backends that can. Theirs is
-		# the leaf's, `SITU_LEAF_MAX`, at every width of driver (26.921).
-		return min(max(_count(view, index), 0), 0x7FFFFFFF)
+		# the leaf's, `SITU_LEAF_MAX`, at every width of driver (26.921),
+		# or 32 bits where the count is computed (26.1927).
+		return min(max(_count(view, index), 0),
+		           _count_most(view.image, placement.size_code))
 
 	reach = size_bits(view, index, depth) // BITS_PER_BYTE
 	if placement.element_bits != NONE and placement.element_bits:
