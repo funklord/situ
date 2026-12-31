@@ -10897,6 +10897,19 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1946 A run of varints asked for its count by the pass that needs it
+
+Status:  settled 2026-12-31
+
+`rec am[2]; u8 n; uvar m[n]; rec e; u8 c[e.n];`: every message ran C, C++ and Rust out of stack,
+and Python into `RecursionError`, in 1.23 and before. A struct with two things to walk is walked
+once, each place noted (26.1178), and what a helper of that pass reads comes from the notes: a run
+of records has a copy of its walk that takes them. A run of varints was handed only its start, and
+asked its count by name; the count reads `n`, and finds it by the pass. It has the copy now.
+
+Found by drawn schemas, seed 3382. Every other kind of member stood in the same slot behind four
+kinds of walk and before three kinds of read, 164 schemas: none other does it.
+
 ### 26.1945 What follows a sized arm was counted as nested in it
 
 Status:  settled 2026-12-31

@@ -668,6 +668,16 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" u8 d[2] at m.w[c - 1]; u8 z; }",
 		"s", "01aa" "020102" "0003" "0002" "07a1a2" "55",
 		("d len=2 first=1", "z 85", "validate 0")),
+	# Its count was asked by name, which the pass finds by the pass, without
+	# end (26.1946).
+	"varints counted between two walks": (
+		"varint_type uv { encoding = leb128; max_bits = 32; }"
+		" struct rec { u8 n; u8 b[n]; }"
+		" struct s { rec am[2]; u8 n; uv m[(n & 1) + 1]; rec e; u8 c[e.n];"
+		" u8 z; }",
+		"s", "00" "01aa" "01" "8001" "05" "02b1b2" "c1c2" "55",
+		("n 1", "e ok=1 extent=3", "c len=2 first=193", "z 85",
+		 "validate 0")),
 	# What follows an arm was counted as nested in it (26.1945).
 	"children behind each other in a sized arm": (
 		"struct s [depth = 6] { u8 t; u8 n; variant b[n] switch (t) {"

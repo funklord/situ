@@ -8260,7 +8260,25 @@ class Emitter:
 				              body)
 			copies.extend(["", *body.split("\n")])
 		self._measures.setdefault(placement.path, []).extend(sorted(names))
-		return copies
+		return copies + self._counted_run_from(struct, placement, copies)
+
+	def _counted_run_from(self, struct: ResolvedStruct, placement: Placement,
+			copies: list[str]) -> list[str]:
+		"""The span in `copies` of a run of varints the message counts, for a
+		pass that holds the marks. It asked its count by name, which finds
+		the field the count reads by that very pass, and so without end:
+		`rec a[2]; u8 n; uvar m[n]; rec e; u8 c[e.n];` (26.1946)."""
+		if not is_varint_run(placement) or walks_to_the_frame_end(placement):
+			return []
+		count = self._count_expression(struct, placement)
+		local = c_name(self._local(struct, placement))
+		span  = ident(self.prefix, struct.name, local, "span")
+		asked = ident(self.prefix, struct.name, local, "count")
+		found = re.search(rf"^static inline uint32_t {span}_from\(.*?^\}}$",
+		                  "\n".join(copies), re.M | re.S)
+		return [] if found is None else self._marked_copy(
+			struct, found.group(0).replace(
+				f"{asked}(view)", f"(uint32_t){count}").split("\n"))
 
 	def _marked_copy(self, struct: ResolvedStruct,
 			lines: list[str]) -> list[str]:

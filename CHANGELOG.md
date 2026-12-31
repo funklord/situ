@@ -18,6 +18,9 @@ of every file: regenerate when you take one.
   `validate` refused a node of many children as nested too deep, and took a time
   that grew with the square of the message or worse. In C, C++, Rust and Python.
   (26.1945)
+- **A run of varints counted by a field between two runs of records**, `rec
+  a[2]; u8 n; uvar m[n]; rec e; u8 c[e.n];`, ran out of stack for every message,
+  in C, C++, Rust and Python. (26.1946)
 - **A size, a count, a placement or an argument reads an element or an arm of a
   struct the message holds**: `u8 b[header.table[k].len]`,
   `u8 d[header.opt.len]`, one struct down or several. An image with such a read

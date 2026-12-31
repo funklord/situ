@@ -5266,7 +5266,30 @@ class Emitter:
 				              f"{one}_from(known, ", body)
 			copies.extend(["", *body.split("\n")])
 		self._measures.setdefault(placement.path, []).extend(sorted(names))
-		return copies
+		return copies + self._counted_run_from(struct, placement, copies)
+
+	def _counted_run_from(self, struct: ResolvedStruct, placement: Placement,
+			copies: list[str]) -> list[str]:
+		"""The span in `copies` of a run of varints the message counts, for a
+		pass that holds the marks. It asked its count by name, which finds
+		the field the count reads by that very pass, and so without end:
+		`rec a[2]; u8 n; uvar m[n]; rec e; u8 c[e.n];` (26.1946)."""
+		if not is_varint_run(placement) or walks_to_the_frame_end(placement):
+			return []
+		count = self._count_expression(struct, placement)
+		if count is None:
+			return []
+		name  = bare_name(local_name(struct, placement))
+		found = re.search(rf"^\t\[\[nodiscard\]\] std::uint32_t"
+		                  rf" {name}_span_from\(.*?^\t\}}$",
+		                  "\n".join(copies), re.M | re.S)
+		if found is None:
+			return []
+		copy = self._marked_copy(
+			struct, found.group(0).replace(
+				f"{name}_count()",
+				f"static_cast<std::uint32_t>({count})").split("\n"))
+		return ["", *copy] if copy else []
 
 	@staticmethod
 	def _cursor_of(name: str, out_type: str, body: list[str]) -> list[str]:
