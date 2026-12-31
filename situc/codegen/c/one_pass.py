@@ -467,7 +467,8 @@ class OnePass:
 			name: str, built: _Fast,
 			chosen: dict[str, dict[str, int]]) -> list[str]:
 		"""A member that is the recursion: its children's fast checks."""
-		if member.skip or self.emitter._child_args(struct, member):
+		if member.skip or self.emitter._child_args(struct, member,
+		                                              index="n"):
 			raise Refused("a recursing member with a lead or arguments")
 		held = self.structs.get(member.type_name or "")
 		arms = self._arms(struct, member)
@@ -576,7 +577,8 @@ class OnePass:
 		view and validate it again: a CBOR byte string under an item's
 		`any_bytes` measured itself five times."""
 		emitter = self.emitter
-		if emitter._child_args(struct, arm) or arm.located is not None:
+		if emitter._child_args(struct, arm, index="n") \
+				or arm.located is not None:
 			return length
 		armed = c_name(emitter._local(struct, arm))
 		measured = ident(self.prefix, struct.name, armed, "extent")

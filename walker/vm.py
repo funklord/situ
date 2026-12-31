@@ -80,6 +80,8 @@ MATCHES = 0x28
 #: One element of a run, its index popped (26.1895): + u32 run, u32 field or
 #: none, u32 where in the element the struct holding that field starts.
 ELEMENT = 0x29
+#: Which element of a run is being handed its arguments (26.1897).
+INDEX = 0x2A
 _U64 = (1 << 64) - 1
 
 
@@ -192,7 +194,8 @@ def run(code: bytes, at: int, load_field: Callable[[int], int],
         rule_of: Callable[[int], int] | None = None,
         matches_of: Callable[[int, int], int] | None = None,
         parts: list[int] | None = None,
-        element_of: Callable[[int, int, int, int], int] | None = None) -> int:
+        element_of: Callable[[int, int, int, int], int] | None = None,
+        nth: int | None = None) -> int:
 	"""Evaluate the program starting at `at` and return its one value.
 
 	The callbacks are what ties an expression to a message: `load_field`
@@ -333,6 +336,14 @@ def run(code: bytes, at: int, load_field: Callable[[int], int],
 				raise VmError("this program reads where its struct sits "
 				              "and no position was supplied")
 			stack.append(here)
+			continue
+		if op == INDEX:
+			# Refused where nobody said, as `here` is: a run whose every
+			# element read entry 0 looks like one that was read (26.1897).
+			if nth is None:
+				raise VmError("this program reads which element of a run it "
+				              "is for and no index was supplied")
+			stack.append(nth)
 			continue
 		if op == PART:
 			slot = code[pc]

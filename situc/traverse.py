@@ -34,7 +34,7 @@ from math import lcm
 
 from situc.expr import (Env, Interval, comparison_order, signed_formula,
                         signed_operation)
-from situc.names import elements_named
+from situc.names import EACH_TOKEN, elements_named
 from situc.layout import (BITS_PER_BYTE, Arm, Placement,
                           expansion_is_closed_form, regions_covered_by,
                           transform_covers)
@@ -5612,6 +5612,14 @@ def tlv_typed_tags(placement: Placement,
 	return tuple(found)
 
 
+def owed_floor(structs: dict[str, ResolvedStruct], placement: Placement,
+		struct: ResolvedStruct) -> int:
+	"""What `required` counts for each element of a run it has not reached:
+	nothing where one may have no bytes and not end the run (26.1897)."""
+	return 0 if passes_empty(structs, placement) \
+		else framing_floor(structs, struct)
+
+
 def framing_floor(structs: dict[str, ResolvedStruct],
 		struct: ResolvedStruct) -> int:
 	"""The fewest bytes a COMPLETE `struct` can occupy, constraints ignored.
@@ -7571,6 +7579,56 @@ def handed_range(struct: "ResolvedStruct", held: Placement,
 			return None
 	room = 1 << bits
 	return (-(room >> 1), (room >> 1) - 1) if signed else (0, room - 1)
+
+
+def hands_its_index(placement: Placement) -> bool:
+	"""Whether each element of a run is handed what its own index decides, so
+	that no two need be handed the same (26.1897)."""
+	return any("index()" in source for _, source in placement.arguments or ())
+
+
+def ends_by_count(placement: Placement) -> bool:
+	"""Whether a count, and nothing in the bytes, says where a run ends."""
+	return (placement.sized_by != "remaining" and not placement.delimiters
+	        and placement.repeat_while is None)
+
+
+def passes_empty(structs: dict[str, "ResolvedStruct"],
+		placement: Placement) -> bool:
+	"""Whether an element of no bytes may stand before one that has some.
+
+	A run steps by its elements' own bytes, so an element of none is followed
+	by itself and ends every walk (26.1592). Not where each is handed what
+	its index decides: an Ogg page's empty packet stands between two others,
+	and a page whose last packet filled its segments ends with one (26.1897).
+	The count alone ends such a run, and `EMPTIES` how many elements of no
+	bytes a frame may declare.
+	"""
+	return (hands_its_index(placement) and ends_by_count(placement)
+	        and is_counted_run(structs, placement)
+	        and may_be_empty(structs, placement.type_name or ""))
+
+
+#: How many elements a run may pass that have no bytes, beside eight for each
+#: byte of the frame: a count is up to 2**32 - 1 and may be all a message has,
+#: so without one five bytes were a walk of four thousand million elements.
+EMPTIES = 65536
+
+
+def at_index(rendered: str, index: str | None, placement: Placement) -> str:
+	"""An argument as a target has it, with the element's own index in it;
+	refused where what asks has none to give."""
+	if EACH_TOKEN not in rendered:
+		return rendered
+	if index is None:
+		assert placement.span is not None
+		raise error(
+			f"`{placement.path}` hands its elements what `index` decides,"
+			" which this output does not compute", placement.span,
+			label = "an argument of each element's own",
+			notes = ["the layout is a legal one, and another output of it "
+			         "may (26.1897)"])
+	return rendered.replace(EACH_TOKEN, index)
 
 
 ARGUMENT_PREFIX = "arg_"

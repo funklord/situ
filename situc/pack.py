@@ -301,6 +301,8 @@ SECTION_KERNEL_TABLES	= 27
 #: What a parent hands a child (0068): `image_argument`, one row per
 #: (member, child parameter).
 SECTION_ARGUMENTS	= 28
+#: The last word of its row (26.1897): see `walker/image.py`.
+ARGUMENT_BY_INDEX, ARGUMENT_PASSES = 1, 2
 #: The struct a run of bytes holds (26.898): `image_holds`, one row per run.
 SECTION_HOLDS		= 29
 #: A run whose keys ascend (26.985): `image_ordering`, one row per run.
@@ -484,6 +486,9 @@ class Op:
 	# field read, as `FIELD_IN` has it, with the element's start added to
 	# the base; `none` for a run of numbers.
 	ELEMENT		= 0x29		# + u32 run, u32 field, u32 byte base
+	# Which element of a run is being handed its arguments, counted from
+	# zero (26.1897): in an argument's program and in no other.
+	INDEX		= 0x2A
 	MIN		= 0x30
 	MAX		= 0x31
 	ALIGN_UP	= 0x32
@@ -812,6 +817,9 @@ class Program:
 			return
 		if isinstance(expr, ast.Call) and expr.name == traverse.HERE:
 			self.emit(Op.HERE)
+			return
+		if isinstance(expr, ast.Call) and expr.name == ast.EACH:
+			self.emit(Op.INDEX)
 			return
 		if isinstance(expr, ast.Call):
 			self._call(expr, resolve_path, known, folded)
@@ -2214,7 +2222,10 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 				continue
 			program.emit(Op.END)
 			arguments_blob += _struct.pack(
-				"<IIII", placement_index[placement.path], parameter, start, 0)
+				"<IIII", placement_index[placement.path], parameter, start,
+				ARGUMENT_BY_INDEX * traverse.hands_its_index(placement)
+				| ARGUMENT_PASSES * traverse.passes_empty(
+					resolved.structs, placement))
 			coverage.expressions += 1
 
 	# How many entries an `indexed` region's offset table holds (section

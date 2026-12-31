@@ -603,6 +603,27 @@ struct labelled size=22
   @0x0010   4         u8         code  big encoding=ascii
   @0x0014   2         u16        sequence  big
 
+struct laced_packet size=0..255
+  parameter -         u8         packet_len [stream]
+  @0x0000   0..255    u8         packet_bytes  sized-by=packet_len
+
+struct laced_page size=2..
+  @0x0000   1         u8         laces
+  @0x0001   0..255    u8         lacing  sized-by=laces
+  ~         0..65025  laced_packet packets  args packet_len=lacing[index] sized-by=laces
+  ~         0..510    laced_row  laced_rows  args row_kind=lacing[index] sized-by=laces
+  ~         1         u8         after_laced
+  ~         0..       laced_piece pieces  args piece_len=min(index,9) sized-by=remaining
+
+struct laced_piece size=1..256
+  parameter -         u8         piece_len [stream]
+  @0x0000   1         u8         piece_head
+  @0x0001   0..255    u8         piece_bytes  sized-by=piece_len
+
+struct laced_row size=2
+  parameter -         u8         row_kind [stream]
+  @0x0000   2         u16        row_value  big
+
 struct last_line size=0..
   @0x0000   until:0a|end u8         head_line  cap=16
   ~         until:0a|end u8         rest_line

@@ -51,8 +51,9 @@ from situc.layout import (
 	Arm, BITS_PER_BYTE, IndexTable, Placement, TagPart, TlvGrammar, ValueRule,
 	expansion_is_closed_form,
 )
-from situc.names import (constants_written, UnknownName, c_spelling, element_value, expand_calls, filled,
-                         with_elements, with_sums, grouped,
+from situc.names import (UnknownName, constants_written, c_spelling, element_value,
+                         expand_calls, filled,
+                         with_elements, with_index, with_sums, grouped,
                          over_fields, render_delimiter, wide_shifts)
 from situc.propagate import Resolved
 from situc.invariant import derived as derived_by
@@ -6951,7 +6952,7 @@ class Emitter:
 			target = placement.type_name or ""
 			local  = c_name(self._local(struct, placement))
 			peer   = ident(self.prefix, target, "nesting")
-			handed = self._child_args(struct, placement)
+			handed = self._child_args(struct, placement, index="i")
 			# A varint cut short ahead of it leaves it unplaced: it would be
 			# read at the varint's own start, the same struct again, to the
 			# cap -- a lone CBOR `d9` "nested too deep" (26.1135).
@@ -7055,6 +7056,7 @@ class Emitter:
 			#
 			# A count the schema states has no accessor (26.1819).
 			count   = ident(self.prefix, struct.name, local, "count")
+			more, none = self._steps(placement, n="i")
 			counted = (f"{placement.array_count}u"
 			           if placement.array_count is not None else
 			           f"{count}(view{self._run_count_args(struct, placement)})")
@@ -7064,7 +7066,7 @@ class Emitter:
 				"\t\tuint32_t i;",
 				f"\t\tconst uint32_t n = {counted};",
 				"",
-				"\t\tfor (i = 0u; i < n && at < view.limit; i++) {",
+				f"\t\tfor (i = 0u; i < n && {more}; i++) {{",
 				"\t\t\tsitu_view_t element;",
 				"\t\t\tuint32_t    found;",
 				"\t\t\tuint32_t    size;",
@@ -7079,7 +7081,7 @@ class Emitter:
 				"\t\t\t\tdeepest = found;",
 				"\t\t\t}",
 				f"\t\t\tsize = {step};",
-				"\t\t\tif (size == 0u || size > situ_remaining_u32(view.limit, at)) {",
+				f"\t\t\tif ({none} || size > situ_remaining_u32(view.limit, at)) {{",
 				"\t\t\t\tbreak;",
 				"\t\t\t}",
 				"\t\t\tat = at + size;",
@@ -9296,11 +9298,12 @@ class Emitter:
 		# lands after the function reading it: `expr`'s run of `item` read
 		# `SITU_ITEM_SIZE_MIN` forty lines above the `#define`. The emitted
 		# comment names the macro so the number is still traceable.
-		minimum  = f"{framing_floor(self.resolved.structs, element)}u"
+		minimum  = f"{traverse.owed_floor(self.resolved.structs, placement, element)}u"
 		min_name = macro(self.prefix, element.name, "SIZE_MIN")
 		# A counted run needs the counter for its own termination rather than
 		# for a cap, so it carries one whether or not `repeat_cap` is set.
 		counted  = self._is_counted_run(placement)
+		each     = traverse.hands_its_index(placement)
 
 		body = [
 			"\t\tuint32_t   part;",
@@ -9309,6 +9312,11 @@ class Emitter:
 
 		empty = [] if not traverse.may_be_empty(
 			self.resolved.structs, element.name) else [
+			f"\t\tif ({self._steps(placement, limit='have', size='part')[1]}) {{",
+			"\t\t\t*need = situ_need_u32(have, 1u);",
+			"\t\t\treturn SITU_ERR_TRUNCATED;",
+			"\t\t}",
+		] if traverse.passes_empty(self.resolved.structs, placement) else [
 			"\t\t/* An element of no bytes is followed by itself: the run ends here,",
 			"\t\t * as every walk of it does (26.1592). */",
 			"\t\tif (part == 0u) {",
@@ -9331,7 +9339,7 @@ class Emitter:
 				"\t\t}",
 				f"\t\te = {required}(data + pos,"
 				" situ_remaining_u32(have, pos),"
-				f" &part{self._child_args(struct, placement)}{deeper});",
+				f" &part{self._child_args(struct, placement, index='n')}{deeper});",
 				*passed,
 				"\t\tif (e != SITU_OK) {",
 				"\t\t\t*need = situ_need_u32(at, part);",
@@ -9354,11 +9362,11 @@ class Emitter:
 				" only be",
 				"\t\t * asked once that element is known to be entirely"
 				" here. */",
-				f"\t\tif (!({self._element_condition(element, placement, struct)})) {{",
+				f"\t\tif (!({self._element_condition(element, placement, struct, index='n')})) {{",
 				"\t\t\tbreak;",
 				"\t\t}",
+				*([] if cap is None and not each else ["\t\tn = n + 1u;"]),
 				*([] if cap is None else [
-					"\t\tn = n + 1u;",
 					f"\t\tif (n == {cap}u) {{",
 					"\t\t\tbreak;",
 					"\t\t}",
@@ -9397,7 +9405,7 @@ class Emitter:
 				"\t\t}",
 				f"\t\te = {required}(data + pos,"
 				" situ_remaining_u32(have, pos),"
-				f" &part{self._child_args(struct, placement)}{deeper});",
+				f" &part{self._child_args(struct, placement, index='n')}{deeper});",
 				*passed,
 				"\t\tif (e != SITU_OK) {",
 				"\t\t\t/* The element is short, so its own lower bound is"
@@ -9462,7 +9470,7 @@ class Emitter:
 				# `have >= pos` already, without wrapping (26.1108).
 				f"\t\te = {required}(data + pos,"
 				" situ_remaining_u32(have, pos),"
-				f" &part{self._child_args(struct, placement)}{deeper});",
+				f" &part{self._child_args(struct, placement, index='n')}{deeper});",
 				*passed,
 				"\t\tif (e != SITU_OK) {",
 				"\t\t\t*need = situ_need_u32(at, part);",
@@ -9471,6 +9479,7 @@ class Emitter:
 				*empty,
 				"\t\tat  = situ_need_u32(at, part);",
 				"\t\tpos = situ_need_u32(pos, part);",
+				*(["\t\tn = n + 1u;"] if each else []),
 			])
 
 		# WHERE THIS ELEMENT STARTS, which is not the running total (26.685).
@@ -9507,7 +9516,7 @@ class Emitter:
 		loop = ["\t{",
 		        *([f"\t\tuint32_t pos = {base};"] if own else []),
 		        *(["\t\tuint32_t n = 0u;"] if cap is not None or counted
-		          else []),
+		          or each else []),
 		        *[f"\t{line}" if line else line for line in loop], "\t}"]
 
 		return [
@@ -9823,7 +9832,8 @@ class Emitter:
 		element = self.resolved.structs.get(placement.type_name or "")
 		extent  = (None if element is None
 		           else self._element_extent_call(
-		                   element, self._child_args(struct, placement)))
+		                   element, self._child_args(struct, placement,
+		                                             index="n")))
 		if element is None or extent is None:
 			return []
 
@@ -9953,7 +9963,7 @@ class Emitter:
 			return []
 
 		extent = self._element_extent_call(
-			element, self._child_args(struct, placement))
+			element, self._child_args(struct, placement, index="n"))
 		if extent is None:
 			return [
 				f"/* No accessors for `{placement.name}`: one"
@@ -9981,7 +9991,7 @@ class Emitter:
 		deep    = self._descends(struct, element.name)
 		deeper  = (f"{ident(self.prefix, element.name, 'extent')}"
 		           "_at(element, depth + 1u"
-		           f"{self._child_args(struct, placement)})")
+		           f"{self._child_args(struct, placement, index='n')})")
 		# The wide pair, as a counted run's: each of these embeds `base`
 		# or walks with what the element is handed (26.904).
 		reach   = self._reaching_tail(struct, placement)
@@ -9994,7 +10004,7 @@ class Emitter:
 		if found:
 			deeper = (f"{ident(self.prefix, element.name, 'extent')}"
 			          "_marked_at(element, depth + 1u, read"
-			          f"{self._child_args(struct, placement)})")
+			          f"{self._child_args(struct, placement, index='n')})")
 		from_ = self._walk_prologue("start", cap,
 		                            deeper if deep else extent)
 		asked = self._element_condition(element, placement, struct,
@@ -10133,7 +10143,9 @@ class Emitter:
 
 		deep = self._descends(struct, nested or "")
 		name = ident(self.prefix, struct.name, local, "fits")
-		args = self._child_args(struct, placement)
+		args = self._child_args(struct, placement, index="n")
+		each = traverse.hands_its_index(placement)
+		more, none = self._steps(placement)
 		size = (f"{ident(self.prefix, nested or '', 'extent')}_at"
 		        f"(element, depth + 1u{args})" if deep else
 		        f"{ident(self.prefix, nested or '', 'extent')}"
@@ -10166,7 +10178,7 @@ class Emitter:
 			        f"{self._reaching_tail(struct, placement)})"),
 			"{",
 			*([f"	uint32_t at = {base};",
-			   *([] if cap is None else ["	uint32_t n  = 0u;"]),
+			   *([] if cap is None and not each else ["	uint32_t n  = 0u;"]),
 			   "",
 			   "	while (at < view.limit) {"] if to_end else
 			  [f"	const uint32_t total = {count};",
@@ -10178,7 +10190,8 @@ class Emitter:
 			"		uint32_t    size;",
 			"",
 			*([] if to_end else [
-				"		if (at >= view.limit) {",
+				"		if (at >= view.limit) {" if more == "at < view.limit"
+				else f"		if (!({more})) {{",
 				"			return 0;",
 				"		}",
 			]),
@@ -10193,14 +10206,15 @@ class Emitter:
 			"			return 0;",
 			"		}",
 			f"		size = {size};",
-			"		if (size == 0u) {",
-			f"			return {0 if cap is not None or never_empty(self.resolved.structs, placement) else 1};",
+			f"		if ({none}) {{",
+			f"			return {0 if cap is not None or none != 'size == 0u' or never_empty(self.resolved.structs, placement) else 1};",
 			"		}",
 			"		if (size > situ_remaining_u32(view.limit, at)) {",
 			"			return 0;",
 			"		}",
 			"		at = at + size;",
-			*([] if to_end and cap is None else ["		n  = n + 1u;"]),
+			*([] if to_end and cap is None and not each
+			  else ["		n  = n + 1u;"]),
 			"	}",
 			"	return 1;",
 			"}",
@@ -10289,7 +10303,7 @@ class Emitter:
 
 	def _element_condition(self, element: ResolvedStruct,
 			placement: Placement, struct: ResolvedStruct,
-			marked: bool = False) -> str:
+			marked: bool = False, index: str = "(n - 1u)") -> str:
 		"""The predicate, as C over the element's own view.
 
 		Plus `remaining`, which is not a field of the element and is the
@@ -10310,7 +10324,8 @@ class Emitter:
 		name unless the PARENT has one -- which `node(b = n) kids[] while
 		(more != 0)` does, with another value. That compiled and read the
 		wrong byte, so each is replaced by what the member hands it, in one
-		pass so that a replacement is not replaced again (26.904).
+		pass so that a replacement is not replaced again (26.904). `index` is
+		that element's, which the walks have counted by then (26.1897).
 		"""
 		read = functools.partial(
 			self._over_fields, element, held = "element",
@@ -10321,10 +10336,10 @@ class Emitter:
 		                            placement.repeat_ast, read, exact.c_cast))
 		if marked:
 			rendered = self._reading_marks(element, rendered, "element", "read")
-		return self._as_handed(struct, placement, element, rendered)
+		return self._as_handed(struct, placement, element, rendered, index)
 
 	def _as_handed(self, struct: ResolvedStruct, placement: Placement,
-			element: ResolvedStruct, text: str) -> str:
+			element: ResolvedStruct, text: str, index: str) -> str:
 		"""What reads `element`, with each of its arguments as the run hands
 		it over the parent's `view`."""
 		if not placement.arguments:
@@ -10335,7 +10350,7 @@ class Emitter:
 			assert held.scalar is not None
 			handed[self._argument_name(held)] = \
 				f"(({self._ctype(held.scalar)})" \
-				f"({self._handed_value(struct, held, given[held.name], member=placement)}))"
+				f"({self._handed_value(struct, held, given[held.name], member=placement, index=index)}))"
 		return re.sub(r"\b(" + "|".join(map(re.escape, handed)) + r")\b",
 		              lambda found: handed[found.group(1)], text)
 
@@ -10422,6 +10437,7 @@ class Emitter:
 			source, signs = with_elements(
 				source, lambda text, index: self._element(struct, text, index,
 				                                          held))
+		source, extra = with_index(source, extra)
 		# `offset(s)` in a `when`: this view's distance from its message's
 		# start, through the owner `check` already reads located members
 		# through. A view with no message is at zero, as it is the root.
@@ -10740,7 +10756,7 @@ class Emitter:
 		base   = self._base_expression(struct, placement, gated=False)
 		extent = (macro(self.prefix, element.name, "SIZE_FIXED") if fixed
 		          else f"{ident(self.prefix, element.name, 'extent')}"
-		               f"(element{self._child_args(struct, placement)})")
+		               f"(element{self._child_args(struct, placement, index='n')})")
 
 		sym   = ident(self.prefix, struct.name, local, "delim")
 		count = ident(self.prefix, struct.name, local, "count")
@@ -10753,7 +10769,7 @@ class Emitter:
 		deep   = not fixed and self._descends(struct, element.name)
 		deeper = (f"{ident(self.prefix, element.name, 'extent')}"
 		          "_at(element, depth + 1u"
-		          f"{self._child_args(struct, placement)})")
+		          f"{self._child_args(struct, placement, index='n')})")
 		reach   = self._reaching_tail(struct, placement)
 		reached = self._reaching_call(struct, placement)
 
@@ -12994,13 +13010,15 @@ class Emitter:
 		to_end = member.sized_by == "remaining"
 		cap    = traverse.cap_count(self.resolved.structs, member)
 		size   = (f"{ident(self.prefix, element.name, 'extent')}"
-		          f"_at(element, 1u{self._child_args(struct, member)})"
+		          f"_at(element, 1u{self._child_args(struct, member, index='n')})"
 		          if self._descends(struct, element.name)
 		          else self._element_extent_call(
-		                  element, self._child_args(struct, member)))
+		                  element, self._child_args(struct, member, index="n")))
+		each   = traverse.hands_its_index(member)
+		more, none = self._steps(member)
 		return [
 			*([f"\t\tuint32_t at = {base};",
-			   *([] if cap is None else ["\t\tuint32_t n  = 0u;"]),
+			   *([] if cap is None and not each else ["\t\tuint32_t n  = 0u;"]),
 			   "",
 			   "\t\twhile (at < view.limit) {"] if to_end else
 			  [f"\t\tconst uint32_t total = "
@@ -13018,21 +13036,23 @@ class Emitter:
 				"\t\t\t\treturn SITU_ERR_BOUNDS;",
 				"\t\t\t}",
 			]),
-			"\t\t\tif (at >= view.limit || situ_view_sub(view, at,"
+			("\t\t\tif (at >= view.limit" if more == "at < view.limit"
+			 else f"\t\t\tif (!({more})") + " || situ_view_sub(view, at,"
 			" situ_remaining_u32(view.limit, at), &element) != SITU_OK) {",
 			"\t\t\t\treturn SITU_ERR_BOUNDS;",
 			"\t\t\t}",
 			f"\t\t\tsize = {size};",
-			"\t\t\tif (size == 0u) {",
+			f"\t\t\tif ({none}) {{",
 			("\t\t\t\treturn SITU_ERR_BOUNDS;"
-			 if cap is not None or never_empty(self.resolved.structs, member)
+			 if cap is not None or none != "size == 0u" or never_empty(self.resolved.structs, member)
 			 else "\t\t\t\tbreak;"),
 			"\t\t\t}",
 			"\t\t\tif (size > situ_remaining_u32(view.limit, at)) {",
 			"\t\t\t\treturn SITU_ERR_BOUNDS;",
 			"\t\t\t}",
 			"\t\t\tat = at + size;",
-			*([] if to_end and cap is None else ["\t\t\tn  = n + 1u;"]),
+			*([] if to_end and cap is None and not each
+			  else ["\t\t\tn  = n + 1u;"]),
 			"\t\t}",
 			*([] if not tail else [
 				f"\t\tif (situ_remaining_u32(view.limit, at) < {tail}u) {{",
@@ -13065,7 +13085,7 @@ class Emitter:
 				or not spans and self._recursive(element.name)):
 			return None
 		extent = self._element_extent_call(
-			element, self._child_args(struct, member))
+			element, self._child_args(struct, member, index="n"))
 		if extent is None:
 			return None
 		if member.repeat_while is not None:
@@ -14820,7 +14840,7 @@ class Emitter:
 			"\t\t\tbreak;",
 			"\t\t}",
 			f"\t\tsize = {ident(self.prefix, nested, 'extent')}"
-			f"(element{self._child_args(struct, placement)});",
+			f"(element{self._child_args(struct, placement, index='n')});",
 			"\t\tif (size == 0u || size > situ_remaining_u32(view.limit, at)) {",
 			"\t\t\tbreak;",
 			"\t\t}",
@@ -14968,6 +14988,7 @@ class Emitter:
 					" * measured from its own bytes, so a run of them cannot be"
 					" walked. */",
 				]
+			more, none = self._steps(placement)
 			counted_body = [
 				"{",
 				f"\tuint32_t at = {base};",
@@ -14983,7 +15004,7 @@ class Emitter:
 					"\t\treturn SITU_ERR_BOUNDS;",
 					"\t}",
 					""]),
-				"\twhile (at < view.limit) {",
+				f"\twhile ({more}) {{",
 				"\t\tsitu_view_t element;",
 				"\t\tuint32_t    size;",
 				"",
@@ -14992,8 +15013,8 @@ class Emitter:
 				"\t\t\tbreak;",
 				"\t\t}",
 				f"\t\tsize = {ident(self.prefix, nested or '', 'extent')}"
-				f"(element{self._child_args(struct, placement)});",
-				"\t\tif (size == 0u || size > situ_remaining_u32(view.limit, at)) {",
+				f"(element{self._child_args(struct, placement, index='n')});",
+				f"\t\tif ({none} || size > situ_remaining_u32(view.limit, at)) {{",
 				"\t\t\t/* A zero-extent element would walk here forever, and"
 				" one",
 				"\t\t\t * running past the limit was never in this frame. */",
@@ -15081,7 +15102,7 @@ class Emitter:
 				# for every element: a Matroska document's 547 bytes cost
 				# 92,971 instructions (26.1217). The walk ends it alone.
 				("\twhile (at < view.limit) {" if walked else
-				 "\twhile (n < total && at < view.limit) {"),
+				 f"\twhile (n < total && {more}) {{"),
 				"\t\tsitu_view_t element;",
 				"\t\tuint32_t    size;",
 				"",
@@ -15090,12 +15111,12 @@ class Emitter:
 				"\t\t\tbreak;",
 				"\t\t}",
 				(f"\t\tsize = {ident(self.prefix, nested or '', 'extent')}"
-				 f"(element{self._child_args(struct, placement)});"
+				 f"(element{self._child_args(struct, placement, index='n')});"
 				 if not self._descends(struct, nested or "") else
 				 f"\t\tsize = {ident(self.prefix, nested or '', 'extent')}"
 				 "_at(element, depth + 1u"
-				 f"{self._child_args(struct, placement)});"),
-				"\t\tif (size == 0u || size > situ_remaining_u32(view.limit, at)) {",
+				 f"{self._child_args(struct, placement, index='n')});"),
+				f"\t\tif ({none} || size > situ_remaining_u32(view.limit, at)) {{",
 				"\t\t\tbreak;",
 				"\t\t}",
 				"\t\tat = at + size;",
@@ -17413,13 +17434,14 @@ class Emitter:
 			element: ResolvedStruct, outer: list[str],
 			asked: list[str]) -> list[str]:
 		"""A run walked once, `asked` of each element over its own view."""
+		more, none = self._steps(run)
 		return [
 			f"\tconst uint32_t total = {self._run_total(struct, run)};",
 			f"\tuint32_t at = {self._base_expression(struct, run)};",
 			"\tuint32_t n = 0u;",
 			*outer,
 			"",
-			"\twhile (n < total && at < view.limit) {",
+			f"\twhile (n < total && {more}) {{",
 			"\t\tsitu_view_t element;",
 			"\t\tuint32_t    size;",
 			"",
@@ -17428,14 +17450,15 @@ class Emitter:
 			"\t\t\tbreak;",
 			"\t\t}",
 			"\t\tsize = "
-			f"{self._element_extent_call(element, self._child_args(struct, run))};",
-			"\t\tif (size == 0u || size > situ_remaining_u32(view.limit,"
+			f"{self._element_extent_call(element, self._child_args(struct, run, index='n'))};",
+			f"\t\tif ({none} || size > situ_remaining_u32(view.limit,"
 			" at)",
 			"\t\t    || situ_view_sub(view, at, size, &element)"
 			" != SITU_OK) {",
 			"\t\t\tbreak;",
 			"\t\t}",
-			*(self._as_handed(struct, run, element, line) for line in asked),
+			*(self._as_handed(struct, run, element, line, "n")
+			  for line in asked),
 			"\t\tat = at + size;",
 			"\t\tn  = n + 1u;",
 			"\t}",
@@ -17541,11 +17564,13 @@ class Emitter:
 		either is not there -- which makes the body false for every element."""
 		assert found.member.scalar is not None
 		extent = self._element_extent_call(
-			found.element, self._child_args(struct, found.run))
+			found.element, self._child_args(struct, found.run,
+			                                index="index"))
 		assert extent is not None, "rule_run_fault: the element measures itself"
 		local  = c_name(self._local(struct, found.run))
 		name   = f"{traverse.OUTER}{at}"
 		item   = f"{name}_element"
+		more, none = self._steps(found.run, at="place", n="index")
 		read   = (self._over_fields(found.holder, found.member.name,
 		                            f"{name}_arm")
 		          if found.arm is not None else
@@ -17569,7 +17594,7 @@ class Emitter:
 			"\t\tuint32_t index = 0u;",
 			"\t\tint      found = 0;",
 			"",
-			"\t\twhile (index < count && place < view.limit) {",
+			f"\t\twhile (index < count && {more}) {{",
 			f"\t\t\tsitu_view_t {item};",
 			*([f"\t\t\tsitu_view_t {name}_arm;"] if found.arm is not None
 			  else []),
@@ -17580,14 +17605,15 @@ class Emitter:
 			"\t\t\t\tbreak;",
 			"\t\t\t}",
 			f"\t\t\tsize = {extent.replace('(element', f'({item}')};",
-			"\t\t\tif (size == 0u || size > situ_remaining_u32(view.limit,"
+			f"\t\t\tif ({none} || size > situ_remaining_u32(view.limit,"
 			" place)",
 			f"\t\t\t    || situ_view_sub(view, place, size, &{item})"
 			" != SITU_OK) {",
 			"\t\t\t\tbreak;",
 			"\t\t\t}",
 			f"\t\t\tif (index == {found.index}u) {{",
-			*("\t" + self._as_handed(struct, found.run, found.element, line)
+			*("\t" + self._as_handed(struct, found.run, found.element, line,
+			                           "index")
 			  for line in taken),
 			"\t\t\t\tbreak;",
 			"\t\t\t}",
@@ -17607,35 +17633,50 @@ class Emitter:
 		key     = rule.key
 		assert key is not None
 		extent  = self._element_extent_call(
-			element, self._child_args(struct, rule.run))
+			element, self._child_args(struct, rule.run, index="n"))
 		assert extent is not None, "rule_run_fault: the element measures itself"
 		local   = c_name(self._local(struct, rule.run))
 		name    = c_name(key.name)
 
 		args    = self._member_args(element, key)
 
+		# Each side by what its own element was handed (26.1897).
+		at_of = {"a": "n", "b": "m"}
+
+		def mine(view: str, text: str) -> str:
+			return self._as_handed(struct, rule.run, element, text, at_of[view])
+
 		def read(view: str) -> str:
-			return f"{ident(self.prefix, element.name, name, 'get')}({view}{args})"
+			return mine(view, f"{ident(self.prefix, element.name, name, 'get')}"
+			                  f"({view}{args})")
+
+		def held(view: str) -> str:
+			return mine(view, f"{ident(self.prefix, element.name, name, 'ptr')}"
+			                  f"({view}{args}), "
+			                  f"{ident(self.prefix, element.name, name, 'len')}"
+			                  f"({view}{args})")
 
 		if key.array_count is not None or key.delimiters or key.sized_by \
 				or key.size_expr is not None:
-			same = (f"situ_bytes_eq({ident(self.prefix, element.name, name, 'ptr')}(a{args}),"
-			        f" {ident(self.prefix, element.name, name, 'len')}(a{args}),"
-			        f" {ident(self.prefix, element.name, name, 'ptr')}(b{args}),"
-			        f" {ident(self.prefix, element.name, name, 'len')}(b{args})) != 0")
+			same = f"situ_bytes_eq({held('a')}, {held('b')}) != 0"
 		else:
 			same = f"{read('a')} == {read('b')}"
 
-		same = self._as_handed(struct, rule.run, element, same)
+		more, none = self._steps(rule.run)
+		later = self._steps(rule.run, "bt", size="bsize", n="m")
 
 		def measured(view: str, at: str, size: str) -> list[str]:
+			extent = self._element_extent_call(element, self._child_args(
+				struct, rule.run, index=at_of[view]))
+			assert extent is not None
+			ends = none if view == "a" else later[1]
 			return [
 				f"\t\tif (situ_view_sub(view, {at}, situ_remaining_u32(view.limit,"
 				f" {at}), &{view}) != SITU_OK) {{",
 				"\t\t\tbreak;",
 				"\t\t}",
 				f"\t\t{size} = {extent.replace('(element', f'({view}')};",
-				f"\t\tif ({size} == 0u || {size} > situ_remaining_u32(view.limit,"
+				f"\t\tif ({ends} || {size} > situ_remaining_u32(view.limit,"
 				f" {at})",
 				f"\t\t    || situ_view_sub(view, {at}, {size}, &{view})"
 				" != SITU_OK) {",
@@ -17653,7 +17694,7 @@ class Emitter:
 			f"\tuint32_t at = {self._base_expression(struct, rule.run)};",
 			"\tuint32_t n = 0u;",
 			"",
-			"\twhile (n < total && at < view.limit) {",
+			f"\twhile (n < total && {more}) {{",
 			"\t\tsitu_view_t a;",
 			"\t\tuint32_t    size;",
 			"",
@@ -17662,7 +17703,7 @@ class Emitter:
 			"\t\t\tuint32_t bt = at + size;",
 			"\t\t\tuint32_t m  = n + 1u;",
 			"",
-			"\t\t\twhile (m < total && bt < view.limit) {",
+			f"\t\t\twhile (m < total && {later[0]}) {{",
 			"\t\t\t\tsitu_view_t b;",
 			"\t\t\t\tuint32_t    bsize;",
 			"",
@@ -20552,8 +20593,10 @@ class Emitter:
 				scalar = wanted[name].scalar
 				assert scalar is not None
 				value = self._handed_value(struct, wanted[name], source,
-				                           member=placement)
-				tail  = self._argument_tail_in(struct, value)
+				                           member=placement, index="index")
+				each  = (", uint32_t index" if elements.reads_index(source)
+				         else "")
+				tail  = each + self._argument_tail_in(struct, value)
 				lines.extend([
 					"",
 					f"/* What `{placement.path}` hands `{inner.name}.{name}`: pass",
@@ -20568,32 +20611,45 @@ class Emitter:
 				])
 		return lines
 
+	def _steps(self, placement: Placement, at: str = "at",
+			limit: str = "view.limit", size: str = "size",
+			n: str = "n") -> tuple[str, str]:
+		"""Whether an element may start at `at`, and whether one of `size`
+		ends the walk: `traverse.passes_empty`."""
+		if not traverse.passes_empty(self.resolved.structs, placement):
+			return f"{at} < {limit}", f"{size} == 0u"
+		return (f"{at} <= {limit}",
+		        f"({size} == 0u && {n} >= (uint64_t){limit} * 8u"
+		        f" + {traverse.EMPTIES}u)")
+
 	def _child_args(self, struct: ResolvedStruct, placement: Placement,
-			held: str = "view") -> str:
+			held: str = "view", index: str | None = None) -> str:
 		"""What this member hands its type, as a call's trailing arguments.
 
 		`entry(block = hdr.block) e` (0068): each argument rendered in the
 		PARENT over the view named by `held`, in the order the child declares
 		its parameters, which is the order its tail takes them. Empty for a
-		member whose type takes none.
+		member whose type takes none. `index` is the element's own, where the
+		member is a run that may hand one on (26.1897).
 		"""
 		return "".join(f", {value}" for value
-		               in self._child_values(struct, placement, held))
+		               in self._child_values(struct, placement, held, index))
 
 	def _child_values(self, struct: ResolvedStruct, placement: Placement,
-			held: str = "view") -> list[str]:
+			held: str = "view", index: str | None = None) -> list[str]:
 		"""`_child_args`, one by one."""
 		if not placement.arguments:
 			return []
 		inner = self.resolved.structs[placement.type_name or ""]
 		given = dict(placement.arguments)
 		return [self._handed_value(struct, held_at, given[held_at.name], held,
-		                           placement)
+		                           placement, index)
 		        for held_at in self._arguments(inner)]
 
 	def _handed_value(self, struct: ResolvedStruct, parameter: Placement,
 			source: str, held: str = "view",
-			member: Placement | None = None) -> str:
+			member: Placement | None = None,
+			index: str | None = None) -> str:
 		"""One value handed to `parameter`, read in the parent over `held`.
 
 		Held to the parameter's range where the type alone does not say it
@@ -20613,8 +20669,13 @@ class Emitter:
 			                     f"situ_remaining_u32(view.limit, {start})")
 			extra = {"remaining": f"(int64_t){room}"}
 		bounds = traverse.handed_range(struct, parameter, source)
+		said: Callable[[str], str] = str
+		if member is not None:
+			index = None if index is None else f"(int64_t){index}"
+			said  = functools.partial(traverse.at_index, index=index,
+			                          placement=member)
 		if bounds is None:
-			value = self._over_fields(struct, source, held, extra=extra)
+			value = said(self._over_fields(struct, source, held, extra=extra))
 			# `offset(s)` is this view's distance from the message's start,
 			# rendered `int64_t` and never below zero: handed to a holder's
 			# `u64` start (26.1601) it is cast, which clang's sign check
@@ -20624,8 +20685,8 @@ class Emitter:
 				return f"({self._ctype(parameter.scalar)})({value})"
 			return value
 		assert parameter.scalar is not None
-		value = self._over_fields(struct, source, held, bounded=True,
-		                          extra=extra)
+		value = said(self._over_fields(struct, source, held, bounded=True,
+		                               extra=extra))
 		return (f"({self._ctype(parameter.scalar)})situ_clamp_i64({value},"
 		        f" {bounds[0]}, {bounds[1]})")
 
@@ -20655,7 +20716,7 @@ class Emitter:
 		"""
 		if not self._arguments(struct):
 			return False
-		text = self._child_args(struct, placement)
+		text = self._child_args(struct, placement, index="n")
 		return any(re.search(rf"\b{self._argument_name(held)}\b", text)
 		           for held in self._arguments(struct))
 
@@ -20704,7 +20765,7 @@ class Emitter:
 				                  placement.size_expr)
 				        for held in self._arguments(struct)):
 			return True
-		text = "\n".join([self._child_args(struct, placement),
+		text = "\n".join([self._child_args(struct, placement, index="n"),
 		                  self._base_expression(struct, placement)])
 		return any(re.search(rf"\b{self._argument_name(held)}\b", text)
 		           for held in self._arguments(struct))
@@ -21356,7 +21417,8 @@ class Emitter:
 			return []
 		# An element taking arguments is validated with the ones the run
 		# hands it (0068); one with none to hand is not walked yet.
-		args = self._child_args(struct, placement)
+		args = self._child_args(struct, placement, index="n")
+		more, none = self._steps(placement, limit=limit)
 		if (self._arguments(element) and not args) \
 				or not self._element_refuses(element):
 			return [
@@ -21400,7 +21462,7 @@ class Emitter:
 				"\tuint32_t n  = 0u;",
 				"",
 				(f"\twhile (at < {limit}) {{" if to_end
-				 else f"\twhile (n < total && at < {limit}) {{"),
+				 else f"\twhile (n < total && {more}) {{"),
 				"\t\tsitu_view_t element;",
 				"\t\tuint32_t    size;",
 				"",
@@ -21409,14 +21471,14 @@ class Emitter:
 				"\t\t\tbreak;",
 				"\t\t}",
 				f"\t\tsize = {extent};",
-				*(["\t\tif (size == 0u) {",
+				*([f"\t\tif ({none}) {{",
 				   "\t\t\tbreak;",
 				   "\t\t}",
 				   f"\t\tif (size > situ_remaining_u32({limit}, at)) {{",
 				   "\t\t\treturn SITU_ERR_BOUNDS;",
 				   "\t\t}"]
 				  if overrun else
-				  [f"\t\tif (size == 0u || size > situ_remaining_u32({limit},"
+				  [f"\t\tif ({none} || size > situ_remaining_u32({limit},"
 				   " at)) {",
 				   "\t\t\tbreak;",
 				   "\t\t}"]),

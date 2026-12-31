@@ -94,6 +94,12 @@ FOUND = {
 		"struct s1 { s0(k = 3) m0; s0(k = 2) m1; }\n", "0101020304"),
 }
 
+#: What a run hands each of its elements a number of their own: one that may
+#: have no bytes, one that has a byte ahead, and one of a fixed size.
+LACE = (" struct lace { parameter u8 k [stream]; u8 b[k]; }"
+        " struct knot { parameter u8 k [stream]; u8 h; u8 b[k & 7]; }"
+        " struct tick { parameter u8 k [stream]; u16 v; let u16 w = v + k; }")
+
 
 def _seeds() -> range:
 	low, _, high = os.environ.get("SITU_DRAWN", "0:40").partition(":")
@@ -102,7 +108,9 @@ def _seeds() -> range:
 
 def _schema(choose: random.Random) -> str:
 	"""Two to five structs, each of members that may hold the ones before."""
-	lines: list[str] = [KINDS.rstrip()]
+	lines: list[str] = []
+	#: The structs beside them that something drawn names.
+	beside: set[str] = set()
 	names: list[str] = []
 	argued: set[str] = set()
 	fields: dict[str, list[str]] = {}
@@ -143,7 +151,7 @@ def _schema(choose: random.Random) -> str:
 
 		for one in range(choose.randrange(1, 5)):
 			field = f"m{one}"
-			kind  = choose.randrange(37)
+			kind  = choose.randrange(39)
 			if kind < 4:
 				rule = choose.choice(["", "", "", " [max = 9]", " [min = 1]"])
 				members.append(f"{scalar()} {field}{rule};")
@@ -253,7 +261,7 @@ def _schema(choose: random.Random) -> str:
 					*([f"{one}(k = {read}) {field};"
 					   for one in [choose.choice(sorted(argued - {name}))]]
 					  if argued - {name} else [])]))
-				lines[0] = f"{KINDS}{ROW}"
+				beside.add(ROW)
 			elif kind in (35, 36) and held:
 				# A member of an arm, by its variant (26.1896).
 				of     = choose.choice(["row", "row", "kind", scalar()])
@@ -286,7 +294,28 @@ def _schema(choose: random.Random) -> str:
 					*([f"{one}(k = {read}) {field};"
 					   for one in [choose.choice(sorted(argued - {name}))]]
 					  if argued - {name} else [])]))
-				lines[0] = f"{KINDS}{ROW} struct none {{ }}"
+				beside.update((ROW, " struct none { }"))
+			elif kind in (37, 38):
+				# What each element of a run is handed by its own index
+				# (26.1897).
+				table  = choose.choice(["u8", "u8", "u16"])
+				of     = f"t{field}[index]"
+				handed = choose.choice([
+					"index", of, of, f"{of} + index", f"max(0, {of} -"
+					f" t{field}[index - 1])", f"t{field}[2 - index]"])
+				if table == "u16" or "+" in handed:
+					handed = f"min({handed}, 5)"
+				elif handed == "index":
+					handed = choose.choice(["index & 3", "min(index, 2)"])
+				taking = choose.choice(["lace", "lace", "knot", "tick",
+				                        *sorted(argued - {name})])
+				count  = choose.choice([number(), "3", f"({number()} & 3) + 1"])
+				members.append(f"{table} t{field}[{choose.choice([count, '3'])}];")
+				run = f"{taking}(k = {handed}) {field}[{count}];"
+				members.append(run if choose.random() < .8 else
+				               f"variant v{field} switch ({number()} & 1)"
+				               f" {{ case 1: {run} default: u8 o{field}; }}")
+				beside.add(LACE)
 			elif kind == 30:
 				members.append(choose.choice([
 					f"positional {{ u16 {field}a; {scalar()} {field}b; }}",
@@ -351,7 +380,7 @@ def _schema(choose: random.Random) -> str:
 		lines.append(f"struct {name}{about} {{ {' '.join(members)} }}")
 		names.append(name)
 		fields[name] = held
-	return "\n".join(lines) + "\n"
+	return "\n".join([KINDS + "".join(sorted(beside)), *lines]) + "\n"
 
 
 def _message(choose: random.Random) -> bytes:

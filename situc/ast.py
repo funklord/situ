@@ -227,6 +227,29 @@ class Index(Expr):
 ELEMENT = "[]"
 
 
+#: `index` in what a run hands its elements: which of them, from 0, as a call
+#: of nothing, so that its text is read again as what it is and by no pass as
+#: a field (26.1897). Nobody writes it so.
+EACH = "index"
+
+#: And that text.
+EACH_TEXT = "index()"
+
+
+def with_each(expr: Expr) -> Expr:
+	"""`expr`, an argument, with each bare `index` in it as `EACH`."""
+	if isinstance(expr, NameRef) and expr.name == EACH:
+		return Call(expr.span, EACH, ())
+	if isinstance(expr, Binary):
+		return replace(expr, left=with_each(expr.left),
+		               right=with_each(expr.right))
+	if isinstance(expr, Unary):
+		return replace(expr, operand=with_each(expr.operand))
+	if isinstance(expr, Call):
+		return replace(expr, args=tuple(with_each(one) for one in expr.args))
+	return expr
+
+
 def element_parts(call: Call) -> tuple[Expr, Expr, str]:
 	"""An `ELEMENT` call's run, its index, and its path, "" for a number."""
 	path = call.args[2] if len(call.args) == 3 else None

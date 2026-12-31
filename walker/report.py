@@ -39,7 +39,7 @@ from walker.walk import (BCD, BITS_PER_BYTE, DESCENT, Refused, TooDeep, Unplacea
                          read_bytes, read_scalar, discriminant, _value_of,
                          _arm_predates, _ceiling, _evaluate, _read_at,
                          _sizes_in_bytes,
-                         counted_run_fits,
+                         counted_run_fits, element_starts, element_steps,
                          element_lead, offset_bits, record_run_count,
                          record_run_ended, while_run_reaches_end,
                          TERMINATED_ROW,
@@ -1534,14 +1534,16 @@ def _nesting_within(view: View, depth: int = 0) -> None:
 				spans = _run_elements(view, index) or []
 			else:
 				spans = [(at, frame_end(view, index) - at)]
-			handed = child_args(view, index)
+			runs   = is_run(image, index)
+			handed = {} if runs else child_args(view, index)
 		except TooDeep:
 			raise
 		except (Refused, Unplaceable):
 			continue
-		for start, size in spans:
+		for nth, (start, size) in enumerate(spans):
 			_nesting_within(View(image, view.buffer, child, start,
-			                     start + size, handed), depth + 1)
+			                     start + size, child_args(view, index, nth)
+			                     if runs else handed), depth + 1)
 
 
 def _validate(image: Image, view: View, struct_index: int,
@@ -3225,7 +3227,7 @@ def _past_max(view: View, index: int, start_bits: int, limit: int) -> bool:
 			run.type_struct == NONE or image.structs[run.type_struct].fixed):
 		return run.size_max_bits != NONE and \
 			(limit - at) * BITS_PER_BYTE > run.size_max_bits
-	for _ in range(most):
+	for nth in range(most):
 		if at >= limit:
 			return False
 		try:
@@ -3234,7 +3236,8 @@ def _past_max(view: View, index: int, start_bits: int, limit: int) -> bool:
 				                           *image.varint_rules[index])
 			else:
 				size = struct_extent(View(image, view.buffer, run.type_struct,
-				                          at, limit, child_args(view, index)), 1)
+				                          at, limit,
+				                          child_args(view, index, nth)), 1)
 		except (Unplaceable, Refused):
 			return False
 		if size == 0:
@@ -3385,7 +3388,7 @@ def _elements_validate(view: View, index: int,
 	# A table whose offsets count from the message reaches as far (26.1917).
 	rooted  = image.indexes.get(index, (0, 0, 0))[2] == 1
 	end     = len(view.buffer) if rooted else view.limit
-	for at, size in elements:
+	for nth, (at, size) in enumerate(elements):
 		# Past the frame: only an indexed table's entry can point there,
 		# the runs' own walks stopping at it (26.792).
 		if at + size > end:
@@ -3394,7 +3397,7 @@ def _elements_validate(view: View, index: int,
 			return ERR_BOUNDS
 		verdict = _validate(image, View(image, view.buffer, element,
 		                                at, at + size,
-		                                child_args(view, index)), element,
+		                                child_args(view, index, nth)), element,
 		                    found)
 		if verdict is None or verdict:
 			return verdict
@@ -3469,7 +3472,7 @@ def _indexed_elements(view: View, index: int) -> list[tuple[int, int]] | None:
 			try:
 				size = struct_extent(View(image, view.buffer, element,
 				                          start, end,
-				                          child_args(view, index)), 1)
+				                          child_args(view, index, i)), 1)
 			except Unplaceable:
 				return None
 			except Refused:
@@ -3520,7 +3523,8 @@ def _run_elements(view: View, index: int, start_bits: int | None = None
 		if shape.fixed:
 			return shape.size_bits // BITS_PER_BYTE
 		return struct_extent(View(image, view.buffer, element, at,
-		                          view.limit, child_args(view, index)), 1)
+		                          view.limit,
+		                          child_args(view, index, len(found))), 1)
 
 	try:
 		first = view.at + (offset_bits(view, index) if start_bits is None
@@ -3536,10 +3540,10 @@ def _run_elements(view: View, index: int, start_bits: int | None = None
 				size = measure(at)
 				if size <= 0 or at + size > view.limit:
 					break
+				sub = View(image, view.buffer, element, at, view.limit,
+				           child_args(view, index, len(found)))
 				found.append((at, size))
 				at += size
-				sub = View(image, view.buffer, element, at - size, view.limit,
-				           child_args(view, index))
 				if not while_holds(sub, placement.repeat_code, size):
 					break
 		elif index in image.delimiters:
@@ -3576,11 +3580,11 @@ def _run_elements(view: View, index: int, start_bits: int | None = None
 			         if placement.array_count != NONE else
 			         _evaluate(view, placement.size_code,
 			                   lambda: first - view.at))
-			for _ in range(min(max(count, 0), 0xFFFFFFFF)):
-				if at >= view.limit:
+			for nth in range(min(max(count, 0), 0xFFFFFFFF)):
+				if not element_starts(view, index, at):
 					break
 				size = measure(at)
-				if size <= 0 or at + size > view.limit:
+				if size < 0 or not element_steps(view, index, at, size, nth):
 					break
 				found.append((at, size))
 				at += size
@@ -4177,8 +4181,6 @@ def _rule_value(view: View, row: int) -> int:
 		raise vm.VmError("a rule over a run this walker does not walk")
 	hits = 0
 	stage = 0
-	#: What the run hands each element (0068).
-	handed = child_args(view, run)
 	seen: list[object] = []
 	# What the body reads of the enclosing struct, once, over its view
 	# (26.1487); an element's by position absent makes the body false for
@@ -4208,7 +4210,8 @@ def _rule_value(view: View, row: int) -> int:
 		# holds, and no other.
 		if kind == 4 and position != key:
 			continue
-		inner = View(image, view.buffer, element, at, at + size, handed)
+		inner = View(image, view.buffer, element, at, at + size,
+		             child_args(view, run, position))
 		if kind == 3:
 			# The C walker keeps 256 keys and declines past them, having
 			# nowhere to put more; so does this, so the two agree.
@@ -4277,7 +4280,7 @@ def _positional(view: View, code: int, run: int, index: int, variant: int,
 	at, size = elements[index]
 	element = image.placements[run].type_struct
 	item = View(image, view.buffer, element, at, at + size,
-	            child_args(view, run))
+	            child_args(view, run, index))
 	return walk._evaluate(item, code) if arm == NONE \
 		else _through_arm(item, code, variant, arm)
 

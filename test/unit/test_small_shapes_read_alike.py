@@ -456,6 +456,58 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" struct s { u8 k; u8 n; variant v[n] switch (k) { case 1: r two[2];"
 		" case 2: r some[n / 2]; default: r rest[remaining]; } u8 z; }",
 		"s", "0106" "010002" "030004" "07", ("z 7", "validate 0")),
+	# What a run hands each of its elements by its own index (26.1897):
+	# sizes that differ, one of nothing among them.
+	"a table of lengths, one for each element": (
+		"struct seg { parameter u8 n [stream]; u8 b[n]; }"
+		" struct s { u8 c; u8 l[c]; seg(n = l[index]) segs[c]; u8 z; }",
+		"s", "04" "02000301" "a1a2" "b1b2b3" "c1" "07",
+		("segs count=4", "z 7", "validate 0")),
+	"a table of ends, one for each element": (
+		"endian little; struct seg { parameter u16 n [stream]; u8 b[n]; }"
+		" struct s { u8 c; u16 e[c]; seg(n = max(0, e[index] - e[index - 1]))"
+		" segs[c]; u8 z; }",
+		"s", "03" "020002000500" "a1a2" "b1b2b3" "07",
+		("segs count=3", "z 7", "validate 0")),
+	"the index itself, to the frame's end": (
+		"struct seg { parameter u8 n [stream]; u8 h; u8 b[n]; }"
+		" struct s { seg(n = min(index, 9)) segs[remaining]; }",
+		"s", "a1" "b1b2" "c1c2c3", ("segs count=3", "validate 0")),
+	"a number for each element of one size": (
+		"struct seg { parameter u8 n [stream]; u16 v; let u16 w = v + n; }"
+		" struct s { u8 c; u8 t[c]; seg(n = t[index]) segs[c]; u8 z; }"
+		" when any(e in s.segs: e.v == 2) refuse no \"no\";",
+		"s", "03" "010203" "000100020003" "07",
+		("segs count=3", "z 7", "validate 2")),
+	"a run to its end and to a mark, by the index": (
+		"struct seg { parameter u8 n [stream]; u8 h; u8 b[n]; }"
+		" struct s { u8 t[3]; seg(n = t[index]) segs[] while (h != 0);"
+		" seg(n = t[2 - index]) more[] until \"\\0\"; u8 z; }",
+		"s", "020001" "a1a2a3" "b1" "00c2" "d1d2" "d3" "d4d5d6" "00" "07",
+		("z 7", "validate 0")),
+	"a run in an arm, by the index": (
+		"struct seg { parameter u8 n [stream]; u8 b[n]; }"
+		" struct s { u8 k; u8 c; u8 l[c]; variant v switch (k)"
+		" { case 1: seg(n = l[index]) segs[c]; default: u8 q; } u8 z; }",
+		"s", "01" "04" "02000300" "a1a2" "b1b2b3" "07",
+		("z 7", "validate 0")),
+	"runs in a run's element, each by its own index": (
+		"struct cell { parameter u8 w [stream]; u8 d[w]; }"
+		" struct row { parameter u8 k [stream]; u8 t[k];"
+		" cell(w = t[index]) cells[k]; }"
+		" struct s { u8 c; u8 ks[c]; row(k = ks[index]) rows[c]; u8 z; }",
+		"s", "03" "020003" "0201" "aabb" "cc" "010002" "dd" "1122" "07",
+		("rows count=3", "z 7", "validate 0")),
+	"a run of a fixed count and size, by the index": (
+		"struct seg { parameter u8 n [stream]; u8 h; let u8 w = h + n; }"
+		" struct s { u8 t[3]; seg(n = t[index]) segs[3]; u8 z; }",
+		"s", "010203" "a1a2a3" "07", ("z 7", "validate 0")),
+	"a run of its own kind, each by its own index": (
+		"struct node [depth = 3] { parameter u8 n [stream]; u8 h; u8 b[n];"
+		" u8 c; u8 t[c]; node(n = t[index]) kids[c]; }"
+		" struct s { node(n = 1) top; u8 z; }",
+		"s", "a1b1" "02" "0002" "a200" "a3b1b200" "07",
+		("z 7", "validate 0")),
 	"a place by a nested struct's value": (
 		"struct a { u8 k; let u8 m = k & 3; }"
 		" struct s { a h; u8 p[3]; u8 x at h.m; }",

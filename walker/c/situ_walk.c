@@ -100,6 +100,15 @@
 /* How many arguments a parent may hand one child (0068), which sizes the
  * array a descent keeps them in. A child taking more is UNSUPPORTED. */
 #define SITU_WALK_ARGUMENTS_MAX 8u
+
+/* What an argument's row says of the run it is for (26.1897): the value is by
+ * the element's own index, and an element of no bytes does not end the run. */
+#define ARGUMENT_BY_INDEX 1u
+#define ARGUMENT_PASSES   2u
+
+/* How many elements of no bytes a run may pass, beside eight for each byte of
+ * its frame: `traverse.EMPTIES`. */
+#define RUN_EMPTIES 65536u
 #define TLV_READS       15u	/* to the tag's decode parameters */
 /* And to the identity program, which a region's policies need; a row
  * shorter than this has none, and those policies are declined. */
@@ -1726,6 +1735,27 @@ typedef struct {
 	uint32_t               depth;
 } walk_ctx;
 
+/* The same for an argument of a run's element, which may read its index. */
+typedef struct {
+	walk_ctx walk;
+	uint32_t nth;
+} element_ctx;
+
+static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
+                              int32_t base, int64_t *out);
+
+static situ_walk_err element_load(void *raw, situ_walk_ask what,
+                                  uint32_t index, int32_t base, int64_t *out)
+{
+	element_ctx *ctx = (element_ctx *)raw;
+
+	if (what == SITU_WALK_ASK_INDEX && ctx->nth != SITU_WALK_NONE) {
+		*out = (int64_t)ctx->nth;
+		return SITU_WALK_OK;
+	}
+	return ctx_load(&ctx->walk, what, index, base, out);
+}
+
 /* What a struct's first members measured, for the one frame this says.
  *
  * A fixed number, because the walker allocates nothing and this sits on the
@@ -2149,6 +2179,28 @@ static situ_walk_err child_binding(const situ_walk_image *image,
                                    uint32_t depth, uint32_t child,
                                    int64_t *values, situ_walk_image *out);
 
+/* See `elements_of`. */
+typedef struct {
+	const situ_walk_image *image;
+	const uint8_t         *message;
+	uint32_t               len;
+	uint32_t               shape;
+	uint32_t               index;
+	uint32_t               depth;
+	uint32_t               child;
+	uint32_t               says;
+	int64_t               *values;
+} element_run;
+
+static element_run elements_of(const situ_walk_image *image,
+                               const uint8_t *message, uint32_t len,
+                               uint32_t shape, uint32_t index, uint32_t depth,
+                               uint32_t child, int64_t *values);
+static situ_walk_err hand_element(const element_run *run, uint32_t nth,
+                                  situ_walk_image *elements);
+static int element_starts(const element_run *run, uint32_t at);
+static int passes_empty(const element_run *run, uint32_t nth);
+
 /* The struct a placement belongs to: the one whose members hold it. */
 static situ_walk_err owner_of(const situ_walk_image *image, uint32_t index,
                               uint32_t *shape)
@@ -2234,6 +2286,10 @@ static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
                               int32_t base, int64_t *out)
 {
 	walk_ctx *ctx = (walk_ctx *)raw;
+
+	if (what == SITU_WALK_ASK_INDEX) {
+		return SITU_WALK_UNSUPPORTED;	/* no element is being handed any */
+	}
 
 	/* `offset(s)`: this frame's distance from the root a validation began
 	 * over, which every nested walk is handed as `message` (26.1045). */
@@ -3723,9 +3779,15 @@ static situ_walk_err while_walk(const situ_walk_image *image,
 	const uint32_t cap = (held.repeat_cap != 0u) ? held.repeat_cap : 0xffffu;
 	uint32_t       at  = start;
 	uint32_t       n   = 0u;
+	const element_run run = elements_of(image, message, len, shape, index,
+	                                    depth, held.type_struct, handed);
 
 	while (n < cap && at < len) {
 		uint32_t extent = 0u;
+		err = hand_element(&run, n, &elements);
+		if (err != SITU_WALK_OK) {
+			return err;
+		}
 		err = struct_extent(&elements, message + at, len - at,
 		                    held.type_struct, depth + 1u, &extent);
 		/* Two different things wear one error here, and folding them
@@ -3925,6 +3987,9 @@ static situ_walk_err record_run_walk(const situ_walk_image *image,
 
 	hold_sizes(&elements, &sizes, held.type_struct);
 
+	const element_run run = elements_of(image, message, len, shape, index,
+	                                    depth, held.type_struct, handed);
+
 	while (room <= len - at) {
 		uint32_t       extent = 0u;
 		const uint32_t past   = element_lead(image, held.type_struct,
@@ -3934,6 +3999,10 @@ static situ_walk_err record_run_walk(const situ_walk_image *image,
 		    != 0u) {
 			at += past;
 			break;
+		}
+		err = hand_element(&run, n, &elements);
+		if (err != SITU_WALK_OK) {
+			return err;
 		}
 		err = struct_extent(&elements, message + at, len - at,
 		                    held.type_struct, depth + 1u, &extent);
@@ -4021,15 +4090,16 @@ static situ_walk_err held_to_parameter(const situ_walk_image *image,
 	return SITU_WALK_OK;
 }
 
-static situ_walk_err child_binding(const situ_walk_image *image,
-                                   const uint8_t *message, uint32_t len,
-                                   uint32_t shape, uint32_t index,
-                                   uint32_t depth, uint32_t child,
-                                   int64_t *values, situ_walk_image *out)
+static situ_walk_err bind_child(const situ_walk_image *image,
+                                const uint8_t *message, uint32_t len,
+                                uint32_t shape, uint32_t index,
+                                uint32_t depth, uint32_t child, uint32_t nth,
+                                int64_t *values, situ_walk_image *out)
 {
 	uint32_t i;
-	uint32_t held = 0u;
-	int      any  = 0;
+	uint32_t held  = 0u;
+	int      any   = 0;
+	int      unset = 0;
 
 	*out = *image;
 	out->sizes = NULL;
@@ -4049,6 +4119,11 @@ static situ_walk_err child_binding(const situ_walk_image *image,
 			}
 			any = 1;
 		}
+		if (nth == SITU_WALK_NONE
+		    && (u32_at(row + 12) & ARGUMENT_BY_INDEX) != 0u) {
+			unset = 1;
+			continue;
+		}
 
 		uint32_t count   = 0u;
 		uint32_t ordinal = SITU_WALK_NONE;
@@ -4061,9 +4136,9 @@ static situ_walk_err child_binding(const situ_walk_image *image,
 			return SITU_WALK_MALFORMED;
 		}
 
-		walk_ctx  ctx    = {image, message, len, shape, depth};
-		walk_from anchor = {image, message, len, shape, index, depth};
-		err = eval_lazy(image, u32_at(row + 8), ctx_load, &ctx,
+		element_ctx ctx    = {{image, message, len, shape, depth}, nth};
+		walk_from   anchor = {image, message, len, shape, index, depth};
+		err = eval_lazy(image, u32_at(row + 8), element_load, &ctx,
 		                remaining_from_member, &anchor, 0, 0,
 		                &values[ordinal]);
 		if (err != SITU_WALK_OK) {
@@ -4075,11 +4150,81 @@ static situ_walk_err child_binding(const situ_walk_image *image,
 		}
 	}
 	if (any) {
-		out->args      = values;
-		out->arg_count = held;
+		out->args      = unset ? NULL : values;
+		out->arg_count = unset ? 0u : held;
 		out->arg_shape = child;
 	}
 	return SITU_WALK_OK;
+}
+
+/* What a member hands its struct. A run whose elements are each handed their
+ * own index's gets a binding with no arguments, which refuses to be read:
+ * `hand_element` fills it in. */
+static situ_walk_err child_binding(const situ_walk_image *image,
+                                   const uint8_t *message, uint32_t len,
+                                   uint32_t shape, uint32_t index,
+                                   uint32_t depth, uint32_t child,
+                                   int64_t *values, situ_walk_image *out)
+{
+	return bind_child(image, message, len, shape, index, depth, child,
+	                  SITU_WALK_NONE, values, out);
+}
+
+/* A run whose elements are walked: what `child_binding` was asked, and what
+ * the run's rows say of its elements (26.1897). */
+static element_run elements_of(const situ_walk_image *image,
+                               const uint8_t *message, uint32_t len,
+                               uint32_t shape, uint32_t index, uint32_t depth,
+                               uint32_t child, int64_t *values)
+{
+	element_run run = {image, message, len, shape, index, depth, child, 0u,
+	                   values};
+
+	for (uint32_t i = 0u; i < image->argument_count; i++) {
+		const uint8_t *row = image->arguments + i * image->argument_stride;
+
+		if (u32_at(row) == index) {
+			run.says |= u32_at(row + 12);
+		}
+	}
+	return run;
+}
+
+/* `elements` as element `nth` of the run is handed it. What it had measured
+ * goes: one of no bytes stands where the next does, and is not it. */
+static situ_walk_err hand_element(const element_run *run, uint32_t nth,
+                                  situ_walk_image *elements)
+{
+	if ((run->says & ARGUMENT_BY_INDEX) == 0u) {
+		return SITU_WALK_OK;
+	}
+
+	walk_sizes         *sizes = elements->sizes;
+	const situ_walk_err err   = bind_child(run->image, run->message, run->len,
+	                                       run->shape, run->index, run->depth,
+	                                       run->child, nth, run->values,
+	                                       elements);
+
+	elements->sizes = sizes;
+	if (sizes != NULL) {
+		sizes->message = NULL;
+	}
+	return err;
+}
+
+/* Whether an element may start at `at`: before the frame's end, or on it
+ * where one of no bytes may stand there. */
+static int element_starts(const element_run *run, uint32_t at)
+{
+	return at < run->len
+	       || (at == run->len && (run->says & ARGUMENT_PASSES) != 0u);
+}
+
+/* Whether a walk goes on past element `nth` of no bytes. */
+static int passes_empty(const element_run *run, uint32_t nth)
+{
+	return (run->says & ARGUMENT_PASSES) != 0u
+	       && (uint64_t)nth < (uint64_t)run->len * 8u + RUN_EMPTIES;
 }
 
 /* How many bits a member occupies, its lead included.
@@ -4652,8 +4797,15 @@ static situ_walk_err content_bits_deep(const situ_walk_image *image,
 			walk_sizes sizes;
 
 			hold_sizes(&elements, &sizes, held.type_struct);
-			for (i = 0; i < count && at < len; i++) {
+			const element_run run = elements_of(image, message, len, shape,
+			                                    index, depth,
+			                                    held.type_struct, handed);
+			for (i = 0; i < count && element_starts(&run, at); i++) {
 				uint32_t extent = 0u;
+				err = hand_element(&run, (uint32_t)i, &elements);
+				if (err != SITU_WALK_OK) {
+					return err;
+				}
 				err = struct_extent(&elements, message + at, len - at,
 				                    held.type_struct, depth + 1u,
 				                    &extent);
@@ -4663,7 +4815,8 @@ static situ_walk_err content_bits_deep(const situ_walk_image *image,
 				if (err != SITU_WALK_OK) {
 					break;
 				}
-				if (extent == 0u || extent > len - at) {
+				if (extent > len - at
+				    || (extent == 0u && !passes_empty(&run, (uint32_t)i))) {
 					break;
 				}
 				at += extent;
@@ -7528,15 +7681,12 @@ static situ_walk_err arm_constraints(const situ_walk_image *image,
 	return SITU_WALK_OK;
 }
 
-static situ_walk_err counted_run_walk(const situ_walk_image *image,
-                                      const situ_walk_image *elements,
-                                      const uint8_t *message, uint32_t len,
-                                      uint32_t shape, uint32_t depth,
+static situ_walk_err counted_run_walk(const element_run *each,
+                                      situ_walk_image *elements,
                                       const situ_walk_placement *run,
                                       uint32_t from, int *fits);
-static situ_walk_err remaining_run_walk(const situ_walk_image *elements,
-                                        const uint8_t *message, uint32_t len,
-                                        uint32_t depth,
+static situ_walk_err remaining_run_walk(const element_run *run,
+                                        situ_walk_image *elements,
                                         const situ_walk_placement *held,
                                         uint32_t at, int *fits);
 static situ_walk_err run_elements_validate(const situ_walk_image *image,
@@ -7560,6 +7710,8 @@ static situ_walk_err past_max(const situ_walk_image *image,
 	const int       varint = varint_rules(image, index) != NULL;
 	int64_t         handed[SITU_WALK_ARGUMENTS_MAX];
 	situ_walk_image elements;
+	element_run     each   = elements_of(image, message, len, shape, index,
+	                                     depth, run->type_struct, handed);
 	int64_t         most   = -1;
 	uint32_t        rows   = 0u;
 	const uint8_t  *checks = check_rows(image, index, &rows);
@@ -7600,6 +7752,10 @@ static situ_walk_err past_max(const situ_walk_image *image,
 			err = situ_walk_varint(image, message, len, index, at, &extent,
 			                       &value);
 		} else {
+			err = hand_element(&each, (uint32_t)n, &elements);
+			if (err != SITU_WALK_OK) {
+				return err;
+			}
 			err = struct_extent(&elements, message + at, len - at,
 			                    run->type_struct, depth + 1u, &extent);
 		}
@@ -8216,12 +8372,13 @@ static situ_walk_err arm_holds(const situ_walk_image *image,
 		if (err != SITU_WALK_OK) {
 			return err;
 		}
+		const element_run run = elements_of(image, message, len, shape,
+		                                    chosen, depth, arm.type_struct,
+		                                    handed);
 		if (size_code_is_bytes(image, arm.size_code)) {
-			err = remaining_run_walk(&elements, message, len, depth,
-			                         &arm, at / 8u, &fits);
+			err = remaining_run_walk(&run, &elements, &arm, at / 8u, &fits);
 		} else {
-			err = counted_run_walk(image, &elements, message, len, shape,
-			                       depth, &arm, at / 8u, &fits);
+			err = counted_run_walk(&run, &elements, &arm, at / 8u, &fits);
 		}
 		if (err == SITU_WALK_UNSUPPORTED) {
 			return err;
@@ -8602,19 +8759,24 @@ static situ_walk_err remaining_run_fits(const situ_walk_image *image,
 	if (err != SITU_WALK_OK) {
 		return err;
 	}
-	return remaining_run_walk(&elements, message, len, depth, held,
-	                          at / 8u, fits);
+	const element_run run = elements_of(image, message, len, shape, index,
+	                                    depth, held->type_struct, handed);
+
+	return remaining_run_walk(&run, &elements, held, at / 8u, fits);
 }
 
 /* `remaining_run_fits`' walk, from a start the caller has: a run in a
  * variant arm starts where its variant does (26.783). */
-static situ_walk_err remaining_run_walk(const situ_walk_image *elements,
-                                        const uint8_t *message, uint32_t len,
-                                        uint32_t depth,
+static situ_walk_err remaining_run_walk(const element_run *run,
+                                        situ_walk_image *elements,
                                         const situ_walk_placement *held,
                                         uint32_t at, int *fits)
 {
-	situ_walk_err err;
+	const uint8_t *message = run->message;
+	const uint32_t len     = run->len;
+	const uint32_t depth   = run->depth;
+	uint32_t       n       = 0u;
+	situ_walk_err  err;
 
 	if (held->type_struct == SITU_WALK_NONE) {
 		const uint32_t bits = held->element_bits;
@@ -8628,6 +8790,11 @@ static situ_walk_err remaining_run_walk(const situ_walk_image *elements,
 	while (at < len) {
 		uint32_t extent = 0u;
 
+		err = hand_element(run, n, elements);
+		if (err != SITU_WALK_OK) {
+			return err;
+		}
+		n++;
 		err = struct_extent(elements, message + at, len - at,
 		                    held->type_struct, depth + 1u, &extent);
 		if (err == SITU_WALK_UNSUPPORTED) {
@@ -8791,28 +8958,32 @@ static situ_walk_err counted_run_fits(const situ_walk_image *image,
 	if (err != SITU_WALK_OK) {
 		return err;
 	}
-	return counted_run_walk(image, &elements, message, len, shape, depth,
-	                        &held, from / 8u, fits);
+	const element_run run = elements_of(image, message, len, shape, index,
+	                                    depth, held.type_struct, handed);
+
+	return counted_run_walk(&run, &elements, &held, from / 8u, fits);
 }
 
 /* `counted_run_fits`' walk, from a start the caller has: a run in a variant
  * arm starts where its variant does, and an arm is not in the member chain
  * an offset is asked of (26.689). */
-static situ_walk_err counted_run_walk(const situ_walk_image *image,
-                                      const situ_walk_image *elements,
-                                      const uint8_t *message, uint32_t len,
-                                      uint32_t shape, uint32_t depth,
+static situ_walk_err counted_run_walk(const element_run *each,
+                                      situ_walk_image *elements,
                                       const situ_walk_placement *run,
                                       uint32_t from, int *fits)
 {
-	situ_walk_err err;
+	const situ_walk_image *image   = each->image;
+	const uint8_t         *message = each->message;
+	const uint32_t         len     = each->len;
+	const uint32_t         depth   = each->depth;
+	situ_walk_err          err;
 	uint32_t at;
 	int64_t  count = 0;
 	int64_t  i;
 
 	*fits = 1;
 	{
-		walk_ctx ctx = {image, message, len, shape, depth};
+		walk_ctx ctx = {image, message, len, each->shape, depth};
 
 		err = situ_walk_eval(image, run->size_code, ctx_load, &ctx,
 		                     (int64_t)(len > from ? len - from : 0u), &count);
@@ -8828,9 +8999,13 @@ static situ_walk_err counted_run_walk(const situ_walk_image *image,
 	for (i = 0; i < count; i++) {
 		uint32_t extent = 0u;
 
-		if (at >= len) {
+		if (!element_starts(each, at)) {
 			*fits = 0;
 			return SITU_WALK_OK;
+		}
+		err = hand_element(each, (uint32_t)i, elements);
+		if (err != SITU_WALK_OK) {
+			return err;
 		}
 		err = struct_extent(elements, message + at, len - at,
 		                    run->type_struct, depth + 1u, &extent);
@@ -8844,6 +9019,13 @@ static situ_walk_err counted_run_walk(const situ_walk_image *image,
 			/* The frame does not reach it, which IS the frame's doing and
 			 * is what this exists to report -- `walk.py` treats the same
 			 * failure the same way. */
+			*fits = 0;
+			return SITU_WALK_OK;
+		}
+		if (extent == 0u && (each->says & ARGUMENT_PASSES) != 0u) {
+			if (passes_empty(each, (uint32_t)i)) {
+				continue;
+			}
 			*fits = 0;
 			return SITU_WALK_OK;
 		}
@@ -9021,7 +9203,11 @@ static situ_walk_err nesting_within(const situ_walk_image *image,
 				end = start + (uint32_t)value;
 			}
 		}
-		for (int64_t n = 0; at < end && (count < 0 || n < count); n++) {
+		const element_run run = elements_of(image, message, len, shape,
+		                                    index, depth, child, handed);
+		for (int64_t n = 0; (at < end || (end == len
+		                                  && element_starts(&run, at)))
+		     && (count < 0 || n < count); n++) {
 			uint32_t extent = 0u;
 
 			if (rules != NULL) {
@@ -9033,6 +9219,10 @@ static situ_walk_err nesting_within(const situ_walk_image *image,
 					break;
 				}
 			}
+			err = hand_element(&run, (uint32_t)n, &bound);
+			if (err != SITU_WALK_OK) {
+				return err;
+			}
 			err = nesting_within(&bound, message + at, end - at, child,
 			                     depth + 1u);
 			if (err != SITU_WALK_OK) {
@@ -9043,7 +9233,8 @@ static situ_walk_err nesting_within(const situ_walk_image *image,
 			if (err == SITU_WALK_UNSUPPORTED) {
 				return err;
 			}
-			if (err != SITU_WALK_OK || extent == 0u || extent > end - at) {
+			if (err != SITU_WALK_OK || extent > end - at
+			    || (extent == 0u && !passes_empty(&run, (uint32_t)n))) {
 				break;
 			}
 			at += extent;
@@ -9466,8 +9657,10 @@ static situ_walk_err run_elements_walk(const situ_walk_image *image,
 
 	uint32_t at = start;
 	uint32_t n  = 0u;
+	const element_run run = elements_of(image, message, len, shape, index,
+	                                    depth, held.type_struct, handed);
 
-	while (at < len) {
+	while (element_starts(&run, at)) {
 		uint32_t extent = 0u;
 
 		if (held.repeat_code != SITU_WALK_NONE && n >= cap) {
@@ -9490,6 +9683,10 @@ static situ_walk_err run_elements_walk(const situ_walk_image *image,
 		    && (int64_t)n >= count) {
 			break;
 		}
+		err = hand_element(&run, n, &elements);
+		if (err != SITU_WALK_OK) {
+			return err;
+		}
 		if (fixed != SITU_WALK_NONE) {
 			extent = fixed / 8u;
 		} else {
@@ -9502,7 +9699,7 @@ static situ_walk_err run_elements_walk(const situ_walk_image *image,
 				break;
 			}
 		}
-		if (extent == 0u || extent > len - at) {
+		if (extent > len - at || (extent == 0u && !passes_empty(&run, n))) {
 			break;
 		}
 
@@ -11527,6 +11724,8 @@ situ_walk_err situ_walk_gated(const situ_walk_image *image, uint32_t gate,
 /* One element of a run, its index popped (26.1895): + u32 run, u32 field or
  * none, u32 where in the element the struct holding that field starts. */
 #define OP_ELEMENT 0x29u
+/* Which element of a run is being handed its arguments (26.1897). */
+#define OP_INDEX 0x2Au
 
 /* Whether a run's size program states BYTES rather than a count of
  * elements. The bare `x[remaining]` is the only form that does, and it
@@ -11979,6 +12178,24 @@ static situ_walk_err eval_parts(const situ_walk_image *image, uint32_t at,
 			}
 			big[depth] = 0;
 			stack[depth++] = parts[slot];
+			continue;
+		}
+
+		/* `index`, asked of the caller as `offset(s)` is and refused by
+		 * one that has none (26.1897). */
+		if (op == OP_INDEX) {
+			int64_t nth = 0;
+
+			if (load == NULL || depth >= STACK_DEPTH) {
+				return SITU_WALK_UNSUPPORTED;
+			}
+			const situ_walk_err asked = load(ctx, SITU_WALK_ASK_INDEX, 0u, 0,
+			                                 &nth);
+			if (asked != SITU_WALK_OK) {
+				return asked;
+			}
+			big[depth] = 0;
+			stack[depth++] = nth;
 			continue;
 		}
 

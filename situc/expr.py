@@ -715,6 +715,12 @@ def _call_interval(expr: ast.Call, env: Env) -> Interval:
 			return held
 		raise _no_element(expr.span)
 
+	if expr.name == ast.EACH and not expr.args:
+		# Which element of the run is handed this (26.1897).
+		held = env.fields.get(ast.EACH_TEXT)
+		if held is not None:
+			return held
+
 	if expr.name in VALUE_BUILTINS:
 		_check_arity(expr, VALUE_BUILTINS[expr.name])
 		args = [interval_of(arg, env) for arg in expr.args]

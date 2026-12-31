@@ -1599,7 +1599,7 @@ class Solver:
 		variant -- which a `[remaining]` run swallows (26.782).
 		"""
 		for index, member in enumerate(members):
-			self.admit_elements(decl.name, member, layout, state)
+			self.admit_elements(decl, member, layout, state)
 			if isinstance(member, ast.PositionalBlock):
 				# A positional block is a staticness assertion, not a frame: its
 				# members keep accumulating into the enclosing struct, and
@@ -1640,17 +1640,30 @@ class Solver:
 				last = last_in_frame and index == len(members) - 1
 				self.place_one(decl, member, scope, layout, prefix, state, last)
 
-	def admit_elements(self, struct: str, member: ast.Member,
+	def admit_elements(self, decl: ast.StructDecl, member: ast.Member,
 			layout: StructLayout, state: Walk) -> None:
 		"""The range of each run element this member is sized or placed by,
 		kept beside the fields' where its interval is asked, and a refusal of
 		what no reader finds by multiplying (26.1895)."""
 		from situc.unparse import expr_to_source
 
+		given = elements.arguments_of(self.schema, decl, member)
 		array = getattr(member, "array", None)
+		size  = getattr(array, "size", None)
+		if any(one.value is not None and elements.reads_index(
+				expr_to_source(one.value, explicit=True)) for one in given):
+			# As many elements as the count can be, or as a view has bytes.
+			env  = self.result.env.with_layout(
+				self.result.lookup, self.result.explain
+			).with_fields(state.fields)
+			most = None if size is None or isinstance(size, ast.Remaining) \
+				else interval_of(size, env).hi
+			state.fields[ast.EACH_TEXT] = Interval(0, min(
+				VIEW_BYTES_MAX, VIEW_BYTES_MAX if most is None
+				else max(0, most - 1)))
 		asked = [getattr(array, "size", None), getattr(member, "size", None),
 		         getattr(member, "located", None),
-		         *(arg.value for arg in getattr(member, "arguments", ()))]
+		         *(arg.value for arg in given)]
 		for expr in asked:
 			for call in elements.calls_in(expr):
 				index = ast.element_parts(call)[1]
@@ -1659,7 +1672,7 @@ class Solver:
 				which = interval_of(index, self.result.env.with_layout(
 					self.result.lookup, self.result.explain
 				).with_fields(state.fields))
-				read = elements.read_of(call, struct, layout.placements,
+				read = elements.read_of(call, decl.name, layout.placements,
 				                        self.result.structs, state.fields)
 				count = read.run.array_count
 				if which.hi is not None and which.hi < 0 \
@@ -2666,7 +2679,7 @@ class Solver:
 			kind          = "indexed",
 			unread        = "the table may place its elements in any order "
 			                "and leave gaps between them",
-			arguments     = (self.arguments_of(element, state)
+			arguments     = (self.arguments_of(decl, element, state)
 			                 if isinstance(element, ast.Field) else ()),
 			arguments_ast = tuple(
 				(arg.name, arg.value)
@@ -3590,10 +3603,10 @@ class Solver:
 			located_from_self  = getattr(member, "located_from", None)
 			                     is not None,
 			located_handed     = getattr(member, "located_handed", None),
-			arguments          = self.arguments_of(member, state),
+			arguments          = self.arguments_of(decl, member, state),
 			arguments_ast      = tuple(
 				(arg.name, arg.value)
-				for arg in getattr(member, "arguments", ())
+				for arg in elements.arguments_of(self.schema, decl, member)
 				if arg.value is not None),
 		))
 
@@ -4227,8 +4240,8 @@ class Solver:
 		from situc.expr import path_text
 		return path_text(member.array.size)
 
-	def arguments_of(self, member: ast.Field | ast.Reserved,
-			state: Walk) -> tuple[tuple[str, str], ...]:
+	def arguments_of(self, decl: ast.StructDecl,
+			member: ast.Field | ast.Reserved, state: Walk) -> tuple[tuple[str, str], ...]:
 		"""The arguments a parent hands this member, each held to its
 		parameter's type (0068).
 
@@ -4240,11 +4253,11 @@ class Solver:
 		"""
 		from situc.unparse import expr_to_source
 
-		given = getattr(member, "arguments", ())
+		given = elements.arguments_of(self.schema, decl, member)
 		if not given:
 			return ()
-		decl = self.structs[member.type_ref.name]
-		wanted = {held.name: held for held in decl.members
+		child = self.structs[member.type_ref.name]
+		wanted = {held.name: held for held in child.members
 		          if isinstance(held, ast.Field) and held.argument}
 
 		# `remaining` as no view can exceed: every runtime's view length is a
@@ -4275,7 +4288,7 @@ class Solver:
 					f"`{arg.name}` may not hold this argument",
 					arg.value.span,
 					label = f"range is {value.render()}",
-					notes = [f"`{decl.name}.{arg.name}` is a "
+					notes = [f"`{child.name}.{arg.name}` is a "
 					         f"`{wanted[arg.name].type_ref.name}`, which "
 					         f"holds {room.render()}",
 					         "a value it cannot hold would be truncated by "

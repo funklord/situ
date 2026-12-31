@@ -841,6 +841,7 @@ u8   exts[total] [holds = ext_list];  // these bytes are a struct: its [remainin
 u8   chunks[sum(lens)];               // what a table of lengths adds up to
 u8   chunk[lens[k]];                  // or one length of it, by its index
 u8   extra[opt.len];                  // a variant's arm's, 0 where another arm is
+part(n = lens[index]) parts[count];   // each of a run handed its own entry of a table
 u8   name[]    until ':';             // to a delimiter, written as a character
 u8   value[]   until "\r\n" | '\n';    // or to whichever of several comes first
 u8   line[]    until "\n" | end;       // or to the end of the frame, if that is first
@@ -1402,6 +1403,19 @@ is the plain one, for a function of the runtime. A function handed bytes
 rather than a view, `_required` or a builder, still takes them by name. The
 functions ending in `_given` are what the typed ones are made of, not for
 calling.
+
+**In a run's argument `index` is the element's own**, counted from 0, so a
+table read earlier may say how long each is:
+
+```situ
+struct segment { parameter u8 n [stream]; u8 body[n]; }
+struct page    { u8 count; u8 lacing[count]; segment(n = lacing[index]) segments[count]; }
+```
+
+`max(0, ends[index] - ends[index - 1])` reads a table of ends, `ends[index - 1]`
+being 0 for the first. An element of no bytes among others is passed where the
+run is counted. A member, a parameter or a constant called `index` is what the
+name means where there is one.
 
 **A parameter gets no accessor of its own, in any backend.** It occupies
 no bytes, so a generated getter would read at the offset of the member

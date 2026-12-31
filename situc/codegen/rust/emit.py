@@ -46,7 +46,7 @@ from situc.layout import (
 )
 from situc.names import (
 	constants_written,
-	element_value, filled, is_truth, parsed, with_elements, with_sums, UnknownName, expand_calls, guard_divisions, over_fields,
+	EACH_TOKEN, element_value, filled, is_truth, parsed, with_elements, with_index, with_sums, UnknownName, expand_calls, guard_divisions, over_fields,
 	render_delimiter, rust_spelling, unwrap_parens,
 )
 from situc.propagate import Resolved
@@ -7182,7 +7182,10 @@ class Emitter:
 				fixed = (rule.element.layout.size_bytes
 				         if rule.element.layout.is_fixed_size else None)
 
-				handed = self._child_fields(struct, rule.run)
+				handed = self._child_fields(struct, rule.run, index="n")
+				other  = self._child_fields(struct, rule.run, index="m")
+				more, none = self._steps(rule.run)
+				later = self._steps(rule.run, "bt", size="bsize", n="m")
 
 				def measured(at: str, inner: str = inner,
 						fixed: "int | None" = fixed,
@@ -7202,20 +7205,20 @@ class Emitter:
 						f"\t\tlet total = {_run_total(rule.run, run)};",
 						f"\t\tlet mut at = {start};",
 						"\t\tlet mut n = 0usize;",
-						"\t\twhile n < total && at < self.bytes.len() {",
+						f"\t\twhile n < total && {more} {{",
 						f"\t\t\tlet size = {measured('at')};",
-						"\t\t\tif size == 0 || size > situ_rt::remaining(self.bytes.len(), at) {",
+						f"\t\t\tif {none} || size > situ_rt::remaining(self.bytes.len(), at) {{",
 						"\t\t\t\tbreak;",
 						"\t\t\t}",
 						f"\t\t\tlet a = {inner} {{ bytes: &self.bytes[at..at + size]{handed} }};",
 						"\t\t\tlet mut bt = at + size;",
 						"\t\t\tlet mut m = n + 1;",
-						"\t\t\twhile m < total && bt < self.bytes.len() {",
-						f"\t\t\t\tlet bsize = {measured('bt')};",
-						"\t\t\t\tif bsize == 0 || bsize > situ_rt::remaining(self.bytes.len(), bt) {",
+						f"\t\t\twhile m < total && {later[0]} {{",
+						f"\t\t\t\tlet bsize = {measured('bt', handed=other)};",
+						f"\t\t\t\tif {later[1]} || bsize > situ_rt::remaining(self.bytes.len(), bt) {{",
 						"\t\t\t\t\tbreak;",
 						"\t\t\t\t}",
-						f"\t\t\t\tlet b = {inner} {{ bytes: &self.bytes[bt..bt + bsize]{handed} }};",
+						f"\t\t\t\tlet b = {inner} {{ bytes: &self.bytes[bt..bt + bsize]{other} }};",
 						f"\t\t\t\tif a.{field}() == b.{field}() {{",
 						"\t\t\t\t\treturn 0;",
 						"\t\t\t\t}",
@@ -7357,7 +7360,8 @@ class Emitter:
 		run   = _ident(c_name(local_name(struct, held)))
 		inner = _pascal(element.name)
 		# What the run hands each element (0068), which its view holds.
-		handed = self._child_fields(struct, held)
+		handed = self._child_fields(struct, held, index="n")
+		more, none = self._steps(held)
 		# A fixed-size element has no `extent()`, and a run at a static
 		# offset no `_offset()` (26.1170).
 		size  = (f"{element.layout.size_bytes}usize"
@@ -7369,9 +7373,9 @@ class Emitter:
 			f"\t\tlet mut at = {start};",
 			"\t\tlet mut n = 0usize;",
 			*outer,
-			"\t\twhile n < total && at < self.bytes.len() {",
+			f"\t\twhile n < total && {more} {{",
 			f"\t\t\tlet size = {size};",
-			"\t\t\tif size == 0 || size > situ_rt::remaining(self.bytes.len(), at) {",
+			f"\t\t\tif {none} || size > situ_rt::remaining(self.bytes.len(), at) {{",
 			"\t\t\t\tbreak;",
 			"\t\t\t}",
 			# Bound only where the body reads it: `count(f in fs: 1)` does
@@ -7452,7 +7456,8 @@ class Emitter:
 		as an outer read is."""
 		run    = _ident(c_name(local_name(struct, found.run)))
 		inner  = _pascal(found.element.name)
-		handed = self._child_fields(struct, found.run)
+		handed = self._child_fields(struct, found.run, index="index")
+		more, none = self._steps(found.run, "place", n="index")
 		fixed  = (found.element.layout.size_bytes
 		          if found.element.layout.is_fixed_size else None)
 		size   = (f"{fixed}usize" if fixed is not None
@@ -7479,9 +7484,9 @@ class Emitter:
 			f"\t\t\tlet mut place = {start};",
 			"\t\t\tlet mut index = 0usize;",
 			"\t\t\tlet mut found = false;",
-			"\t\t\twhile index < count && place < self.bytes.len() {",
+			f"\t\t\twhile index < count && {more} {{",
 			f"\t\t\t\tlet size = {size};",
-			"\t\t\t\tif size == 0 || size > situ_rt::remaining("
+			f"\t\t\t\tif {none} || size > situ_rt::remaining("
 			"self.bytes.len(), place) {",
 			"\t\t\t\t\tbreak;",
 			"\t\t\t\t}",
@@ -7624,6 +7629,7 @@ class Emitter:
 				                                          held))
 		# `offset(s)` in a `when`: where these bytes start in the message
 		# `check_which_in` is handed (26.1045). See the C backend.
+		source, extra = with_index(source, extra, f"({EACH_TOKEN} as {cast})")
 		source, here = traverse.with_offset_self(source, struct.name)
 		if here:
 			extra = {**(extra or {}), traverse.HERE:
@@ -7944,7 +7950,7 @@ class Emitter:
 			"\t\t}",
 			f"\t\tOk({inner} {{",
 			"\t\t\tbytes: &self.bytes[idx.start[index]..idx.start[index + 1]]"
-			f"{self._child_fields(struct, placement)},",
+			f"{self._child_fields(struct, placement, index='index')},",
 			"\t\t})",
 			"\t}",
 		]
@@ -8016,7 +8022,7 @@ class Emitter:
 			"\t\tlet mut n  = 0usize;",
 			"",
 			f"\t\twhile at < self.bytes.len(){cap} {{",
-			f"\t\t\tlet element = {inner} {{ bytes: &self.bytes[at..]{self._child_fields(struct, placement)} }};",
+			f"\t\t\tlet element = {inner} {{ bytes: &self.bytes[at..]{self._child_fields(struct, placement, index='n')} }};",
 			f"\t\t\tlet size = {step};",
 			"\t\t\tif size == 0 || size > situ_rt::remaining(self.bytes.len(), at) {",
 			"\t\t\t\tbreak;",
@@ -8087,7 +8093,7 @@ class Emitter:
 				f"\tpub fn {_ident(base)}(&self, index: usize) -> Result<{inner}<'_>> {{",
 				*walk,
 				"\t\t\tif n == index {",
-				f"\t\t\t\treturn Ok({inner} {{ bytes: &self.bytes[at..at + size]{self._child_fields(struct, placement)} }});",
+				f"\t\t\t\treturn Ok({inner} {{ bytes: &self.bytes[at..at + size]{self._child_fields(struct, placement, index='n')} }});",
 				"\t\t\t}",
 				*tail,
 				"\t\tErr(Error::Bounds)",
@@ -8224,7 +8230,7 @@ class Emitter:
 			f"\t\t\tif {self._record_match(placement, lead = traverse.element_lead(self.resolved.structs, placement))} {{",
 			"\t\t\t\tbreak;",
 			"\t\t\t}",
-			f"\t\t\tlet element = {inner} {{ bytes: &self.bytes[at..]{self._child_fields(struct, placement)} }};",
+			f"\t\t\tlet element = {inner} {{ bytes: &self.bytes[at..]{self._child_fields(struct, placement, index='n')} }};",
 			("\t\t\tlet size = element.extent();" if depth is None else
 			 f"\t\t\tlet size = element.extent_at({depth} + 1);"),
 			"\t\t\tif size == 0 || size > situ_rt::remaining(self.bytes.len(), at) {",
@@ -8288,7 +8294,7 @@ class Emitter:
 				f"\tpub fn {_ident(base)}(&self, index: usize) -> Result<{inner}<'_>> {{",
 				*walk,
 				"\t\t\tif n == index {",
-				f"\t\t\t\treturn Ok({inner} {{ bytes: &self.bytes[at..at + size]{self._child_fields(struct, placement)} }});",
+				f"\t\t\t\treturn Ok({inner} {{ bytes: &self.bytes[at..at + size]{self._child_fields(struct, placement, index='n')} }});",
 				"\t\t\t}",
 				"\t\t\tat += size;",
 				"\t\t\tn  += 1;",
@@ -9541,7 +9547,7 @@ class Emitter:
 		# 26.693's rule in the one place that still broke it. The VALUE
 		# rather than the constant, so the emitted comment names the
 		# figure's origin and no declaration order can matter.
-		floor = framing_floor(self.resolved.structs, element)
+		floor = traverse.owed_floor(self.resolved.structs, placement, element)
 		read  = [
 			# `at` has been advanced by a length the message chose, so
 			# the slice panics where C and C++ read past the end --
@@ -9549,7 +9555,7 @@ class Emitter:
 			"\t\t\tif have < pos {",
 			"\t\t\t\treturn situ_rt::Framing::Need(at);",
 			"\t\t\t}",
-			f"\t\t\tlet part = match {called}(&data[pos..]{self._child_args(struct, placement, 'probe')}{deeper}) {{",
+			f"\t\t\tlet part = match {called}(&data[pos..]{self._child_args(struct, placement, 'probe', 'seen')}{deeper}) {{",
 			"\t\t\t\tsitu_rt::Framing::Complete(n) => n,",
 			"\t\t\t\tsitu_rt::Framing::Refused(e) => return situ_rt::Framing::Refused(e),",
 			"\t\t\t\tsitu_rt::Framing::Need(n) =>",
@@ -9567,8 +9573,13 @@ class Emitter:
 		count   = "total"
 		body: list[str] = []
 
+		each  = traverse.hands_its_index(placement)
 		empty = [] if not traverse.may_be_empty(
 			self.resolved.structs, element.name) else [
+			f"\t\t\tif {self._steps(placement, '', 'have', 'part', 'seen')[1][1:-1]} {{",
+			"\t\t\t\treturn situ_rt::Framing::Need(have + 1);",
+			"\t\t\t}",
+		] if traverse.passes_empty(self.resolved.structs, placement) else [
 			"\t\t\t// An element of no bytes is followed by itself: the run ends",
 			"\t\t\t// here, as every walk of it does (26.1592).",
 			"\t\t\tif part == 0 {",
@@ -9596,7 +9607,7 @@ class Emitter:
 				# the `probe` above, for the same reason.
 				*([f"\t\t\tlet element = {inner} {{"
 				   " bytes: &data[pos..pos + part]"
-				   f"{self._child_fields(struct, placement, 'probe')} }};"]
+				   f"{self._child_fields(struct, placement, 'probe', 'seen')} }};"]
 				  if "element." in cond else []),
 				"\t\t\tat  = situ_rt::need(at, part);",
 				"\t\t\tpos = situ_rt::need(pos, part);",
@@ -9609,8 +9620,8 @@ class Emitter:
 				f"\t\t\tif !({cond}) {{",
 				"\t\t\t\tbreak;",
 				"\t\t\t}",
+				*([] if cap is None and not each else ["\t\t\tseen += 1;"]),
 				*([] if cap is None else [
-					"\t\t\tseen += 1;",
 					f"\t\t\tif seen == {cap} {{",
 					"\t\t\t\tbreak;",
 					"\t\t\t}",
@@ -9634,7 +9645,7 @@ class Emitter:
 				"\t\t\t\treturn situ_rt::Framing::Need(situ_rt::need(at,",
 				f"\t\t\t\t\tsitu_rt::need_mul({count} - seen, {floor})));",
 				"\t\t\t}",
-				f"\t\t\tlet part = match {called}(&data[pos..]{self._child_args(struct, placement, 'probe')}{deeper}) {{",
+				f"\t\t\tlet part = match {called}(&data[pos..]{self._child_args(struct, placement, 'probe', 'seen')}{deeper}) {{",
 				"\t\t\t\tsitu_rt::Framing::Complete(n) => n,",
 				"\t\t\t\tsitu_rt::Framing::Refused(e) => return situ_rt::Framing::Refused(e),",
 				"\t\t\t\tsitu_rt::Framing::Need(n) => {",
@@ -9690,6 +9701,7 @@ class Emitter:
 				*empty,
 				"\t\t\tat  = situ_rt::need(at, part);",
 				"\t\t\tpos = situ_rt::need(pos, part);",
+				*(["\t\t\tseen += 1;"] if each else []),
 			])
 
 		# WHERE THIS ELEMENT STARTS, which is not the running total
@@ -9717,7 +9729,7 @@ class Emitter:
 		loop = ["\t\t{",
 		        *([f"\t\t\tlet mut pos = {start};"] if own else []),
 		        *(["\t\t\tlet mut seen = 0usize;"]
-		          if cap is not None or counted else []),
+		          if cap is not None or counted or each else []),
 		        *([f"\t\t\tlet total = {asked};"] if counted else []),
 		        *[f"\t{line}" if line else line for line in loop],
 		        "\t\t}"]
@@ -11502,6 +11514,7 @@ class Emitter:
 		inner = _pascal(element.name)
 		step  = ["\t\t\tat += size;", "\t\t\tn  += 1;"]
 		scan: list[str] = []
+		more, none = self._steps(placement, limit=limit)
 		if placement.repeat_while is not None:
 			cap  = ("" if placement.repeat_cap is None
 			        else f" && n < {placement.repeat_cap}")
@@ -11525,7 +11538,7 @@ class Emitter:
 			if count is None:
 				return []
 			head = [f"\t\tlet total: usize = {self._unparen(count)};",
-			        f"\t\twhile n < total && at < {limit} {{"]
+			        f"\t\twhile n < total && {more} {{"]
 		size = (f"{inner}::SIZE" if element.layout.is_fixed_size
 		        else "element.extent()")
 		body = [
@@ -11537,20 +11550,20 @@ class Emitter:
 			# size is a constant and only a condition asks its fields.
 			*([] if element.layout.is_fixed_size
 			  and placement.repeat_while is None else
-			  [f"\t\t\tlet element = {inner} {{ bytes: &self.bytes[at..]{self._child_fields(struct, placement)} }};"]),
+			  [f"\t\t\tlet element = {inner} {{ bytes: &self.bytes[at..]{self._child_fields(struct, placement, index='n')} }};"]),
 			f"\t\t\tlet size    = {size};",
-			*(["\t\t\tif size == 0 {",
+			*([f"\t\t\tif {self._unparen(none)} {{",
 			   "\t\t\t\tbreak;",
 			   "\t\t\t}",
 			   f"\t\t\tif size > situ_rt::remaining({limit}, at) {{",
 			   "\t\t\t\treturn Err(Error::Bounds);",
 			   "\t\t\t}"]
 			  if overrun else
-			  ["\t\t\tif size == 0"
+			  [f"\t\t\tif {none}"
 			   f" || size > situ_rt::remaining({limit}, at) {{",
 			   "\t\t\t\tbreak;",
 			   "\t\t\t}"]),
-			f"\t\t\tif let Err(e) = ({inner} {{ bytes: &self.bytes[at..at + size]{self._child_fields(struct, placement)} }})"
+			f"\t\t\tif let Err(e) = ({inner} {{ bytes: &self.bytes[at..at + size]{self._child_fields(struct, placement, index='n')} }})"
 			f".{self._element_validate(struct, placement.type_name)} {{",
 			"\t\t\t\treturn Err(e);",
 			"\t\t\t}",
@@ -11619,7 +11632,7 @@ class Emitter:
 			"",
 			loop,
 			*scan,
-			f"\t\t\t\tlet element = {inner} {{ bytes: &self.bytes[at..]{self._child_fields(struct, member)} }};",
+			f"\t\t\t\tlet element = {inner} {{ bytes: &self.bytes[at..]{self._child_fields(struct, member, index='n')} }};",
 			"\t\t\t\tlet size    = element.extent();",
 			"\t\t\t\tif size == 0"
 			" || size > situ_rt::remaining(self.bytes.len(), at) {",
@@ -11668,9 +11681,12 @@ class Emitter:
 		step = ("extent_at(1)" if descends(self.resolved.structs, struct, element.name)
 		        else "extent()")
 		inner = _pascal(element.name)
+		each  = traverse.hands_its_index(member)
+		more, none = self._steps(member)
 		return [
 			*([f"\t\t\tlet mut at = {self._unparen(base)};",
-			   *([] if cap is None else ["\t\t\tlet mut n  = 0usize;"]),
+			   *([] if cap is None and not each
+			     else ["\t\t\tlet mut n  = 0usize;"]),
 			   "",
 			   "\t\t\twhile at < self.bytes.len() {",
 			   # The declared cap: bytes left behind N elements (26.1802).
@@ -11683,22 +11699,26 @@ class Emitter:
 			   "\t\t\tlet mut n  = 0usize;",
 			   "",
 			   "\t\t\twhile n < total {"]),
-			"\t\t\t\tif at >= self.bytes.len() {",
+			"\t\t\t\tif at >= self.bytes.len() {"
+			if more == "at < self.bytes.len()" else
+			"\t\t\t\tif at > self.bytes.len() {",
 			"\t\t\t\t\treturn Err(Error::Bounds);",
 			"\t\t\t\t}",
-			f"\t\t\t\tlet element = {inner} {{ bytes: &self.bytes[at..]{self._child_fields(struct, member)} }};",
+			f"\t\t\t\tlet element = {inner} {{ bytes: &self.bytes[at..]{self._child_fields(struct, member, index='n')} }};",
 			f"\t\t\t\tlet size    = element.{step};",
 			"",
-			"\t\t\t\tif size == 0 {",
+			f"\t\t\t\tif {self._unparen(none)} {{",
 			("\t\t\t\t\treturn Err(Error::Bounds);"
-			 if cap is not None or never_empty(self.resolved.structs, member)
+			 if cap is not None or none != "size == 0"
+			 or never_empty(self.resolved.structs, member)
 			 else "\t\t\t\t\tbreak;"),
 			"\t\t\t\t}",
 			"\t\t\t\tif size > situ_rt::remaining(self.bytes.len(), at) {",
 			"\t\t\t\t\treturn Err(Error::Bounds);",
 			"\t\t\t\t}",
 			"\t\t\t\tat += size;",
-			*([] if to_end and cap is None else ["\t\t\t\tn  += 1;"]),
+			*([] if to_end and cap is None and not each
+			  else ["\t\t\t\tn  += 1;"]),
 			"\t\t\t}",
 			*([] if not tail else [
 				f"\t\t\tif situ_rt::remaining(self.bytes.len(), at) < {tail} {{",
@@ -13134,6 +13154,8 @@ class Emitter:
 		# every step of a walk a walk of its own.
 		bound = "" if count is None else f"n < self.{_composed(base + '_count')}() && "
 		cap   = traverse.cap_count(self.resolved.structs, placement)
+		each  = traverse.hands_its_index(placement)
+		more, none = self._steps(placement)
 		told  = [f"\tpub fn {_composed(base + '_count')}(&self) -> usize {{",
 		         f"\t\t{count}",
 		         "\t}"]
@@ -13158,10 +13180,10 @@ class Emitter:
 			   "\t\tlet mut n  = 0usize;",
 			   "",
 			   "\t\twhile at < self.bytes.len() {",
-			   f"\t\t\tlet element = {inner} {{ bytes: &self.bytes[at..]{self._child_fields(struct, placement)} }};",
+			   f"\t\t\tlet element = {inner} {{ bytes: &self.bytes[at..]{self._child_fields(struct, placement, index='n')} }};",
 			   "\t\t\tlet size    = element.extent();",
 			   "",
-			   "\t\t\tif size == 0 || size > situ_rt::remaining(self.bytes.len(), at) {",
+			   f"\t\t\tif {none} || size > situ_rt::remaining(self.bytes.len(), at) {{",
 			   "\t\t\t\t// A zero-extent element would walk here forever,",
 			   "\t\t\t\t// and one past the end was never in this frame.",
 			   "\t\t\t\tbreak;",
@@ -13207,25 +13229,25 @@ class Emitter:
 				   # entry in its file's byte order -- was built without and
 				   # did not compile (26.968).
 				   f"\t\t{inner}::new(&self.bytes[at..]"
-				   f"{self._child_args(struct, placement)})"]
+				   f"{self._child_args(struct, placement, index='index')})"]
 				  if nested.layout.is_fixed_size else [
 					# No stride to index by, so the run is walked -- the
 					# terminated run's walk with the count as its stopping rule.
 					f"\t\tlet mut at = self.{_composed(base + '_offset')}();",
 					"\t\tlet mut n  = 0usize;",
 					"",
-					"\t\twhile at < self.bytes.len() {",
-					f"\t\t\tlet element = {inner} {{ bytes: &self.bytes[at..]{self._child_fields(struct, placement)} }};",
+					f"\t\twhile {more} {{",
+					f"\t\t\tlet element = {inner} {{ bytes: &self.bytes[at..]{self._child_fields(struct, placement, index='n')} }};",
 					"\t\t\tlet size    = element.extent();",
 					"",
-					"\t\t\tif size == 0 || size > situ_rt::remaining(self.bytes.len(), at) {",
+					f"\t\t\tif {none} || size > situ_rt::remaining(self.bytes.len(), at) {{",
 					"\t\t\t\t// A zero-extent element would walk here forever,",
 					"\t\t\t\t// and one past the end was never in this frame.",
 					"\t\t\t\tbreak;",
 					"\t\t\t}",
 					"\t\t\tif n == index {",
 					f"\t\t\t\treturn {inner}::new(&self.bytes[at..at + size]"
-					f"{self._child_args(struct, placement)});",
+					f"{self._child_args(struct, placement, index='n')});",
 					"\t\t\t}",
 					"\t\t\tat += size;",
 					"\t\t\tn  += 1;",
@@ -13258,23 +13280,24 @@ class Emitter:
 				# frame does not, and incrementing a number nothing looks at is
 				# a warning -- which `-D warnings` makes an error, and which
 				# invariant 23 says not to teach a reader to ignore.
-				*([] if not bound else ["\t\tlet mut n  = 0usize;",
+				*((["\t\tlet mut n  = 0usize;"] if each else [])
+				  if not bound else ["\t\tlet mut n  = 0usize;",
 				  # The count once: asked in the loop's condition it was read
 				  # for every element, and bitcoin's outputs' count, behind
 				  # the inputs, walked them each time (26.1218).
 				  f"\t\tlet total = self.{_composed(base + '_count')}();"]),
 				"",
-				f"\t\twhile {'n < total && ' if bound else ''}at < self.bytes.len() {{",
-				f"\t\t\tlet element = {inner} {{ bytes: &self.bytes[at..]{self._child_fields(struct, placement)} }};",
+				f"\t\twhile {'n < total && ' if bound else ''}{more} {{",
+				f"\t\t\tlet element = {inner} {{ bytes: &self.bytes[at..]{self._child_fields(struct, placement, index='n')} }};",
 				("\t\t\tlet size    = element.extent();"
 				 if not descends(self.resolved.structs, struct, placement.type_name or "") else
 				 "\t\t\tlet size    = element.extent_at(depth + 1);"),
 				"",
-				"\t\t\tif size == 0 || size > situ_rt::remaining(self.bytes.len(), at) {",
+				f"\t\t\tif {none} || size > situ_rt::remaining(self.bytes.len(), at) {{",
 				"\t\t\t\tbreak;",
 				"\t\t\t}",
 				"\t\t\tat += size;",
-				*([] if not bound else ["\t\t\tn  += 1;"]),
+				*([] if not bound and not each else ["\t\t\tn  += 1;"]),
 				"\t\t}",
 				"\t\tat - start",
 				"\t}",
@@ -13311,7 +13334,8 @@ class Emitter:
 					   if descends(self.resolved.structs, struct, placement.type_name or "")
 					   else "(&self) -> bool {"),
 					*([f"\t\tlet mut at = self.{_composed(base + '_offset')}();",
-					   *([] if cap is None else ["\t\tlet mut n  = 0usize;"]),
+					   *([] if cap is None and not each
+					     else ["\t\tlet mut n  = 0usize;"]),
 					   "",
 					   "\t\twhile at < self.bytes.len() {",
 					   # At most `max N` elements (26.1802).
@@ -13324,19 +13348,21 @@ class Emitter:
 					   "\t\tlet mut n  = 0usize;",
 					   "",
 					   "\t\twhile n < total {",
-					   "\t\t\tif at >= self.bytes.len() {",
+					   "\t\t\tif at >= self.bytes.len() {"
+					   if more == "at < self.bytes.len()" else
+					   "\t\t\tif at > self.bytes.len() {",
 					   "\t\t\t\treturn false;",
 					   "\t\t\t}"]),
 					f"\t\t\tlet element = {inner} {{"
 					" bytes: &self.bytes[at..]"
-					f"{self._child_fields(struct, placement)} }};",
+					f"{self._child_fields(struct, placement, index='n')} }};",
 					("\t\t\tlet size    = element.extent();"
 					 if not descends(self.resolved.structs, struct, placement.type_name or "") else
 					 "\t\t\tlet size    = element.extent_at(depth + 1);"),
 					"",
-					"\t\t\tif size == 0 {",
+					f"\t\t\tif {self._unparen(none)} {{",
 					("\t\t\t\treturn false;"
-					 if cap is not None
+					 if cap is not None or none != "size == 0"
 					 or never_empty(self.resolved.structs, placement)
 					 else "\t\t\t\treturn true;"),
 					"\t\t\t}",
@@ -13345,7 +13371,7 @@ class Emitter:
 					"\t\t\t\treturn false;",
 					"\t\t\t}",
 					"\t\t\tat += size;",
-					*([] if not bound and cap is None
+					*([] if not bound and cap is None and not each
 					  else ["\t\t\tn  += 1;"]),
 					"\t\t}",
 					"\t\ttrue",
@@ -13552,7 +13578,7 @@ class Emitter:
 		# accessor may not do. Same shape as the single nested member above.
 		# The parent's arguments too, which a fixed array of structs that
 		# take one was built without, so it did not compile (26.968).
-		handed = self._child_args(struct, placement)
+		handed = self._child_args(struct, placement, index="index")
 		# One a version brings is in no minimum: it is asked too (26.1853).
 		if placement.offset_bits is not None \
 				and (traverse.carried_end(placement) or 0) \
@@ -14222,13 +14248,24 @@ class Emitter:
 			f", {self._argument_ident(one)}: {self._rust_type(one.scalar)}"
 			for one in self._arguments(struct) if one.scalar is not None)
 
+	def _steps(self, placement: Placement, at: str = "at",
+			limit: str = "self.bytes.len()", size: str = "size",
+			n: str = "n") -> tuple[str, str]:
+		"""Whether an element may start at `at`, and whether one of `size`
+		ends the walk: `traverse.passes_empty`."""
+		if not traverse.passes_empty(self.resolved.structs, placement):
+			return f"{at} < {limit}", f"{size} == 0"
+		return (f"{at} <= {limit}",
+		        f"({size} == 0 && {n} / 8 >= {limit} + {traverse.EMPTIES // 8})")
+
 	def _child_values(self, struct: ResolvedStruct, placement: Placement,
-			held: str) -> list[tuple[str, str]]:
+			held: str, index: str | None = None) -> list[tuple[str, str]]:
 		"""What this member hands its type, as (field, value) (0068).
 
 		Rendered in the PARENT over `held`, in the order the child declares
 		its parameters, each cast to the parameter's own type -- which the
-		layout has already shown it fits.
+		layout has already shown it fits. `index` is the element's own,
+		where a run may hand it on (26.1897).
 		"""
 		if not placement.arguments:
 			return []
@@ -14274,7 +14311,8 @@ class Emitter:
 			          f"({self._over_fields(struct, source, held, cast='i64', bounded=True, extra=extra)})"
 			          f".clamp({bounds[0]}, {bounds[1]}) as"
 			          f" {self._rust_type(one.scalar)}")
-			found.append((self._argument_ident(one), self._unparen(value)))
+			found.append((self._argument_ident(one), traverse.at_index(
+				self._unparen(value), index, placement)))
 		return found
 
 	def _entering_depth(self, struct: ResolvedStruct,
@@ -14323,16 +14361,16 @@ class Emitter:
 		]
 
 	def _child_fields(self, struct: ResolvedStruct, placement: Placement,
-			held: str = "self") -> str:
+			held: str = "self", index: str | None = None) -> str:
 		"""The same, as a struct literal's trailing fields."""
 		return "".join(f", {field}: {value}" for field, value
-		               in self._child_values(struct, placement, held))
+		               in self._child_values(struct, placement, held, index))
 
 	def _child_args(self, struct: ResolvedStruct, placement: Placement,
-			held: str = "self") -> str:
+			held: str = "self", index: str | None = None) -> str:
 		"""The same, as a call's trailing arguments."""
 		return "".join(f", {value}" for _, value
-		               in self._child_values(struct, placement, held))
+		               in self._child_values(struct, placement, held, index))
 
 	def _argument_fields(self, struct: ResolvedStruct) -> str:
 		return "".join(f", {self._argument_ident(one)}"
@@ -15314,16 +15352,20 @@ class Emitter:
 			measured = (f"{inner}::SIZE" if element_struct is not None
 			            and element_struct.layout.is_fixed_size
 			            else "element.extent()")
+			each = "n" if traverse.hands_its_index(placement) else "_"
+			more, none = self._steps(placement)
 			lines.extend([
 				"\t\t{",
 				f"\t\t\tlet mut at = {at};",
 				"",
-				f"\t\t\tfor _ in 0..self.{_composed(base + '_count')}() {{",
-				"\t\t\t\tif at >= self.bytes.len() {",
+				f"\t\t\tfor {each} in 0..self.{_composed(base + '_count')}() {{",
+				("\t\t\t\tif at >= self.bytes.len() {"
+				 if more == "at < self.bytes.len()"
+				 else "\t\t\t\tif at > self.bytes.len() {"),
 				"\t\t\t\t\tbreak;",
 				"\t\t\t\t}",
 				f"\t\t\t\tlet element = {inner} {{ bytes: &self.bytes[at..]"
-				f"{self._child_fields(struct, placement)} }};",
+				f"{self._child_fields(struct, placement, index='n')} }};",
 				f"\t\t\t\tlet found = element.{descend(target)};",
 				"\t\t\t\tif found > deepest {",
 				"\t\t\t\t\tdeepest = found;",
@@ -15331,7 +15373,7 @@ class Emitter:
 				# A fixed-size element has `SIZE` and no `extent()`, as in
 				# C++ (26.1361).
 				f"\t\t\t\tlet size = {measured};",
-				"\t\t\t\tif size == 0 || size > situ_rt::remaining(self.bytes.len(), at) {",
+				f"\t\t\t\tif {none} || size > situ_rt::remaining(self.bytes.len(), at) {{",
 				"\t\t\t\t\tbreak;",
 				"\t\t\t\t}",
 				"\t\t\t\tat += size;",

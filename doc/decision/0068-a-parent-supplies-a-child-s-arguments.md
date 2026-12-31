@@ -240,4 +240,5 @@ built (26.797, 26.799, 26.801, 26.802, 26.804, 26.809). What is not:
   A refusal lifted that compiles is the dangerous outcome rather than the
   encouraging one: the compiler cannot see a wrong offset.
 - Rule 4 rejects per-element arguments. If a format needs the element's
-  index, that is a later record.
+  index, that is a later record. (Formats did: `index` in a run's argument is
+  26.1897. Something read out of the element before is still refused.)

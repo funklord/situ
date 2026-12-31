@@ -168,6 +168,7 @@ def resolve(schema: ast.Schema, layout: SchemaLayout) -> ResolvedSchema:
 	_refuse_a_pad_arm_in_a_cycle(result, structs)
 	_refuse_a_run_arm_in_a_cycle(result, structs)
 	_refuse_a_run_nobody_measures(result, structs)
+	_refuse_an_uncounted_run_of_nothing(result, structs)
 	_refuse_a_length_a_version_lacks(result, structs)
 	_refuse_a_version_out_of_reach(result, structs)
 
@@ -1023,6 +1024,36 @@ def _refuse_a_run_arm_in_a_cycle(result: ResolvedSchema,
 					         f"{name}_{run} {{ {arm.type_name} {run}[...]; }}` "
 					         "-- and that struct in the arm, which all four "
 					         "walk"])
+
+
+def _refuse_an_uncounted_run_of_nothing(result: ResolvedSchema,
+		structs: dict[str, ast.StructDecl]) -> None:
+	"""An element of no bytes ends a run no count ends, and where each is
+	handed what its own `index` decides the next may have some: the readers
+	would stop at the first empty one and leave the rest of the message to
+	whatever follows (26.1897)."""
+	from situc.traverse import arm_members, ends_by_count, \
+		hands_its_index, may_be_empty, own_members
+
+	for name, struct in result.structs.items():
+		arms = [arm for member in own_members(struct)
+		        if member.kind == "variant"
+		        for _, arm in arm_members(struct, member) if arm is not None]
+		for member in (*own_members(struct), *arms):
+			if not hands_its_index(member) or ends_by_count(member) \
+					or not may_be_empty(result.structs,
+					                    member.type_name or ""):
+				continue
+			raise error(
+				f"`{member.path}` ends where the bytes say, and an element "
+				"of it may have none",
+				member.span or structs[name].span,
+				label = "an element of no bytes ends such a run",
+				notes = [f"`index` decides how long each "
+				         f"`{member.type_name}` is, so one of no bytes may "
+				         "stand before one that has some (26.1897)",
+				         "help: say how many there are, "
+				         f"`{member.type_name}(...) {member.name}[count];`"])
 
 
 def _refuse_a_run_nobody_measures(result: ResolvedSchema,

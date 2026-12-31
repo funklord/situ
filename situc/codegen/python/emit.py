@@ -19,6 +19,7 @@ than an exception they have to catch.
 from __future__ import annotations
 
 import builtins
+import functools
 import keyword
 
 import ast as pyast
@@ -47,7 +48,7 @@ from situc.layout import (
 from situc.names import (
 	constants_written,
 	UnknownName, element_value, expand_calls, filled, is_truth, over_fields, parsed,
-	python_spelling, with_elements, with_sums,
+	python_spelling, with_elements, with_index, with_sums,
 	render_delimiter, translate_operators,
 )
 from situc.propagate import Resolved
@@ -2020,22 +2021,38 @@ class Emitter:
 		if not placement.arguments \
 				or nests_one_struct(self.resolved.structs, placement):
 			return []
-		make, args = self._child(struct, placement)
+		each = traverse.hands_its_index(placement)
+		make, args = self._child(struct, placement,
+		                         index="index" if each else None)
 		name = py_name(local_name(struct, placement))
+		which = "index: int, " if each else ""
 		return [
 			"",
-			f"\tdef _make_{name}(self, msg: Message, offset: int,"
+			f"\tdef _make_{name}(self, {which}msg: Message, offset: int,"
 			f" length: int) -> \"{py_name(placement.type_name or '')}\":",
 			f'\t\t"""One element of {placement.path}, with its arguments."""',
 			f"\t\treturn {make}(msg, offset, length{args})",
 		]
 
+	def _steps(self, placement: Placement, at: str, end: str, size: str,
+			n: str) -> tuple[str, str]:
+		"""Whether an element may start at `at`, and whether one of `size`
+		ends the walk: `traverse.passes_empty`."""
+		if not traverse.passes_empty(self.resolved.structs, placement):
+			return f"{at} < {end}", f"{size} == 0"
+		return (f"{at} <= {end}",
+		        f"({size} == 0 and {n} >= 8 * {end} + {traverse.EMPTIES})")
+
 	def _made(self, struct: ResolvedStruct, placement: Placement,
-			inner: str) -> str:
-		"""What builds one element of this run: its class, or `_maker`'s."""
+			inner: str, index: str) -> str:
+		"""What builds element `index` of this run, as far as the call's
+		first argument of its own: its class, or `_maker`'s."""
 		if not placement.arguments:
-			return inner
-		return f"self._make_{py_name(local_name(struct, placement))}"
+			return f"{inner}("
+		if traverse.hands_its_index(placement):
+			return (f"self._make_{py_name(local_name(struct, placement))}"
+			        f"({index}, ")
+		return f"self._make_{py_name(local_name(struct, placement))}("
 
 	def _entering_depth(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str]:
@@ -2072,7 +2089,7 @@ class Emitter:
 		]
 
 	def _child(self, struct: ResolvedStruct, placement: Placement,
-			held: str = "self") -> tuple[str, str]:
+			held: str = "self", index: str | None = None) -> tuple[str, str]:
 		"""What builds this member's view, and the arguments it takes.
 
 		`entry(block = hdr.block) e` (0068): the class's `_over` and each
@@ -2102,6 +2119,7 @@ class Emitter:
 			          if bounds is None else
 			          f"max({bounds[0]}, min({bounds[1]},"
 			          f" {self._over_fields(struct, source, held, bounded=True, extra=extra)}))")
+			value  = traverse.at_index(value, index, placement)
 			handed += f", {self._argument_ident(one)}={value}"
 		return f"{nested}._over", handed
 
@@ -5004,7 +5022,7 @@ class Emitter:
 		if base is None or size is None:
 			return None
 		inner = py_name(placement.type_name or "")
-		made  = self._made(struct, placement, inner)
+		made  = functools.partial(self._made, struct, placement, inner)
 		# A FIXED element has no `_extent` property -- its extent is its
 		# size, a constant -- and reading one raised AttributeError out of
 		# `verify` on openmlx4's MFA TOC, a run of 24-byte entries in a
@@ -5029,7 +5047,7 @@ class Emitter:
 			f"\t\tend    = min(({base}) + max(0, {size}), self._len)",
 			"\t\tstarts: _situ_list[int] = []",
 			"\t\twhile at < end:",
-			f"\t\t\t_element = {made}(self._msg, self._at + at, end - at)",
+			f"\t\t\t_element = {made('len(starts)')}self._msg, self._at + at, end - at)",
 			measure,
 			"\t\t\tif size == 0 or size > end - at:",
 			"\t\t\t\tbreak",
@@ -5048,7 +5066,7 @@ class Emitter:
 			f"\t\tstarts = self._{name}_walk()",
 			"\t\tif not 0 <= index < len(starts) - 1:",
 			f'\t\t\traise IndexError(f"{placement.path}[{{index}}]")',
-			f"\t\treturn {made}(self._msg, self._at + starts[index],",
+			f"\t\treturn {made('index')}self._msg, self._at + starts[index],",
 			"\t\t\tstarts[index + 1] - starts[index])",
 		]
 
@@ -6826,7 +6844,7 @@ class Emitter:
 				f"\t\tif not 0 <= index < {count}:",
 				f"\t\t\traise IndexError(f\"{placement.path}[{{index}}] of {count}\")",
 				*reach,
-				f"\t\treturn {self._made(struct, placement, nested)}(self._msg,",
+				f"\t\treturn {self._made(struct, placement, nested, 'index')}self._msg,",
 				f"\t\t\tself._at + {at}, {nested}.SIZE_BYTES)",
 			]
 
@@ -6966,6 +6984,7 @@ class Emitter:
 				"\t# bytes, so a run of them cannot be walked.",
 			]
 
+		more, none = self._steps(placement, "at", "self._len", "size", "n")
 		lines.extend([
 			"", "\t@property", f"\tdef {name}_count(self) -> int:",
 			f"\t\treturn {count}",
@@ -7000,7 +7019,7 @@ class Emitter:
 			   f"\t\tif self._len - at < {inner}.SIZE_BYTES:",
 			   f'\t\t\traise BoundsError(f"{placement.path}[{{index}}] runs'
 			   ' past the frame")',
-			   f"\t\treturn {self._made(struct, placement, inner)}(self._msg,",
+			   f"\t\treturn {self._made(struct, placement, inner, 'index')}self._msg,",
 			   "\t\t\tself._at + at,",
 			   f"\t\t\t{inner}.SIZE_BYTES)"]
 			  if nested.layout.is_fixed_size else [
@@ -7009,16 +7028,16 @@ class Emitter:
 				f"\t\tat = self.{name}_offset",
 				"\t\tn  = 0",
 				"",
-				"\t\twhile at < self._len:",
-				f"\t\t\t_element = {self._made(struct, placement, inner)}(self._msg, self._at + at,",
+				f"\t\twhile {more}:",
+				f"\t\t\t_element = {self._made(struct, placement, inner, 'n')}self._msg, self._at + at,",
 				"\t\t\t\tself._len - at)",
 				"\t\t\tsize    = _element._extent",
-				"\t\t\tif size == 0 or size > self._len - at:",
+				f"\t\t\tif {none} or size > self._len - at:",
 				"\t\t\t\t# A zero-extent element would walk here forever,",
 				"\t\t\t\t# and one past the limit was never in this frame.",
 				"\t\t\t\tbreak",
 				"\t\t\tif n == index:",
-				f"\t\t\t\treturn {self._made(struct, placement, inner)}(self._msg, self._at + at, size)",
+				f"\t\t\t\treturn {self._made(struct, placement, inner, 'n')}self._msg, self._at + at, size)",
 				"\t\t\tat += size",
 				"\t\t\tn  += 1",
 				f"\t\traise IndexError(f\"{placement.path}[{{index}}]\")",
@@ -7158,6 +7177,8 @@ class Emitter:
 		# each time (26.1218).
 		stop = "" if count is None else "n < total and "
 		cap  = traverse.cap_count(self.resolved.structs, placement)
+		each = traverse.hands_its_index(placement)
+		more, none = self._steps(placement, "at", "self._len", "size", "n")
 
 		walked = [
 			"",
@@ -7173,13 +7194,13 @@ class Emitter:
 			"		n  = 0",
 			*([] if count is None else [f"		total = {count}"]),
 			"",
-			f"		while {stop}at < self._len:",
-			f"			_element = {self._made(struct, placement, inner)}(self._msg, self._at + at,"
+			f"		while {stop}{more}:",
+			f"			_element = {self._made(struct, placement, inner, 'n')}self._msg, self._at + at,"
 			" self._len - at)",
 			("			size    = _element._extent"
 			 if not descends(self.resolved.structs, struct, placement.type_name or "") else
 			 "			size    = _element._extent_at(depth + 1)"),
-			"			if size == 0 or size > self._len - at:",
+			f"			if {none} or size > self._len - at:",
 			"				break",
 			"			at += size",
 			"			n  += 1",
@@ -7218,7 +7239,7 @@ class Emitter:
 				' nesting guard."""',
 				"		self._check()",
 				*([f"		at    = self.{name}_offset",
-				   *([] if cap is None else ["		n     = 0"]),
+				   *([] if cap is None and not each else ["		n     = 0"]),
 				   "",
 				   "		while at < self._len:",
 				   # At most `max N` elements (26.1802).
@@ -7230,22 +7251,23 @@ class Emitter:
 				   "		n     = 0",
 				   "",
 				   "		while n < total:",
-				   "			if at >= self._len:",
+				   f"			if not {more}:" if more != "at < self._len"
+				   else "			if at >= self._len:",
 				   "				return False"]),
-				f"			_element = {self._made(struct, placement, inner)}(self._msg, self._at + at,"
+				f"			_element = {self._made(struct, placement, inner, 'n')}self._msg, self._at + at,"
 				" self._len - at)",
 				("			size    = _element._extent"
 				 if not descends(self.resolved.structs, struct, placement.type_name or "") else
 				 "			size    = _element._extent_at(depth + 1)"),
-				"			if size == 0:",
+				f"			if {none}:",
 				("				return False"
-				 if cap is not None
+				 if cap is not None or none != "size == 0"
 				 or never_empty(self.resolved.structs, placement)
 				 else "				return True"),
 				"			if size > self._len - at:",
 				"				return False",
 				"			at += size",
-				*([] if count is None and cap is None
+				*([] if count is None and cap is None and not each
 				  else ["			n  += 1"]),
 				"",
 				"		return True",
@@ -7688,6 +7710,7 @@ class Emitter:
 		source, here = traverse.with_offset_self(source, struct.name)
 		if here:
 			extra = {**(extra or {}), traverse.HERE: f"{held}._at"}
+		source, extra = with_index(source, extra)
 
 		# Its own scalars and its nested structs': `at file.pixel_offset`
 		# names a field of a header nested in this struct, and the dotted
@@ -7914,7 +7937,7 @@ class Emitter:
 			"\t\tstarts: _situ_list[int] = []",
 			"",
 			f"\t\twhile at < self._len{cap}:",
-			f"\t\t\t_element = {self._made(struct, placement, inner)}(self._msg, self._at + at, self._len - at)",
+			f"\t\t\t_element = {self._made(struct, placement, inner, 'len(starts)')}self._msg, self._at + at, self._len - at)",
 			f"\t\t\tsize    = {step}",
 			"\t\t\tif size == 0 or size > self._len - at:",
 			"\t\t\t\tbreak",
@@ -7949,7 +7972,7 @@ class Emitter:
 			*([f"\t\tif len(starts) > {placement.repeat_cap}:",
 			   "\t\t\treturn True"] if placement.repeat_cap is not None else []),
 			"\t\tat = starts[-1]",
-			f"\t\t_element = {self._made(struct, placement, inner)}(self._msg,"
+			f"\t\t_element = {self._made(struct, placement, inner, 'len(starts) - 2')}self._msg,"
 			" self._at + starts[-2],",
 			"\t\t\tself._len - starts[-2])",
 			f"\t\treturn not ({plain})",
@@ -7996,7 +8019,7 @@ class Emitter:
 				f"\t\tstarts = self._{name}_walk()",
 				"\t\tif not 0 <= index < len(starts) - 1:",
 				f'\t\t\traise IndexError(f"{placement.path}[{{index}}]")',
-				f"\t\treturn {self._made(struct, placement, inner)}(self._msg, self._at + starts[index],",
+				f"\t\treturn {self._made(struct, placement, inner, 'index')}self._msg, self._at + starts[index],",
 				"\t\t\tstarts[index + 1] - starts[index])",
 			]),
 			*self._cursor_of(name, inner, while_body),
@@ -8119,7 +8142,7 @@ class Emitter:
 			"\t\twhich is the cost of reaching element N by reading the N-1",
 			'\t\tbefore it -- paid once here rather than once per index."""',
 			f"\t\tstarts = self._{name}_walk()",
-			f"\t\treturn [{self._made(struct, placement, inner)}(self._msg, self._at + starts[i],",
+			f"\t\treturn [{self._made(struct, placement, inner, 'i')}self._msg, self._at + starts[i],",
 			"\t\t\tstarts[i + 1] - starts[i])",
 			"\t\t\tfor i in range(len(starts) - 1)]",
 		]
@@ -8198,6 +8221,7 @@ class Emitter:
 		simple = record_simple(delims, record_open(placement))
 		inner  = py_name(placement.type_name or "")
 		start = self._offset_expression(struct, placement)
+		each  = traverse.hands_its_index(placement)
 		if start is None:
 			return ["", f"\t# {placement.path}: this backend cannot resolve"
 			        " where the run starts."]
@@ -8224,7 +8248,7 @@ class Emitter:
 			f"\t\twhile {self._record_guard('at', delims, simple)}:",
 			f"\t\t\tif {self._record_match('at', delims, simple, traverse.element_lead(self.resolved.structs, placement))}:",
 			"\t\t\t\tbreak",
-			f"\t\t\t_element = {self._made(struct, placement, inner)}(self._msg, self._at + at, self._len - at)",
+			f"\t\t\t_element = {self._made(struct, placement, inner, 'len(starts)')}self._msg, self._at + at, self._len - at)",
 			("\t\t\tsize    = _element._extent" if not deep else
 			 "\t\t\tsize    = _element._extent_at(depth + 1)"),
 			"\t\t\tif size == 0 or size > self._len - at:",
@@ -8250,16 +8274,18 @@ class Emitter:
 			" that",
 			'\t\truns out first was cut short, as for any delimited member."""',
 			f"\t\tat = {start}",
+			*(["\t\tn  = 0"] if each else []),
 			f"\t\twhile {self._record_guard('at', delims, simple)}:",
 			f"\t\t\tif {self._record_match('at', delims, simple, traverse.element_lead(self.resolved.structs, placement))}:",
 			"\t\t\t\treturn True",
-			f"\t\t\t_element = {self._made(struct, placement, inner)}(self._msg,"
+			f"\t\t\t_element = {self._made(struct, placement, inner, 'n')}self._msg,"
 			" self._at + at, self._len - at)",
 			("\t\t\tsize    = _element._extent" if not deep else
 			 "\t\t\tsize    = _element._extent_at(0)"),
 			"\t\t\tif size == 0 or size > self._len - at:",
 			"\t\t\t\treturn False",
 			"\t\t\tat += size",
+			*(["\t\t\tn  += 1"] if each else []),
 			"\t\treturn False",
 		] if must_be_terminated(placement) else []
 		return [
@@ -8311,7 +8337,7 @@ class Emitter:
 				f"\t\tstarts = self._{name}_walk()",
 				"\t\tif not 0 <= index < len(starts) - 1:",
 				f'\t\t\traise IndexError(f"{placement.path}[{{index}}]")',
-				f"\t\treturn {self._made(struct, placement, inner)}(self._msg, self._at + starts[index],",
+				f"\t\treturn {self._made(struct, placement, inner, 'index')}self._msg, self._at + starts[index],",
 				"\t\t\tstarts[index + 1] - starts[index])",
 			]),
 			*self._cursor_of(name, inner, record_body),
@@ -9037,7 +9063,7 @@ class Emitter:
 		# 26.693's rule in the one place that still broke it. The VALUE
 		# rather than the constant, so the emitted comment names the
 		# figure's origin and no declaration order can matter.
-		floor = framing_floor(self.resolved.structs, element)
+		floor = traverse.owed_floor(self.resolved.structs, placement, element)
 		read  = [
 			# Python's slice is forgiving where Rust panics and C reads
 			# past the end, so without this it answers from an empty
@@ -9046,13 +9072,14 @@ class Emitter:
 			'\t\t\t\traise TruncatedError(f"{at} bytes needed, "'
 				'f"{have} here", at)',
 			"\t\t\ttry:",
-			f"\t\t\t\tpart = {called}(data[pos:]{self._child(struct, placement, 'probe')[1]}{deeper})",
+			f"\t\t\t\tpart = {called}(data[pos:]{self._child(struct, placement, 'probe', 'seen')[1]}{deeper})",
 			"\t\t\texcept TruncatedError as short:",
 			f'\t\t\t\traise TruncatedError("{placement.path}: incomplete",',
 			"\t\t\t\t\tmin(at + short.needed, 0xFFFFFFFF)) from None",
 		]
 		cap     = placement.repeat_cap if placement.repeat_while else None
 		counted = is_counted_run(self.resolved.structs, placement)
+		each    = traverse.hands_its_index(placement)
 		# The count once, ahead of the walk: read in the loop, a count placed
 		# behind another run -- bitcoin's outputs, behind the inputs --
 		# walked that run for every element (26.1218).
@@ -9062,6 +9089,10 @@ class Emitter:
 
 		empty = [] if not traverse.may_be_empty(
 			self.resolved.structs, element.name) else [
+			f"\t\t\tif {self._steps(placement, 'pos', 'have', 'part', 'seen')[1]}:",
+			'\t\t\t\traise TruncatedError(f"{have + 1} bytes needed, "'
+				'f"{have} here", have + 1)',
+		] if traverse.passes_empty(self.resolved.structs, placement) else [
 			"\t\t\t# An element of no bytes is followed by itself: the run ends",
 			"\t\t\t# here, as every walk of it does (26.1592).",
 			"\t\t\tif part == 0:",
@@ -9078,8 +9109,8 @@ class Emitter:
 				# there, as C's does (found 2026-11-24, a spin).
 				"\t\t\tif part == 0:",
 				"\t\t\t\tbreak",
-				f"\t\t\t_element = {self._child(struct, placement, 'probe')[0]}"
-				f"(probe._msg, pos, part{self._child(struct, placement, 'probe')[1]})",
+				f"\t\t\t_element = {self._child(struct, placement, 'probe', 'seen')[0]}"
+				f"(probe._msg, pos, part{self._child(struct, placement, 'probe', 'seen')[1]})",
 				"\t\t\tat  = min(at + part, 0xFFFFFFFF)",
 				"\t\t\tpos = min(pos + part, 0xFFFFFFFF)",
 				"",
@@ -9090,8 +9121,8 @@ class Emitter:
 				"\t\t\t# that element is known to be entirely here.",
 				f"\t\t\tif not ({cond}):",
 				"\t\t\t\tbreak",
+				*([] if cap is None and not each else ["\t\t\tseen += 1"]),
 				*([] if cap is None else [
-					"\t\t\tseen += 1",
 					f"\t\t\tif seen == {cap}:",
 					"\t\t\t\tbreak",
 				]),
@@ -9115,7 +9146,7 @@ class Emitter:
 				'\t\t\t\traise TruncatedError(f"{owed} bytes needed, "'
 					'f"{have} here", owed)',
 				"\t\t\ttry:",
-				f"\t\t\t\tpart = {called}(data[pos:]{self._child(struct, placement, 'probe')[1]}{deeper})",
+				f"\t\t\t\tpart = {called}(data[pos:]{self._child(struct, placement, 'probe', 'seen')[1]}{deeper})",
 				"\t\t\texcept TruncatedError as short:",
 				"\t\t\t\t# The element is short, so its own lower bound is"
 				" part of",
@@ -9166,6 +9197,7 @@ class Emitter:
 				*empty,
 				"\t\t\tat  = min(at + part, 0xFFFFFFFF)",
 				"\t\t\tpos = min(pos + part, 0xFFFFFFFF)",
+				*(["\t\t\tseen += 1"] if each else []),
 			])
 
 		# WHERE THIS ELEMENT STARTS, which is not the running total
@@ -9187,7 +9219,8 @@ class Emitter:
 			start = base.replace("self.", "probe.")
 		loop = ["\t\twhile True:", *body]
 		loop = [*([f"\t\tpos = {start}"] if own else []),
-		        *(["\t\tseen = 0"] if cap is not None or counted else []),
+		        *(["\t\tseen = 0"] if cap is not None or counted or each
+		          else []),
 		        *([f"\t\t{count} = {asked}"] if counted else []),
 		        *loop]
 
@@ -9687,7 +9720,8 @@ class Emitter:
 		cycle = set(recursion_cycle(self.resolved.structs, struct.name))
 		for placement, guard in self._recursive_members(struct, cycle):
 			name  = py_name(local_name(struct, placement)).replace(".", "_")
-			made, handed = self._child(struct, placement)
+			each = "nth" if traverse.hands_its_index(placement) else None
+			made, handed = self._child(struct, placement, index=each)
 			# A varint cut short ahead of it leaves it unplaced (26.1135).
 			cut = [f"self.{py_name(local_name(struct, held))}_len == 0"
 			       for held in traverse.cut_short_ahead(struct, placement)
@@ -9757,7 +9791,7 @@ class Emitter:
 			            else f"{held}._extent_at(depth + 1)")
 			lines.extend([
 				f"\t\tat = {start}",
-				f"\t\tfor _ in range(self.{name}_count):",
+				f"\t\tfor {each or '_'} in range(self.{name}_count):",
 				"\t\t\tif at >= self._len:",
 				"\t\t\t\tbreak",
 				f"\t\t\t{held} = {made}(self._msg, self._at + at,",
@@ -10736,6 +10770,7 @@ class Emitter:
 		size  = (str(element.layout.size_bits // BITS_PER_BYTE)
 		         if element.layout.is_fixed_size else f"{held}._extent")
 		step  = [f"\t\t\t{at} += _{local}_size", f"\t\t\t{n} += 1"]
+		more, none = self._steps(placement, at, end, f"_{local}_size", n)
 		scan: list[str] = []
 		if placement.repeat_while is not None:
 			cap  = ("" if placement.repeat_cap is None
@@ -10763,7 +10798,7 @@ class Emitter:
 			# another run -- bitcoin's outputs, behind the inputs -- walked
 			# that run for every element (26.1218).
 			head = [f"\t\t_{local}_total = {count}",
-			        f"\t\twhile {n} < _{local}_total and {at} < {end}:"]
+			        f"\t\twhile {n} < _{local}_total and {more}:"]
 		return [
 			f"\t\t# {placement.path}: each `{element.name}` the run holds,",
 			"\t\t# through its own validator. A refusal names the run",
@@ -10772,17 +10807,17 @@ class Emitter:
 			f"\t\t{n} = 0",
 			*head,
 			*scan,
-			f"\t\t\t{held} = {self._made(struct, placement, inner)}(self._msg, self._at + {at},"
+			f"\t\t\t{held} = {self._made(struct, placement, inner, n)}self._msg, self._at + {at},"
 			f" {end} - {at})",
 			f"\t\t\t_{local}_size = {size}",
-			*([f"\t\t\tif _{local}_size == 0:", "\t\t\t\tbreak",
+			*([f"\t\t\tif {none}:", "\t\t\t\tbreak",
 			   f"\t\t\tif _{local}_size > {end} - {at}:",
 			   f'\t\t\t\traise BoundsError("{overrun}: the frame does not'
 			   ' hold every declared element")']
 			  if overrun is not None else
-			  [f"\t\t\tif _{local}_size == 0 or _{local}_size > {end} - {at}:",
+			  [f"\t\t\tif {none} or _{local}_size > {end} - {at}:",
 			   "\t\t\t\tbreak"]),
-			f"\t\t\t{held} = {self._made(struct, placement, inner)}(self._msg, self._at + {at},"
+			f"\t\t\t{held} = {self._made(struct, placement, inner, n)}self._msg, self._at + {at},"
 			f" _{local}_size)",
 			f"\t\t\t{held}.{self._child_validate(struct, element.name)}",
 			*step,
@@ -10841,8 +10876,8 @@ class Emitter:
 			*([f"\t\t\t{at}_ended = False"] if ended else []),
 			loop,
 			*scan,
-			f"\t\t\t\t_element = {self._child(struct, member)[0] if member.arguments else inner}(self._msg, self._at + {at},"
-			f" self._len - {at}{self._child(struct, member)[1]})",
+			f"\t\t\t\t_element = {self._child(struct, member, index=n)[0] if member.arguments else inner}(self._msg, self._at + {at},"
+			f" self._len - {at}{self._child(struct, member, index=n)[1]})",
 			"\t\t\t\tsize = _element._extent",
 			f"\t\t\t\tif size == 0 or size > self._len - {at}:",
 			"\t\t\t\t\tbreak",
@@ -10902,9 +10937,11 @@ class Emitter:
 		# type error rather than as a new variable.
 		at = f"{py_name(local_name(struct, member)).replace('.', '_')}_at"
 		n  = f"{py_name(local_name(struct, member)).replace('.', '_')}_n"
+		each = traverse.hands_its_index(member)
+		more, none = self._steps(member, at, "self._len", "size", n)
 		return [
 			*([f"\t\t\t{at} = {base}",
-			   *([] if cap is None else [f"\t\t\t{n} = 0"]),
+			   *([] if cap is None and not each else [f"\t\t\t{n} = 0"]),
 			   f"\t\t\twhile {at} < self._len:",
 			   # The declared cap: bytes left behind N elements (26.1802).
 			   *([] if cap is None else [
@@ -10914,18 +10951,21 @@ class Emitter:
 			  [f"\t\t\t{at} = {base}",
 			   f"\t\t\t{n} = 0",
 			   f"\t\t\twhile {n} < ({count}):"]),
-			f"\t\t\t\tif {at} >= self._len:",
+			f"\t\t\t\tif not {more}:" if more != f"{at} < self._len"
+			else f"\t\t\t\tif {at} >= self._len:",
 			f"\t\t\t\t\traise BoundsError({why})",
-			f"\t\t\t\tsize = {self._child(struct, member)[0] if member.arguments else inner}(self._msg, self._at + {at},",
-			f"\t\t\t\t\tself._len - {at}{self._child(struct, member)[1]}).{step}",
-			"\t\t\t\tif size == 0:",
+			f"\t\t\t\tsize = {self._child(struct, member, index=n)[0] if member.arguments else inner}(self._msg, self._at + {at},",
+			f"\t\t\t\t\tself._len - {at}{self._child(struct, member, index=n)[1]}).{step}",
+			f"\t\t\t\tif {none}:",
 			(f"\t\t\t\t\traise BoundsError({why})"
-			 if cap is not None or never_empty(self.resolved.structs, member)
+			 if cap is not None or none != "size == 0"
+			 or never_empty(self.resolved.structs, member)
 			 else "\t\t\t\t\tbreak"),
 			f"\t\t\t\tif size > self._len - {at}:",
 			f"\t\t\t\t\traise BoundsError({why})",
 			f"\t\t\t\t{at} += size",
-			*([] if to_end and cap is None else [f"\t\t\t\t{n} += 1"]),
+			*([] if to_end and cap is None and not each
+			  else [f"\t\t\t\t{n} += 1"]),
 			*([] if not tail else [
 				f"\t\t\tif self._len - {at} < {tail}:",
 				f"\t\t\t\traise BoundsError({why})",
@@ -12379,7 +12419,8 @@ class Emitter:
 				if not isinstance(rule, traverse.RunRule):
 					continue
 				name  = py_name(local_name(struct, rule.run))
-				inner = self._made(struct, rule.run, py_name(rule.element.name))
+				inner = self._made(struct, rule.run,
+				                   py_name(rule.element.name), "len(seen)")
 				# A run at a static offset has no `_offset` of its own --
 				# the first member of a struct is the case -- so its offset
 				# is the constant (26.1170).
@@ -12395,6 +12436,8 @@ class Emitter:
 					run = (key.array_count is not None or key.delimiters
 					       or key.sized_by or key.size_expr is not None)
 					field = py_name(key.name)
+					more, none = self._steps(rule.run, "at", "self._len",
+					                         "size", "len(seen)")
 
 					def read(view: str) -> str:
 						return (f"bytes({view}.{field})" if run
@@ -12407,13 +12450,13 @@ class Emitter:
 						f"\t\ttotal = {_run_total(rule.run, name)}",
 						f"\t\tat    = {start}",
 						"\t\tseen: list[object] = []",
-						"\t\twhile len(seen) < total and at < self._len:",
-						f"\t\t\t_element = {inner}(self._msg, self._at + at,"
+						f"\t\twhile len(seen) < total and {more}:",
+						f"\t\t\t_element = {inner}self._msg, self._at + at,"
 						" self._len - at)",
 						f"\t\t\tsize = {measured}",
-						"\t\t\tif size == 0 or size > self._len - at:",
+						f"\t\t\tif {none} or size > self._len - at:",
 						"\t\t\t\tbreak",
-						f"\t\t\t_element = {inner}(self._msg, self._at + at, size)",
+						f"\t\t\t_element = {inner}self._msg, self._at + at, size)",
 						f"\t\t\tkey = {read('_element')}",
 						"\t\t\tif key in seen:",
 						"\t\t\t\treturn 0",
@@ -12534,24 +12577,25 @@ class Emitter:
 			asked = [re.sub(rf"\b_element\.{one}(?![\w.(\[])", f"_e_{one}", line)
 			         for line in asked]
 		name  = py_name(local_name(struct, run))
-		inner = self._made(struct, run, py_name(element.name))
+		inner = self._made(struct, run, py_name(element.name), "n")
 		# A fixed-size element has no `_extent`, and a run at a static
 		# offset no `_offset` (26.1170).
 		measured = (f"{element.layout.size_bytes}"
 		            if element.layout.is_fixed_size else "_element._extent")
 		start = self._rule_start(struct, run, f"self.{name}_offset")
+		more, none = self._steps(run, "at", "self._len", "size", "n")
 		return [
 			f"\t\ttotal = {_run_total(run, name)}",
 			f"\t\tat    = {start}",
 			"\t\tn     = 0",
 			*outer,
-			"\t\twhile n < total and at < self._len:",
-			f"\t\t\t_element = {inner}(self._msg, self._at + at,"
+			f"\t\twhile n < total and {more}:",
+			f"\t\t\t_element = {inner}self._msg, self._at + at,"
 			" self._len - at)",
 			f"\t\t\tsize = {measured}",
-			"\t\t\tif size == 0 or size > self._len - at:",
+			f"\t\t\tif {none} or size > self._len - at:",
 			"\t\t\t\tbreak",
-			f"\t\t\t_element = {inner}(self._msg, self._at + at, size)",
+			f"\t\t\t_element = {inner}self._msg, self._at + at, size)",
 			*(f"\t\t\t_e_{one} = _element.{one}" for one in held),
 			*asked,
 			"\t\t\tat += size",
@@ -12620,12 +12664,15 @@ class Emitter:
 		raises where it is not the one selected or does not fit, and
 		`present` cleared where either is not there."""
 		run   = py_name(local_name(struct, found.run))
-		inner = self._made(struct, found.run, py_name(found.element.name))
+		inner = self._made(struct, found.run, py_name(found.element.name),
+		                   "index")
 		size  = (f"{found.element.layout.size_bytes}"
 		         if found.element.layout.is_fixed_size else "_item._extent")
 		start = self._rule_start(struct, found.run, f"self.{run}_offset")
 		name  = f"{traverse.OUTER}{at}"
 		field = py_name(found.member.name)
+		more, none = self._steps(found.run, "place", "self._len", "size",
+		                         "index")
 		read  = (f"_item.{py_name(local_name(found.element, found.arm))}"
 		         f".{field}" if found.arm is not None else f"_item.{field}")
 		return [
@@ -12633,14 +12680,14 @@ class Emitter:
 			"\t\tfound = False",
 			f"\t\tplace = {start}",
 			"\t\tindex = 0",
-			f"\t\twhile index < {_run_total(found.run, run)} and place < self._len:",
-			f"\t\t\t_item = {inner}(self._msg, self._at + place,"
+			f"\t\twhile index < {_run_total(found.run, run)} and {more}:",
+			f"\t\t\t_item = {inner}self._msg, self._at + place,"
 			" self._len - place)",
 			f"\t\t\tsize = {size}",
-			"\t\t\tif size == 0 or size > self._len - place:",
+			f"\t\t\tif {none} or size > self._len - place:",
 			"\t\t\t\tbreak",
 			f"\t\t\tif index == {found.index}:",
-			f"\t\t\t\t_item = {inner}(self._msg, self._at + place, size)",
+			f"\t\t\t\t_item = {inner}self._msg, self._at + place, size)",
 			"\t\t\t\ttry:",
 			f"\t\t\t\t\t{name} = int({read})",
 			"\t\t\t\t\tfound = True",

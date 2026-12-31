@@ -78,16 +78,16 @@ class HasLayout(Protocol):
 	def layout(self) -> "StructLayout": ...
 
 
-def calls_in(expr: ast.Expr | None) -> list[ast.Call]:
+def calls_in(expr: ast.Expr | None, name: str = ast.ELEMENT) -> list[ast.Call]:
 	"""Every element read in an expression, one inside another's index
-	first."""
+	first; or every call of another `name`."""
 	if isinstance(expr, ast.Call):
-		found = [one for arg in expr.args for one in calls_in(arg)]
-		return [*found, expr] if expr.name == ast.ELEMENT else found
+		found = [one for arg in expr.args for one in calls_in(arg, name)]
+		return [*found, expr] if expr.name == name else found
 	if isinstance(expr, ast.Binary):
-		return calls_in(expr.left) + calls_in(expr.right)
+		return calls_in(expr.left, name) + calls_in(expr.right, name)
 	if isinstance(expr, ast.Unary):
-		return calls_in(expr.operand)
+		return calls_in(expr.operand, name)
 	return []
 
 
@@ -103,6 +103,39 @@ def outermost(expr: ast.Expr) -> list[ast.Call]:
 	if isinstance(expr, ast.Unary):
 		return outermost(expr.operand)
 	return []
+
+
+def arguments_of(schema: ast.Schema, struct: ast.StructDecl,
+		member: ast.Member) -> tuple[ast.Attr, ...]:
+	"""What `member` is handed, with `index` as the element's own where it is
+	a run and nothing the struct can name is called that (26.1897)."""
+	given = getattr(member, "arguments", ())
+	if not given or not isinstance(member, ast.Field) or not (
+			member.array is not None and member.array.size is not None
+			or member.repeat is not None
+			or member.until is not None) \
+			or not any(ast.EACH in ast.names_in(one.value) for one in given) \
+			or names_index(schema, struct):
+		return tuple(given)
+	return tuple(one if one.value is None
+	             else replace(one, value=ast.with_each(one.value))
+	             for one in given)
+
+
+def names_index(schema: ast.Schema, struct: ast.StructDecl) -> bool:
+	"""Whether `index` in `struct` is something the schema calls that."""
+	from situc.wellformed import _walk_members
+
+	return any(getattr(one, "name", None) == ast.EACH
+	           for one in (*_walk_members(struct.members), *struct.lets,
+	                       *schema.consts(), *schema.enums(),
+	                       *(held for decl in schema.enums()
+	                         for held in decl.members)))
+
+
+def reads_index(source: str) -> bool:
+	"""Whether an argument, as text, reads the element's own index."""
+	return ast.EACH_TEXT in source
 
 
 def reads_an_arm(expr: ast.Expr) -> bool:

@@ -53,7 +53,7 @@ from situc.layout import (
 )
 from situc.names import (
 	constants_written,
-	element_value, filled, with_elements, with_sums, UnknownName, c_spelling, cpp_spelling, expand_calls, grouped, over_fields, render_delimiter,
+	element_value, filled, with_elements, with_index, with_sums, UnknownName, c_spelling, cpp_spelling, expand_calls, grouped, over_fields, render_delimiter,
 	wide_shifts,
 )
 from situc.propagate import Resolved
@@ -1429,19 +1429,32 @@ class Emitter:
 			"\t\t}",
 		]
 
+	def _steps(self, placement: Placement, at: str = "at",
+			limit: str = "raw_.limit", size: str = "size",
+			n: str = "n") -> tuple[str, str]:
+		"""Whether an element may start at `at`, and whether one of `size`
+		ends the walk: `traverse.passes_empty`."""
+		if not traverse.passes_empty(self.resolved.structs, placement):
+			return f"{at} < {limit}", f"{size} == 0u"
+		return (f"{at} <= {limit}",
+		        f"({size} == 0u && {n} >= std::uint64_t{{{limit}}} * 8u"
+		        f" + {traverse.EMPTIES}u)")
+
 	def _child_args(self, struct: ResolvedStruct,
-			placement: Placement) -> str:
+			placement: Placement, index: str | None = None) -> str:
 		"""What this member hands its type, as trailing arguments (0068).
 
 		Rendered in the PARENT, in the order the child declares its
 		parameters -- which is the order its constructor and `required`
-		take them. Empty for a member whose type takes none.
+		take them. Empty for a member whose type takes none. `index` is the
+		element's own, where a run may hand it on (26.1897).
 		"""
 		if not placement.arguments:
 			return ""
 		inner = self.resolved.structs[placement.type_name or ""]
 		given = dict(placement.arguments)
 		found = ""
+		each  = None if index is None else f"static_cast<std::int64_t>({index})"
 		for held in self._arguments(inner):
 			source = given[held.name]
 			assert held.scalar is not None
@@ -1470,7 +1483,7 @@ class Emitter:
 				f"static_cast<{self._ctype(held.scalar)}>(situ_clamp_i64("
 				f"{self._over_fields(struct, source, bounded=True, extra=extra)},"
 				f" {bounds[0]}, {bounds[1]}))")
-		return found
+		return traverse.at_index(found, each, placement)
 
 	def _argument_signature(self, struct: ResolvedStruct) -> str:
 		"""What `at`, `required` and the constructor add for them.
@@ -3175,7 +3188,7 @@ class Emitter:
 			"\t\tif (e != SITU_OK) {",
 			"\t\t\treturn static_cast<::situ::rt::err>(e);",
 			"\t\t}",
-			f"\t\tout = ::{self.namespace}::{inner}(raw{self._child_args(struct, placement)});",
+			f"\t\tout = ::{self.namespace}::{inner}(raw{self._child_args(struct, placement, index='index')});",
 			"\t\treturn ::situ::rt::err::ok;",
 			"\t}",
 		]
@@ -3226,7 +3239,7 @@ class Emitter:
 			" != SITU_OK) {",
 			"\t\t\t\tbreak;",
 			"\t\t\t}",
-			f"\t\t\tconst ::{self.namespace}::{inner} element(raw{self._child_args(struct, placement)});",
+			f"\t\t\tconst ::{self.namespace}::{inner} element(raw{self._child_args(struct, placement, index='n')});",
 			f"\t\t\tconst std::uint32_t size = {step};",
 			"\t\t\tif (size == 0u || size > situ_remaining_u32(raw_.limit, at)) {",
 			"\t\t\t\tbreak;",
@@ -3309,7 +3322,7 @@ class Emitter:
 				" size, &found);",
 				"",
 				"\t\t\t\tif (e == SITU_OK) {",
-				f"\t\t\t\t\tout = ::{self.namespace}::{inner}(found{self._child_args(struct, placement)});",
+				f"\t\t\t\t\tout = ::{self.namespace}::{inner}(found{self._child_args(struct, placement, index='n')});",
 				"\t\t\t\t}",
 				"\t\t\t\treturn static_cast<::situ::rt::err>(e);",
 				"\t\t\t}",
@@ -3519,10 +3532,10 @@ class Emitter:
 			"\t\t\t\tbreak;",
 			"\t\t\t}",
 			(f"\t\t\tconst std::uint32_t size = "
-			 f"::{self.namespace}::{inner}(raw{self._child_args(struct, placement)}).extent();"
+			 f"::{self.namespace}::{inner}(raw{self._child_args(struct, placement, index='n')}).extent();"
 			 if depth is None else
 			 f"\t\t\tconst std::uint32_t size = "
-			 f"::{self.namespace}::{inner}(raw{self._child_args(struct, placement)})"
+			 f"::{self.namespace}::{inner}(raw{self._child_args(struct, placement, index='n')})"
 			 f".extent_at({depth} + 1);"),
 			"\t\t\tif (size == 0u || size > situ_remaining_u32(raw_.limit, at)) {",
 			"\t\t\t\t/* A zero-extent element would walk here forever, and",
@@ -3597,7 +3610,7 @@ class Emitter:
 				" &found);",
 				"",
 				"\t\t\t\tif (e == SITU_OK) {",
-				f"\t\t\t\t\tout = ::{self.namespace}::{inner}(found{self._child_args(struct, placement)});",
+				f"\t\t\t\t\tout = ::{self.namespace}::{inner}(found{self._child_args(struct, placement, index='n')});",
 				"\t\t\t\t}",
 				"\t\t\t\treturn static_cast<::situ::rt::err>(e);",
 				"\t\t\t}",
@@ -4468,7 +4481,7 @@ class Emitter:
 			"\t\t\t\treturn ::situ::rt::err::truncated;",
 			"\t\t\t}",
 			call + "situ_base(raw_) + pos,",
-			f"\t\t\t\tsitu_remaining_u32(have, pos){self._child_args(struct, placement)}, part{deeper});",
+			f"\t\t\t\tsitu_remaining_u32(have, pos){self._child_args(struct, placement, index='n')}, part{deeper});",
 			*passed,
 			"\t\t\tif (e != ::situ::rt::err::ok) {",
 			"\t\t\t\tneed = situ_need_u32(at, part);",
@@ -4493,11 +4506,17 @@ class Emitter:
 		# VALUE rather than the constant, so the emitted comment names the
 		# figure's origin and a mutual cycle cannot put a declaration after
 		# the function reading it.
-		minimum = f"{framing_floor(self.resolved.structs, element)}u"
+		minimum = f"{traverse.owed_floor(self.resolved.structs, placement, element)}u"
 		body    = ["\t\t\tstd::uint32_t part = 0;"]
 
+		each  = traverse.hands_its_index(placement)
 		empty = [] if not traverse.may_be_empty(
 			self.resolved.structs, element.name) else [
+			f"\t\t\tif ({self._steps(placement, limit='have', size='part')[1]}) {{",
+			"\t\t\t\tneed = situ_need_u32(have, 1u);",
+			"\t\t\t\treturn ::situ::rt::err::truncated;",
+			"\t\t\t}",
+		] if traverse.passes_empty(self.resolved.structs, placement) else [
 			"\t\t\t// An element of no bytes is followed by itself: the run ends",
 			"\t\t\t// here, as every walk of it does (26.1592).",
 			"\t\t\tif (part == 0u) {",
@@ -4516,7 +4535,7 @@ class Emitter:
 				" != SITU_OK) {",
 				"\t\t\t\tbreak;",
 				"\t\t\t}",
-				f"\t\t\tconst ::{self.namespace}::{inner} element(raw{self._child_args(struct, placement)});",
+				f"\t\t\tconst ::{self.namespace}::{inner} element(raw{self._child_args(struct, placement, index='n')});",
 				"\t\t\tat  = situ_need_u32(at, part);",
 				"\t\t\tpos = situ_need_u32(pos, part);",
 				"",
@@ -4528,8 +4547,8 @@ class Emitter:
 				f"\t\t\tif (!({self._element_cond(element, placement)})) {{",
 				"\t\t\t\tbreak;",
 				"\t\t\t}",
+				*([] if cap is None and not each else ["\t\t\tn += 1;"]),
 				*([] if cap is None else [
-					"\t\t\tn += 1;",
 					f"\t\t\tif (n == {cap}u) {{",
 					"\t\t\t\tbreak;",
 					"\t\t\t}",
@@ -4556,7 +4575,7 @@ class Emitter:
 				"\t\t\t\treturn ::situ::rt::err::truncated;",
 				"\t\t\t}",
 				call + "situ_base(raw_) + pos,",
-				f"\t\t\t\tsitu_remaining_u32(have, pos){self._child_args(struct, placement)}, part{deeper});",
+				f"\t\t\t\tsitu_remaining_u32(have, pos){self._child_args(struct, placement, index='n')}, part{deeper});",
 				*passed,
 				"\t\t\tif (e != ::situ::rt::err::ok) {",
 				"\t\t\t\t/* The element is short, so its own lower bound is"
@@ -4613,6 +4632,7 @@ class Emitter:
 				*empty,
 				"\t\t\tat  = situ_need_u32(at, part);",
 				"\t\t\tpos = situ_need_u32(pos, part);",
+				*(["\t\t\tn += 1;"] if each else []),
 			])
 
 		# WHERE THIS ELEMENT STARTS, which is not the running total
@@ -4633,7 +4653,7 @@ class Emitter:
 		loop = ["\t\t{",
 		        *([f"\t\t\tstd::uint32_t pos = {base};"] if own else []),
 		        *(["\t\t\tstd::uint32_t n = 0;"]
-		          if cap is not None or counted else []),
+		          if cap is not None or counted or each else []),
 		        *([f"\t\t\tconst std::uint32_t total = {asked};"]
 		          if counted else []),
 		        *[f"\t{line}" if line else line for line in loop],
@@ -5447,6 +5467,7 @@ class Emitter:
 				source, lambda text, index: self._element(struct, text, index))
 		# `offset(s)` in a `when`: this view's distance from its message's
 		# start, through the owner (26.1045). See the C backend.
+		source, extra = with_index(source, extra)
 		source, here = traverse.with_offset_self(source, struct.name)
 		if here:
 			extra = {**(extra or {}), traverse.HERE:
@@ -6202,7 +6223,7 @@ class Emitter:
 			" situ_remaining_u32(raw_.limit, at), &raw) != SITU_OK) {",
 			"\t\t\t\t\tbreak;",
 			"\t\t\t\t}",
-			f"\t\t\t\tconst ::{self.namespace}::{inner} element(raw{self._child_args(struct, member)});",
+			f"\t\t\t\tconst ::{self.namespace}::{inner} element(raw{self._child_args(struct, member, index='n')});",
 			"\t\t\t\tconst std::uint32_t size = element.extent();",
 			"\t\t\t\tif (size == 0u"
 			" || size > situ_remaining_u32(raw_.limit, at)) {",
@@ -6251,9 +6272,12 @@ class Emitter:
 		step = ("extent_at(1)" if descends(self.resolved.structs, struct, element.name)
 		        else "extent()")
 		inner = self._struct_class(element.name)
+		each  = traverse.hands_its_index(member)
+		more, none = self._steps(member)
 		return [
 			*([f"\t\t\tstd::uint32_t at = {base};",
-			   *([] if cap is None else ["\t\t\tstd::uint32_t n  = 0;"]),
+			   *([] if cap is None and not each
+			     else ["\t\t\tstd::uint32_t n  = 0;"]),
 			   "",
 			   "\t\t\twhile (at < raw_.limit) {"] if to_end else
 			  [f"\t\t\tconst std::uint32_t total = {count};",
@@ -6269,25 +6293,29 @@ class Emitter:
 				"\t\t\t\t\treturn ::situ::rt::err::bounds;",
 				"\t\t\t\t}",
 			]),
-			"\t\t\t\tif (at >= raw_.limit || situ_view_sub("
+			("\t\t\t\tif (at >= raw_.limit" if more == "at < raw_.limit"
+			 else f"\t\t\t\tif (!({more})") + " || situ_view_sub("
 			"::situ::rt::view::raw(), at,",
 			"\t\t\t\t\t\tsitu_remaining_u32(raw_.limit, at), &raw)"
 			" != SITU_OK) {",
 			"\t\t\t\t\treturn ::situ::rt::err::bounds;",
 			"\t\t\t\t}",
-			f"\t\t\t\tconst {inner} element(raw{self._child_args(struct, member)});",
+			f"\t\t\t\tconst {inner} element(raw{self._child_args(struct, member, index='n')});",
 			f"\t\t\t\tconst std::uint32_t size = element.{step};",
 			"",
-			"\t\t\t\tif (size == 0) {",
+			("\t\t\t\tif (size == 0) {" if none == "size == 0u"
+			 else f"\t\t\t\tif ({none}) {{"),
 			("\t\t\t\t\treturn ::situ::rt::err::bounds;"
-			 if cap is not None or never_empty(self.resolved.structs, member)
+			 if cap is not None or none != "size == 0u"
+			 or never_empty(self.resolved.structs, member)
 			 else "\t\t\t\t\tbreak;"),
 			"\t\t\t\t}",
 			"\t\t\t\tif (size > situ_remaining_u32(raw_.limit, at)) {",
 			"\t\t\t\t\treturn ::situ::rt::err::bounds;",
 			"\t\t\t\t}",
 			"\t\t\t\tat += size;",
-			*([] if to_end and cap is None else ["\t\t\t\tn  += 1;"]),
+			*([] if to_end and cap is None and not each
+			  else ["\t\t\t\tn  += 1;"]),
 			"\t\t\t}",
 			*([] if not tail else [
 				f"\t\t\tif (situ_remaining_u32(raw_.limit, at) < {tail}u) {{",
@@ -7491,6 +7519,9 @@ class Emitter:
 		# every step of a walk a walk of its own.
 		bound = "" if count is None else f"n < {name}_count() && "
 		cap   = traverse.cap_count(self.resolved.structs, placement)
+		each  = traverse.hands_its_index(placement)
+		more, none = self._steps(placement)
+		zero  = "size == 0" if none == "size == 0u" else none
 
 		told = [
 			f"\t[[nodiscard]] std::uint32_t {name}_count() const noexcept",
@@ -7512,9 +7543,9 @@ class Emitter:
 			# it: unread, clang called it set but not used (26.1235).
 			*([ "\t\tstd::uint32_t n  = 0;",
 			   f"\t\tconst std::uint32_t total = {name}_count();"]
-			  if bound else []),
+			  if bound else ["\t\tstd::uint32_t n  = 0;"] if each else []),
 			"",
-			f"\t\twhile ({'n < total && ' if bound else ''}at < raw_.limit) {{",
+			f"\t\twhile ({'n < total && ' if bound else ''}{more}) {{",
 			"\t\t\tsitu_view_t raw;",
 			"",
 			"\t\t\tif (situ_view_sub(::situ::rt::view::raw(), at, situ_remaining_u32(raw_.limit, at), &raw)",
@@ -7522,17 +7553,17 @@ class Emitter:
 			"\t\t\t\tbreak;",
 			"\t\t\t}",
 			"",
-			f"\t\t\tconst {inner} element(raw{self._child_args(struct, placement)});",
+			f"\t\t\tconst {inner} element(raw{self._child_args(struct, placement, index='n')});",
 			("\t\t\tconst std::uint32_t size = element.extent();"
 			 if not descends(self.resolved.structs, struct, placement.type_name or "")
 			 else "\t\t\tconst std::uint32_t size ="
 			      " element.extent_at(depth + 1);"),
 			"",
-			"\t\t\tif (size == 0 || size > situ_remaining_u32(raw_.limit, at)) {",
+			f"\t\t\tif ({zero} || size > situ_remaining_u32(raw_.limit, at)) {{",
 			"\t\t\t\tbreak;",
 			"\t\t\t}",
 			"\t\t\tat += size;",
-			*(["\t\t\tn  += 1;"] if bound else []),
+			*(["\t\t\tn  += 1;"] if bound or each else []),
 			"\t\t}",
 			"\t\treturn at - start;",
 			"\t}",
@@ -7555,10 +7586,10 @@ class Emitter:
 				"\t\t\t\tbreak;",
 				"\t\t\t}",
 				"",
-				f"\t\t\tconst {inner} element(raw{self._child_args(struct, placement)});",
+				f"\t\t\tconst {inner} element(raw{self._child_args(struct, placement, index='n')});",
 				"\t\t\tconst std::uint32_t size = element.extent();",
 				"",
-				"\t\t\tif (size == 0 || size > situ_remaining_u32(raw_.limit, at)) {",
+				f"\t\t\tif ({zero} || size > situ_remaining_u32(raw_.limit, at)) {{",
 				"\t\t\t\t/* A zero-extent element would walk here forever,",
 				"\t\t\t\t * and one past the limit was never in this frame. */",
 				"\t\t\t\tbreak;",
@@ -7616,7 +7647,7 @@ class Emitter:
 						"\t\t}",
 						"",
 					]),
-					"\t\twhile (at < raw_.limit) {",
+					f"\t\twhile ({more}) {{",
 					"\t\t\tsitu_view_t raw;",
 					"",
 					"\t\t\tif (situ_view_sub(::situ::rt::view::raw(), at, situ_remaining_u32(raw_.limit, at), &raw)",
@@ -7624,10 +7655,10 @@ class Emitter:
 					"\t\t\t\tbreak;",
 					"\t\t\t}",
 					"",
-					f"\t\t\tconst {inner} element(raw{self._child_args(struct, placement)});",
+					f"\t\t\tconst {inner} element(raw{self._child_args(struct, placement, index='n')});",
 					"\t\t\tconst std::uint32_t size = element.extent();",
 					"",
-					"\t\t\tif (size == 0 || size > situ_remaining_u32(raw_.limit, at)) {",
+					f"\t\t\tif ({zero} || size > situ_remaining_u32(raw_.limit, at)) {{",
 					"\t\t\t\t/* A zero-extent element would walk here forever,",
 					"\t\t\t\t * and one past the limit was never in this frame. */",
 					"\t\t\t\tbreak;",
@@ -7638,7 +7669,7 @@ class Emitter:
 					"\t\t\t\t\tsitu_view_sub(::situ::rt::view::raw(), at, size, &narrowed);",
 					"",
 					"\t\t\t\tif (e == SITU_OK) {",
-					f"\t\t\t\t\tout = {inner}(narrowed{self._child_args(struct, placement)});",
+					f"\t\t\t\t\tout = {inner}(narrowed{self._child_args(struct, placement, index='n')});",
 					"\t\t\t\t}",
 					"\t\t\t\treturn static_cast<::situ::rt::err>(e);",
 					"\t\t\t}",
@@ -7687,7 +7718,7 @@ class Emitter:
 					   else "() const noexcept"),
 					"\t{",
 					*([f"\t\tstd::uint32_t at = {name}_offset();",
-					   *([] if cap is None else [
+					   *([] if cap is None and not each else [
 						"\t\tstd::uint32_t n  = 0;"]),
 					   "",
 					   "\t\twhile (at < raw_.limit) {",
@@ -7705,7 +7736,8 @@ class Emitter:
 					   "\t\twhile (n < total) {",
 					   "\t\t\tsitu_view_t raw;",
 					   "",
-					   "\t\t\tif (at >= raw_.limit) {",
+					   "\t\t\tif (at >= raw_.limit) {" if more == "at < raw_.limit"
+					   else f"\t\t\tif (!({more})) {{",
 					   "\t\t\t\treturn false;",
 					   "\t\t\t}"]),
 					"\t\t\tif (situ_view_sub(::situ::rt::view::raw(), at,",
@@ -7713,15 +7745,15 @@ class Emitter:
 					" != SITU_OK) {",
 					"\t\t\t\treturn false;",
 					"\t\t\t}",
-					f"\t\t\tconst {inner} element(raw{self._child_args(struct, placement)});",
+					f"\t\t\tconst {inner} element(raw{self._child_args(struct, placement, index='n')});",
 					("\t\t\tconst std::uint32_t size = element.extent();"
 					 if not descends(self.resolved.structs, struct, placement.type_name or "") else
 					 "\t\t\tconst std::uint32_t size ="
 					 " element.extent_at(depth + 1);"),
 					"",
-					"\t\t\tif (size == 0) {",
+					f"\t\t\tif ({zero}) {{",
 					("\t\t\t\treturn false;"
-					 if cap is not None
+					 if cap is not None or zero != "size == 0"
 					 or never_empty(self.resolved.structs, placement)
 					 else "\t\t\t\treturn true;"),
 					"\t\t\t}",
@@ -7729,7 +7761,7 @@ class Emitter:
 					"\t\t\t\treturn false;",
 					"\t\t\t}",
 					"\t\t\tat += size;",
-					*([] if count is None and cap is None
+					*([] if count is None and cap is None and not each
 					  else ["\t\t\tn  += 1;"]),
 					"\t\t}",
 					"\t\treturn true;",
@@ -7793,7 +7825,7 @@ class Emitter:
 			f"\t\t\t{inner}::size_bytes, &raw);",
 			"",
 			"\t\tif (e == SITU_OK) {",
-			f"\t\t\tout = {inner}(raw{self._child_args(struct, placement)});",
+			f"\t\t\tout = {inner}(raw{self._child_args(struct, placement, index='index')});",
 			"\t\t}",
 			"\t\treturn static_cast<::situ::rt::err>(e);",
 			"\t}",
@@ -10135,7 +10167,7 @@ class Emitter:
 				f"\t\t\t{name}_extent(), &whole);",
 				"",
 				"\t\tif (e == SITU_OK) {",
-				f"\t\t\tout = ::{self.namespace}::{inner}(whole{self._child_args(struct, placement)});",
+				f"\t\t\tout = ::{self.namespace}::{inner}(whole{self._child_args(struct, placement, index='i')});",
 				"\t\t}",
 				"\t\treturn static_cast<::situ::rt::err>(e);",
 				"\t}",
@@ -13293,7 +13325,7 @@ class Emitter:
 			" &raw) != SITU_OK) {",
 			"\t\t\treturn ::situ::rt::err::bounds;",
 			"\t\t}",
-			f"\t\tout = ::{self.namespace}::{inner}(raw{self._child_args(struct, placement)});",
+			f"\t\tout = ::{self.namespace}::{inner}(raw{self._child_args(struct, placement, index='index')});",
 			"\t\treturn ::situ::rt::err::ok;",
 			"\t}",
 		]
@@ -13428,11 +13460,11 @@ class Emitter:
 				f"\t\t\tconst std::uint32_t n = {name}_count();",
 				"",
 				"\t\t\tfor (std::uint32_t i = 0; i < n"
-				" && at < raw_.limit; i++) {",
+				f" && {self._steps(placement, n='i')[0]}; i++) {{",
 				f"\t\t\t\tconst {inner} element(situ_view_t{{",
 				"\t\t\t\t\tsitu_base(raw_) + at, situ_remaining_u32(raw_.limit, at),",
 				"\t\t\t\t\traw().generation, raw().owner }"
-				f"{self._child_args(struct, placement)});",
+				f"{self._child_args(struct, placement, index='i')});",
 				"\t\t\t\tconst std::uint32_t found ="
 				" element.nesting_at(depth + 1);",
 				f"\t\t\t\tconst std::uint32_t size = {measured};",
@@ -13440,7 +13472,8 @@ class Emitter:
 				"\t\t\t\tif (found > deepest) {",
 				"\t\t\t\t\tdeepest = found;",
 				"\t\t\t\t}",
-				"\t\t\t\tif (size == 0u || size > situ_remaining_u32(raw_.limit, at)) {",
+				f"\t\t\t\tif ({self._steps(placement, n='i')[1]} || size >"
+				" situ_remaining_u32(raw_.limit, at)) {",
 				"\t\t\t\t\tbreak;",
 				"\t\t\t\t}",
 				"\t\t\t\tat = at + size;",
@@ -14612,7 +14645,10 @@ class Emitter:
 				# is the constant (26.1170).
 				# A fixed-size element has no `extent()`: its size is the
 				# constant (found 2026-11-24, a bit-field element).
-				handed = self._child_args(struct, rule.run)
+				handed = self._child_args(struct, rule.run, index="n")
+				other  = self._child_args(struct, rule.run, index="m")
+				more, none = self._steps(rule.run)
+				later = self._steps(rule.run, "bt", size="bsize", n="m")
 				measured = (f"{rule.element.layout.size_bytes}u"
 				            if rule.element.layout.is_fixed_size
 				            else f"{inner}(sub{handed}).extent()")
@@ -14624,7 +14660,7 @@ class Emitter:
 					"\t\t\t\tbreak;",
 					"\t\t\t}",
 					f"\t\t\tconst std::uint32_t size = {measured};",
-					"\t\t\tif (size == 0u || size > situ_remaining_u32(raw_.limit, at)",
+					f"\t\t\tif ({none} || size > situ_remaining_u32(raw_.limit, at)",
 					"\t\t\t    || situ_view_sub(::situ::rt::view::raw(), at, size,"
 					" &sub) != SITU_OK) {",
 					"\t\t\t\tbreak;",
@@ -14644,7 +14680,8 @@ class Emitter:
 					inner_measure = [
 						re.sub(r"\bsize\b", "bsize", re.sub(
 							r"\bsub\b", "bsub", re.sub(
-								r"\bat\b", "bt", line))).replace(
+								r"\bat\b", "bt", line.replace(handed, other)
+								.replace(none, later[1])))).replace(
 							"\t\t\t", "\t\t\t\t", 1)
 						for line in measure]
 					lines.extend([
@@ -14658,14 +14695,14 @@ class Emitter:
 						f"\t\tstd::uint32_t at = {start};",
 						"\t\tstd::uint32_t n = 0u;",
 						"",
-						"\t\twhile (n < total && at < raw_.limit) {",
+						f"\t\twhile (n < total && {more}) {{",
 						*measure,
 						f"\t\t\tconst {inner} a(sub{handed});",
 						"\t\t\tstd::uint32_t bt = at + size;",
 						"\t\t\tstd::uint32_t m = n + 1u;",
-						"\t\t\twhile (m < total && bt < raw_.limit) {",
+						f"\t\t\twhile (m < total && {later[0]}) {{",
 						*inner_measure,
-						f"\t\t\t\tconst {inner} b(bsub{handed});",
+						f"\t\t\t\tconst {inner} b(bsub{other});",
 						f"\t\t\t\tif ({same}) {{",
 						"\t\t\t\t\treturn 0u;",
 						"\t\t\t\t}",
@@ -14822,7 +14859,8 @@ class Emitter:
 		# member of a struct is the case -- so its offset is the constant, and
 		# a fixed-size element no `extent()` (26.1170).
 		# What the run hands each element (0068), which its view holds.
-		handed = self._child_args(struct, held)
+		handed = self._child_args(struct, held, index="n")
+		more, none = self._steps(held)
 		measured = (f"{element.layout.size_bytes}u"
 		            if element.layout.is_fixed_size
 		            else f"{inner}(sub{handed}).extent()")
@@ -14833,14 +14871,14 @@ class Emitter:
 			"\t\tstd::uint32_t n = 0u;",
 			*outer,
 			"",
-			"\t\twhile (n < total && at < raw_.limit) {",
+			f"\t\twhile (n < total && {more}) {{",
 			"\t\t\tsitu_view_t sub;",
 			"\t\t\tif (situ_view_sub(::situ::rt::view::raw(), at,"
 			" situ_remaining_u32(raw_.limit, at), &sub) != SITU_OK) {",
 			"\t\t\t\tbreak;",
 			"\t\t\t}",
 			f"\t\t\tconst std::uint32_t size = {measured};",
-			"\t\t\tif (size == 0u || size > situ_remaining_u32(raw_.limit, at)",
+			f"\t\t\tif ({none} || size > situ_remaining_u32(raw_.limit, at)",
 			"\t\t\t    || situ_view_sub(::situ::rt::view::raw(), at, size,"
 			" &sub) != SITU_OK) {",
 			"\t\t\t\tbreak;",
@@ -14933,7 +14971,8 @@ class Emitter:
 		accessor, and `present` cleared where either is not there."""
 		run   = bare_name(local_name(struct, found.run))
 		inner = f"::{self.namespace}::{self._struct_class(found.element.name)}"
-		handed = self._child_args(struct, found.run)
+		handed = self._child_args(struct, found.run, index="index")
+		more, none = self._steps(found.run, "place", n="index")
 		measured = (f"{found.element.layout.size_bytes}u"
 		            if found.element.layout.is_fixed_size
 		            else f"{inner}(sub{handed}).extent()")
@@ -14965,14 +15004,14 @@ class Emitter:
 			f"\t\t\tstd::uint32_t place = {start};",
 			"\t\t\tstd::uint32_t index = 0u;",
 			"\t\t\tbool found = false;",
-			"\t\t\twhile (index < count && place < raw_.limit) {",
+			f"\t\t\twhile (index < count && {more}) {{",
 			"\t\t\t\tsitu_view_t sub;",
 			"\t\t\t\tif (situ_view_sub(::situ::rt::view::raw(), place,"
 			" situ_remaining_u32(raw_.limit, place), &sub) != SITU_OK) {",
 			"\t\t\t\t\tbreak;",
 			"\t\t\t\t}",
 			f"\t\t\t\tconst std::uint32_t size = {measured};",
-			"\t\t\t\tif (size == 0u || size > situ_remaining_u32(raw_.limit,"
+			f"\t\t\t\tif ({none} || size > situ_remaining_u32(raw_.limit,"
 			" place)",
 			"\t\t\t\t    || situ_view_sub(::situ::rt::view::raw(), place,"
 			" size, &sub) != SITU_OK) {",
@@ -16602,6 +16641,7 @@ class Emitter:
 		inner = f"::{self.namespace}::{self._struct_class(element.name)}"
 		step  = ["\t\t\t\tat += size;", "\t\t\t\tn  += 1;"]
 		scan: list[str] = []
+		more, none = self._steps(placement, limit=limit)
 		if placement.repeat_while is not None:
 			cap  = ("" if placement.repeat_cap is None
 			        else f" && n < {placement.repeat_cap}u")
@@ -16625,7 +16665,7 @@ class Emitter:
 			if count is None:
 				return []
 			head = [f"\t\t\tconst std::uint32_t total = {count};",
-			        f"\t\t\twhile (n < total && at < {limit}) {{"]
+			        f"\t\t\twhile (n < total && {more}) {{"]
 		return [
 			f"\t\t/* {placement.path}: each `{element.name}` the run holds,",
 			"\t\t * through its own validator. A refusal names the run",
@@ -16641,18 +16681,18 @@ class Emitter:
 			f" situ_remaining_u32({limit}, at), &raw) != SITU_OK) {{",
 			"\t\t\t\t\tbreak;",
 			"\t\t\t\t}",
-			f"\t\t\t\tconst {inner} element(raw{self._child_args(struct, placement)});",
+			f"\t\t\t\tconst {inner} element(raw{self._child_args(struct, placement, index='n')});",
 			(f"\t\t\t\tconst std::uint32_t size = {inner}::size_bytes;"
 			 if element.layout.is_fixed_size else
 			 "\t\t\t\tconst std::uint32_t size = element.extent();"),
-			*(["\t\t\t\tif (size == 0u) {",
+			*([f"\t\t\t\tif ({none}) {{",
 			   "\t\t\t\t\tbreak;",
 			   "\t\t\t\t}",
 			   f"\t\t\t\tif (size > situ_remaining_u32({limit}, at)) {{",
 			   "\t\t\t\t\treturn ::situ::rt::err::bounds;",
 			   "\t\t\t\t}"]
 			  if overrun else
-			  ["\t\t\t\tif (size == 0u"
+			  [f"\t\t\t\tif ({none}"
 			   f" || size > situ_remaining_u32({limit}, at)) {{",
 			   "\t\t\t\t\tbreak;",
 			   "\t\t\t\t}"]),
@@ -16662,7 +16702,7 @@ class Emitter:
 			"\t\t\t\t\tbreak;",
 			"\t\t\t\t}",
 			f"\t\t\t\tif (const ::situ::rt::err e = {inner}(one"
-			f"{self._child_args(struct, placement)}).validate();"
+			f"{self._child_args(struct, placement, index='n')}).validate();"
 			" e != ::situ::rt::err::ok) {",
 			"\t\t\t\t\treturn e;",
 			"\t\t\t\t}",

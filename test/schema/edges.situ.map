@@ -727,6 +727,38 @@ struct labelled size=22 repr=ValueConverted atomic=NonAtomic canonical=NonCanoni
   labelled.code                          offset=AbsoluteStatic(0x10) size=Fixed(4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
   labelled.sequence                      offset=AbsoluteStatic(0x14) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
 
+struct laced_packet size=0..255 mutate=Shifting
+  laced_packet.packet_len                parameter
+  laced_packet.packet_bytes              offset=AbsoluteStatic(0x00) size=Bounded(0, 255) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+
+struct laced_page size=2.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  laced_page.laces                       offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  laced_page.lacing                      offset=AbsoluteStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  laced_page.packets                     offset=Dynamic size=Bounded(0, 65025) align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  laced_page.packets[]                   offset=FrameStatic(0x00) size=Bounded(0, 255) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
+  laced_page.packets[].packet_len        parameter
+  laced_page.packets[].packet_bytes      offset=FrameStatic(0x00) size=Bounded(0, 255) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  laced_page.laced_rows                  offset=Dynamic size=Bounded(0, 510) align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  laced_page.laced_rows[]                offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=FrameStable
+  laced_page.laced_rows[].row_kind       parameter
+  laced_page.laced_rows[].row_value      offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  laced_page.after_laced                 offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential address=Unstable
+  laced_page.pieces                      offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  laced_page.pieces[]                    offset=FrameStatic(0x00) size=Bounded(1, 256) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
+  laced_page.pieces[].piece_len          parameter
+  laced_page.pieces[].piece_head         offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
+  laced_page.pieces[].piece_bytes        offset=FrameStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+
+struct laced_piece size=1..256 mutate=Shifting
+  laced_piece.piece_len                  parameter
+  laced_piece.piece_head                 offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  laced_piece.piece_bytes                offset=AbsoluteStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+
+struct laced_row size=2 repr=ValueConverted
+  laced_row.row_kind                     parameter
+  laced_row.row_value                    offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  laced_row.row_sum                      let u32 = row_value + row_kind
+
 struct last_line size=0.. access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
   last_line.head_line                    offset=AbsoluteStatic(0x00) size=Bounded(0, 16) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
   last_line.rest_line                    offset=Scanned size=Unbounded align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead

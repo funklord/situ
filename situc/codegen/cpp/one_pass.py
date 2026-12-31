@@ -543,7 +543,7 @@ class OnePass:
 			chosen: dict[str, dict[str, int]]) -> str:
 		"""An arm outside the set, measured and validated where the walk
 		measures it: C's 26.1223."""
-		if self.emitter._child_args(struct, arm):
+		if self.emitter._child_args(struct, arm, index="n"):
 			return length
 		armed = bare_name(traverse.local_name(struct, arm))
 		form = rf"(?<![\w.>]){armed}_extent(?:_from\(at\)|\(\))"

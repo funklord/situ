@@ -622,11 +622,11 @@ def content_bits(view: View, index: int, depth: int = 0) -> int:
 		if placement.type_struct != NONE and placement.element_bits == NONE:
 			at    = view.at + offset_bits(view, index) // BITS_PER_BYTE
 			start = at
-			for _ in range(count):
-				if at >= view.limit:
+			for nth in range(count):
+				if not element_starts(view, index, at):
 					break
 				inner = View(view.image, view.buffer, placement.type_struct,
-				             at, view.limit, child_args(view, index))
+				             at, view.limit, child_args(view, index, nth))
 				try:
 					# The depth travels with the descent. Without
 					# it the counter restarts here and bounds
@@ -652,7 +652,7 @@ def content_bits(view: View, index: int, depth: int = 0) -> int:
 				# The two bounds every generated walk carries: a zero-extent
 				# element would not advance, and one the frame does not hold
 				# was never an element (invariant 24).
-				if size == 0 or at + size > view.limit:
+				if not element_steps(view, index, at, size, nth):
 					break
 				at += size
 			return (at - start) * BITS_PER_BYTE
@@ -1109,7 +1109,7 @@ def _arm_limit(view: View, index: int, start: int) -> int:
 
 def _evaluate(view: View, code_at: int,
 		from_byte: int | Callable[[], int] = 0,
-		outer: Sequence[int] = ()) -> int:
+		outer: Sequence[int] = (), nth: int | None = None) -> int:
 	"""Run one program, with `remaining` measured from `from_byte`.
 
 	`remaining` is "to the end of the enclosing frame" *from here*, not the
@@ -1153,6 +1153,7 @@ def _evaluate(view: View, code_at: int,
 		# an ordinary program has none and loads no argument.
 		load_arg   = ((lambda arg, slot: _outer(outer, arg, slot))
 		              if outer else None),
+		nth        = nth,
 	)
 
 
@@ -1323,8 +1324,33 @@ def _element(view: View, run: int, at: int, field: int, base: int) -> int:
 	return int.from_bytes(piece, _order(view, run), signed=placement.signed)
 
 
-def child_args(view: View, index: int) -> dict[int, int]:
-	"""What the parent hands the nested member at `index` (0068).
+#: How many elements of no bytes a run may pass, beside eight for each byte of
+#: its frame: `traverse.EMPTIES`, repeated as the opcodes are (26.1897).
+EMPTIES = 65536
+
+
+def element_steps(view: View, index: int, at: int, size: int, nth: int) -> bool:
+	"""Whether a counted run's walk goes on past element `nth`, `size` bytes
+	at `at`: the frame holds it, and it has bytes or is one that may have none
+	between two that do (26.1897)."""
+	if at + size > view.limit:
+		return False
+	if size:
+		return True
+	return index in view.image.passes_empty \
+		and nth < 8 * (view.limit - view.at) + EMPTIES
+
+
+def element_starts(view: View, index: int, at: int) -> bool:
+	"""Whether an element may start at `at`: before the frame's end, or on it
+	where one of no bytes may stand there."""
+	return at < view.limit \
+		or at == view.limit and index in view.image.passes_empty
+
+
+def child_args(view: View, index: int, nth: int | None = None) -> dict[int, int]:
+	"""What the parent hands the nested member at `index` (0068), as element
+	`nth` where that is a run (26.1897).
 
 	Each program is the parent's expression, so it is evaluated over the
 	parent's view, before descending -- the value a caller would have
@@ -1335,7 +1361,7 @@ def child_args(view: View, index: int) -> dict[int, int]:
 	if index in view.image.unhanded:
 		raise Unhanded(f"the image does not say what placement {index} hands")
 	return {parameter: _held(view.image, parameter, _evaluate(
-		view, code, lambda: _remaining_start(view, index)))
+		view, code, lambda: _remaining_start(view, index), nth=nth))
 	        for parameter, code in view.image.arguments.get(index, ())}
 
 
@@ -3124,11 +3150,11 @@ def counted_run_fits(view: View, index: int, depth: int = 0,
 		return at + count * (placement.element_bits // BITS_PER_BYTE) \
 			<= view.limit
 
-	for _ in range(count):
-		if at >= view.limit:
+	for nth in range(count):
+		if not element_starts(view, index, at):
 			return False
 		inner = View(view.image, view.buffer, placement.type_struct,
-		             at, view.limit, child_args(view, index))
+		             at, view.limit, child_args(view, index, nth))
 		try:
 			size = struct_extent(inner, depth + 1)
 		except TooDeep:
@@ -3151,6 +3177,10 @@ def counted_run_fits(view: View, index: int, depth: int = 0,
 			# every backend refused -- `walk.py`'s own loop treats the same
 			# exception as a reason to stop walking.
 			return False
+		if size == 0 and index in view.image.passes_empty:
+			if not element_steps(view, index, at, size, nth):
+				return False
+			continue
 		if size == 0:
 			return view.image.structs[placement.type_struct].may_be_empty
 		if size > view.limit - at:
@@ -3183,9 +3213,10 @@ def _remaining_run_fits(view: View, index: int, depth: int) -> bool:
 			return True
 		return max(view.limit - at, 0) % (bits // BITS_PER_BYTE) == 0
 
+	nth = 0
 	while at < view.limit:
 		inner = View(view.image, view.buffer, placement.type_struct,
-		             at, view.limit, child_args(view, index))
+		             at, view.limit, child_args(view, index, nth))
 		try:
 			size = struct_extent(inner, depth + 1)
 		except (TooDeep, Unplaceable):
@@ -3197,6 +3228,7 @@ def _remaining_run_fits(view: View, index: int, depth: int) -> bool:
 		if size > view.limit - at:
 			return False
 		at += size
+		nth += 1
 	return True
 
 
@@ -3319,7 +3351,7 @@ def _record_run_walk(view: View, index: int,
 			at += past
 			break			# the terminator stands here
 		sub = View(view.image, view.buffer, element, at, view.limit,
-		           child_args(view, index))
+		           child_args(view, index, count))
 		try:
 			extent = struct_extent(sub, depth + 1)
 		except Unplaceable:
@@ -3449,7 +3481,7 @@ def sized_run_count(view: View, index: int, depth: int = 0) -> int:
 	count = 0
 	while at < end:
 		sub = View(view.image, view.buffer, element, at, end,
-		           child_args(view, index))
+		           child_args(view, index, count))
 		try:
 			extent = struct_extent(sub, depth + 1)
 		except Unplaceable:
@@ -3492,7 +3524,7 @@ def _while_walk(view: View, index: int,
 		# The condition below asks about this element, so it keeps what
 		# measuring it found rather than measuring it again (26.909).
 		sub = View(view.image, view.buffer, element, at, view.limit,
-		           child_args(view, index), {})
+		           child_args(view, index, count), {})
 		try:
 			# The depth travels with the descent, or the counter restarts
 			# one level down and bounds nothing (26.112).

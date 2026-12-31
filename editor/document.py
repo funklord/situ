@@ -220,6 +220,8 @@ class Document:
 	parent: "Document | None" = dataclass_field(default=None, repr=False,
 	                                            compare=False)
 	slot: int = -1
+	#: Which element of the run in `slot` this is, 0 where that is no run.
+	which: int = 0
 
 	@property
 	def name(self) -> str:
@@ -254,7 +256,8 @@ class Document:
 		return Document(self.image, self.buffer, chosen, at, limit,
 		                self._handed(slot, chosen), parent=self, slot=slot)
 
-	def _handed(self, slot: int, struct: int) -> tuple[int, ...]:
+	def _handed(self, slot: int, struct: int,
+			which: int = 0) -> tuple[int, ...]:
 		"""The arguments the member in `slot` hands `struct`, in the order
 		`acquire` takes them: the live arm's, where `slot` is a variant."""
 		wanted = parameters_of(self.image, struct)
@@ -265,7 +268,7 @@ class Document:
 		if slot in self.image.arms:
 			arm = chosen_arm(view, slot)
 			index = slot if arm is None or arm == NONE else arm
-		given = child_args(view, index)
+		given = child_args(view, index, which)
 		if any(one not in given for one in wanted):
 			raise Unsupplied(f"`{self.image.struct_name(struct)}` takes "
 			                 f"arguments `{self.name}` does not hand it")
@@ -292,7 +295,8 @@ class Document:
 		at, size = spans[which]
 		chosen = self.image.placements[slot].type_struct
 		return Document(self.image, self.buffer, chosen, at, at + size,
-		                self._handed(slot, chosen), parent=self, slot=slot)
+		                self._handed(slot, chosen, which), parent=self,
+		                slot=slot, which=which)
 
 	def insert(self, name: str, which: int, value: bytes) -> list[str]:
 		"""Put `value` into the run of structs `name` as element `which`,
@@ -318,6 +322,10 @@ class Document:
 		if self.image.placements[slot].type_struct == NONE:
 			raise Refused(f"`{name}` is not a run of structs")
 		spans = report._run_elements(self.view(), slot)
+		if slot in self.image.by_index:
+			raise Refused(f"what `{name}` hands an element is by its index, "
+			              f"so one more or fewer gives every element after "
+			              f"it another's (26.1897)")
 		held = self._extents().get(self.image.name_of(slot))
 		if spans is None or held is None:
 			raise Refused(f"`{name}` is not a run whose elements this "
@@ -1243,7 +1251,8 @@ class Document:
 				try:
 					again = Document(image, grown, doc.struct,
 					                 *windows[depth], doc.args if outer is None
-					                 else outer._handed(doc.slot, doc.struct))
+					                 else outer._handed(doc.slot, doc.struct,
+					                                    doc.which))
 					if moved is not None and moved[0] not in image.varints:
 						was = values[short(moved[0])]
 						assert isinstance(was, int)
@@ -1319,7 +1328,7 @@ class Document:
 			doc.at, doc.limit = start_, limit
 		for doc in reversed(chain[:-1]):
 			assert doc.parent is not None
-			doc.args = doc.parent._handed(doc.slot, doc.struct)
+			doc.args = doc.parent._handed(doc.slot, doc.struct, doc.which)
 		notes = [f"`{name}` is {len(self._shown(index, value))} byte(s) now"]
 		for (doc, *_), moved, step in zip(levels, choice, steps_taken):
 			if moved is not None:
@@ -1960,5 +1969,9 @@ def open_within(window: Document,
 			              f"the `{inner.name}` at {inner.at}")
 		inner.parent = outer
 		inner.slot = found
-		inner.args = outer._handed(found, inner.struct)
+		spans = report._run_elements(outer.view(), found) \
+			if image.placements[found].type_struct != NONE else None
+		inner.which = next((which for which, (at, size) in enumerate(spans or ())
+		                    if (at, at + size) == (inner.at, end)), 0)
+		inner.args = outer._handed(found, inner.struct, inner.which)
 	_acquired(window)

@@ -525,6 +525,55 @@ BEFORE = """# Where each element of a run from O starts until one of DELIMS stan
 		(list (flip Found) O Ended) ) )
 """
 
+#: A run of structs each handed what its own index decides, `Nth` where it
+#: is evaluated (26.1897). Written only into a file that walks one.
+INDEXED = """# Where each element of a run from O starts, where the last ends, and
+# whether the run ended by its own rule, with `Nth` the index of the one
+# being measured: N of them, or to the frame's end, or after the one MORE
+# denies and no more than CAP, or where one of DELIMS stands for one, ROOM
+# and LEAD as `_until` has them. With PASS an element of no bytes is one of
+# the N, and not the walk's end, up to as many as a frame may declare.
+(de {p}_indexed (Msg O N Size Pass More Cap Delims Room Lead)
+	(let (Nth 0  End (length Msg)  Found NIL  Bad NIL  Ended NIL)
+		(while
+			(and
+				(not Bad)
+				(not Ended)
+				(or (not N) (< Nth N))
+				(or (not Cap) (< Nth Cap))
+				(if Pass (>= End O) (>= End (+ O (or Room 1)))) )
+			(let (W (if Lead ({p}_lead Msg O Lead) 0)
+					L (and Delims (nth Msg (inc (+ O W))))
+					D (find '((X) (= X (head (length X) L))) Delims) )
+				(if D
+					(prog (on Ended) (inc 'O (+ W (length D))))
+					(let S (if (num? Size) Size (apply Size (list Msg O)))
+						(if
+							(or
+								(> S (- End O))
+								(and
+									(=0 S)
+									(or (not Pass) (>= Nth (+ (* 8 (- End At)) EMPTIES))) ) )
+							(on Bad)
+							(push 'Found O)
+							(and More (not (apply More (list Msg O (+ O S)))) (on Ended))
+							(inc 'Nth)
+							(inc 'O S) ) ) ) ) )
+		(list (flip Found) O
+			(cond
+				(N (= Nth N))
+				((or More Delims) (or Ended (and Cap (= Nth Cap))))
+				(T (not Bad)) ) ) ) )
+""".replace("EMPTIES", str(traverse.EMPTIES))
+
+
+def _all_of(check: str, walk: str) -> str:
+	"""Whether CHECK, a function, holds of each element WALK found, with
+	`Nth` its index."""
+	return (f"(let Nth -1 (fully '((O) (inc 'Nth) ({check} Msg O))"
+	        f" (car {walk})))")
+
+
 #: How long a struct that can hold itself is, worked out once in a call.
 #: Written only into a file that has one.
 ONCE = """# What PRG measures, once for each KEY in a call: a struct that can hold
@@ -1135,6 +1184,8 @@ def _size(prefix: str, struct: ResolvedStruct, expr: ast.Expr,
 				f"(max {-LEAF_MAX} (min {LEAF_MAX} {value}))"
 		if isinstance(node, ast.IntLiteral):
 			return str(node.value)
+		if isinstance(node, ast.Call) and node.name == ast.EACH:
+			return "Nth"
 		if isinstance(node, ast.Remaining):
 			return f"(max 0 (- (length Msg) At {at}))"
 		if isinstance(node, (ast.NameRef, ast.Access)):
@@ -1355,7 +1406,7 @@ def _placed(prefix: str, struct: ResolvedStruct, placement: Placement,
 	if placement.array_count is not None or placement.sized_by is not None \
 			or placement.size_expr is not None:
 		return None
-	given = _handed(struct, placement, inner, read, constants)
+	given = _handed(prefix, struct, placement, inner, read, constants)
 	if given is None or not (inner.layout.is_fixed_size
 	                         or inner.name in extents):
 		return None
@@ -1678,10 +1729,28 @@ def _struct_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 	if measured is None:
 		return None
 	many  = names.name("V", f"(max 0 {count})", f"the count of {placement.name}")
-	places[placement.name] = (
-		f"({prefix}_places Msg (+ At {at}) {many} "
-		+ (f"{inner.layout.size_bytes}" if inner.layout.is_fixed_size
-		   else measured) + ")")
+	size  = (str(inner.layout.size_bytes) if inner.layout.is_fixed_size
+	         else measured)
+	places[placement.name] = f"({prefix}_places Msg (+ At {at}) {many} {size})"
+	if traverse.hands_its_index(placement):
+		walk = f"({prefix}_indexed Msg (+ At {at}) {many} {size}" + (
+			" T)" if traverse.passes_empty(structs, placement) else ")")
+		if not inner.layout.is_fixed_size:
+			walk = names.name("V", walk, f"the walk of {placement.name}")
+			places[placement.name] = f"(car {walk})"
+			return (f"# {placement.path}: {placement.type_name}s at {at}, as"
+			        f" many as {placement.size_expr or placement.sized_by or count}"
+			        " says, each measured by its index\n"
+			        f"(de {local}:count (Msg At)\n"
+			        f"\t(default At 0)\n\t{many} )\n"
+			        f"(de {local}:at (Msg At I)\n"
+			        f"\t(default At 0)\n"
+			        f"\t(and (>= I 0) (get (car {walk}) (inc I))) )\n"
+			        f"(de {local}:span (Msg At)\n"
+			        f"\t(default At 0)\n"
+			        f"\t(- (cadr {walk}) At {at}) )"), (
+				f"(- (cadr {walk}) At {at})"), (
+				f"(and (caddr {walk}) {_all_of(chr(39) + '%s', walk)})")
 	if not inner.layout.is_fixed_size:
 		walk = f"({prefix}_walk Msg (+ At {at}) {many}" \
 			f" {measured}"
@@ -1699,7 +1768,9 @@ def _struct_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 		        f"\t(- (cdr {walk})) At {at}) )"), f"(- (cdr {walk})) At {at})", (
 			f"({prefix}_each Msg (+ At {at}) {many}"
 			f" {measured} '%s)")
-	size  = inner.layout.size_bytes
+	each  = (f"(let W {walk} (and (caddr W) {_all_of(chr(39) + '%s', 'W')}))"
+	         if traverse.hands_its_index(placement) else
+	         f"({prefix}_each Msg (+ At {at}) {many} {size} '%s)")
 	# Held to the frame however the count is stated, as every other
 	# reader's element is: a data count was held only to itself, copying
 	# what Python did until 26.1563, and so read the bytes after the frame.
@@ -1712,8 +1783,7 @@ def _struct_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 	        f"\t(default At 0)\n"
 	        f"\t(let O (+ At {at} (* I {size}))\n"
 	        f"\t\t(and (>= I 0) (< I {many})\n"
-	        f"\t\t\t{frame}O ) ) )"), f"(* {size} {many})", (
-		f"({prefix}_each Msg (+ At {at}) {many} {size} '%s)")
+	        f"\t\t\t{frame}O ) ) )"), f"(* {size} {many})", each
 
 
 def _run_length(prefix: str, struct: ResolvedStruct, placement: Placement,
@@ -2002,7 +2072,7 @@ def _enums(prefix: str, schema: ast.Schema, env: object) -> list[str]:
 	return lines
 
 
-def _handed(struct: ResolvedStruct, placement: Placement,
+def _handed(prefix: str, struct: ResolvedStruct, placement: Placement,
 		inner: ResolvedStruct,
 		read: Mapping[str, str], constants: Mapping[str, int]) -> str | None:
 	"""What a member hands `inner`'s parameters, in the order `inner` names
@@ -2010,6 +2080,10 @@ def _handed(struct: ResolvedStruct, placement: Placement,
 	number or a constant."""
 	by_name = dict(placement.arguments_ast)
 	given = ""
+	# The element's own index, and an element of a run read before
+	# (26.1897), by what `_truth` asks for each.
+	read = {**read, ast.EACH: "Nth"} \
+		if traverse.hands_its_index(placement) else dict(read)
 	for wanted in arguments(inner):
 		value = by_name.get(wanted.name)
 		if isinstance(value, ast.IntLiteral):
@@ -2034,6 +2108,12 @@ def _handed(struct: ResolvedStruct, placement: Placement,
 			# parameter takes as every backend holds it.
 			signed = any(held.scalar is not None and held.scalar.signed
 			             for held in struct.layout.placements)
+			for call in elements.outermost(value) if value is not None else ():
+				one    = elements.of_text(expr_to_source(call, explicit=True),
+				                          struct.name, _structs)
+				text   = _element(prefix, struct, call, read, dict(constants))
+				signed = signed or one.signed or text is None
+				read[expr_to_source(call)] = text or ""
 			said = None if value is None or signed else _truth(
 				value, read, constants, True, True)
 			bounds = handed_range(struct, wanted,
@@ -2199,7 +2279,8 @@ def _truth(expr: ast.Expr, reads: Mapping[str, str],
 			return all(unsigned(one) for one in node.args)
 		if isinstance(node, (ast.CharLiteral, ast.Remaining, ast.Call)):
 			return isinstance(node, ast.CharLiteral) or isinstance(
-				node, ast.Remaining) or node.name == "size"
+				node, ast.Remaining) or node.name in (
+					"size", ast.EACH, ast.ELEMENT)
 		if isinstance(node, (ast.NameRef, ast.Access)):
 			name = expr_to_source(node)
 			return constants.get(name, 0) >= 0
@@ -2411,7 +2492,7 @@ def _measure(prefix: str, struct: ResolvedStruct, placement: Placement,
 	records take the file's byte order, and the run of them was unread."""
 	if not placement.arguments:
 		return f"'{prefix}_{inner.name}:extent"
-	handed = _handed(struct, placement, inner, read, constants)
+	handed = _handed(prefix, struct, placement, inner, read, constants)
 	if handed is None:
 		return None
 	return f"'((M O) ({prefix}_{inner.name}:extent M O{handed}))"
@@ -2471,8 +2552,14 @@ def _while_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 		room = (len(placement.delimiters[0])
 		        if record_simple(tuple(placement.delimiters),
 		                         record_open(placement)) else 1)
+		skips = f" '({' '.join(map(str, lead))}))" if lead else ")"
 		walk = (f"({prefix}_until Msg (+ At {at}) {size} '({delims}) {room}"
-		        + (f" '({' '.join(map(str, lead))}))" if lead else ")"))
+		        + skips)
+		if traverse.hands_its_index(placement):
+			if not placement.delimiter_consumed:
+				return None
+			walk = (f"({prefix}_indexed Msg (+ At {at}) NIL {size} NIL NIL NIL"
+			        f" '({delims}) {room}{skips}")
 		# `before`: the delimiter is the next member's, so the run stops
 		# short of it, and looks for it wherever a byte is left, as
 		# Python's walk does (26.1694).
@@ -2481,7 +2568,9 @@ def _while_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 		head = (f"# {placement.path}: {inner.name}s at {at}, to one of"
 		        f" {list(placement.delimiters)}\n")
 	elif placement.sized_by == "remaining":
-		walk = f"({prefix}_rest Msg (+ At {at}) {size})"
+		walk = (f"({prefix}_indexed Msg (+ At {at}) NIL {size})"
+		        if traverse.hands_its_index(placement) else
+		        f"({prefix}_rest Msg (+ At {at}) {size})")
 		head = (f"# {placement.path}: {inner.name}s at {at}, to the frame's"
 		        " end\n")
 	elif placement.repeat_ast is not None:
@@ -2490,8 +2579,10 @@ def _while_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 			"remaining": "(- (length Msg) Next)"}, constants)
 		if more is None:
 			return None
-		walk = (f"({prefix}_while Msg (+ At {at}) {size} '{local}:more"
-		        f" {placement.repeat_cap or 'NIL'})")
+		walk = (f"({prefix}_indexed Msg (+ At {at}) NIL {size} NIL"
+		        if traverse.hands_its_index(placement) else
+		        f"({prefix}_while Msg (+ At {at}) {size}") \
+			+ f" '{local}:more {placement.repeat_cap or 'NIL'})"
 		head = (f"# {placement.path}: {inner.name}s at {at}, to the first for"
 		        f" which {placement.repeat_shown or placement.repeat_while}"
 		        " does not hold\n"
@@ -2539,7 +2630,9 @@ def _while_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 		   f" (<= (max 0 (- (length Msg) At {at}))"
 		   f" {cap_bytes(structs, placement)})"
 		   if placement.remaining_cap is not None else "")
-		+ f" (fully '((O) ('%s Msg O)) (car {walk})))")
+		+ (f" {_all_of(chr(39) + '%s', walk)})"
+		   if traverse.hands_its_index(placement) else
+		   f" (fully '((O) ('%s Msg O)) (car {walk})))"))
 
 
 def _arm_elsewhere(prefix: str, struct: ResolvedStruct, member: Placement,
@@ -2568,7 +2661,7 @@ def _arm_elsewhere(prefix: str, struct: ResolvedStruct, member: Placement,
 		return None
 	place = _size(prefix, struct, member.located_ast, read, "0", constants,
 	              place=True)
-	given = _handed(struct, member, inner, read, constants)
+	given = _handed(prefix, struct, member, inner, read, constants)
 	if place is None or given is None:
 		return None
 	if member.located_from_self:
@@ -2603,6 +2696,7 @@ def _arm_run(prefix: str, struct: ResolvedStruct, member: Placement,
 	# or go on: none can be one.
 	if member.kind != "field" or member.scalar is not None or member.attrs \
 			or not size_floor(structs, inner.name) \
+			and not traverse.passes_empty(structs, member) \
 			or member.delimiters or member.repeat_while is not None \
 			or member.repeat_or_end or member.codec is not None \
 			or member.located is not None or member.since is not None \
@@ -2613,7 +2707,7 @@ def _arm_run(prefix: str, struct: ResolvedStruct, member: Placement,
 			        or inner.name in extents):
 		return None
 	measured = _measure(prefix, struct, member, inner, read, constants)
-	handed   = _handed(struct, member, inner, read, constants)
+	handed   = _handed(prefix, struct, member, inner, read, constants)
 	if measured is None or handed is None:
 		return None
 	fixed = inner.layout.is_fixed_size
@@ -2622,18 +2716,22 @@ def _arm_run(prefix: str, struct: ResolvedStruct, member: Placement,
 		f"'((M O) ({prefix}_{inner.name}_validate M O{handed}))" if handed
 		else f"'{prefix}_{inner.name}_validate")
 	start = f"(+ At {at})"
+	each  = traverse.hands_its_index(member)
+	every = "'((M O) T)" if check is None else check
 	if member.sized_by == "remaining" and member.array_count is None:
 		# Elements that measure themselves end where the last does, which
 		# only a window states; the frame's end is that of fixed ones.
 		if not window and not fixed:
 			return None
-		walk = f"({prefix}_rest Msg {start} {size})"
+		walk = f"({prefix}_indexed Msg {start} NIL {size})" if each \
+			else f"({prefix}_rest Msg {start} {size})"
 		most = "" if member.remaining_cap is None else \
 			f" (<= (length (car W)) {member.remaining_cap})"
 		return (window or f"(max 0 (- (length Msg) At {at}))",
 		        None if check is None else
-		        f"(let W {walk} (and (caddr W){most}"
-		        f" (fully '((O) ({check} Msg O)) (car W))))")
+		        f"(let W {walk} (and (caddr W){most} "
+		        + (_all_of(check, "W") if each else
+		           f"(fully '((O) ({check} Msg O)) (car W))") + "))")
 	if member.array_count is not None:
 		count = str(member.array_count)
 	elif member.sized_by is not None and member.sized_by in read:
@@ -2641,10 +2739,16 @@ def _arm_run(prefix: str, struct: ResolvedStruct, member: Placement,
 	else:
 		return None
 	many = f"(max 0 {count})"
+	if each:
+		passes = " T" if traverse.passes_empty(structs, member) else ""
+		held   = (f"(let W ({prefix}_indexed Msg {start} {many} {size}{passes})"
+		          f" (and (caddr W) {_all_of(every, 'W')}))")
+		return (window, held) if window else (
+			f"(* {size} {many})", None if check is None else held) if fixed \
+			else None
 	if window:
 		# The arm is the window, and every element the count names has to
 		# be whole in it, as Python walks a sized arm's run (26.1683).
-		every = "'((M O) T)" if check is None else check
 		return (window,
 		        f"({prefix}_upto Msg {start} {many} {size} {every})")
 	# A count of elements that measure themselves is a walk, which nothing
@@ -2826,7 +2930,7 @@ def _variant(prefix: str, struct: ResolvedStruct, variant: Placement,
 			return None
 		elif inner is not None and member.kind == "field" \
 				and not member.attrs:
-			given = _handed(struct, member, inner, read, constants)
+			given = _handed(prefix, struct, member, inner, read, constants)
 			if given is None:
 				return None
 			if inner.layout.is_fixed_size \
@@ -4386,7 +4490,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				and placement.repeat_while is None and not placement.delimiters \
 				and placement.size_expr is None and placement.codec is None \
 				else None
-			given = _handed(struct, placement, nested, read, constants) \
+			given = _handed(prefix, struct, placement, nested, read, constants) \
 				if nested is not None else None
 			if nested is not None and given is not None \
 					and (nested.layout.is_fixed_size
@@ -4446,7 +4550,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 					"C", f"(min (+ {at} {span}) (- (length Msg) At))", ends)
 				need = None if need_at is None else f"(+ {need_at} {span})"
 				element = structs_by_name.get(placement.type_name or "")
-				handed = (_handed(struct, placement, element, read, constants)
+				handed = (_handed(prefix, struct, placement, element, read, constants)
 				          if placement.arguments and element is not None
 				          else "")
 				if placement.type_name in validated and handed is not None:
@@ -5047,7 +5151,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 					f"({_member(prefix, struct.name, placement.name)} Msg At)"
 			# Read by a parent without the arguments, where it asks none:
 			# DHCP's option length, before its value (26.1575).
-			if "Arg_" not in text and aged is None:
+			if "Arg_" not in names.bound(text) and aged is None:
 				free[placement.name] = calls[placement.name]
 			stated = _constraints(struct, placement, env, read)
 			if stated is None:
@@ -5197,6 +5301,8 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 	out[5:] = [_held("\n".join(out[5:]), prefix)]
 	if nests:
 		out[4:4] = [ONCE.format(p=prefix)]
+	if f"({prefix}_indexed " in "\n".join(out):
+		out[4:4] = [INDEXED.format(p=prefix)]
 	if f"({prefix}_before " in "\n".join(out):
 		out[4:4] = [BEFORE.format(p=prefix)]
 	out[4:4] = [*varint.runtime(prefix, families),

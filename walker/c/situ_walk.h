@@ -930,6 +930,10 @@ typedef enum {
 	 * second its value, of a run of numbers, and 0 there. */
 	SITU_WALK_ASK_ELEMENT_AT    = 15,
 	SITU_WALK_ASK_ELEMENT_VALUE = 16,
+	/* Which element of a run is being handed its arguments (26.1897), both
+	 * operands unused. Asked by an argument's program alone; a callback
+	 * that does not know refuses, as for a tag. */
+	SITU_WALK_ASK_INDEX = 17,
 } situ_walk_ask;
 
 typedef situ_walk_err (*situ_walk_load)(void *ctx, situ_walk_ask what,

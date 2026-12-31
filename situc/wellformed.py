@@ -18,7 +18,7 @@ from typing import NoReturn
 import difflib
 import re
 
-from situc import ast
+from situc import ast, element as elements
 from situc.diagnostics import Diagnostic, Label, Severity, SituError, Span, error
 from situc.expr import (Interval, build_env, comparison_order, evaluate,
                         let_field_intervals, signed_operation)
@@ -5605,14 +5605,15 @@ def check_member_arguments(schema: ast.Schema) -> None:
 		for member in _walk_members(struct.members):
 			given = getattr(member, "arguments", ())
 			if isinstance(member, ast.Field) and given:
-				_check_arguments(struct, member, takes, own,
+				_check_arguments(schema, struct, member, takes, own,
 				                 seen | consts | enums)
 			named = getattr(member, "name", None)
 			if named is not None:
 				seen.add(named)
 
 
-def _check_arguments(struct: ast.StructDecl, member: ast.Field,
+def _check_arguments(schema: ast.Schema, struct: ast.StructDecl,
+		member: ast.Field,
 		takes: dict[str, dict[str, ast.Field]], own: dict[str, ast.Field],
 		known: set[str]) -> None:
 	child  = member.type_ref.name
@@ -5675,11 +5676,28 @@ def _check_arguments(struct: ast.StructDecl, member: ast.Field,
 				["an argument is arithmetic over the parent's fields, its "
 				 "parameters, a `const` or an enum member, with `max` and "
 				 "`min` (decision 0068, 26.1182)"])
+	from situc.unparse import expr_to_source
+
+	for arg in elements.arguments_of(schema, struct, member):
+		assert arg.value is not None
 		for path in paths_in(arg.value):
 			head = path.split(".")[0]
 			# `offset(s)` of its own struct, allowed above: the struct.
 			if head == struct.name:
 				continue
+			if head == member.name and head not in known \
+					and elements.reads_index(
+						expr_to_source(arg.value, explicit=True)):
+				raise error(
+					f"`{member.name}` is handed what an element of itself "
+					"says",
+					arg.value.span,
+					label = f"`{path}` is of the run being handed this",
+					notes = ["an element is read once what it is handed is "
+					         "known, so a value carried from one element to "
+					         "the next is not said here (26.1897)",
+					         "a table before the run may say it for each: "
+					         "`seg(n = lens[index]) segs[count];`"])
 			if head not in known:
 				listed = ", ".join(sorted(known)[:6]) or "nothing"
 				raise error(
@@ -5690,6 +5708,10 @@ def _check_arguments(struct: ast.StructDecl, member: ast.Field,
 					 "a `const`, or an enum member -- as a size does, since "
 					 "every reader needs the value before it can place the "
 					 "child (decision 0068)",
+					 *(["`index`, which element this is, is a value in what "
+					    "a run hands its elements, `seg(n = lens[index]) "
+					    "segs[count];`, and nowhere else (26.1897)"]
+					   if path == ast.EACH else []),
 					 f"in scope here: {listed}"])
 			# Rule 5: a parameter that moves bytes is fed only from what
 			# every reader of the stream can know.

@@ -46,7 +46,8 @@ from situc.timespec import TimeSpec
 from situc.relation import conversation_key
 from situc.names import (
 	UnknownName, compared, expand_calls, is_truth, lua_spelling, over_fields, parsed,
-	render_delimiter, elements_named, with_elements, with_sums,
+	EACH_TOKEN, render_delimiter, elements_named, with_elements, with_index,
+	with_sums,
 	translate_operators,
 )
 from situc.resolve import ResolvedSchema, ResolvedStruct
@@ -238,6 +239,12 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema,
 	_ANSWERED.clear()
 	_STRUCTS.clear()
 	_STRUCTS.update(resolved.structs)
+	_BY_INDEX.clear()
+	_BY_INDEX.update({
+		entry.placement.path: traverse.passes_empty(resolved.structs,
+		                                            entry.placement)
+		for struct in resolved.structs.values() for entry in struct.entries
+		if traverse.hands_its_index(entry.placement)})
 	_MARKERS.clear()
 	_MARKERS.update({decl.name: decl for decl in schema.markers()})
 	_CODECS.clear()
@@ -411,6 +418,8 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema,
 		lines[let64_at:let64_at] = ENCODING_HELPER
 	if any("situ_window(" in line for line in lines[let64_at:]):
 		lines[let64_at:let64_at] = WINDOW_HELPER
+	if any("situ_by_index." in line for line in lines[let64_at:]):
+		lines[let64_at:let64_at] = BY_INDEX_HELPER
 	if any("situ_element(" in line for line in lines[let64_at:]):
 		lines[let64_at:let64_at] = ELEMENT_HELPER
 	if any("situ_signed(" in line for line in lines[let64_at:]):
@@ -1115,6 +1124,52 @@ SWIDE_HELPER = [
 	"\treturn high * 4294967296 + low",
 	"end",
 ]
+
+
+#: What each element of a run is handed where its own index decides it
+#: (26.1897). In the arguments' own table, under a name no parameter can
+#: have, so that `handing` puts back a holder's as it does the values.
+BY_INDEX_HELPER = [
+	"",
+	"-- What a run hands its first element, and its next at each `next`: `of`",
+	"-- answers by an element's index.",
+	"local situ_by_index = {}",
+	"function situ_by_index.first(of)",
+	"\tlocal values = of(0)",
+	"\tvalues[\"situ:each\"] = {0, of}",
+	"\treturn values",
+	"end",
+	"function situ_by_index.next(args)",
+	"\tlocal held = rawget(args, \"situ:each\")",
+	"\theld[1] = held[1] + 1",
+	"\tfor k, v in pairs(held[2](held[1])) do args[k] = v end",
+	"end",
+]
+
+
+#: The runs whose elements are each handed what their index decides, by
+#: path, with whether one of no bytes is passed: a run is written without
+#: its arguments, inside the call that hands them.
+_BY_INDEX: dict[str, bool] = {}
+
+
+def _next_index(placement: Placement, tabs: str) -> list[str]:
+	"""The statement that hands the next element its own values."""
+	if placement.path not in _BY_INDEX:
+		return []
+	return [f"{tabs}situ_by_index.next({_lua(placement.type_name or '')}_arg)"]
+
+
+def _in_frame(placement: Placement) -> str:
+	"""Whether the frame may hold an element at `at`: at its end too, where
+	an element of no bytes is one."""
+	return f"at {'<=' if _BY_INDEX.get(placement.path) else '<'} tvb:len()"
+
+
+def _shown_element(placement: Placement, call: str) -> str:
+	"""`call`, which shows an element, where it has bytes to show."""
+	return (f"if size > 0 then {call} end" if _BY_INDEX.get(placement.path)
+	        else call)
 
 
 def _as_number(placement: Placement, read: str) -> str:
@@ -3329,7 +3384,8 @@ def _parsed(source: str) -> "ast.Expr | None":
 	from situc.diagnostics import Source, SituError
 	from situc.parser import Parser
 	try:
-		return Parser(Source("<argument>", source)).parse_expr()
+		return ast.with_elements(
+			Parser(Source("<argument>", source)).parse_expr())
 	except SituError:
 		return None
 
@@ -3344,12 +3400,16 @@ def _handed(struct: ResolvedStruct, placement: Placement,
 	parts = []
 	inner = {one.name: one for one in traverse.arguments(
 		_STRUCTS[placement.type_name or ""])}
+	# Each element's own (26.1897): a function of its index, which reads
+	# what is left of the frame where the run starts, as one value is.
+	each = traverse.hands_its_index(placement)
+	left = "situ_left" if each and remaining is not None else remaining
 	for name, source in placement.arguments:
 		# `remaining` from the member's start, where the caller knows it
 		# (26.993): elsewhere the argument declines as any unread name does.
 		value = _over_fields(struct, source, base,
-		                     extra = (None if remaining is None
-		                              else {"remaining": remaining}),
+		                     extra = (None if left is None
+		                              else {"remaining": left}),
 		                     tree = _source_tree(source))
 		# Where this struct starts in the message, which a holder hands
 		# down (26.1601): the sub-tvb's place in the one the outermost
@@ -3381,7 +3441,12 @@ def _handed(struct: ResolvedStruct, placement: Placement,
 			        _wide_value(struct, tree, base, {}))
 			parts.append(f"[\"{_lua(name)}:w64\"] = "
 			             f"{wide[0] if wide and wide[1] != 's' else 'false'}")
-	return "{" + ", ".join(parts) + "}"
+	values = "{" + ", ".join(parts) + "}"
+	if not each:
+		return values
+	made = f"situ_by_index.first(function({EACH_TOKEN}) return {values} end)"
+	return made if "situ_left" not in values else (
+		f"(function(situ_left) return {made} end)({remaining})")
 
 
 #: A comparison or a logical operator, not a shift.
@@ -3409,11 +3474,35 @@ def _handing_call(struct: ResolvedStruct, placement: Placement, base: str,
 	return f"handing({table}, {values}, {', '.join([call, *args])})"
 
 
+def _handing_walk(struct: ResolvedStruct, placement: Placement,
+		loop: list[str]) -> list[str] | None:
+	"""`loop`, another walk of a run already dissected, from
+	`<run>_first`, with what each element is handed handed again: a rule
+	over a run measured its elements by their preferences (26.1897). As it
+	stands where no element's size or value can ask."""
+	element = _STRUCTS[placement.type_name or ""]
+	table   = f"{_lua(element.name)}_arg"
+	if not placement.arguments or element.layout.is_fixed_size \
+			and not any(f"{table}." in line for line in loop):
+		return loop
+	values = _handed(struct, placement, "0",
+	                 "math.max(0, tvb:len() -"
+	                 f" {_lua(_local(struct, placement))}_first)")
+	if values is None:
+		return None
+	*lines, end = loop
+	return [f"\thanding({table}, {values}, function()",
+	        *(f"\t{line}" for line in [*lines, *_next_index(placement, "\t\t"),
+	                                   end]),
+	        "\tend)"]
+
+
 def _handing_run(resolved: ResolvedSchema, struct: ResolvedStruct,
 		placement: Placement) -> list[str]:
 	"""A run whose elements its parent hands arguments, dissected (0068).
 
-	Every element gets the same values (rule 4), so the run's own lines
+	Every element gets the same values (rule 4) or, where its index decides
+	them, its own at each step (`_next_index`), so the run's own lines
 	are emitted as for any run and run inside one `handing` call: each
 	element's extent and dissector read `<type>_arg` and find the parent's
 	values there. `at` is the enclosing function's, so the closure moves
@@ -3620,7 +3709,8 @@ def _bump(cut: bool = True) -> str:
 
 
 def _stop_short(resolved: ResolvedSchema, element: ResolvedStruct,
-		cut: bool = True, spent: str = "") -> list[str]:
+		cut: bool = True, spent: str = "",
+		passes: str | None = None, frame: str = "tvb:len()") -> list[str]:
 	"""An element walk's stop: no progress ends it, an element reaching past
 	the frame ends it as cut short -- malformed where `cut` says the
 	readers refuse a run that stops so (26.1702).
@@ -3628,7 +3718,14 @@ def _stop_short(resolved: ResolvedSchema, element: ResolvedStruct,
 	An element measuring nothing is one more cut one, unless its struct can
 	be empty: a number in it runs off the frame, and is no bytes wide
 	(26.1765). Where it can be empty a counted run of them is whole however
-	many there are, as the readers have it, and `spent` says so."""
+	many there are, as the readers have it, and `spent` says so.
+
+	`passes`, the local counting elements, where one of no bytes is passed
+	(26.1897), and stops a walk only past the most a frame, `frame` bytes, may declare."""
+	if passes is not None:
+		return [f"\t\tif size == 0 and {passes} >= 8 * {frame} +"
+		        f" {traverse.EMPTIES} then{_bump(cut)} break end",
+		        f"\t\tif at + size > tvb:len() then{_bump(cut)} break end"]
 	if traverse.may_be_empty(resolved.structs, element.name):
 		none = f" {spent}" if spent else ""
 	else:
@@ -4248,16 +4345,16 @@ def _rule_tallies(resolved: ResolvedSchema, struct: ResolvedStruct,
 			lines.append(f"\tlocal {tally}_stage = 0")
 	for tally, _ in keys:
 		lines.append(f"\tlocal {tally}_seen, {tally}_twice = {{}}, false")
-	lines.extend([
-		f"\tlocal {run}_p, {run}_end = {run}_first, at",
+	lines.append(f"\tlocal {run}_p, {run}_end = {run}_first, at")
+	walk = [
 		f"\twhile {run}_p < {run}_end do",
 		f"\t\tlocal at = {run}_p",
 		f"\t\tlocal size = {stride}",
 		f"\t\tif size == nil or size <= 0 or at + size > {run}_end then"
 		" break end",
-	])
+	]
 	for tally, shown, through, early, kept, kind in bodies:
-		lines.extend([
+		walk.extend([
 			*(f"\t\t{line}" for line in through),
 			f"\t\t{tally}_n = {tally}_n + 1",
 			# `after` (26.1569): each stage of the elements behind the one
@@ -4275,14 +4372,18 @@ def _rule_tallies(resolved: ResolvedSchema, struct: ResolvedStruct,
 		])
 		_TALLIED.add(tally)
 	for tally, key in keys:
-		lines.extend([
+		walk.extend([
 			f"\t\tlocal {tally}_key = {key}",
 			f"\t\tif {tally}_seen[{tally}_key] then {tally}_twice = true end",
 			f"\t\t{tally}_seen[{tally}_key] = true",
 		])
 		_TALLIED.add(tally)
-	lines.extend([f"\t\t{run}_p = at + size", "\tend"])
-	return lines
+	walk.extend([f"\t\t{run}_p = at + size", "\tend"])
+	handed = _handing_walk(struct, placement, walk)
+	if handed is None:
+		_TALLIED.difference_update(tally for tally, *_ in [*bodies, *keys])
+		return []
+	return [*lines, *handed]
 
 
 def _tally_wide(struct: ResolvedStruct, rule: "traverse.RunRule",
@@ -4478,11 +4579,7 @@ def _positional_read(resolved: ResolvedSchema, struct: ResolvedStruct,
 		if through is None:
 			return None
 		taken = [f"\t\t\t{line}" for line in through]
-	return [
-		f"\t-- {found.run.path}[{found.index}].{found.member.name}, before"
-		" the walk (26.1488)",
-		f"\tlocal {name}, {name}_found = 0, false",
-		f"\tlocal {walk}, {walk}_n, {walk}_end = {run}_first, 0, at",
+	loop = _handing_walk(struct, placement, [
 		f"\twhile {walk} < {walk}_end do",
 		f"\t\tlocal at = {walk}",
 		f"\t\tlocal size = {stride}",
@@ -4496,6 +4593,13 @@ def _positional_read(resolved: ResolvedSchema, struct: ResolvedStruct,
 		f"\t\t{walk} = at + size",
 		f"\t\t{walk}_n = {walk}_n + 1",
 		"\tend",
+	])
+	return None if loop is None else [
+		f"\t-- {found.run.path}[{found.index}].{found.member.name}, before"
+		" the walk (26.1488)",
+		f"\tlocal {name}, {name}_found = 0, false",
+		f"\tlocal {walk}, {walk}_n, {walk}_end = {run}_first, 0, at",
+		*loop,
 	]
 
 
@@ -5018,6 +5122,16 @@ def _wide_value(struct: ResolvedStruct, expr: "ast.Expr", base: str = "0",
 		if isinstance(node, ast.NameRef):
 			return (*name(node.name), None)
 		written = expr_to_source(node)
+		if element and isinstance(node, ast.Call) and node.name == ast.ELEMENT:
+			# An entry of a table, which a run hands each element (26.1897).
+			which = ast.element_parts(node)[1]
+			try:
+				return (_element_read(
+					struct, expr_to_source(node, explicit=True),
+					expr_to_source(which, explicit=True), base, which,
+					whole=True), "u", None)
+			except UnknownName:
+				raise Declined(written) from None
 		if element and isinstance(node, ast.Access) and written in fields:
 			return (*name(written), None)
 		if isinstance(node, ast.Access) \
@@ -6213,6 +6327,7 @@ def _record_walk(resolved: ResolvedSchema, placement: Placement,
 		*_stop_short(resolved, element, traverse.asks_its_end(placement)),
 		*([f"\t\t{dissect}"] if dissect else []),
 		"\t\tat = at + size",
+		*_next_index(placement, "\t\t"),
 		"\tend",
 		*([f"\tif not {flag} then",
 		   f"\t\t{unended_raise}",
@@ -6967,6 +7082,12 @@ def _over_fields(struct: ResolvedStruct, source: str, base: str,
 				return None
 			tree = elements.named(tree, dict(zip(map(id, calls), held_there)))
 
+	if elements.reads_index(source):
+		source, extra = with_index(source, extra)
+		if tree is not None:
+			tree = elements.named(tree, {id(call): EACH_TOKEN for call in
+			                             elements.calls_in(tree, ast.EACH)})
+
 	reads: dict[str, str] = {}
 	for entry in struct.entries:
 		# A byte-run enum is read whole, first byte most significant,
@@ -7167,10 +7288,11 @@ def _sum_read(struct: ResolvedStruct, run: str, base: str) -> str | None:
 
 
 def _element_read(struct: ResolvedStruct, source: str, index: str,
-		base: str, tree: "ast.Expr | None") -> str:
+		base: str, tree: "ast.Expr | None", whole: bool = False) -> str:
 	"""One element of a run, `table[k].length`, as Lua (26.1895); no name of
 	this where the run is at no place the body measured, or the value is
-	wider than the two reads make."""
+	wider than the two reads make. `whole`: as a `UInt64`, exact past what a
+	Lua number holds."""
 	read = elements.of_text(source, struct.name, _STRUCTS)
 	run  = read.run
 	at   = (_at(base, run.offset_bits // BITS_PER_BYTE)
@@ -7202,7 +7324,11 @@ def _element_read(struct: ResolvedStruct, source: str, index: str,
 	if read.width > 4:
 		high, low = ((read.first, read.first + read.width - 4) if read.big
 		             else (read.first + 4, read.first))
-		return f"situ_wide({load(high, read.width - 4)}, {load(low, 4)})"
+		upper, lower = load(high, read.width - 4), load(low, 4)
+		return f"UInt64({lower}, {upper})" if whole else \
+			f"situ_wide({upper}, {lower})"
+	if whole:
+		raise UnknownName(source)
 	value = load(read.first, read.width)
 	if read.shift:
 		value = f"math.floor({value} / {1 << read.shift})"
@@ -7351,6 +7477,7 @@ def _run_span(resolved: ResolvedSchema, struct: ResolvedStruct,
 		"		n = n + 1",
 		"		at = at + size",
 		f"		if not ({condition}) then break end",
+		*_next_index(placement, "\t\t"),
 		"	end",
 		"	return at - start",
 		"end",
@@ -7499,11 +7626,13 @@ def _counted_span(resolved: ResolvedSchema, struct: ResolvedStruct,
 		f"local function {name}(tvb, at, count)",
 		"	local start = at",
 		"	local n = 0",
-		"	while n < count and at < tvb:len() do",
+		f"	while n < count and {_in_frame(placement)} do",
 		f"		local size = {_extent_name(element)}(tvb, at)",
-		*_stop_short(resolved, element, spent="n = count"),
+		*_stop_short(resolved, element, spent="n = count",
+		             passes="n" if _BY_INDEX.get(placement.path) else None),
 		"		at = at + size",
 		"		n = n + 1",
+		*_next_index(placement, "\t\t"),
 		"	end",
 		*([f"	if n < count then{_bump()} end"] if _CHECKED else []),
 		"	return at - start",
@@ -8429,14 +8558,17 @@ def _arm_run(resolved: ResolvedSchema, struct: ResolvedStruct,
 			*begun,
 			*(["\tlocal k = 0"] if count is not None else []),
 			"\twhile " + ("k < count and " if count is not None else "")
-			+ "at < tvb:len() do",
+			+ f"{_in_frame(member)} do",
 			*one,
 			f"\t\tlocal size = {stride}",
 			*_stop_short(resolved, element, count is None,
-			             none if count is None else "k = count"),
-			f"\t\t{call}",
+			             none if count is None else "k = count",
+			             "k" if _BY_INDEX.get(member.path) else None,
+			             "frame"),
+			f"\t\t{_shown_element(member, call)}",
 			"\t\tat = at + size",
 			*(["\t\tk = k + 1"] if count is not None else []),
+			*_next_index(member, "\t\t"),
 			"\tend",
 			*([f"\tif k < count then{cut} end"]
 			  if count is not None and cut else []),
@@ -8451,6 +8583,8 @@ def _arm_run(resolved: ResolvedSchema, struct: ResolvedStruct,
 		*(f"\t{line}" for line in head),
 		"\t\tdo" if values is None else
 		f"\t\thanding({_lua(member.type_name or '')}_arg, {values}, function()",
+		*(["\t\t\tlocal frame = tvb:len()"]
+		  if _BY_INDEX.get(member.path) else []),
 		"\t\t\tlocal tvb, at = situ_window(tvb, at, n), 0",
 		*(f"\t\t{line}" for line in walk),
 		"\t\tend" if values is None else "\t\tend)",
@@ -8670,6 +8804,7 @@ def _run(resolved: ResolvedSchema, struct: ResolvedStruct,
 		"\t\tat = at + size",
 		f"\t\tif not ({_run_condition(resolved, struct, placement)}) then"
 		+ (f" {flag} = true" if flag else "") + " break end",
+		*_next_index(placement, "\t\t"),
 		"\tend",
 		*([f"\tif {stopped} then", f"\t\t{unended}", "\tend"]
 		  if flag else []),
@@ -9119,6 +9254,7 @@ def _repeated(resolved: ResolvedSchema, struct: ResolvedStruct,
 				f"\t\tDissector.get(\"{placement.type_name}\"):call("
 				"tvb(at, size):tvb(), pinfo, subtree)",
 				"\t\tat = at + size",
+				*_next_index(placement, "\t\t"),
 				"\tend",
 				"\tif tvb:len() > at then",
 				f"\t\tsubtree:add({field}, tvb(at))",
@@ -9163,13 +9299,17 @@ def _repeated(resolved: ResolvedSchema, struct: ResolvedStruct,
 			" records, each as long as it says", *seek,
 			f"\tlocal {name}_n = math.max(0, {count})",
 			f"\tlocal {name}_k = 0",
-			f"\twhile {name}_k < {name}_n and at < tvb:len() do",
+			f"\twhile {name}_k < {name}_n and {_in_frame(placement)} do",
 			f"\t\tlocal size = {stride}",
-			*_stop_short(resolved, element, spent=f"{name}_k = {name}_n"),
-			f"\t\tDissector.get(\"{placement.type_name}\"):call("
-			"tvb(at, size):tvb(), pinfo, subtree)",
+			*_stop_short(resolved, element, spent=f"{name}_k = {name}_n",
+			             passes=f"{name}_k" if _BY_INDEX.get(placement.path)
+			             else None),
+			"\t\t" + _shown_element(placement,
+				f"Dissector.get(\"{placement.type_name}\"):call("
+				"tvb(at, size):tvb(), pinfo, subtree)"),
 			"\t\tat = at + size",
 			f"\t\t{name}_k = {name}_k + 1",
+			*_next_index(placement, "\t\t"),
 			"\tend",
 			*([f"\tif {name}_k < {name}_n then{_bump()} end"]
 			  if _CHECKED or _CUT else []),
@@ -9241,6 +9381,7 @@ def _repeated(resolved: ResolvedSchema, struct: ResolvedStruct,
 		f"\t\tDissector.get(\"{placement.type_name}\"):call("
 		f"tvb(at, {each}):tvb(), pinfo, subtree)",
 		f"\t\tat = at + {each}",
+		*_next_index(placement, "\t\t"),
 		"\tend",
 	])
 	return lines

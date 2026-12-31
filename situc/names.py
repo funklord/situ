@@ -207,6 +207,23 @@ def with_elements(source: str, read: Callable[[str, str], _Read]
 		at = path.end()
 
 
+#: What stands for an element's own index in a rendered argument until the
+#: walk that knows it says so (26.1897): a name no target has, so an argument
+#: that kept it does not compile, where one that read 0 would hand every
+#: element the first one's value.
+EACH_TOKEN = "situ_each_index"
+
+
+def with_index(source: str, extra: dict[str, str] | None,
+		said: str = EACH_TOKEN) -> tuple[str, dict[str, str] | None]:
+	"""`index()` as `EACH_TOKEN`, a name the `extra` handed back holds, as
+	`said`."""
+	if "index()" not in source:
+		return source, extra
+	return (source.replace("index()", EACH_TOKEN),
+	        {**(extra or {}), EACH_TOKEN: said})
+
+
 def elements_named(source: str) -> list[tuple[str, str]]:
 	"""Each element an expression reads, as its run and the path in it, those
 	an index reads among them."""

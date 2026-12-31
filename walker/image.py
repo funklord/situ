@@ -64,6 +64,10 @@ DEPTHS = 21
 RELATIONS, RELATION_MUSTS = 18, 19
 MESSAGES = 25
 ARGUMENTS = 28
+#: What an argument's row says of the run it is for, in its last word: the
+#: value is by the element's own index, and an element of no bytes does not end
+#: the run (26.1897).
+ARGUMENT_BY_INDEX, ARGUMENT_PASSES = 1, 2
 HOLDS = 29
 #: `[ascending]` (26.985): placement, stride, key offset and width, kind, order.
 ORDERINGS = 30
@@ -644,6 +648,11 @@ class Image:
 	#: [(the child's parameter placement, the program computing it)],
 	#: the program compiled against the parent.
 	arguments: dict[int, list[tuple[int, int]]] = field(default_factory=dict)
+	#: The counted runs an element of no bytes does not end, each being handed
+	#: what its own index decides (26.1897).
+	passes_empty: set[int] = field(default_factory=set)
+	#: The runs that hand an element what its own index decides.
+	by_index: set[int] = field(default_factory=set)
 	#: The members whose struct takes more than the image hands it (26.1874).
 	unhanded: frozenset[int] = frozenset()
 	#: The struct a run of bytes holds (26.898): run placement -> struct.
@@ -1076,9 +1085,13 @@ def load(blob: bytes, accessors: object | None = None) -> Image:
 	if ARGUMENTS in found:
 		at, records, stride = found[ARGUMENTS]
 		for i in range(records):
-			where, parameter, code = _struct.unpack_from(
-				"<III", blob, at + i * stride)
+			where, parameter, code, says = _struct.unpack_from(
+				"<IIII", blob, at + i * stride)
 			image.arguments.setdefault(where, []).append((parameter, code))
+			if says & ARGUMENT_PASSES:
+				image.passes_empty.add(where)
+			if says & ARGUMENT_BY_INDEX:
+				image.by_index.add(where)
 
 	if HOLDS in found:
 		at, records, stride = found[HOLDS]

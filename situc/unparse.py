@@ -790,6 +790,9 @@ def _expr(expr: ast.Expr, parent_binding: int, explicit: bool = False,
 		                    for one in ast.stages(expr.body, expr.parts))
 		        + ")")
 
+	if isinstance(expr, ast.Call) and expr.name == ast.EACH \
+			and not expr.args and not explicit:
+		return ast.EACH
 	if isinstance(expr, ast.Call) and expr.name == ast.ELEMENT:
 		run, index, path = ast.element_parts(expr)
 		if isinstance(index, ast.OnlyOne) and not explicit:

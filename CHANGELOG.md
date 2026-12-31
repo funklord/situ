@@ -27,6 +27,16 @@ of every file: regenerate when you take one.
   more reads all of it**: `u8 a[(w >> 31) * 3]` was always empty. (26.1913)
 - An image of a variant with a `case` past 2^63 has that case; both walkers read
   what follows the variant in the wrong place. (26.1912)
+- `index` in an argument of a run is the element's own, from 0:
+  `segment(n = lacing[index]) segments[count];` hands each element its own
+  length. A name `index` the schema declares means what it did. In a counted
+  run of them an element of no bytes may stand before one that has some, as in
+  an Ogg page, up to 65536 and eight for each byte of the frame. In C,
+  `situ_S_M_arg_P()` takes the index where the argument reads it, and nowhere
+  else. An image that has one needs a walker of this build. (26.1897)
+- The dissector asks a rule over a run whose elements are handed an argument by
+  that argument; it measured them by the preferences, and flagged messages the
+  readers take. (26.1897)
 - A size, a count, a placement or an argument reads a member of an earlier
   variant's arm: `u8 body[opt.len]` behind `variant opt switch (flags & 1) {
   case 1: u16 len; ... }`. It is 0 where that arm is not the one chosen. An

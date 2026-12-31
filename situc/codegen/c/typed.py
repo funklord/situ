@@ -298,14 +298,17 @@ class Typed:
 				at = held.end()
 		return "".join([*out, text[at:]])
 
-	def _call(self, name: str, view: str, struct: str | None) -> str:
-		"""A call of one known function over `view`, for an argument."""
+	def _call(self, name: str, view: str, struct: str | None,
+			index: str) -> str:
+		"""A call of one known function over `view`, for an argument;
+		`index` is the element's own, which one may read (26.1897)."""
 		one = self.known[name]
 		parts = []
 		for param in one.params:
 			said = one.named(param)
 			parts.append(f"{view}.view" if said == "view" and struct else
-			             view if said == "view" else f"{view}.{said}")
+			             view if said == "view" else
+			             index if said == "index" else f"{view}.{said}")
 		return (f"{name}{INNER if name in self.public else ''}"
 		        f"({', '.join(parts)})")
 
@@ -366,12 +369,14 @@ class Typed:
 			lines.append(f"\treturn {call};")
 		elif child is not None:
 			base, made = child
+			# `_next` has counted the element it handed out.
+			index = "cursor->n - 1u" if one.name.endswith("_next") else "index"
 			lines += [f"\tconst situ_err_t err = {call};", "",
 			          "\tif (err == SITU_OK) {"]
 			for held in self.held[made]:
 				name = traverse.argument_name(held)
 				lines.append(f"\t\tout->{name} = "
-				             f"{self._call(f'{base}_{name}', 'view', struct)};")
+				             f"{self._call(f'{base}_{name}', 'view', struct, index)};")
 			lines += ["\t}", "\treturn err;"]
 		elif one.returns == "void":
 			lines.append(f"\t{call};")

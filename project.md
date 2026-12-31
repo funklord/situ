@@ -3116,6 +3116,10 @@ Permitted:
   integer, an enum or a struct of one fixed size, `path` a field of the
   latter. It is 0 where the arm is not the one chosen, or the frame or the
   variant's stated size does not hold it whole (26.1896)
+- `index` in an argument of a member that is a run: the element's own, from 0,
+  alone or as another run's, `lacing[index]`. Where the struct has a member
+  or a parameter, or the schema a constant or an enum, of that name, it is that
+  as everywhere (26.1897)
 
 - in a `when`, `any(r in s.rules: pred)`, `all(...)`, `count(r in s.rules:
   pred)` and `count(s.rules)`: a rule over a run's elements, each asked
@@ -11364,6 +11368,57 @@ is too small for, where the four refuse it. It says now that it is not there.
 Held by `test_an_arms_scan_ends_with_its_variant`: sixteen shapes, their
 answers worked out by hand, in six readers, PicoLisp and the dissector, and by
 three more of `test_a_text_number_inside_a_sealed_region`.
+### 26.1897 A run hands each element what its own index decides {#index-in-an-argument}
+
+Status:  settled 2026-12-31
+Decides: index-in-an-argument
+
+`seg(n = lacing[index]) segments[count];`. Ogg's segments, SQLite's columns,
+dBASE's fields and zchunk's chunks are each a run whose element `k` is
+described by entry `k` of a table read before, and decision 0068's rule 4 gave
+every element one value. `index` is the element's own, from 0, in an argument
+of a member that is a run. The argument is evaluated in the parent, so it also
+says an index into the parent's own table, where the element cannot reach one.
+
+**A name the schema has keeps it.** A member, a parameter, a `let`, a constant
+or an enum called `index` is what the word means where there is one, so no
+schema written before means anything else. Otherwise the solver holds the
+argument with the call `index()` (`ast.EACH`) in the name's place, which nobody
+can write and no output shows, and everything that asks what an argument reads
+sees that it is not one value for the run.
+
+**What was read from the element before is refused**: `segs[index - 1].h` in
+what `segs` itself is handed. An element is read once what it is handed is
+known, so that is a sum carried along the walk and not an argument.
+
+**An element of no bytes is passed where the run is counted and hands its
+index.** Every walk stopped at one (26.1592): each step is the element's own
+length, so where every element is handed the same, one of none is followed by
+nothing else. Here it is not: a page of Ogg holds packets of 0 bytes between
+others, and ends a packet of 255 with one. The count ends such a run, and since
+a count is all a message needs to say, a frame may declare 65536 elements of
+none and eight for each of its bytes; past that the message is refused. In a
+run that ends where the bytes say (`[remaining]`, `while`, `until`) an element
+that may have none is refused with the schema, there being no count to end on.
+
+Every walk had a counter or gained one; the public `situ_S_M_arg_P()` of C
+takes the index where the argument reads it. The walkers gained an opcode,
+`INDEX`, and the run's row says that it is handed by one and whether an element
+of none is passed, both 0 in every other image. PicoLisp binds the index
+dynamically in one walk written only where a run needs it; the dissector hands
+the next element its values at each step.
+
+**The dissector asked a rule over a run without what its elements are handed.**
+A rule walks the run again (26.1170), outside the call that hands the
+arguments, so an element whose length is one was measured by the preference,
+which is 0: `sum(e in s.segments: e.h) != 9` flagged a message every reader
+takes. It is handed them again, by one value or each its own.
+BGP's rules on its path attributes and TIFF's on its entries were asked so,
+and theirs are the only dissectors of the corpus that change.
+
+**PicoLisp declines a rule over a field behind what a parameter sizes**, and
+says that it does: the getter needs the argument, was called without it, and
+the rule compared NIL.
 
 ### 26.1896 A size and a place read a member of a variant's arm {#arm-in-a-size}
 
