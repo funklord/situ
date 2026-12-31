@@ -78,7 +78,7 @@ class _Module:
 			named: dict[str, int] = {}
 			for at in range(*(_impl(self.lines, owner) or (0, 0))):
 				line = self.lines[at]
-				head = re.match(r"\t(?:pub )?fn ((?:r#)?\w+)\(", line)
+				head = re.match(r"\t(?:pub(?:\(crate\))? )?fn ((?:r#)?\w+)\(", line)
 				if head is not None and line.endswith("{"):
 					named.setdefault(head.group(1), at)
 			self._methods[owner] = named

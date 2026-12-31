@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 
-_HEAD = re.compile(r"^\t(?:pub )?fn \w+(?:<[^>]*>)?\(&(?:mut )?self[^)]*\)"
+_HEAD = re.compile(r"^\t(?:pub(?:\(crate\))? )?fn \w+(?:<[^>]*>)?\(&(?:mut )?self[^)]*\)"
                    r"(?: -> [^{]+)? \{$")
 _MEASURE = re.compile(r"\bself\.(?:as_ref\(\)\.)?(_walked\(\d+\)|\w+_extent\(\))")
 _WRITES = re.compile(r"\bsitu_rt::write\w*\(|\bcopy_from_slice\(|"

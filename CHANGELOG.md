@@ -50,6 +50,11 @@ of every file: regenerate when you take one.
 - **Builders in C++, Rust and Python take a number whose digits an expression
   counts**, `decimal u32 v[n - 1]`; in Rust and C++ it did not compile, and in
   Python the build raised. (26.1984)
+- **A builder of one arm refuses values that choose another**, where an
+  expression, a number in a member handed over whole, or the frame's length
+  chooses it: `switch (first & 3)`, `switch (hdr.kind)`, `switch (remaining)`.
+  It built a message that read as the other arm. C, C++, Rust and Python.
+  (26.1987)
 - **PicoLisp has a getter to each named value**, as the other four do. (26.1986)
 - **A variant needs no `default` where its cases are every value there is**: 0
   and 1 of a `u1`, or of `k & 1`. (26.1985)

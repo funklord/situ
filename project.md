@@ -10975,6 +10975,22 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1987 A builder of one arm wrote a message of another
+
+Status:  settled 2026-12-31
+
+Where a field alone chooses a variant's arm, the builder of an arm writes that field, so the two cannot
+disagree. Where the choice is worked out -- `switch (kind)` over a named value, `switch (first & 3)`,
+`switch (hdr.kind)` of a header handed over whole, `switch (remaining)` -- nothing wrote it and nothing asked:
+`build_item_short(first = 3)` built three bytes that read as the arm of none, and said 3. `validate` takes what
+stands behind a message without a word, and where the other arm is as long it had nothing to see.
+
+- **The reader is asked which arm the whole message chooses**, by the expression its own accessors ask, and
+  one of another arm is refused as a constraint. All four builders do, for an arm handed over as a value too.
+- Rejected: working the choice out from the arguments before anything is written, a second spelling of the
+  expression over names a builder gives its arguments; and holding the message to its extent alone, which two
+  arms of one length pass.
+
 ### 26.1986 PicoLisp hands out a named value
 
 Status:  settled 2026-12-31

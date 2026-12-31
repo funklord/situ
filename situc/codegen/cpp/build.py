@@ -17,6 +17,7 @@ its own builder: a struct called `build_x` beside one called `x` would.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 
 from situc import __version__, ast, traverse
@@ -30,7 +31,7 @@ from situc.codegen.cpp.emit import _order_suffix
 from situc.codegen.cpp.names import class_name
 from situc.codegen.plain_build import plain
 from situc.codegen.c.build import (every_part as _every, is_float, peeked_byte,
-                                   wide_peek)
+                                   reads_another, wide_peek)
 from situc.codegen.varint import varint_put_tail, varint_stem
 from situc.layout import BITS_PER_BYTE
 from situc.resolve import ResolvedSchema, ResolvedStruct
@@ -1457,7 +1458,7 @@ def _filled(struct: ResolvedStruct, parts: list[Part]) -> list[str]:
 
 
 def _held_to_the_reader(struct: ResolvedStruct,
-		parts: list[Part]) -> list[str]:
+		parts: list[Part], shape: Shape) -> list[str]:
 	"""A `while` run ends where a predicate stops holding, which is the
 	reader's to evaluate, so its count is asked rather than reproduced."""
 	found: list[str] = []
@@ -1477,6 +1478,16 @@ def _held_to_the_reader(struct: ResolvedStruct,
 			test = (f"{got} != {part.value}ull" if part.value >= 0 else
 			        " || ".join(f"{got} == {v}ull" for v in part.others)
 			        or "false")
+			found.extend(["\tif (situ_e == ::situ::rt::err::ok",
+			              f"\t    && ({test})) {{",
+			              "\t\tsitu_e = ::situ::rt::err::constraint;",
+			              "\t}"])
+		test = reads_another(
+			part, lambda one: shape.chooses(struct, one, "situ_view"),
+			traverse.case_label, " && ", " || ",
+			lambda at, one: f"{part.local}.situ_arm == {at}u")
+		if test:
+			# C's: what is written chooses the arm (26.1987).
 			found.extend(["\tif (situ_e == ::situ::rt::err::ok",
 			              f"\t    && ({test})) {{",
 			              "\t\tsitu_e = ::situ::rt::err::constraint;",
@@ -1503,6 +1514,13 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 	built = plain_build.units(resolved, shape)
 	if not built:
 		return {}
+	from situc.codegen.cpp.emit import Emitter
+	reader = Emitter(schema, resolved, basename, "situ")
+	# In the reader's own class a member is called by its name alone.
+	shape.chooses = lambda struct, variant, view: re.sub(
+		r"(?<![\w:.>])(?!situ_)([a-z_]\w*)\(", rf"{view}.\1(",
+		reader._disc(struct, variant).replace("this->", f"{view}."
+		).replace("raw_.limit", "situ_at").replace("raw_", f"{view}.raw()"))
 
 	guard = f"SITU_{c_name(basename).upper()}_BUILD_HPP"
 	lines = [
@@ -1577,7 +1595,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			+ _asked(parts) + " situ_view);",
 			"",
 			*_filled(struct, parts),
-			*_held_to_the_reader(struct, parts),
+			*_held_to_the_reader(struct, parts, shape),
 			"\tif (situ_e == ::situ::rt::err::ok) {",
 			"\t\tsitu_e = situ_view.validate();",
 			# C's: a stated length past a checked span's bytes is met as

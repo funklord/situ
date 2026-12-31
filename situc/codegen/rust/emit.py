@@ -282,7 +282,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 
 #: A function as this backend writes one: its signature on one line,
 #: ending in the brace that opens its body.
-_SIGNATURE = re.compile(r"^(\t*)(?:pub )?fn \w+(?:<[^>]*>)?\((.*)\)[^{;]*\{$")
+_SIGNATURE = re.compile(r"^(\t*)(?:pub(?:\(crate\))? )?fn \w+(?:<[^>]*>)?\((.*)\)[^{;]*\{$")
 
 
 def bind_unused_arguments(text: str) -> str:
@@ -7304,7 +7304,7 @@ class Emitter:
 				"\t/// `validate` refuses a frame whose digits are not digits.",
 				# Behind a gate it is the open's check that reads it, and
 				# what the region's own lengths come from (26.1524).
-				*(["\t#[allow(dead_code)]", f"\tfn {name}_value(&self) -> {rtype} {{"]
+				*(["\t#[allow(dead_code)]", f"\tpub(crate) fn {name}_value(&self) -> {rtype} {{"]
 				  if traverse.behind_the_gate(placement) else
 				  [f"\tpub fn {name}_value(&self) -> {rtype} {{"]),
 				# Zero where the digits are not all here, which is what the
@@ -7514,7 +7514,7 @@ class Emitter:
 					"",
 					f"\t/// `matches({one.run.path}, {one.grammar})`: 1 where the"
 					" run is a word of the grammar (26.1493).",
-					f"\tfn {method}(&self) -> u64 {{",
+					f"\tpub(crate) fn {method}(&self) -> u64 {{",
 					*body,
 					"\t\t1",
 					"\t}",
@@ -7571,7 +7571,7 @@ class Emitter:
 						f"\t/// `unique` over `{rule.run.path}` by"
 						f" `{rule.key.name}`, for `{when.name}`: every pair"
 						" compared.",
-						f"\tfn {_ident(c_name(rule.helper))}(&self) -> usize {{",
+						f"\tpub(crate) fn {_ident(c_name(rule.helper))}(&self) -> usize {{",
 						f"\t\tlet total = {_run_total(rule.run, run)};",
 						f"\t\tlet mut at = {start};",
 						"\t\tlet mut n = 0usize;",
@@ -7609,7 +7609,7 @@ class Emitter:
 					"",
 					f"\t/// `{rule.kind}` over `{rule.run.path}`, for"
 					f" `{when.name}`: the run walked once.",
-					f"\tfn {_ident(c_name(rule.helper))}(&self)"
+					f"\tpub(crate) fn {_ident(c_name(rule.helper))}(&self)"
 					f" -> {'u64' if rule.kind == 'sum' else 'usize'} {{",
 					*self._rule_walk(struct, rule.run, rule.element, outer,
 					                 asked, bool(rule.inner)),
@@ -7629,7 +7629,7 @@ class Emitter:
 				   is ast.Severity.REFUSE else "warns or notes")
 				+ ", the run",
 				"\t/// walked once for them all (26.1570).",
-				f"\tfn {_ident(c_name(walk.helper))}(&self)"
+				f"\tpub(crate) fn {_ident(c_name(walk.helper))}(&self)"
 				f" -> [{'u64' if total else 'usize'}; {len(walk.rules)}] {{",
 				*self._rule_walk(struct, walk.run, walk.element,
 				                 [line for outer, _ in parts for line in outer],
@@ -7791,7 +7791,7 @@ class Emitter:
 			f"\t/// `{found.arm.path}"
 			+ ("`, whether it is there" if read.there
 			   else f".{found.member.name}`") + f", for `{when.name}`.",
-			f"\tfn {_ident(c_name(read.helper))}(&self) -> i128 {{",
+			f"\tpub(crate) fn {_ident(c_name(read.helper))}(&self) -> i128 {{",
 			f"\t\tmatch self.{_ident(c_name(local_name(struct, found.arm)))}() {{",
 			f"\t\t\tOk({'_' if read.there else 'arm'}) => {value},",
 			"\t\t\tErr(_) => 0,",
@@ -8450,7 +8450,7 @@ class Emitter:
 			"",
 			"\t/// Whether the last element read says the run is over: a frame",
 			"\t/// that stops first cut it short.",
-			f"\tfn {_composed(f'{base}_ended')}(&self) -> bool {{",
+			f"\tpub(crate) fn {_composed(f'{base}_ended')}(&self) -> bool {{",
 			*[line.replace("break;", "return false;") for line in walk],
 			"\t\t\tat += size;",
 			"\t\t\tn  += 1;",
@@ -8650,7 +8650,7 @@ class Emitter:
 			"",
 			"\t/// Whether the terminator stands where the walk ends: a frame",
 			"\t/// that runs out first was cut short.",
-			f"\tfn {_composed(f'{base}_ended')}(&self) -> bool {{",
+			f"\tpub(crate) fn {_composed(f'{base}_ended')}(&self) -> bool {{",
 			*[line.replace("break;", "return true;", 1) if index == plain.index(
 				"\t\t\t\tbreak;") else line.replace("break;", "return false;")
 			  for index, line in enumerate(plain)],
@@ -10448,7 +10448,7 @@ class Emitter:
 			            " self.bytes.len());")
 		return ["", "\t/// Where the fields the lengths read are, in one pass.",
 		        "\t#[allow(unused_assignments, unused_mut)]",
-		        "\tfn _walked(&self, index: usize) -> usize {",
+		        "\tpub(crate) fn _walked(&self, index: usize) -> usize {",
 		        *body, "\t\tmarks[index]", "\t}"]
 
 	def _reading_marks(self, struct: ResolvedStruct, text: str,

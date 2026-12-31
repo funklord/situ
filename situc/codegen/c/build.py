@@ -31,7 +31,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 from situc import ast, invariant, traverse
@@ -159,6 +159,10 @@ class Shape:
 		#: The endian markers by name, whose literals a MARKER part is
 		#: checked against and says the order of its scope by (26.1007).
 		self.markers = markers
+		#: The reader's spelling of what chooses a variant's arm, over a
+		#: view by name; each language's `generate` says its own (26.1987).
+		self.chooses: Callable[[ResolvedStruct, Placement, str], str] = \
+			lambda struct, variant, view: ""
 
 
 def derived_codecs(schema: ast.Schema) -> dict[str, ast.CodecDecl]:
@@ -264,6 +268,14 @@ class Part:
 		#: backwards: checked against the reader's `_len` once the message
 		#: is whole (26.1016).
 		self.verify = False
+		#: The variant this arm is of, where nothing here writes what
+		#: chooses it -- an expression, a number inside a member handed
+		#: over whole, the frame's length: the reader is asked whether the
+		#: message chose this arm (26.1987). `value` and `others` say
+		#: which it is, as they do of a peeked one, in `case`, `claimed`.
+		self.chosen_by: Placement | None = None
+		self.case: int | None = None
+		self.claimed: tuple[int, ...] = ()
 		#: An arm whose bytes only the whole message measures -- a tail
 		#: handed arguments, a run a parameter or an expression sizes:
 		#: the message is held to the extent its reader states once it is
@@ -1424,6 +1436,34 @@ def _peek_after(struct: ResolvedStruct, part: Part, prefix: str
 	]
 
 
+def reads_another(part: Part, over: Callable[[Placement], str],
+		label: Callable[[object], str], both: str, either: str,
+		picked: Callable[[int, ArmOf], str]) -> str:
+	"""What is true where the message, whole, chooses another arm than the
+	one written, or nothing where it cannot (26.1987). `over` spells the
+	reader's discriminant, `label` a case, `both` and `either` the two
+	operators, and `picked` that a CHOSEN part was handed that arm."""
+	if part.chosen_by is None:
+		return ""
+	got = over(part.chosen_by)
+
+	def another(case: int | None) -> str:
+		if case is None:
+			return either.join(f"{got} == {label(one)}"
+			                   for one in part.claimed)
+		# A named arm of `switch (remaining)` is as many bytes as its name.
+		return "" if part.chosen_by is not None \
+			and part.chosen_by.discriminant == "remaining" \
+			else f"{got} != {label(case)}"
+
+	if part.role != CHOSEN:
+		return another(part.case)
+	return either.join(
+		f"({picked(at, one)}{both}{test})" if one.value is not None
+		or len(part.claimed) < 2 else f"({picked(at, one)}{both}({test}))"
+		for at, one in enumerate(part.arms) if (test := another(one.value)))
+
+
 def _tail_check(part: Part, local: str, held: Placement) -> list[str]:
 	"""A tail arm's bytes are one whole value however long, if they validate.
 
@@ -2380,6 +2420,8 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 						body if padding else None))
 				if not offered:
 					return [], refused[0][1]
+				if disc is None:
+					part.chosen_by, part.claimed = held, claimed
 				part.arms     = tuple(offered)
 				part.declined = tuple(refused)
 				parts.append(part)
@@ -2393,6 +2435,11 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 			if why:
 				return [], why
 			assert body is not None
+			if disc is None:
+				body.chosen_by = held
+				body.case      = None if case.value is None \
+					else int(case.value)
+				body.claimed   = claimed
 			if disc is not None and held.sized_by == disc.name:
 				body.held = True	# nothing is: the case is its length
 			elif body.role == SPAN and any(one is body.placement
@@ -4042,6 +4089,18 @@ def _one(struct: ResolvedStruct, shape: Shape,
 		# the case it was built for by the reader's getter (26.1028).
 		*[line for part in every_part(parts) if wide_peek(part)
 		  for line in _peek_after(struct, part, prefix)],
+		# An arm chosen by what is worked out, against the reader (26.1987).
+		*[line for part in every_part(parts)
+		  if (test := reads_another(
+			part, lambda one: shape.chooses(struct, one, VIEW),
+			traverse.case_label, " && ", " || ",
+			lambda at, one: f"{part.local}.situ_arm == {at}u"))
+		  for line in (
+			f"\t/* {part.placement.path}: what is written chooses the arm,",
+			"\t * and a message read as another arm is not this one. */",
+			f"\tif ({test}) {{",
+			"\t\treturn SITU_ERR_CONSTRAINT;",
+			"\t}")],
 		# A span its expression sizes, against the reader (26.1016).
 		*[line for part in every_part(parts) if part.verify for line in (
 			f"\t/* {part.local}: as long as the reader now says, its length",
@@ -5505,6 +5564,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 	           if not is_linked(struct.name)]
 	if not structs:
 		return {}
+	from situc.codegen.c.emit import Emitter
+	shape.chooses = Emitter(schema, resolved, basename, prefix)._disc
 
 	guard = header_guard(prefix, basename, "BUILD_H")
 	lines = [
