@@ -46,16 +46,28 @@ SCHEMA = ("target buffer;\nendian big;\n"
           "\tlet i16 shifted = z >> 1;\n"
           "\tlet i64 far = z >> 70;\n"
           "\tlet u8 small = z / 2 < -2;\n"
+          "\tlet u8 both = b > 2 && y;\n"
+          "\tlet u8 either = b == 9 || x >= 0;\n"
+          "\tlet u8 none = !b;\n"
+          "\tlet u8 other = !(b == 4 || !both);\n"
+          "\tlet i32 least = min(x, b);\n"
+          "\tlet i32 most = max(y, b);\n"
+          "\tlet u8 body = max(b, 12) - 12;\n"
+          "\tlet u8 held = min(max(b, 7), 9);\n"
           "}\n")
 
 MESSAGE = bytes.fromhex("ffffffff 03 fffe f9")
 NAMES = ("neg", "gt", "lt", "le", "un", "diff", "half", "rest", "by_b",
-         "shifted", "far", "small")
+         "shifted", "far", "small", "both", "either", "none", "other",
+         "least", "most", "body", "held")
 #: -1 < 0, -1 > 5, -1 < 3, -2 <= -1, 3 >= 3, 3 - 4 < 0; then with z = -7,
 #: truncating as C does (26.1433): -7 / 2 = -3, -7 % 2 = -1, -7 / 3 = -2,
 #: -7 >> 1 = -4 (the sign kept), -7 >> 70 = -1 (the sign itself), and
-#: -3 < -2.
-WANT = ["1", "0", "1", "1", "1", "1", "-3", "-1", "-2", "-4", "-1", "1"]
+#: -3 < -2. And what 26.1982 lets a named value say: 3 > 2 and -2 is not 0;
+#: neither 3 == 9 nor -1 >= 0; 3 is not 0; neither 3 == 4 nor `both` 0; the
+#: lesser of -1 and 3, the greater of -2 and 3, 12 - 12, and 7 of 7 and 9.
+WANT = ["1", "0", "1", "1", "1", "1", "-3", "-1", "-2", "-4", "-1", "1",
+        "1", "0", "0", "1", "-1", "3", "0", "7"]
 
 
 def _build(tmp_path: Path, target: str) -> Path:

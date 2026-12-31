@@ -196,10 +196,14 @@ def _mod_interval(a: Interval, b: Interval) -> Interval:
 
 def _and_interval(a: Interval, b: Interval) -> Interval:
 	"""No bit survives that both operands do not have, so neither operand's
-	maximum is exceeded. Not monotone: `5 & 3` is 1 and `4 & 3` is 0."""
-	if not (_nonneg(a) and _nonneg(b)):
+	maximum is exceeded. Not monotone: `5 & 3` is 1 and `4 & 3` is 0.
+
+	One operand of no sign bit takes the other's away, so `(n - 12) & 7` is
+	0 to 7 whatever `n - 12` is (26.1982)."""
+	known = [one for one in (a, b) if _nonneg(one)]
+	if not known:
 		return Interval.unknown()
-	limits = [limit for limit in (a.hi, b.hi) if limit is not None]
+	limits = [one.hi for one in known if one.hi is not None]
 	return Interval(0, min(limits) if limits else UNBOUNDED)
 
 
@@ -339,7 +343,9 @@ def interval_of(expr: ast.Expr, env: Env) -> Interval:
 			return Interval.point(UNARY_OPS[expr.op](operand.value()))
 		if expr.op == "!":
 			return Interval(0, 1)
-		return Interval.unknown()
+		if operand.hi is None or not operand.lo_known:
+			return Interval.unknown()
+		return Interval(-operand.hi - 1, -operand.lo - 1)	# `~x`, -x - 1
 
 	if isinstance(expr, ast.Binary):
 		left      = interval_of(expr.left, env)

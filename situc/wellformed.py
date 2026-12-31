@@ -8993,8 +8993,9 @@ def _check_let_expr(let: ast.Let, expr: ast.Expr,
 		                      "and text numbers declared before it, an element "
 		                      "of a run and a number of a variant's arm as a "
 		                      "size does, constants and literals, through "
-		                      + " ".join(LET_BINARY) + ", unary - ~, and "
-		                      + " ".join(LET_COMPARE) + " as 1 or 0; a "
+		                      + " ".join(LET_BINARY) + ", unary - ~, `min`, "
+		                      "`max`, and " + " ".join(LET_COMPARE)
+		                      + " && || ! as 1 or 0; a "
 		                      "token member only against one of its own "
 		                      "arms (26.1056, 26.1079)"])
 

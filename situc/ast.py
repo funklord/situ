@@ -2084,6 +2084,55 @@ class Let(Node):
 	#: `let u64 t [time = s / (1 << 32), epoch = ntp] = ...`: what time
 	#: the value holds (26.1165), the one thing a value may say of itself.
 	attrs: tuple[Attr, ...] = ()
+	#: `expr` as the schema has it, where `let_plain` said it otherwise
+	#: (26.1982): what is shown, `expr` being what is read.
+	written: Expr | None = None
+
+	@property
+	def shown(self) -> Expr:
+		return self.expr if self.written is None else self.written
+
+
+def let_plain(expr: Expr) -> Expr:
+	"""`expr` in the operators a named value's readers have (26.1982).
+
+	`a && b` is `(a != 0) & (b != 0)`, `!a` is `a == 0`, and `min(a, b)` is
+	`a * (a < b) + b * (a >= b)`, which no step takes below zero, as a
+	`switch` on the value asks: nothing in a named value has an effect or
+	can fail, so both sides may be read."""
+	def number(value: int) -> IntLiteral:
+		return IntLiteral(expr.span, value, str(value))
+
+	def truth(one: Expr) -> Expr:
+		return one if isinstance(one, Binary) and one.op in _TRUTHS \
+			else Binary(one.span, "!=", one, number(0))
+
+	if isinstance(expr, Unary):
+		held = let_plain(expr.operand)
+		if expr.op == "!":
+			return Binary(expr.span, "==", held, number(0))
+		return expr if held is expr.operand \
+			else replace(expr, operand=held)
+	if isinstance(expr, Binary):
+		left, right = let_plain(expr.left), let_plain(expr.right)
+		if expr.op in ("&&", "||"):
+			return Binary(expr.span, "&" if expr.op == "&&" else "|",
+			              truth(left), truth(right))
+		return expr if left is expr.left and right is expr.right \
+			else replace(expr, left=left, right=right)
+	if isinstance(expr, Call) and expr.name in ("min", "max") \
+			and len(expr.args) == 2:
+		one, two = let_plain(expr.args[0]), let_plain(expr.args[1])
+		first, second = ("<", ">=") if expr.name == "min" else (">", "<=")
+		return Binary(
+			expr.span, "+",
+			Binary(expr.span, "*", one, Binary(expr.span, first, one, two)),
+			Binary(expr.span, "*", two, Binary(expr.span, second, one, two)))
+	return expr
+
+
+#: What compares, and so is 1 or 0 as it stands.
+_TRUTHS = ("==", "!=", "<", "<=", ">", ">=")
 
 
 @dataclass(frozen=True)

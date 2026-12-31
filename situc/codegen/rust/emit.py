@@ -2869,7 +2869,7 @@ class Emitter:
 			rtype = f"{'i' if scalar.signed else 'u'}{scalar.bits}"
 			lines += [
 				"",
-				f"\t/// `{let.name}`: `{expr_to_source(let.expr)}`, computed",
+				f"\t/// `{let.name}`: `{expr_to_source(let.shown)}`, computed",
 				"\t/// modulo 2^64 and held to its width (26.1056).",
 				f"\tpub fn {_ident(let.name)}(&self) -> {rtype} {{",
 				f"\t\t({let_source(let.expr, spell, consts, held_tokens, orderable)}) as {rtype}",

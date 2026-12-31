@@ -88,11 +88,30 @@ struct nibbles { u8 c; u4 e[(c == 1) + (c == 1)]; u8 last; }
 struct handed { parameter u8 w [stream]; u8 x[w]; }
 struct hands { u8 c; handed(w = !c) e; handed(w = (c > 1)) f; u8 last; }
 """
+#: And under a name, which takes `&&`, `||`, `!`, `min` and `max` too and may
+#: stand where they may not themselves, an `at` and a `switch` (26.1982).
+NAMED = """target buffer;
+endian little;
+struct s {
+	u8 a;
+	u8 b;
+	let u16 most = max(a, 2);
+	let u8  some = min(b, 3) + !a;
+	let u8  has  = a > 1 && b || a == 5;
+	u8 e[has];
+	u8 v at most;
+	u8 f[(a - 3) & 1];
+	variant w switch (most) { case 3: u8 x; default: u16 y; }
+	variant z switch (some) { case 3: u8 zx; default: u16 zy; }
+	u8 last;
+}
+"""
 GZIP = (ROOT / "example" / "gzip" / "gzip.situ").read_text(encoding="utf-8")
 
 
-@pytest.mark.parametrize("schema", (SCHEMA, JOINED, NOTS, OPTIONAL, GZIP),
-                         ids=("sizes", "joined", "nots", "optional", "gzip"))
+@pytest.mark.parametrize("schema", (SCHEMA, JOINED, NOTS, OPTIONAL, NAMED, GZIP),
+                         ids=("sizes", "joined", "nots", "optional", "named",
+                              "gzip"))
 @pytest.mark.skipif(shutil.which("rustc") is None, reason="no rustc")
 def test_it_compiles_under_deny_warnings(
 		tmp_path: Path, schema: str) -> None:
@@ -116,7 +135,7 @@ def test_it_compiles_under_deny_warnings(
 
 @pytest.mark.skipif(not fourway.COMPLETE, reason="needs all four toolchains")
 def test_four_backends_agree(tmp_path: Path) -> None:
-	for text in (SCHEMA, JOINED, NOTS, OPTIONAL):
+	for text in (SCHEMA, JOINED, NOTS, OPTIONAL, NAMED):
 		_agree(tmp_path, text)
 
 
@@ -131,8 +150,8 @@ def _agree(tmp_path: Path, text: str) -> None:
 
 
 @pytest.mark.skipif(LUA is None, reason="no lua")
-@pytest.mark.parametrize("text", (SCHEMA, JOINED, NOTS, OPTIONAL),
-                         ids=("sizes", "joined", "nots", "optional"))
+@pytest.mark.parametrize("text", (SCHEMA, JOINED, NOTS, OPTIONAL, NAMED),
+                         ids=("sizes", "joined", "nots", "optional", "named"))
 def test_the_dissector_shows_what_the_walker_reads(
 		tmp_path: Path, text: str) -> None:
 	schema = tmp_path / "sizes.situ"

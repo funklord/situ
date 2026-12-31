@@ -13692,7 +13692,7 @@ class Emitter:
 			ctype = f"std::{'int' if scalar.signed else 'uint'}{scalar.bits}_t"
 			lines += [
 				"",
-				f"\t/** {let.name}: {expr_to_source(let.expr)}, computed",
+				f"\t/** {let.name}: {expr_to_source(let.shown)}, computed",
 				"\t *  modulo 2^64 and held to its width (26.1056). */",
 				f"\t[[nodiscard]] {ctype} {bare_name(let.name)}() const noexcept",
 				"\t{",

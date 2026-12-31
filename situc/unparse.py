@@ -473,7 +473,7 @@ def _struct_lines(decl: ast.StructDecl) -> list[str]:
 		lines.extend(member_lines(decl.members[start:let.after], depth=1))
 		lines.append(f"\tlet {let.type_ref.name} {let.name}"
 		             f"{_attrs_to_source(let.attrs)} = "
-		             f"{expr_to_source(let.expr)};")
+		             f"{expr_to_source(let.shown)};")
 		start = let.after
 	lines.extend(member_lines(decl.members[start:], depth=1))
 	lines.append("}")

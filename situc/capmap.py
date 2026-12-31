@@ -235,7 +235,7 @@ def _struct(name: str, resolved: ResolvedSchema,
 		assert scalar is not None
 		kind = f"{'i' if scalar.signed else 'u'}{scalar.bits}"
 		lines.append(f"  {f'{name}.{let.name}'.ljust(PATH_WIDTH)} let {kind}"
-		             f" = {expr_to_source(let.expr)}")
+		             f" = {expr_to_source(let.shown)}")
 	return lines
 
 

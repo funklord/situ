@@ -1398,7 +1398,7 @@ class Emitter:
 			lines += [
 				"",
 				f"/* {struct.name}.{let.name}: a value its fields assemble,",
-				f" *   {expr_to_source(let.expr)}",
+				f" *   {expr_to_source(let.shown)}",
 				" * computed modulo 2^64 and held to its width (26.1056). */",
 				f"static inline {ctype} "
 				f"{ident(self.prefix, struct.name, c_name(let.name), 'get')}"

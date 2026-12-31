@@ -34,6 +34,9 @@ of every file: regenerate when you take one.
   2)]` was never there, and `switch (!n)` took the wrong arm; the dissector
   raised on `u8 more[flags > 1]`, or did not load where the size had `&&`, `||`
   or `!`; PicoLisp declined such a struct and reads it. (26.1981)
+- **A named value takes `&&`, `||`, `!`, `min` and `max`**, `let u8 has =
+  version > 2 && flags;`, and `x & 7` may size a run whatever `x` is, `u8 pad[~n
+  & 3]`. (26.1982)
 
 ## Since 1.24
 

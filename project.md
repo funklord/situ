@@ -10950,6 +10950,21 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1982 A named value says what a size says
+
+Status:  settled 2026-12-31
+
+`let u8 has = version > 2 && flags;` was refused, and so were `||`, `!`, `min` and `max`, though a size takes
+each. A name is where they are wanted most: `at` and `switch` take no call either, and read a name. They are
+said in the operators a named value has always had, once, as the schema is read (`ast.let_plain`): `a && b` is
+`(a != 0) & (b != 0)`, `!a` is `a == 0`, and `min(a, b)` is `a * (a < b) + b * (a >= b)`. So no reader learnt
+anything, the packed image's included, and what is shown is what was written.
+
+- Rejected: `b + (a - b) * (a < b)`, which is shorter and may be below zero half way, and a `switch` refuses
+  that (26.1882). `popcount` stays a size's: without an operator of its own it reads its field eight times.
+- **`x & 7` is 0 to 7 whatever `x` is.** The solver knew it only of an `x` that cannot be negative, so
+  `u8 pad[~n & 3]` and `u8 d[(n - 12) & 7]` were refused for want of a lower bound.
+
 ### 26.1981 A truth where a size wants a number
 
 Status:  settled 2026-12-31

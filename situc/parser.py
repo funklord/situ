@@ -395,7 +395,9 @@ def _lets_expanded(lets: tuple["ast.Let", ...],
 	for let in lets:
 		expr = _substitute(let.expr, names)
 		assert isinstance(expr, ast.Expr)
-		done.append(dataclasses.replace(let, expr=expr))
+		written = None if let.written is None \
+			else cast(ast.Expr, _substitute(let.written, names))
+		done.append(dataclasses.replace(let, expr=expr, written=written))
 		names[let.name] = _held(let, expr, members[:let.after])
 	return tuple(done)
 
@@ -594,7 +596,9 @@ def _lets_read(decl: ast.StructDecl,
 		read: Callable[[object, str], object]) -> tuple[ast.Let, ...]:
 	"""The named values of `decl` with their definitions read, or the very
 	tuple where nothing in them is."""
-	held = tuple(replace(let, expr=cast(ast.Expr, read(let.expr, decl.name)))
+	held = tuple(replace(let, expr=cast(ast.Expr, read(let.expr, decl.name)),
+	                     written=let.written and cast(
+		                     ast.Expr, read(let.written, decl.name)))
 	             for let in decl.lets)
 	return held if any(new.expr is not old.expr
 	                   for new, old in zip(held, decl.lets)) else decl.lets
@@ -2357,8 +2361,9 @@ class Parser:
 				label = "a named value is a number its fields assemble",
 				notes = ["say its width as an integer type: u8 to u64, i8 "
 				         "to i64 (26.1056)"])
-		return ast.Let(self.span_from(start), name.text, type_ref, expr, after,
-		               attrs)
+		plain = ast.let_plain(expr)
+		return ast.Let(self.span_from(start), name.text, type_ref, plain, after,
+		               attrs, None if plain is expr else expr)
 
 	def parse_member(self) -> ast.Member:
 		token = self.current

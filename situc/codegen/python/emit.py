@@ -3548,7 +3548,7 @@ class Emitter:
 				"",
 				"\t@property",
 				f"\tdef {py_name(let.name)}(self) -> int:",
-				f'\t\t"""`{expr_to_source(let.expr)}`, computed modulo 2^64 and',
+				f'\t\t"""`{expr_to_source(let.shown)}`, computed modulo 2^64 and',
 				"",
 				'\t\theld to its width (26.1056)."""',
 				f"\t\tvalue = {held}",
