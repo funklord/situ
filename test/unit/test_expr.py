@@ -122,7 +122,7 @@ def test_wrong_arity_rejected() -> None:
 def test_remaining_is_not_constant() -> None:
 	report = rejected("const N = remaining;")
 	assert "not a compile-time constant" in report
-	assert "phase 5" in report
+	assert "u8 rest[remaining];" in report
 
 
 def test_layout_builtin_without_a_layout_rejected() -> None:
