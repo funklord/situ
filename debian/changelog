@@ -1,3 +1,21 @@
+situ (1.24) unstable; urgency=medium
+
+  * A size, a count, a placement or an argument reads an element of a run
+    or a member of a variant's arm inside a struct the message holds. A
+    packed image with such a read needs a walker of this release.
+  * A message of many children behind each other in an arm of a stated
+    size is no longer refused as nested too deep, nor takes a time that
+    grows with its square.
+  * validate and the accessors refuse a counted run or array that has no
+    room in the size its variant states.
+  * Python no longer runs out of stack on a run handed an argument, or a
+    run of varints, that stands between members of varying size.
+  * The Wireshark dissector reads indexed regions.
+  * import-ksy carries sizes and places that Kaitai reads from another
+    struct's table or choice.
+
+ -- situ maintainers <noreply@example.invalid>  Thu, 31 Dec 2026 08:54:23 +0100
+
 situ (1.23) unstable; urgency=medium
 
   * [since = N] stands on a run, a struct, a varint and a number in text;
