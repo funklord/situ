@@ -3465,7 +3465,8 @@ def _indexed_elements(view: View, index: int) -> list[tuple[int, int]] | None:
 				view, index, table + i * entry_bits, entry_bits)
 		except Refused:
 			return None		# the table's own check refused it already
-		if start >= end:
+		# At the end itself an element of no bytes is whole (26.1938).
+		if start > end:
 			found.append((start, end - start + 1))
 			break
 		if shape.fixed:

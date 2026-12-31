@@ -475,6 +475,11 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		' when any(e in seg.es: e.v > seg.n) refuse one "past the bound";',
 		"s", "fffffffffffffff1" "01" "fffffffffffffff2" "07",
 		("z 7", "validate 2")),
+	# Both walkers refused it (26.1938).
+	"an offset to an element of no bytes at the frame's end": (
+		'struct e { u8 m[] until "," | end; }'
+		" struct s { indexed(offset_type = u8, count = 2) { e t[]; } u8 z; }",
+		"s", "0004" "2c3b", ("t count=2", "z 44", "validate 0")),
 	"records longer than the variant they are an arm of": (
 		"struct r { u8 q; u16 w [max = 9]; }"
 		" struct s { u8 k; u8 n; variant v[n] switch (k) { case 1: r two[2];"

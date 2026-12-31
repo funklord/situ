@@ -9844,7 +9844,8 @@ static situ_walk_err indexed_elements_validate(const situ_walk_image *image,
 		            entry_bits, &value) != SITU_WALK_OK) {
 			return SITU_WALK_OK;	/* the table's own check said so */
 		}
-		if (value >= from_len || base >= from_len - (uint32_t)value) {
+		/* At the end itself an element of no bytes is whole (26.1938). */
+		if (value > from_len || base > from_len - (uint32_t)value) {
 			record(why, index, SITU_WALK_NO_CHECK);
 			*verdict = SITU_WALK_BOUNDS;
 			return SITU_WALK_OK;

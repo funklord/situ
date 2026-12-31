@@ -10917,6 +10917,14 @@ pass was stepping over `d`, and the interpreter gave up: `RecursionError` from `
 raises too. C, C++ and Rust hand the arguments over in the walk itself and read it. Found by
 drawn schemas; two shapes in `test_small_shapes_read_alike.py`.
 
+### 26.1938 A walker takes an empty element at the frame's end
+
+Status:  settled 2026-12-31
+
+`indexed(..) { e t[]; }` with `struct e { u8 m[] until "," | end; }` and an offset to the frame's
+end: an element of no bytes, whole there, and valid in the four languages. Both walkers held the
+offset to be below the end and answered BOUNDS. Found by the drawn schemas' new `indexed` kind.
+
 ### 26.1936 The dissector rounds a shifted value up
 
 Status:  settled 2026-12-31
