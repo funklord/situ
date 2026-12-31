@@ -944,6 +944,11 @@ typedef enum {
 	 * when asked. */
 	SITU_WALK_ASK_ELEMENT_AT_IN    = 18,
 	SITU_WALK_ASK_ELEMENT_VALUE_IN = 19,
+	/* How many elements of a run add up to a number (26.1979): `index` is
+	 * the run, `base` where the program over each element starts, and
+	 * `*out` the number when asked. One more than the frame holds where it
+	 * ends first. */
+	SITU_WALK_ASK_TALLY = 20,
 } situ_walk_ask;
 
 typedef situ_walk_err (*situ_walk_load)(void *ctx, situ_walk_ask what,

@@ -34,7 +34,7 @@ import dataclasses
 from collections.abc import Mapping
 from typing import Callable, Iterator, cast
 
-from situc import traverse
+from situc import tally as tallies, traverse
 from situc import __version__
 
 import re
@@ -243,6 +243,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema,
 	_STRUCTS.clear()
 	_STRUCTS.update(resolved.structs)
 	_BY_INDEX.clear()
+	_TALLY_WALKS.clear()
 	_BY_INDEX.update({
 		entry.placement.path: traverse.passes_empty(resolved.structs,
 		                                            entry.placement)
@@ -1199,6 +1200,10 @@ BY_INDEX_HELPER = [
 #: path, with whether one of no bytes is passed: a run is written without
 #: its arguments, inside the call that hands them.
 _BY_INDEX: dict[str, bool] = {}
+
+#: The runs whose count is a walk until their sum reaches a number, by path,
+#: each with the function that walks it (26.1979).
+_TALLY_WALKS: dict[str, str] = {}
 
 
 def _next_index(placement: Placement, tabs: str) -> list[str]:
@@ -4630,7 +4635,10 @@ def _rule_tallies(resolved: ResolvedSchema, struct: ResolvedStruct,
 		              for k, (name, _) in enumerate(kept)})
 		read_as = [_over_fields(element, expr_to_source(compared(stage),
 		                                                explicit=True),
-		                        "at", extra = named)
+		                        "at", extra = named,
+		                        # `1 + (s.tag == 5)`: Lua adds no truth.
+		                        tree = compared(stage)
+		                        if counts_a_truth(stage) else None)
 		           for stage in rule.stages()]
 		if None in read_as or not _plain(element, rule.body, None, rule,
 		                                 struct):
@@ -7756,10 +7764,58 @@ def _extent_functions(resolved: ResolvedSchema) -> list[str]:
 			# walk needs the element's extent, which is already emitted
 			# because the element is a struct this one names.
 			for entry in struct.entries:
+				lines.extend(_tally_walk(resolved, struct, entry.placement))
 				lines.extend(_run_span(resolved, struct, entry.placement))
 			lines.extend(_extent_function(resolved, struct))
 			done.add(name)
 	return lines
+
+
+def _tally_walk(resolved: ResolvedSchema, struct: ResolvedStruct,
+		placement: Placement) -> list[str]:
+	"""How many elements of a run add up to a number (26.1979): one more than
+	the frame holds where it ends first, as the four backends' walk has it."""
+	element = resolved.structs.get(placement.type_name or "")
+	if placement.tally_each is None or element is None:
+		return []
+	stride = _element_stride(resolved, element)
+	adds   = _over_fields(element, placement.tally_each, "at",
+	                      tree=placement.tally_ast)
+	if stride is None or adds is None or _host_order_inside(element):
+		return []
+	name = _span_name(struct, placement).removesuffix("_span") + "_tally"
+	_TALLY_WALKS[placement.path] = name
+	return [
+		"",
+		f"-- How many elements of `{placement.path}` add up to `goal`,"
+		f" by `{placement.size_shown}`:",
+		"-- one more than the frame holds where it ends first.",
+		f"local function {name}(tvb, at, goal)",
+		"	local n, sum = 0, 0",
+		"	while at < tvb:len() and sum < goal do",
+		f"		local size = {stride}",
+		"		if size <= 0 or at + size > tvb:len() then break end",
+		f"		sum = sum + math.max(0, {adds})",
+		"		at  = at + size",
+		"		n   = n + 1",
+		*_next_index(placement, "\t\t"),
+		"	end",
+		"	return sum < goal and n + 1 or n",
+		"end",
+	]
+
+
+def _tally_count(struct: ResolvedStruct, placement: Placement, base: str,
+		where: str) -> str | None:
+	"""That walk asked of the run at `where`, its number read over `base`."""
+	named = _TALLY_WALKS.get(placement.path)
+	held  = tallies.parts(placement.size_expr or "")
+	if named is None or held is None:
+		return None
+	assert isinstance(placement.size_ast, ast.Call)
+	goal = _over_fields(struct, held[1], base, extra=RUN_EXTRA,
+	                    tree=placement.size_ast.args[0])
+	return None if goal is None else f"{named}(tvb, {where}, {goal})"
 
 
 def _span_name(struct: ResolvedStruct, placement: Placement) -> str:
@@ -7949,7 +8005,7 @@ def _element_stride(resolved: ResolvedSchema,
 
 
 def _counted_count(struct: ResolvedStruct, placement: Placement,
-		base: str) -> str | None:
+		base: str, where: str = "at") -> str | None:
 	"""How many records a counted run holds, as Lua over `base`.
 
 	A count the SCHEMA gives as well: neither `size_expr` nor `sized_by`
@@ -7959,6 +8015,8 @@ def _counted_count(struct: ResolvedStruct, placement: Placement,
 	"""
 	if placement.array_count is not None:
 		return str(placement.array_count)
+	if placement.tally_each is not None:
+		return _tally_count(struct, placement, base, where)
 	source = placement.size_expr or placement.sized_by
 	if not source:
 		return None
@@ -8445,7 +8503,7 @@ def _length(resolved: ResolvedSchema, struct: ResolvedStruct,
 		if not _run_span(resolved, struct, placement):
 			return None
 		if is_counted_run(resolved.structs, placement):
-			count = _counted_count(struct, placement, base)
+			count = _counted_count(struct, placement, base, where)
 			if count is None:
 				return None
 			return (f"{_span_name(struct, placement)}(tvb, {where},"
@@ -8462,8 +8520,10 @@ def _length(resolved: ResolvedSchema, struct: ResolvedStruct,
 		return _footprint_call(placement, where)
 
 	if placement.size_expr is not None:
-		rendered = _over_fields(struct, placement.size_expr, base,
-		                        tree=placement.size_ast)
+		rendered = (_tally_count(struct, placement, base, where)
+		            if placement.tally_each is not None else
+		            _over_fields(struct, placement.size_expr, base,
+		                         tree=placement.size_ast))
 		if traverse.bit_run(placement):
 			return None if rendered is None else _bits_clamped(rendered,
 			                                                   placement)
@@ -9833,6 +9893,8 @@ def _count_expression(resolved: ResolvedSchema, struct: ResolvedStruct,
 	# the lookup below found no driver and the member was shown as "sized by
 	# `None`, which this dissector cannot locate" -- for `body[n + 1]`, whose
 	# driver is `n` and is right there.
+	if placement.tally_each is not None:
+		return _tally_count(struct, placement, "0", "at")
 	if placement.size_expr is not None:
 		# `"0"`, matching the absolute offset the driver read below uses: a
 		# length field precedes the member it sizes, so it is at a constant

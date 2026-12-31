@@ -29,6 +29,7 @@ from situc.expr import (Env, Interval, Relations, build_env, element_key, evalua
                         scalar_interval)
 from situc.invariant import paths_in
 from situc.names import counts_a_truth, is_truth
+from situc.tally import is_tally
 from situc.types import (BITS_PER_DIGIT, literal_bytes, NUMERIC_BOUNDS, ScalarKind,
                          ScalarType, lookup)
 
@@ -623,6 +624,11 @@ class Placement:
 	repeat_cap: int | None		= None
 	#: `while (c) | end`: the frame may end the run as well (26.927).
 	repeat_or_end: bool		= False
+	#: `until sum(E) == N`: what each element adds, as a reader is handed it
+	#: and as a tree. The size is `situ_tally_x(N)` (26.1979).
+	tally_each: str | None		= None
+	tally_ast: ast.Expr | None	= None
+	tally_exact: bool		= True
 	#: `decimal`/`hex`: the base the value is written in. The `scalar` beside
 	#: it gives the value's domain rather than its width in the buffer, which
 	#: for a text number depends on the number (section 8.6.2).
@@ -3656,6 +3662,12 @@ class Solver:
 			repeat_ast         = _repeat_tree(member),
 			repeat_cap         = self._repeat_cap(member),
 			repeat_or_end      = _repeat_or_end(member),
+			tally_each         = (unparse.expr_to_source(each, explicit = True)
+			                      if (each := _adds(member)) is not None
+			                      else None),
+			tally_ast          = _adds(member),
+			tally_exact        = getattr(getattr(member, "tally", None),
+			                             "exact", True),
 			radix              = getattr(member, "radix", None),
 			scaled             = bool(getattr(member, "scaled", False)),
 			peek               = bool(getattr(member, "peek", False)),
@@ -5791,6 +5803,9 @@ def _size_source(member: ast.Field | ast.Reserved,
 		explicit: bool = True) -> str | None:
 	"""An array's size as source, when it is more than a field reference."""
 	array = getattr(member, "array", None)
+	if not explicit and getattr(member, "tally", None) is not None:
+		assert isinstance(member, ast.Field)
+		return unparse.tally_to_source(member)
 	return (None if array is None
 	        else _expression_source(array.size, explicit=explicit))
 
@@ -5824,7 +5839,8 @@ def _expression_source(size: ast.Expr | None,
 	# `u64` where the schema states a run -- silently, since 8f327801
 	# brought this test, with nothing in the tree writing the shape until
 	# git's pack index did (26.986).
-	if not paths_in(size) and not _reads_remaining(size):
+	if not paths_in(size) and not _reads_remaining(size) \
+			and not is_tally(size):
 		return None
 
 	# `explicit=True`: this text is handed to four host compilers, whose
@@ -6118,7 +6134,7 @@ def _expression_tree(size: ast.Expr | None) -> ast.Expr | None:
 		return None
 	if isinstance(size, ast.Remaining) or _path_of(size) is not None:
 		return None
-	return size if paths_in(size) else None
+	return size if paths_in(size) or is_tally(size) else None
 
 
 def _size_tree(member: ast.Field | ast.Reserved) -> ast.Expr | None:
@@ -6129,6 +6145,12 @@ def _size_tree(member: ast.Field | ast.Reserved) -> ast.Expr | None:
 def _repeat_tree(member: ast.Field | ast.Reserved) -> ast.Expr | None:
 	repeat = getattr(member, "repeat", None)
 	return None if repeat is None else repeat.predicate
+
+
+def _adds(member: ast.Field | ast.Reserved) -> ast.Expr | None:
+	"""What each element adds, of a run that ends at a sum (26.1979)."""
+	held = getattr(member, "tally", None)
+	return held.each if held is not None else None
 
 
 def _repeat_or_end(member: ast.Field | ast.Reserved) -> bool:

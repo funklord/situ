@@ -94,6 +94,10 @@ CLAIMS: tuple[tuple[str, Claim], ...] = (
 	("is scaled, so its digits carry a point",
 	 lambda pl, res: bool(pl.scaled) and pl.radix is not None),
 	("is fixed point", lambda pl, res: pl.scalar is not None),
+	("ends where a sum of its elements does",
+	 lambda pl, res: pl.tally_each is not None),
+	("is floating point", lambda pl, res: pl.kind == "variant" or (
+		pl.scalar is not None and pl.scalar.kind.name == "FLOAT")),
 	("bits wide, so it shares a byte",
 	 lambda pl, res: (pl.scalar is not None
 	                  and pl.scalar.bits % 8 != 0)),

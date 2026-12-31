@@ -492,6 +492,22 @@ class While(Node):
 
 
 @dataclass(frozen=True)
+class Tally(Node):
+	"""`until sum(slots) == count - 1` -- a run ending where what its elements
+	add up to reaches a number (26.1979).
+
+	`each` reads the element's own fields, as a `while` does. The number is the
+	enclosing struct's, and is the run's size: `situ_tally_x(number)`. Asked
+	before each element, as `until` is, so a run may be empty. `exact` is `==`:
+	the last element may not go past the number, where `>=` lets it.
+	"""
+
+	span: Span
+	each: Expr
+	exact: bool = True
+
+
+@dataclass(frozen=True)
 class TypeRef(Node):
 	"""A scalar type or a named user type.
 
@@ -529,6 +545,8 @@ class Field(Member):
 	until: Until | None		= None
 	#: `T x[] while (cond)` -- a run ending after the element that fails it.
 	repeat: While | None		= None
+	#: `T x[] until sum(E) == N` -- what each element adds (26.1979).
+	tally: Tally | None		= None
 	#: `decimal u32 n until ":"` -- the value is written as digits rather than
 	#: stored as bits. 10 or 16; None for an ordinary scalar. The scalar type
 	#: gives the value's domain, not its width in the buffer, because a text

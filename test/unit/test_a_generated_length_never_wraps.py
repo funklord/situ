@@ -215,6 +215,8 @@ RUST_CENSUS = {
 	"gettext.situ": 11,
 	"opentype.situ": 53,
 	"tzif.situ": 7,
+	# Read 2026-12-31 (26.1979): `len() - at` behind `len() < at`, an arm of a pair or a handle each.
+	"classfile.situ": 7,
 	"keystore.situ": 2,
 	"message.situ": 2,
 	"modbus.situ": 22,

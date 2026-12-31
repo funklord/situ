@@ -566,7 +566,8 @@ def member_to_source(member: ast.Member) -> str:
 		         member.type_ref.name,
 		         _member_arguments_to_source(getattr(member, "arguments", ())),
 		         " ", member.name,
-		         _array_to_source(member.array),
+		         _array_to_source(member.array) if member.tally is None
+		         else f"[] {tally_to_source(member)}",
 		         _skip_to_source(getattr(member, "skip", None)),
 		         _until_to_source(getattr(member, "until", None)),
 		         _while_to_source(getattr(member, "repeat", None))]
@@ -706,6 +707,16 @@ def _array_to_source(array: ast.ArraySpec | None) -> str:
 	cap  = f" max {expr_to_source(array.cap)}" if array.cap is not None else ""
 	size = expr_to_source(array.size) if array.size is not None else ""
 	return f"[{size}]{cap}"
+
+
+def tally_to_source(member: ast.Field) -> str:
+	"""`until sum(slots) == count - 1` (26.1979)."""
+	assert member.tally is not None and member.array is not None
+	size = member.array.size
+	assert isinstance(size, ast.Call)
+	return (f"until sum({expr_to_source(member.tally.each)})"
+	        f" {'==' if member.tally.exact else '>='}"
+	        f" {expr_to_source(size.args[0])}")
 
 
 def _attrs_to_source(attrs: tuple[ast.Attr, ...]) -> str:

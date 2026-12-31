@@ -2325,6 +2325,81 @@ static situ_walk_err handed_at(const walk_ctx *ctx, uint32_t child,
 }
 
 static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
+                              int32_t base, int64_t *out);
+
+/* How many elements of a run add up to `*out`, `body` saying what each adds
+ * (26.1979): one more than the frame holds where it ends first, which is
+ * refused as any count is that lies. */
+static situ_walk_err run_tally(const walk_ctx *ctx, uint32_t index,
+                               uint32_t body, int64_t *out)
+{
+	const int64_t       goal = *out < 0 ? 0 : *out > (int64_t)UINT32_MAX
+	                           ? (int64_t)UINT32_MAX : *out;
+	situ_walk_placement held;
+	int64_t             handed[SITU_WALK_ARGUMENTS_MAX];
+	situ_walk_image     elements;
+	uint32_t            at    = 0u;
+	uint32_t            n     = 0u;
+	int64_t             total = 0;
+	situ_walk_err       err   = situ_walk_placement_at(ctx->image, index,
+	                                                   &held);
+
+	if (err == SITU_WALK_OK && (held.type_struct == SITU_WALK_NONE
+	    || held.type_struct >= ctx->image->struct_count)) {
+		return SITU_WALK_UNSUPPORTED;
+	}
+	if (err == SITU_WALK_OK) {
+		err = child_binding(ctx->image, ctx->message, ctx->len, ctx->shape,
+		                    index, ctx->depth, held.type_struct, handed,
+		                    &elements);
+	}
+	if (err == SITU_WALK_OK) {
+		err = offset_bits_deep(ctx->image, ctx->message, ctx->len,
+		                       ctx->shape, index, ctx->depth, &at);
+	}
+	if (err != SITU_WALK_OK) {
+		return err;
+	}
+	at /= 8u;
+	const element_run run = elements_of(ctx->image, ctx->message, ctx->len,
+	                                    ctx->shape, index, ctx->depth,
+	                                    held.type_struct, handed);
+
+	while (at < ctx->len && total < goal) {
+		walk_ctx one    = {&elements, ctx->message + at, ctx->len - at,
+		                   held.type_struct, ctx->depth + 1u};
+		uint32_t extent = 0u;
+		int64_t  adds   = 0;
+
+		err = hand_element(&run, n, &elements);
+		if (err != SITU_WALK_OK) {
+			return err;
+		}
+		err = struct_extent(&elements, ctx->message + at, ctx->len - at,
+		                    held.type_struct, ctx->depth + 1u, &extent);
+		if (err == SITU_WALK_UNSUPPORTED) {
+			return err;
+		}
+		if (err != SITU_WALK_OK || extent == 0u || extent > ctx->len - at) {
+			break;
+		}
+		err = situ_walk_eval(&elements, body, ctx_load, &one,
+		                     (int64_t)(ctx->len - at - extent), &adds);
+		if (err == SITU_WALK_UNSUPPORTED) {
+			return err;
+		}
+		if (err != SITU_WALK_OK || adds < 0) {
+			adds = 0;
+		}
+		at    += extent;
+		n     += 1u;
+		total += adds > (int64_t)UINT32_MAX ? (int64_t)UINT32_MAX : adds;
+	}
+	*out = total < goal ? (int64_t)n + 1 : (int64_t)n;
+	return SITU_WALK_OK;
+}
+
+static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
                               int32_t base, int64_t *out)
 {
 	walk_ctx *ctx = (walk_ctx *)raw;
@@ -2805,6 +2880,9 @@ static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
 		}
 		*out = (int64_t)value;
 		return SITU_WALK_OK;
+	}
+	if (what == SITU_WALK_ASK_TALLY) {
+		return run_tally(ctx, index, (uint32_t)base, out);
 	}
 	if (what == SITU_WALK_ASK_SUM) {
 		/* `situ_sum_run`'s rule: only the elements the frame holds, and
@@ -11869,6 +11947,7 @@ situ_walk_err situ_walk_gated(const situ_walk_image *image, uint32_t gate,
 #define OP_ELEMENT_IN 0x2Bu
 /* Which element of a run is being handed its arguments (26.1897). */
 #define OP_INDEX 0x2Au
+#define OP_TALLY 0x2Cu
 
 /* Whether a run's size program states BYTES rather than a count of
  * elements. The bare `x[remaining]` is the only form that does, and it
@@ -12537,6 +12616,34 @@ static situ_walk_err eval_parts(const situ_walk_image *image, uint32_t at,
 			big[depth] = 0;
 			stack[depth++] = value;
 			pc += 4u;
+			continue;
+		}
+
+		if (op == OP_TALLY) {
+			if (pc + 8u > image->code_len || depth == 0u) {
+				return SITU_WALK_MALFORMED;
+			}
+			if (load == NULL) {
+				return SITU_WALK_UNSUPPORTED;
+			}
+			const uint32_t body  = u32_at(image->code + pc + 4u);
+			int64_t        value = big[depth - 1u] ? INT64_MAX
+			                                       : stack[depth - 1u];
+
+			/* Each element's program ends before this one starts, so no
+			 * program reaches itself. */
+			if (body >= at || body > (uint32_t)INT32_MAX) {
+				return SITU_WALK_MALFORMED;
+			}
+			const situ_walk_err err = load(ctx, SITU_WALK_ASK_TALLY,
+			                               u32_at(image->code + pc),
+			                               (int32_t)body, &value);
+			if (err != SITU_WALK_OK) {
+				return err;
+			}
+			big[depth - 1u]   = 0;
+			stack[depth - 1u] = value;
+			pc += 8u;
 			continue;
 		}
 

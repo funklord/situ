@@ -62,7 +62,7 @@ from situc.propagate import Resolved
 from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.invariant import derived as derived_by
 from situc.invariant import expression as invariant_expression
-from situc import traverse
+from situc import tally as tallies, traverse
 from situc.versions import HELD
 from situc.unparse import expr_to_source
 from situc.traverse import (arm_remaining_strides, chain_link,
@@ -3455,8 +3455,12 @@ class Emitter:
 		]
 
 	def _element_cond(self, element: ResolvedStruct,
-			placement: Placement, marked: bool = False) -> str:
+			placement: Placement, marked: bool = False,
+			adds: bool = False) -> str:
 		"""The condition over `element`, whose accessors are methods.
+
+		With `adds`, what the element adds to its run's sum, each field held
+		to what a size's is (26.1979).
 
 		Plus `remaining`, which is not a field of the element and is the
 		only thing that can stop a stream with no count and no sentinel: a
@@ -3537,6 +3541,21 @@ class Emitter:
 			return f"element.{bare_name(name)}()"
 
 		known = [*names, "remaining"]
+		if adds:
+			def held_to(name: str) -> str:
+				held = by_name[name]
+				signed = held.varint_signed or (
+					held.scalar is not None and held.scalar.signed)
+				return f"::situ::rt::leaf_{'i' if signed else 'u'}({read(name)})"
+			consts = {name: value for name, value
+			          in self.resolved.layout.env.named_constants.items()
+			          if name not in by_name}
+			return filled(wide_shifts(expand_calls(over_fields(
+				[*names, *consts],
+				constants_written(placement.tally_each or "", consts),
+				lambda name: str(consts[name]) if name in consts
+				else held_to(name)), cpp_spelling), "std::int64_t{{{}}}",
+				"static_cast<std::int64_t>({})"), {})
 		rendered = (over_fields(known, placement.repeat_while or "", read)
 		            if placement.repeat_ast is None else
 		            exact.condition(self.schema, self.resolved, element,
@@ -4602,6 +4621,23 @@ class Emitter:
 		minimum = f"{traverse.owed_floor(self.resolved.structs, placement, element)}u"
 		body    = ["\t\t\tstd::uint32_t part = 0;"]
 
+		# A run that ends at a sum adds as it frames, its count being a walk
+		# of its own (26.1979).
+		summed: list[str] = []
+		if placement.tally_each is not None:
+			held = tallies.parts(placement.size_expr or "")
+			assert held is not None
+			asked  = self._tally_goal(struct, held[1])
+			count  = "(sum < total ? n + 1u : n)"
+			summed = ["\t\t\tsitu_view_t raw;",
+			          "\t\t\tif (situ_view_sub(::situ::rt::view::raw(), pos,"
+			          " part, &raw) != SITU_OK) {",
+			          "\t\t\t\tbreak;",
+			          "\t\t\t}",
+			          f"\t\t\tconst ::{self.namespace}::{inner} element(raw"
+			          f"{self._child_args(struct, placement, index='n')});",
+			          "\t\t\tsum += ::situ::rt::nonneg("
+			          f"{self._element_cond(element, placement, adds=True)});"]
 		each  = traverse.hands_its_index(placement)
 		empty = [] if not traverse.may_be_empty(
 			self.resolved.structs, element.name) else [
@@ -4689,6 +4725,7 @@ class Emitter:
 				"\t\t\t\treturn ::situ::rt::err::truncated;",
 				"\t\t\t}",
 				*empty,
+				*summed,
 				"\t\t\tat  = situ_need_u32(at, part);",
 				"\t\t\tpos = situ_need_u32(pos, part);",
 				"\t\t\tn += 1;",
@@ -4749,6 +4786,7 @@ class Emitter:
 		          if cap is not None or counted or each else []),
 		        *([f"\t\t\tconst std::uint32_t total = {asked};"]
 		          if counted else []),
+		        *(["\t\t\tstd::uint64_t sum = 0;"] if summed else []),
 		        *[f"\t{line}" if line else line for line in loop],
 		        "\t\t}"]
 
@@ -5489,6 +5527,66 @@ class Emitter:
 			lambda one, held: self._length_expression(one, held)
 			if held.kind == "variant" else self.size(one, held))
 
+	def _tally_goal(self, struct: ResolvedStruct, goal: str) -> str:
+		"""The number a run's sum ends at (26.1979)."""
+		return f"::situ::rt::nonneg({self._over_fields(struct, goal, bounded=True)})"
+
+	def _tally_call(self, struct: ResolvedStruct, run: str, goal: str,
+			start: str | None = None) -> str:
+		"""How many elements of `run` add up to `goal` (26.1979)."""
+		member = traverse.member_named(struct, run)
+		name   = bare_name(local_name(struct, member))
+		start  = start or self._offset_expression(struct, member)
+		if start is None:
+			raise UnknownName(run)
+		return (f"static_cast<std::int64_t>({name}_tally({start},"
+		        f" {self._tally_goal(struct, goal)}))")
+
+	def _tally_walk(self, struct: ResolvedStruct,
+			placement: Placement) -> list[str]:
+		"""The walk behind it: C's `_tally_walk` says what it answers."""
+		element = self.resolved.structs.get(placement.type_name or "")
+		if placement.tally_each is None or element is None:
+			return []
+		name  = bare_name(local_name(struct, placement))
+		inner = f"::{self.namespace}::{self._struct_class(element.name)}"
+		return [
+			"",
+			f"\t/* How many elements of `{placement.name}` add up to `goal`, by",
+			f"\t * `{placement.size_shown}`: one more than the frame holds",
+			"\t * where it ends first. */",
+			f"\t[[nodiscard]] std::uint32_t {name}_tally(std::uint32_t start,"
+			" std::uint32_t goal) const noexcept",
+			"\t{",
+			"\t\tstd::uint32_t at  = start;",
+			"\t\tstd::uint32_t n   = 0;",
+			"\t\tstd::uint64_t sum = 0;",
+			"",
+			"\t\twhile (at < raw_.limit && sum < goal) {",
+			"\t\t\tsitu_view_t raw;",
+			"",
+			"\t\t\tif (situ_view_sub(::situ::rt::view::raw(), at, situ_remaining_u32(raw_.limit, at), &raw)",
+			"\t\t\t\t\t!= SITU_OK) {",
+			"\t\t\t\tbreak;",
+			"\t\t\t}",
+			"",
+			f"\t\t\tconst {inner} element(raw{self._child_args(struct, placement, index='n')});",
+			(f"\t\t\tconst std::uint32_t size = {inner}::size_bytes;"
+			 if element.layout.is_fixed_size else
+			 "\t\t\tconst std::uint32_t size = element.extent();"),
+			"",
+			"\t\t\tif (size == 0u || size > situ_remaining_u32(raw_.limit, at)) {",
+			"\t\t\t\tbreak;",
+			"\t\t\t}",
+			"\t\t\tat  += size;",
+			"\t\t\tn   += 1;",
+			"\t\t\tsum += ::situ::rt::nonneg("
+			f"{self._element_cond(element, placement, adds=True)});",
+			"\t\t}",
+			"\t\treturn sum < goal ? n + 1u : n;",
+			"\t}",
+		]
+
 	def _sum_run(self, struct: ResolvedStruct, run: str) -> str:
 		"""`sum(run)`: the elements added, from the bytes (26.896)."""
 		found = self.resolved.find(f"{struct.name}.{run}")
@@ -5635,6 +5733,9 @@ class Emitter:
 		the buffer. Only where the caller says so, for C's reason -- a name
 		that resolves everywhere is a name that resolves where it should
 		not."""
+		counted = tallies.parts(source)
+		if counted is not None:
+			return self._tally_call(struct, *counted)
 		if "sum(" in source or "size(" in source:
 			source, sums = with_sums(
 				source, lambda run: self._sum_run(struct, run),
@@ -5787,7 +5888,7 @@ class Emitter:
 			# where it sits parses eight ASCII characters as a binary
 			# integer, which is a plausible number nobody wrote.
 				if held.radix is not None:
-					return leaf(f"{bare_name(name)}_value()",
+					return leaf(f"this->{bare_name(name)}_value()",
 					            held.scalar is not None and held.scalar.signed)
 				assert held.scalar is not None
 				return leaf(f"({self._load(held.scalar, held, None)})",
@@ -5831,7 +5932,7 @@ class Emitter:
 			# and a text number's getter reports one too, which only the
 			# nested branch above knew about.
 			if held.varint is not None or held.radix is not None:
-				return leaf(f"{bare_name(name)}_value()",
+				return leaf(f"this->{bare_name(name)}_value()",
 				            held.scalar is not None and held.scalar.signed)
 			# `this->` because this is a member of the class being emitted
 			# and `framed()` declares locals named `at`, `n` and `have`: a
@@ -7703,6 +7804,9 @@ class Emitter:
 		# ...and where the count *is* the walk, the walks below stop at the
 		# frame rather than calling it. A stopping rule that walks would make
 		# every step of a walk a walk of its own.
+		lines += self._tally_walk(struct, placement)
+		total = f"{name}_count()" if placement.tally_each is None \
+			else str(count).replace(f"_tally({start},", "_tally(start,", 1)
 		bound = "" if count is None else f"n < {name}_count() && "
 		cap   = traverse.cap_count(self.resolved.structs, placement)
 		each  = traverse.hands_its_index(placement)
@@ -7728,7 +7832,7 @@ class Emitter:
 			# inputs, walked them each time (26.1218). `n` only beside
 			# it: unread, clang called it set but not used (26.1235).
 			*([ "\t\tstd::uint32_t n  = 0;",
-			   f"\t\tconst std::uint32_t total = {name}_count();"]
+			   f"\t\tconst std::uint32_t total = {total};"]
 			  if bound else ["\t\tstd::uint32_t n  = 0;"] if each else []),
 			"",
 			f"\t\twhile ({'n < total && ' if bound else ''}{more}) {{",

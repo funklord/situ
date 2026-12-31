@@ -56,7 +56,7 @@ from situc.propagate import Resolved
 from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.invariant import derived as derived_by
 from situc.invariant import expression as invariant_expression
-from situc import traverse
+from situc import tally as tallies, traverse
 from situc.versions import HELD
 from situc.unparse import expr_to_source
 from situc.traverse import (arm_remaining_strides, chain_link,
@@ -7272,6 +7272,7 @@ class Emitter:
 			]
 
 		more, none = self._steps(placement, "at", "self._len", "size", "n")
+		lines += self._tally_walk(struct, placement)
 		lines.extend([
 			"", "\t@property", f"\tdef {name}_count(self) -> int:",
 			f"\t\treturn {count}",
@@ -7463,6 +7464,11 @@ class Emitter:
 		# run -- bitcoin's outputs, behind the inputs -- walked that run
 		# each time (26.1218).
 		stop = "" if count is None else "n < total and "
+		total = count
+		if placement.tally_each is not None and count is not None:
+			# Counted from where the walk is told the run starts (26.1979).
+			begin = self._offset_expression(struct, placement)
+			total = count.replace(f"_tally({begin},", "_tally(start,", 1)
 		cap  = traverse.cap_count(self.resolved.structs, placement)
 		each = traverse.hands_its_index(placement)
 		more, none = self._steps(placement, "at", "self._len", "size", "n")
@@ -7479,7 +7485,7 @@ class Emitter:
 			"		self._check()",
 			"		at = start",
 			"		n  = 0",
-			*([] if count is None else [f"		total = {count}"]),
+			*([] if count is None else [f"		total = {total}"]),
 			"",
 			f"		while {stop}{more}:",
 			f"			_element = {self._made(struct, placement, inner, 'n')}self._msg, self._at + at,"
@@ -7890,6 +7896,59 @@ class Emitter:
 			lambda one, held: self._length_expression(one, held)
 			if held.kind == "variant" else self.size(one, held))
 
+	def _tally_goal(self, struct: ResolvedStruct, goal: str,
+			held: str = "self") -> str:
+		"""The number a run's sum ends at (26.1979)."""
+		# Of `self` and then named: `sum(run)` is read of nothing else.
+		number = self._over_fields(struct, goal, "self", bounded=True)
+		return f"nonneg({number.replace('self.', f'{held}.')})"
+
+	def _tally_call(self, struct: ResolvedStruct, run: str, goal: str,
+			held: str) -> str:
+		"""How many elements of `run` add up to `goal` (26.1979)."""
+		member = traverse.member_named(struct, run)
+		name   = py_name(local_name(struct, member))
+		start  = self._offset_expression(struct, member)
+		if start is None:
+			raise UnknownName(run)
+		return (f"{held}._{name}_tally({start.replace('self.', f'{held}.')},"
+		        f" {self._tally_goal(struct, goal, held)})")
+
+	def _tally_walk(self, struct: ResolvedStruct,
+			placement: Placement) -> list[str]:
+		"""The walk behind it: C's `_tally_walk` says what it answers."""
+		element = self.resolved.structs.get(placement.type_name or "")
+		if placement.tally_each is None or element is None:
+			return []
+		name  = py_name(local_name(struct, placement))
+		inner = py_name(element.name)
+		adds  = self._over_fields(element, placement.tally_each, "_element",
+		                          bounded=True)
+		return [
+			"",
+			f"\tdef _{name}_tally(self, start: int, goal: int) -> int:",
+			f'\t\t"""How many elements of `{placement.name}` add up to `goal`,',
+			f"\t\tby `{placement.size_shown}`: one more than the frame holds",
+			'\t\twhere it ends first."""',
+			"\t\tself._check()",
+			"\t\tat    = start",
+			"\t\tn     = 0",
+			"\t\ttotal = 0",
+			"",
+			"\t\twhile at < self._len and total < goal:",
+			f"\t\t\t_element = {self._made(struct, placement, inner, 'n')}self._msg, self._at + at,"
+			" self._len - at)",
+			(f"\t\t\tsize    = {inner}.SIZE_BYTES"
+			 if element.layout.is_fixed_size else
+			 "\t\t\tsize    = _element._extent"),
+			"\t\t\tif size == 0 or size > self._len - at:",
+			"\t\t\t\tbreak",
+			"\t\t\tat    += size",
+			"\t\t\tn     += 1",
+			f"\t\t\ttotal += nonneg({adds})",
+			"\t\treturn n + 1 if total < goal else n",
+		]
+
 	def _sum_run(self, struct: ResolvedStruct, run: str) -> str:
 		"""`sum(run)`: the elements added, from the bytes (26.896)."""
 		found = self.resolved.find(f"{struct.name}.{run}")
@@ -7998,6 +8057,9 @@ class Emitter:
 		to *agree* with the three backends that do rather than for its own
 		sake -- a bound applied in three places and not the fourth is a
 		disagreement waiting for a lying message."""
+		counted = tallies.parts(source)
+		if counted is not None:
+			return self._tally_call(struct, *counted, held)
 		if "sum(" in source or "size(" in source:
 			source, sums = with_sums(
 				source, lambda run: self._sum_run(struct, run),
@@ -9399,6 +9461,22 @@ class Emitter:
 		# walked that run for every element (26.1218).
 		asked   = f"probe.{py_name(local_name(struct, placement))}_count"
 		count   = f"{py_name(local_name(struct, placement))}_total"
+		total   = count
+		# A run that ends at a sum adds as it frames, its count being a walk
+		# of its own (26.1979).
+		summed: list[str] = []
+		so_far  = f"{py_name(local_name(struct, placement))}_sum"
+		if placement.tally_each is not None:
+			held = tallies.parts(placement.size_expr or "")
+			assert held is not None
+			asked  = self._tally_goal(struct, held[1], "probe")
+			count  = f"(seen + 1 if {so_far} < {total} else seen)"
+			adds   = self._over_fields(element, placement.tally_each,
+			                           "_element", bounded=True)
+			where_ = self._made(struct, placement, py_name(element.name), "seen")
+			summed = [f"\t\t\t_element = {where_.replace('self.', 'probe.')}"
+			          "probe._msg, probe._at + pos, part)",
+			          f"\t\t\t{so_far} += nonneg({adds})"]
 		body: list[str] = []
 
 		empty = [] if not traverse.may_be_empty(
@@ -9479,6 +9557,7 @@ class Emitter:
 				f"\t\t\t\t\t+ ({count} - seen - 1) * {floor},"
 				" 0xFFFFFFFF)) from None",
 				*empty,
+				*summed,
 				"\t\t\tat  = min(at + part, 0xFFFFFFFF)",
 				"\t\t\tpos = min(pos + part, 0xFFFFFFFF)",
 				"\t\t\tseen += 1",
@@ -9535,7 +9614,8 @@ class Emitter:
 		loop = [*([f"\t\tpos = {start}"] if own else []),
 		        *(["\t\tseen = 0"] if cap is not None or counted or each
 		          else []),
-		        *([f"\t\t{count} = {asked}"] if counted else []),
+		        *([f"\t\t{total} = {asked}"] if counted else []),
+		        *([f"\t\t{so_far} = 0"] if summed else []),
 		        *loop]
 
 		return [

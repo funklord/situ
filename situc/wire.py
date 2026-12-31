@@ -563,6 +563,14 @@ def _constraints(placement: Placement, env: Env) -> list[str]:
 	# swapping `hi` and `lo` moves every payload boundary in every message and
 	# produced a byte-identical signature. One key for both, because a reader
 	# asks the same thing of either.
+	elif placement.tally_ast is not None and placement.size_ast is not None:
+		# What each element adds, and the number (26.1979).
+		assert isinstance(placement.size_ast, ast.Call)
+		each = _valued_source(placement.tally_ast, placement.tally_each or "",
+		                      env, fields=True)
+		goal = _valued_source(placement.size_ast.args[0], "", env)
+		facts.append(f"sized-by=sum({each})"
+		             f"{'==' if placement.tally_exact else '>='}{goal}")
 	elif placement.size_expr is not None:
 		# The shown form, not the stored one. This file is a contract a peer
 		# reads and diffs, and `size_expr` is parenthesised at every operator

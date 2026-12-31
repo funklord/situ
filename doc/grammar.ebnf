@@ -157,7 +157,7 @@ parameter	= "parameter" [ radix ] ( scalar_type | ident ) ident [ array_spec ]
 		  [ attrs ] ";" ;
 
 field		= [ "peek" ] [ radix ] type_ref [ arguments ] ident [ array_spec ]
-		  [ skip ] [ until | repeat ] [ located ] [ pin ] [ attrs ] ";" ;
+		  [ skip ] [ until | repeat | tally ] [ located ] [ pin ] [ attrs ] ";" ;
 (* Decision 0068. What a parent hands a struct that takes `parameter`s:
  * each one by name, exactly once, as an expression over the members
  * declared before this one, a `const` or an enum member. *)
@@ -177,6 +177,7 @@ byte_set	= char { "|" char } ;
  * computed and places nothing -- section 9.8. *)
 located		= "at" expr [ "from" ident ] ;
 repeat		= "while" "(" expr ")" [ "|" "end" ] [ "max" expr ] ;	(* section 8.6.6 *)
+tally		= "until" "sum" "(" expr ")" ( "==" | ">=" ) expr ;	(* section 8.6.9 *)
 (* Section 8.6.2 and decision 0056. `decimal`, `hex` and `octal` read an
  * integer; `scaled` reads a decimal that may carry a point and an
  * exponent, whose value is an exact (significand, power of ten) rather

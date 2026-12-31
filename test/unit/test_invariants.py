@@ -279,10 +279,13 @@ def test_an_opaque_arm_is_declined_by_all_four() -> None:
 #: struct with one in it and a struct of nothing, each at its variant's place.
 #: And 181 -> 185, 220 -> 251 and 233 -> 276 with OpenType and TZif (26.1923):
 #: its lookup subtables, coverage tables and `cmap` formats, a struct each.
+#: And 194, 258 and 277 with `example/classfile`'s constants (26.1979): nine
+#: that are one number, six pairs of indices with a method handle, and the
+#: string, which says its own length.
 ARM_SHAPES = {
-	("scalar", "not-struct", ""):                185,
-	("no-scalar", "struct", "fixed"):            251,
-	("no-scalar", "struct", "unmeasurable"):     276,
+	("scalar", "not-struct", ""):                194,
+	("no-scalar", "struct", "fixed"):            258,
+	("no-scalar", "struct", "unmeasurable"):     277,
 	("no-scalar", "not-struct", ""):              2,
 }
 
@@ -1342,7 +1345,7 @@ VARINT_ARITHMETIC = (
 
 VARINT_ARITHMETIC_READ = {
 	"c":      "situ_leaf_u64(situ_s_n_value(view)) + 1",
-	"cpp":    "::situ::rt::leaf_u(n_value()) + 1",
+	"cpp":    "::situ::rt::leaf_u(this->n_value()) + 1",
 	"python": "leaf(self.n_value) + 1",
 	"rust":   "situ_rt::leaf_u(self.n_value() as u64) + 1",
 }

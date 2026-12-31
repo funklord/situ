@@ -136,7 +136,7 @@ SUFFIXES = frozenset({
 	# Whether the bytes at an offset are the tag that ends a region
 	# (26.1261).
 	"end_len",
-	"span_from", "spans", "t",
+	"span_from", "spans", "t", "tally",
 	# A run of varints reaches as far as its elements' own lengths sum to,
 	# and `required` needs the MINIMUM of that -- one byte per element not
 	# yet there -- because the span itself shrinks on a truncated element

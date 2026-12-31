@@ -34,7 +34,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from dataclasses import replace as dc_replace
 
-from situc import ast, chars, interior, traverse
+from situc import ast, chars, interior, tally as tallies, traverse
 from situc.grammar import Flat as GrammarFlat, flat as grammar_flat, of as grammar_of
 from situc.capability import DOMAINS, Axis
 from situc.diagnostics import SituError
@@ -492,6 +492,10 @@ class Op:
 	# `ELEMENT` of a run a nested struct holds, `h.table[k].len`: its base,
 	# popped, then the index, which is this struct's to read (26.1939).
 	ELEMENT_IN	= 0x2B		# + u32 run, u32 field, u32 byte base
+	# How many elements of a run add up to the number popped (26.1979): the
+	# second operand is where the program saying what each adds starts, over
+	# the element. One more than the frame holds where it ends first.
+	TALLY		= 0x2C		# + u32 run, u32 code
 	MIN		= 0x30
 	MAX		= 0x31
 	ALIGN_UP	= 0x32
@@ -580,6 +584,9 @@ class Program:
 		#: A grammar's offset in its section, by name, for `matches(s.f, g)`
 		#: in a `when` (26.1493); None where the image carries none.
 		self.grammar_at: "Callable[[str], int] | None" = None
+		#: Where the program starts that says what each element adds, by the
+		#: run that ends at their sum (26.1979).
+		self.tallies: dict[int, int] = {}
 		#: A member of a run's element by its path there, as the placement
 		#: and how far into the element the struct holding it is (26.1895).
 		self.element_field: "Callable[[int, str], tuple[int, int] | None]" \
@@ -906,6 +913,15 @@ class Program:
 			self.code.append(Op.MATCHES)
 			self.code += _struct.pack("<II", found[0],
 			                          self.grammar_at(named.name))
+			return
+		if tallies.is_tally(expr):
+			found = resolve_path(expr.name[len(tallies.TERM):])
+			body  = self.tallies.get(found[0]) if found is not None else None
+			if found is None or body is None:
+				raise PackError(f"no program for what `{expr.name}` adds up")
+			self.compile(expr.args[0], resolve_path, consts, enum_members)
+			self.emit(Op.TALLY, found[0])
+			self.code += _struct.pack("<I", body)
 			return
 		if expr.name == ast.ELEMENT:
 			target, index_of, below = ast.element_parts(expr)
@@ -1969,6 +1985,19 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 		name: struct.layout.size_bytes
 		for name, struct in resolved.structs.items()
 		if struct.layout.is_fixed_size and struct.layout.is_byte_sized}
+	for _, placement in rows:
+		if placement.tally_ast is None:
+			continue
+		start = len(program.code)
+		try:
+			program.compile(placement.tally_ast,
+			                lambda p: resolve_path(p, placement.type_name),
+			                consts, enum_members)
+		except PackError:
+			del program.code[start:]	# its size says so, below
+			continue
+		program.emit(Op.END)
+		program.tallies[placement_index[placement.path]] = start
 	code_at: dict[str, int] = {}
 	for owner, placement in rows:
 		# A reserved one is under its struct's name wherever it stands: the

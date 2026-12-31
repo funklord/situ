@@ -84,6 +84,9 @@ ELEMENT = 0x29
 ELEMENT_IN = 0x2B
 #: Which element of a run is being handed its arguments (26.1897).
 INDEX = 0x2A
+#: How many elements of a run add up to the number popped (26.1979): the run,
+#: and where the program over each element starts.
+TALLY = 0x2C
 _U64 = (1 << 64) - 1
 
 
@@ -203,7 +206,8 @@ def run(code: bytes, at: int, load_field: Callable[[int], int],
         parts: list[int] | None = None,
         element_of: Callable[[int, int, int, int, int | None], int]
                     | None = None,
-        nth: int | None = None) -> int:
+        nth: int | None = None,
+        tally_of: Callable[[int, int, int], int] | None = None) -> int:
 	"""Evaluate the program starting at `at` and return its one value.
 
 	The callbacks are what ties an expression to a message: `load_field`
@@ -274,6 +278,14 @@ def run(code: bytes, at: int, load_field: Callable[[int], int],
 				raise VmError("this program reads an element of a run and "
 				              "nothing here finds one")
 			stack.append(element_of(held, stack.pop(), field, base, frame))
+			continue
+		if op == TALLY:
+			held, body = _struct.unpack_from("<II", code, pc)
+			pc += 8
+			if tally_of is None or not stack:
+				raise VmError("this program counts a run up to a number and "
+				              "nothing here walks one")
+			stack.append(tally_of(held, stack.pop(), body))
 			continue
 		if op == RULE:
 			row = _struct.unpack_from("<I", code, pc)[0]

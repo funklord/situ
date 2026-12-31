@@ -61,7 +61,7 @@ from situc.names import (UnknownName, constants_written, c_spelling, element_val
 from situc.propagate import Resolved
 from situc.invariant import derived as derived_by
 from situc.invariant import expression as invariant_expression
-from situc import traverse
+from situc import tally as tallies, traverse
 from situc.unparse import expr_to_source
 from situc.traverse import (a_struct_behind_the_gate, a_variant_chosen_inside,
 	arm_remaining_strides, chain_link,
@@ -9750,6 +9750,21 @@ class Emitter:
 		# `0u` for a `while` run, which has no counting field, and this branch
 		# is taken only for a counted one.
 		count    = self._count_expression(struct, placement)
+		# A run that ends at a sum adds as it frames: its count is a walk of
+		# its own, and asked for each element made this quadratic (26.1979).
+		summed: list[str] = []
+		if placement.tally_each is not None:
+			assert placement.size_expr is not None
+			held = tallies.parts(placement.size_expr)
+			assert held is not None
+			count  = f"(sum < {self._tally_goal(struct, held[1])} ? n + 1u : n)"
+			summed = ["\t\tif (situ_view_sub(view, pos, part, &element)"
+			          " != SITU_OK) {",
+			          "\t\t\tbreak;",
+			          "\t\t}",
+			          "\t\tn   = n + 1u;",
+			          "\t\tsum = sum + "
+			          f"{self._tally_adds(struct, placement, element)};"]
 		# The VALUE rather than `SITU_<element>_SIZE_MIN`. A macro cannot be
 		# forward-declared, and in a mutual cycle the element's `#define`
 		# lands after the function reading it: `expr`'s run of `item` read
@@ -9842,6 +9857,7 @@ class Emitter:
 			# it precede this member, so `required` has already checked that
 			# they arrived.
 			body.extend([
+				*(["\t\tsitu_view_t element;"] if summed else []),
 				"",
 				f"\t\tif (n >= {count}) {{",
 				"\t\t\tbreak;",
@@ -9887,9 +9903,10 @@ class Emitter:
 				"\t\t\treturn SITU_ERR_TRUNCATED;",
 				"\t\t}",
 				*empty,
+				*summed,
 				"\t\tat  = situ_need_u32(at, part);",
 				"\t\tpos = situ_need_u32(pos, part);",
-				"\t\tn = n + 1u;",
+				*([] if summed else ["\t\tn = n + 1u;"]),
 			])
 
 		else:
@@ -9974,6 +9991,7 @@ class Emitter:
 		        *([f"\t\tuint32_t pos = {base};"] if own else []),
 		        *(["\t\tuint32_t n = 0u;"] if cap is not None or counted
 		          or each else []),
+		        *(["\t\tuint64_t sum = 0u;"] if summed else []),
 		        *[f"\t{line}" if line else line for line in loop], "\t}"]
 
 		return [
@@ -10822,6 +10840,65 @@ class Emitter:
 			lambda one, held: self._measured_length(one, held)
 			if held.kind == "variant" else self.size(one, held))
 
+	def _tally_call(self, struct: ResolvedStruct, run: str, goal: str,
+			held: str) -> str:
+		"""How many elements of `run` add up to `goal` (26.1979)."""
+		member = traverse.member_named(struct, run)
+		name   = ident(self.prefix, struct.name,
+		               c_name(self._local(struct, member)), "tally")
+		return (f"(int64_t){name}({held}, {self._base_expression(struct, member)},"
+		        f" {self._tally_goal(struct, goal, held)}"
+		        f"{self._reaching_call(struct, member)})")
+
+	def _tally_goal(self, struct: ResolvedStruct, goal: str,
+			held: str = "view") -> str:
+		"""The number the sum ends at."""
+		return ("situ_nonneg_u32("
+		        f"{self._over_fields(struct, goal, held, bounded=True)})")
+
+	def _tally_adds(self, struct: ResolvedStruct, placement: Placement,
+			element: ResolvedStruct) -> str:
+		"""What `element`, the one before `n`, adds."""
+		assert placement.tally_each is not None
+		return "situ_nonneg_u32(" + self._as_handed(
+			struct, placement, element, self._over_fields(
+				element, placement.tally_each, "element", bounded=True),
+			"(n - 1u)") + ")"
+
+	def _tally_walk(self, struct: ResolvedStruct,
+			placement: Placement) -> list[str]:
+		"""The walk behind it: it stops where the sum reaches the number, and
+		says one element more than there are where the frame ends first, which
+		a reader refuses as it does any count that lies."""
+		element = self.resolved.structs.get(placement.type_name or "")
+		if placement.tally_each is None or element is None:
+			return []
+		extent = self._element_extent_call(
+			element, self._child_args(struct, placement, index="n"))
+		if extent is None:
+			return []
+		name  = ident(self.prefix, struct.name,
+		              c_name(self._local(struct, placement)), "tally")
+		adds  = self._tally_adds(struct, placement, element)
+		return [
+			"",
+			f"/* How many elements of `{placement.name}` add up to `goal`, by"
+			f" `{placement.size_shown}`:",
+			" * one more than the frame holds where it ends first. */",
+			f"static inline uint32_t {name}(situ_view_t view, uint32_t start,"
+			f" uint32_t goal{self._reaching_tail(struct, placement)})",
+			"{",
+			"\tuint64_t sum = 0u;",
+			*self._walk_prologue("start", " && sum < goal", extent),
+			"\t\tat  = at + size;",
+			"\t\tn   = n + 1u;",
+			f"\t\tsum = sum + {adds};",
+			"\t}",
+			"\treturn sum < goal ? n + 1u : n;",
+			"}",
+			"",
+		]
+
 	def _sum_run(self, struct: ResolvedStruct, run: str, held: str) -> str:
 		"""`sum(run)`: the elements added, from the bytes (26.896)."""
 		found = self.resolved.find(f"{struct.name}.{run}")
@@ -10900,6 +10977,9 @@ class Emitter:
 		The bound costs nothing observable: a length at or past the view's
 		limit saturates against the frame either way.
 		"""
+		counted = tallies.parts(source)
+		if counted is not None:
+			return self._tally_call(struct, *counted, held)
 		if "sum(" in source or "size(" in source:
 			source, sums = with_sums(
 				source, lambda run: self._sum_run(struct, run, held),
@@ -14508,6 +14588,10 @@ class Emitter:
 			                             bounded=not whole, widened=whole,
 			                             extra=self._remaining_from(
 			                                 struct, placement, held))
+			if placement.tally_each is not None and running is not None:
+				rendered = rendered.replace(
+					f"({held}, {self._base_expression(struct, placement)},",
+					f"({held}, {running},", 1)
 			return f"situ_nonneg_u32({traverse.run_bytes(placement, rendered)})"
 
 		if placement.kind == "opaque" and placement.sized_by != "remaining":
@@ -14891,6 +14975,16 @@ class Emitter:
 		# count into a plausible one -- `(uint32_t)` over a varint's
 		# 637019603630 gave 1364443822 and nothing looked wrong.
 		return f"situ_nonneg_u32({counted})"
+
+	def _total_from(self, struct: ResolvedStruct, placement: Placement,
+			count: str) -> str:
+		"""A run's count for a walk handed where it starts, which a run that
+		ends at a sum is counted from as well (26.1979)."""
+		if placement.tally_each is None:
+			return count
+		return self._count_expression(struct, placement).replace(
+			f"(view, {self._base_expression(struct, placement)},",
+			"(view, start,", 1)
 
 	def _count_read(self, struct: ResolvedStruct, placement: Placement,
 			held: str = "view", leaf_bounded: bool = True) -> tuple[str, bool]:
@@ -15372,7 +15466,7 @@ class Emitter:
 		local  = c_name(self._local(struct, placement))
 		nested = placement.type_name
 		base   = self._base_expression(struct, placement)
-		lines  = []
+		lines  = self._tally_walk(struct, placement)
 
 		inner_struct = self.resolved.structs.get(nested or "")
 		walked = (placement.sized_by == "remaining"
@@ -15603,7 +15697,8 @@ class Emitter:
 				# The count once: asked in the loop's condition it was read
 				# for every element, and bitcoin's outputs' count, behind the
 				# inputs, walked them each time (26.1218).
-				*([] if walked else [f"\tconst uint32_t total = {count};"]),
+				*([] if walked else [
+					f"\tconst uint32_t total = {self._total_from(struct, placement, count)};"]),
 				"",
 				# A run the frame ends is counted by this same walk, so asking
 				# its `_count` in the loop's condition walked the run again

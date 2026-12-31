@@ -870,6 +870,10 @@ def _member_refusal(placement: Placement,
 		# the second the assertion below fired on `block + 1`, which is
 		# what an assertion is for.
 		assert declined is not None, placement.size_expr
+		if placement.tally_ast is not None:
+			return (f"ends where a sum of its elements does, "
+			        f"`{placement.size_shown}`, and no field says how many "
+			        "elements that is")
 		return (f"is sized by the expression `{placement.size_expr}`, "
 		        f"which {declined}")
 	return None

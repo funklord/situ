@@ -1,0 +1,134 @@
+// Java's class file, as javac writes one and every JVM loads it.
+//
+// SOURCE. The Java Virtual Machine Specification, SE 21, chapter 4: the
+// ClassFile structure (4.1), the constant pool (4.4), fields (4.5), methods
+// (4.6) and attributes (4.7). The test reads the classes of the jars on this
+// machine and holds each to what `javap -v` prints of it.
+//
+// WHY THIS ONE. Its first length is not a number of entries. The constant
+// pool is counted in slots, one more than there are, and a long or a double
+// takes two of them: "In retrospect, making 8-byte constants take two
+// constant pool entries was a poor choice" (4.4.5). A reader that counts
+// entries reads whatever follows a class with one `long` in it as constants,
+// so the run here ends where its elements' slots add up.
+//
+// WHICH SUBSET. The structure. What an attribute holds is decided by its
+// name, a string in the pool, so each is bytes behind their length, `code`
+// among them; and that an index names an entry of the right kind is the
+// caller's to ask, as an index counts slots too.
+
+target file;
+endian big;
+
+// What a constant is (table 4.4-A).
+enum constant : u8 {
+	utf8                 = 1,
+	integer              = 3,
+	float32              = 4,
+	int64                = 5,
+	float64              = 6,
+	class_name           = 7,
+	string               = 8,
+	field                = 9,
+	method               = 10,
+	interface_method     = 11,
+	name_and_type        = 12,
+	method_handle        = 15,
+	method_type          = 16,
+	dynamic              = 17,
+	invoke_dynamic       = 18,
+	module               = 19,
+	package              = 20,
+}
+
+// A string in Java's own UTF-8, whose NUL is two bytes and whose characters
+// past U+FFFF are two surrogates (4.4.7): bytes here, for that is not UTF-8.
+struct text {
+	u16  length;
+	u8   bytes[length];
+}
+
+// Two entries by their index: a class and a member's name and type, a name
+// and its descriptor, or a bootstrap method and what it is asked for.
+struct pair {
+	u16  first;
+	u16  second;
+}
+
+struct handle {
+	u8   kind       [min = 1, max = 9];
+	u16  reference  [min = 1];
+}
+
+struct entry {
+	constant tag;
+	variant value switch (tag) {
+	case constant.utf8:              text    text;
+	case constant.integer:           i32     number;
+	case constant.float32:           f32     real;
+	case constant.int64:             i64     long_number;
+	case constant.float64:           f64     long_real;
+	case constant.class_name:        u16     name;
+	case constant.string:            u16     characters;
+	case constant.field:             pair    field;
+	case constant.method:            pair    method;
+	case constant.interface_method:  pair    interface_method;
+	case constant.name_and_type:     pair    named;
+	case constant.method_handle:     handle  handle;
+	case constant.method_type:       u16     descriptor;
+	case constant.dynamic:           pair    dynamic;
+	case constant.invoke_dynamic:    pair    invoked;
+	case constant.module:            u16     module;
+	case constant.package:           u16     package;
+	default:                         error;
+	}
+}
+
+// 4.7: what it holds is named by the string at `name`.
+struct attribute {
+	u16  name  [min = 1];
+	u32  length;
+	u8   info[length];
+}
+
+// A field or a method (4.5, 4.6): the two are laid out alike.
+struct member_info {
+	u16        access;
+	u16        name        [min = 1];
+	u16        descriptor  [min = 1];
+	u16        attribute_count;
+	attribute  attributes[attribute_count];
+}
+
+struct class_file {
+	u32          magic  [must_eq = 0xCAFEBABE];
+	u16          minor;
+	u16          major  [min = 45];
+	// One more than the slots there are: index 0 names nothing.
+	u16          constant_pool_count  [min = 1];
+	entry        pool[] until sum(1 + (tag == constant.int64
+	                                   || tag == constant.float64))
+	                          == constant_pool_count - 1;
+	u16          access;
+	u16          this_class  [min = 1];
+	// 0 in java.lang.Object and in a module's description.
+	u16          super_class;
+	u16          interface_count;
+	u16          interfaces[interface_count];
+	u16          field_count;
+	member_info  fields[field_count];
+	u16          method_count;
+	member_info  methods[method_count];
+	u16          attribute_count;
+	attribute    attributes[attribute_count];
+}
+
+// 4.1: each names a class of the pool.
+when class_file.this_class >= class_file.constant_pool_count
+	refuse no_such_class "the class's own index is past the constant pool";
+when class_file.super_class >= class_file.constant_pool_count
+	refuse no_such_parent "the superclass's index is past the constant pool";
+
+// What a reader asks first, before the pool is walked.
+require absolute_static(class_file.major);
+require absolute_static(class_file.constant_pool_count);

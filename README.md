@@ -850,6 +850,7 @@ nlattr attrs[] while (nla_len >= 4);  // while a predicate over each element hol
 chunk  parts[] while (hdr.kind != 0); // or a field of a struct each element holds
 chunk  body[] while (size != 0);      // `hex u32 size until "\r\n"`: HTTP's, digits too
 chunk  cs[] while (kind != chunk_type.iend);   // or a member of an enum, of bytes too
+entry  pool[] until sum(1 + wide) == slots;    // as many as add up to a number; >= to go past
 u8   pixels[n] at file.pixel_offset;  // placed where the data says, from the message
 tos  old at 1 from ip;                // from where this struct begins: a second reading
 val  far at off from head;            // or one it is carried in, through those between

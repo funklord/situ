@@ -13,7 +13,8 @@ import dataclasses
 import enum
 
 from situc import ast
-from situc.unparse import evidence_to_source, expr_to_source, items_to_source
+from situc.unparse import (evidence_to_source, expr_to_source, items_to_source,
+                           tally_to_source)
 from situc.versions import as_declared
 
 
@@ -365,7 +366,7 @@ def _member_lines(member: ast.Member, depth: int) -> list[str]:
 		return lines
 
 	if isinstance(member, ast.Field):
-		head  = f"field {member.name} : {member.type_ref.name}{_array(member.array)}"
+		head  = f"field {member.name} : {member.type_ref.name}{_count(member)}"
 		lines = [_indent(depth, head)]
 		if member.pin is not None:
 			lines.append(_indent(depth + 1, f"pin {expr_to_source(member.pin)}"))
@@ -458,6 +459,12 @@ def _member_lines(member: ast.Member, depth: int) -> list[str]:
 def _named(name: str, default: str) -> str:
 	"""A region's name, left out where it is the one the parser infers."""
 	return "" if name == default else f" {name}"
+
+
+def _count(member: ast.Field) -> str:
+	"""How many of the member there are: `[n]`, or `[] until sum(n) == k`."""
+	return (f"[] {tally_to_source(member)}" if member.tally is not None
+	        else _array(member.array))
 
 
 def _array(array: ast.ArraySpec | None) -> str:

@@ -2052,6 +2052,12 @@ def placed_held(checks: tuple[str, ...]) -> bool:
 	return checks != ("digits",)
 
 
+def member_named(struct: ResolvedStruct, name: str) -> Placement:
+	"""The struct's own member of that name, which `situ_tally_x` counts."""
+	return next(entry.placement for entry in struct.entries
+	            if entry.placement.path == f"{struct.name}.{name}")
+
+
 def summed_width(placement: Placement) -> int:
 	"""How many bytes each element `sum(run)` adds is (26.896, 26.949).
 

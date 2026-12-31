@@ -22,6 +22,14 @@ of every file: regenerate when you take one.
   Python, and **C's owned `_edit_decode` finds each run once**, where it found
   it again for each byte it copied: a message of 32 strings of 200 bytes takes
   a 38th of the instructions. (26.1978)
+- **A run may end where a sum does**: `entry pool[] until sum(1 + wide) == n;` is
+  as many elements as add up to `n`, for a length that counts something else
+  than elements -- a class file's constants in slots, an image's packets in
+  pixels -- and `>= n` lets the last go past. `example/classfile` is Java's
+  class file. An image with such a run needs a walker of this release.
+  (26.1979)
+- **C++ compiles a rule over a run whose element's number is digits or a
+  varint**, `when count(e in s.x: e.n > 3) > 1`. (26.1979)
 
 ## Since 1.24
 

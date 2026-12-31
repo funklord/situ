@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING
 from dataclasses import dataclass, field
 
 from situc import ast
+from situc.tally import TERM as TALLY
 from situc.types import literal_bytes
 
 if TYPE_CHECKING:
@@ -705,6 +706,13 @@ def _call_interval(expr: ast.Call, env: Env) -> Interval:
 		# A size only, and a number the message chose: nothing here can say
 		# how large until it is read (26.896).
 		_check_arity(expr, 1)
+		return Interval(0, UNBOUNDED)
+
+	if expr.name.startswith(TALLY):
+		# How many elements add up to a number: none at least, and no more
+		# can be said until they are read (26.1979).
+		_check_arity(expr, 1)
+		interval_of(expr.args[0], env)
 		return Interval(0, UNBOUNDED)
 
 	if expr.name == ast.ELEMENT:

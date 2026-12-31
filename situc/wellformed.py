@@ -18,6 +18,7 @@ from typing import NoReturn
 import difflib
 import re
 
+from situc.tally import TERM as TALLY
 from situc import ast, element as elements
 from situc.diagnostics import Diagnostic, Label, Severity, SituError, Span, error
 from situc.expr import (Interval, build_env, comparison_order, evaluate, path_text,
@@ -1576,10 +1577,71 @@ def check_repeats(schema: ast.Schema) -> None:
 		for member in _walk_members(struct.members):
 			if not isinstance(member, (ast.Field, ast.Reserved)):
 				continue
+			_check_tally(struct, member, structs, enums)
 			repeat = getattr(member, "repeat", None)
 			if repeat is None:
 				continue
 			_check_one_repeat(struct, member, repeat, structs, enums)
+
+
+def _check_tally(struct: ast.StructDecl, member: ast.Field | ast.Reserved,
+		structs: Structs, enums: Mapping[str, ast.EnumDecl]) -> None:
+	"""`until sum(E) == N` adds what each element holds: `E` reads one, as a
+	`while` does, and the run is a member of the struct itself (26.1979)."""
+	size = member.array.size if member.array is not None else None
+	held = getattr(member, "tally", None)
+	if held is None:
+		for call in _calls_in(size) if size is not None else ():
+			if call.name.startswith(TALLY):
+				raise error(f"unknown function `{call.name}`", call.span,
+				            label = "not a builtin",
+				            notes = ["`until sum(E) == N` ends a run where its "
+				                     "elements add up to a number"])
+		return
+	assert isinstance(member, ast.Field) and isinstance(size, ast.Call)
+	if structs.get(member.type_ref.name) is None:
+		raise error(
+			f"`{member.name}` repeats `{member.type_ref.name}`, which is not a "
+			"struct",
+			held.span,
+			label = "a sum of its elements' fields",
+			notes = ["the sum reads a field of each element, so the element "
+			         "has to have fields: `struct packet { u8 n; }`"])
+	if not any(member is one for one in struct.members):
+		raise error(
+			f"`{member.name}` ends at a sum inside a region or an arm",
+			held.span,
+			label = "not a member of the struct itself",
+			notes = ["a struct holding the run alone says it: `struct packets "
+			         "{ parameter u32 total; packet all[] until sum(n) == "
+			         "total; }`"])
+	if member.repeat is not None or member.until is not None \
+			or any(attr.name == "size" for attr in member.attrs) \
+			or member.skip is not None or member.radix is not None:
+		raise error(
+			f"`{member.name}` says twice where its run ends"
+			if member.skip is None else
+			f"`{member.name}` ends at a sum, and also skips",
+			held.span,
+			label = "a sum, and something else",
+			notes = ["a run that ends at a sum ends there alone"])
+	calls = _calls_in(held.each)
+	if calls:
+		raise error(
+			f"`sum` adds a call of `{calls[0].name}`", calls[0].span,
+			label = "not a field, a number or arithmetic over them",
+			notes = ["each element is measured and added in one walk: state "
+			         "the call's value in a field, or as arithmetic"])
+	for expr, what in ((held.each, "an element adds"),
+	                   (size.args[0], "a sum ends at")):
+		if _reads_remaining(expr):
+			raise error(
+				f"`remaining` is not a number {what}", expr.span,
+				label = "what is left of the frame",
+				notes = ["a run that takes the rest of the frame is "
+				         f"`{member.name}[remaining]`"])
+	_check_one_repeat(struct, member, ast.While(held.span, held.each),
+	                  structs, enums)
 
 
 def _strings_in(expr: ast.Expr) -> list[ast.StringLiteral]:

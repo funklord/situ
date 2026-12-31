@@ -339,6 +339,12 @@ def _rewrite_member(member: ast.Member,
 		               cap       = None if repeat.cap is None
 		                           else _rewrite_expr(repeat.cap, name_of, fields))
 
+	def tally_of(tally: ast.Tally | None) -> ast.Tally | None:
+		"""What each element adds reads the element, as a condition does."""
+		return None if tally is None else replace(
+			tally, each = _rewrite_expr(tally.each, name_of, fields.of(
+				getattr(member, "type_ref", None))))
+
 	def value_size_of(size: ast.ValueSize | None) -> ast.ValueSize | None:
 		"""`value_size = switch (p) { case 2: prefixed(pb_varint) }`.
 
@@ -379,6 +385,7 @@ def _rewrite_member(member: ast.Member,
 		                               else name_of(member.located_from)),
 		               until    = until_of(member.until),
 		               repeat   = repeat_of(member.repeat),
+		               tally    = tally_of(member.tally),
 		               attrs    = attrs_of(member.attrs),
 		               # `p(k = WIDE) q`: a constant the block declares, as
 		               # in a length -- and a field of the struct before

@@ -19,6 +19,7 @@ from collections.abc import Callable
 from typing import Any, TypeVar, cast
 
 from situc import ast, kernels, namespaces, wellformed
+from situc import tally as tallies
 from situc.expr import (Env, evaluate, let_field_intervals, let_interval,
                         scalar_interval)
 from situc.invariant import paths_in
@@ -883,12 +884,15 @@ class Parser:
 		_fold_relation_constants(schema)
 		_member_values(schema)
 		_arms_below(schema)
+		written = list(schema.decls)
+		if tallies.exact_rules(schema):
+			schema.as_written = written
 		# Before the checks, so a start it hands down is held to every rule
 		# a parameter written by hand is (26.1601).
 		from situc import holders
 		written = list(schema.decls)
 		holders.hand_down(schema)
-		if schema.decls != written:
+		if schema.decls != written and schema.as_written is None:
 			schema.as_written = written
 		wellformed.check(schema)
 		# After the checks, so that a refusal is about what was written; and
@@ -3580,6 +3584,7 @@ class Parser:
 		# Before `until`, because it is read in the order the bytes are: a
 		# skip says where the member begins and a delimiter where it ends.
 		skip     = self.parse_skip()
+		array, tally = self.parse_tally(array, name.text)
 		until    = self.parse_until()
 		repeat   = self.parse_while()
 		located  = self.parse_located()
@@ -3588,8 +3593,43 @@ class Parser:
 		attrs    = self.parse_attrs()
 		self._expect_field_terminator(array)
 		return ast.Field(self.span_from(start), name.text, type_ref, array, pin,
-		                 attrs, until, repeat, located=located, skip=skip,
+		                 attrs, until, repeat, tally, located=located, skip=skip,
 		                 arguments=arguments, located_from=counted)
+
+	def parse_tally(self, array: ast.ArraySpec | None, name: str
+			) -> tuple[ast.ArraySpec | None, ast.Tally | None]:
+		"""`until sum(slots) == count - 1`: where a run's elements add up to a
+		number (26.1979). The sum reads the element, the number the struct."""
+		if not self.current.is_ident("until") \
+				or not self.peek().is_ident("sum") \
+				or not self.peek(2).is_symbol("("):
+			return array, None
+		start = self.advance()
+		self.advance()
+		self.advance()
+		each = self.parse_expr()
+		self.expect_symbol(")", "after what each element adds")
+		how = self.accept_symbol("==", ">=")
+		if how is None:
+			raise error(
+				"`until sum(...)` is compared with the number it ends at",
+				self.current.span,
+				label = "expected `==` or `>=`",
+				notes = ["`until sum(slots) == count - 1` ends the run where "
+				         "its elements add up to that, and refuses one that "
+				         "goes past",
+				         "`>=` lets the last element go past"])
+		goal = ast.with_elements(self.parse_expr(), self._arms)
+		if array is None or array.size is not None:
+			raise error(
+				"a run that ends at a sum is written `name[] until sum(...)`",
+				self.span_from(start),
+				label = "it says twice how many there are" if array is not None
+				        else "no `[]` before it",
+				notes = ["the elements are counted by what they add up to"])
+		size = ast.Call(goal.span, tallies.TERM + name, (goal,))
+		return replace(array, size = size), \
+			ast.Tally(self.span_from(start), each, how.text == "==")
 
 	def parse_member_arguments(self) -> tuple[ast.Attr, ...]:
 		"""`entry(block = hdr.block)`: what a parent hands its child (0068).

@@ -1359,11 +1359,12 @@ parameter     = "parameter" [ radix ] ( scalar_type | ident ) ident [ array_spec
                                                  (* decision 0050 *)
 
 field         = [ "peek" ] [ radix ] type_ref [ arguments ] ident [ array_spec ]
-                [ skip ] [ until | repeat ] [ located ] [ pin ] [ attrs ] ";" ;
+                [ skip ] [ until | repeat | tally ] [ located ] [ pin ] [ attrs ] ";" ;
 arguments     = "(" argument { "," argument } ")" ;   (* decision 0068 *)
 argument      = ident "=" expr ;
 located       = "at" expr [ "from" ident ] ; (* 0042; `from` the member's own struct, 26.1600 *)
 repeat        = "while" "(" expr ")" [ "|" "end" ] [ "max" expr ] ;   (* section 8.6.6, 26.927 *)
+tally         = "until" "sum" "(" expr ")" ( "==" | ">=" ) expr ;   (* section 8.6.9, 26.1979 *)
 radix         = "decimal" | "hex" | "octal" | "scaled" ;   (* section 8.6.2, 0056 *)
 reserved      = "reserved" scalar_type [ array_spec ] [ attrs ] ";" ;
 preamble      = "preamble" "u8" [ array_spec ] "=" string   (* 0052 *)
@@ -1918,7 +1919,7 @@ refused.
 
 ### 8.5 Arrays
 
-Five forms, with sharply different capability consequences:
+Six forms, with sharply different capability consequences:
 
 | Form | Size | Consequence |
 |---|---|---|
@@ -1928,6 +1929,7 @@ Five forms, with sharply different capability consequences:
 | `T x[remaining] max N` | as above, but at most N elements | `Bounded`; a longer frame is refused (0059) |
 | `T x[] until "D"` | ends where the terminator would be an element | sequential access only (8.6.3) |
 | `T x[] while (cond)` | ends after the element failing `cond` | sequential access only (8.6.6) |
+| `T x[] until sum(E) == N` | ends where what its elements add reaches N | sequential access only (8.6.9) |
 
 Element type must have a fixed size for indexed access to be O(1). If the
 element size is dynamic, the array is sequential-access only and the compiler
@@ -2404,6 +2406,30 @@ The run is `access = Sequential`: how many elements there are is neither in
 the schema nor stated in the data, so element N is reached by reading the N-1
 before it. A count field ahead of the run would make it `Random`, at the cost
 of a number the format has to carry and keep true.
+
+### 8.6.9 A run that ends at a sum
+
+`T x[] until sum(E) == N;`: as many elements as add up to `N`, each adding what `E` says of its own
+fields. `>= N` where the last may go past it.
+
+```situ
+entry  pool[] until sum(1 + (tag == 5 || tag == 6)) == constant_pool_count - 1;
+packet runs[] until sum(count + 1) >= width * height;
+```
+
+A length that counts something else than elements: a class file's constants in slots, of which a long takes
+two, a TGA's packets in pixels, a glyph's flags in points. `[n]` counts elements, `while` asks about one
+and `until` looks for a spelling; none of them adds.
+
+- **The walk ends as soon as the sum is no less than `N`**, so with `N` nought the run is empty. An element
+  that would add less than nothing adds nothing.
+- **`==` refuses a run that goes past `N`**, by a rule of the schema's own named `S_x_past_its_sum`: a
+  `when` could state it, and every schema so far would have had to.
+- **A frame that ends first is refused** as one that holds fewer elements than it says, and `required` asks
+  for one element more.
+- **`E` is arithmetic over the element's own fields**, as a `while`'s condition is, without a call; `N` is
+  what a size may be, and neither reads `remaining`. A run a region or an arm holds is said in a struct of
+  its own, handed `N` as an argument.
 
 ### 8.7 Enums
 
@@ -6360,6 +6386,8 @@ situ/
                               for the solver, the packer and every backend
     exact.py                  a rule's arithmetic as C, C++ and Rust, exact
                               whatever the widths of what it reads
+    tally.py                  a run that ends where a sum does: its term and
+                              the rule behind `==` (8.6.9)
     layout.py                 the layout solver
     capability.py             axes, lattice, meet
     propagate.py              the 11.3 table, data-driven
@@ -10862,8 +10890,8 @@ had: an element's extent dividing its own first byte (a route of 25 bits is
 four bytes), a length of one byte or two by a flag bit, a run whose length
 no field states and which is what a message leaves after two others, and an
 AS number's width that no message states, handed down five structs as an
-argument. A class file's constant pool counts slots, which 26.1585 says
-cannot be said. Every vector is held to what tshark 4.4 prints of it, 38
+argument. A class file's constant pool counts slots, which could not
+be said until 26.1979. Every vector is held to what tshark 4.4 prints of it, 38
 kinds of line, in `test_bgp_reads_as_tshark_reads_it`, with 43 messages
 RFC 4271 and RFC 7606 accept or refuse. Four languages and both walkers
 agree over the vectors, cut and mutated: 259 messages, 4578 walks. It found
@@ -10921,6 +10949,32 @@ UPDATE announces routes is what its length leaves after two regions.
 Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
+
+### 26.1979 A run ends where a sum does
+
+Status:  settled 2026-12-31
+
+26.1585 left one thing the language could not say, a run counted in something else than elements, for want
+of a second format. There are several: glyf's flags and gvar's points, CFF's charsets, git's deltas,
+PackBits, TGA, PCX. `T x[] until sum(E) == N;` says it (8.6.9), and `example/classfile` is Java's class
+file: 632 classes of the jars here validate and end where the file does, and 43 have each constant at the
+index `javap -v` gives it.
+
+- **The count is one walk**, `situ_tally_x(N)` in a size's place, which each reader answers by a function of
+  its own and nothing else had to learn: offsets, spans, views and `validate` ask a count as before.
+  `required` adds as it frames, for its count is a walk of what it is framing. The image has an instruction
+  for it, `TALLY` (0x2C), so a walker of 1.25 refuses such an image by name.
+- **Rejected: `while` with a running total**, `while (total(1 + wide) < n)`. It asks after an element, so
+  could not say an empty pool, which `N` nought is. **Rejected: refusing past `N` in the walk**: a walk
+  that answers a count has no way to say malformed, and a rule has.
+- **The wire signature states both**, `sized-by=sum(1+(tag==5))==count-1`: `E`, `N` and which of `==` and
+  `>=` each move what follows, so each is breaking.
+- **PicoLisp reads it; no builder writes one**, and each says so: the number is the caller's to work out,
+  as a class file's writer has to number its entries anyhow.
+
+An older fault stood beside it: **C++ did not compile a rule over a run whose element's number is digits or
+a varint** (`when count(e in s.x: e.n > 3) > 1`), its read being the struct's own `n_value()` and not the
+element's.
 
 ### 26.1978 A decoded run is found once, not once for each byte
 
@@ -17721,9 +17775,8 @@ worse and nearer: CPython's own 1000 frames ran out before `[limit]` did, and
 Not made iterative: `check` and the probes would each carry a stack of their
 own, bounded by the same number, to save perhaps two thirds of it, in code
 26.1175 to 26.1200 made linear with care. The case that wants a large bound
-is a list and not a tree, and a list wants a run. **What cannot be said is a
-run counted in something else than elements**, the class file's slots; one
-format is known that needs it, so it is written here and not designed.
+is a list and not a tree, and a list wants a run. A run counted in something
+else than elements, the class file's slots, could not be said until 26.1979.
 `bounded_stack` stays undischarged: a measured ceiling is no proof.
 
 ### 26.1584 The walkers leave a parameter's bound to the solver, as the readers do

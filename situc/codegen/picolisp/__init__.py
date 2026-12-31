@@ -448,6 +448,19 @@ RUNTIME = """\
 					(inc 'O S) ) ) )
 		(list (flip Found) O (not Bad)) ) )
 
+# How many structs from O add up to GOAL by what ADDS says of each: one more
+# than the frame holds where it ends first, as in the other languages.
+(de {p}_tally (Msg O Goal Size Adds)
+	(let (N 0  Sum 0  End (length Msg)  Ok T)
+		(while (and Ok (> End O) (> Goal Sum))
+			(let S (if (num? Size) Size (apply Size (list Msg O)))
+				(if (or (=0 S) (> S (- End O)))
+					(off Ok)
+					(inc 'Sum (max 0 (apply Adds (list Msg O))))
+					(inc 'O S)
+					(inc 'N) ) ) )
+		(if (> Goal Sum) (inc N) N) ) )
+
 # Whether the frame holds all N, and CHECK each. One of no bytes is the same
 # bytes as every one behind it, so those are not asked again; where the frame
 # has ended it is taken for one cut short, as in the other languages.
@@ -2065,11 +2078,30 @@ def _scanned(prefix: str, struct: ResolvedStruct, placement: Placement,
 	        f"\t{value} )"), scan
 
 
+def _tally(prefix: str, struct: ResolvedStruct, placement: Placement,
+		inner: ResolvedStruct, read: Mapping[str, str], at: str,
+		constants: dict[str, int], held: Mapping[str, str]) -> str | None:
+	"""How many elements of a run add up to a number (26.1979)."""
+	assert isinstance(placement.size_ast, ast.Call) \
+		and placement.tally_ast is not None
+	goal = _size(prefix, struct, placement.size_ast.args[0], read, at, constants)
+	adds = _truth(placement.tally_ast, held, constants, True, amount=True)
+	measured = _measure(prefix, struct, placement, inner, read, constants)
+	if goal is None or adds is None or measured is None \
+			or traverse.hands_its_index(placement):
+		return None
+	size = (str(inner.layout.size_bytes) if inner.layout.is_fixed_size
+	        else measured)
+	return (f"({prefix}_tally Msg (+ At {at}) {goal} {size}"
+	        f" '((Msg At) {adds}))")
+
+
 def _struct_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 		read: Mapping[str, str], at: str, names: Names,
 		structs: dict[str, ResolvedStruct], extents: set[str],
 		constants: dict[str, int],
-		places: dict[str, str]) -> tuple[str, str, str] | None:
+		places: dict[str, str],
+		reads: Mapping[str, Mapping[str, str]]) -> tuple[str, str, str] | None:
 	"""A run of structs, counted by a constant, by a member read here or by
 	arithmetic over them, each of one size or one that measures itself: `name:count`, and `name:at`, element I's offset -- NIL
 	outside the count or where the frame does not hold it, as Python's
@@ -2093,6 +2125,12 @@ def _struct_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 		# A member read into a size is held to LEAF_MAX first, as in
 		# every backend: gitidx's u32 count past 2^31 - 1 reads as that.
 		count = f"(min {LEAF_MAX} {read[placement.sized_by]})"
+	elif placement.tally_ast is not None:
+		walked = _tally(prefix, struct, placement, inner, read, at, constants,
+		                reads.get(inner.name, {}))
+		if walked is None:
+			return None
+		count = walked
 	elif placement.size_expr is not None and placement.length_ast is not None:
 		sized = _size(prefix, struct, placement.length_ast, read, at, constants)
 		if sized is None:
@@ -2115,7 +2153,7 @@ def _struct_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 			walk = names.name("V", walk, f"the walk of {placement.name}")
 			places[placement.name] = f"(car {walk})"
 			return (f"# {placement.path}: {placement.type_name}s at {at}, as"
-			        f" many as {placement.size_expr or placement.sized_by or count}"
+			        f" many as {placement.size_shown or placement.size_expr or placement.sized_by or count}"
 			        " says, each measured by its index\n"
 			        f"(de {local}:count (Msg At)\n"
 			        f"\t(default At 0)\n\t{many} )\n"
@@ -2131,7 +2169,7 @@ def _struct_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 		walk = f"({prefix}_walk Msg (+ At {at}) {many}" \
 			f" {measured}"
 		return (f"# {placement.path}: {placement.type_name}s at {at}, as many"
-		        f" as {placement.size_expr or placement.sized_by or count}"
+		        f" as {placement.size_shown or placement.size_expr or placement.sized_by or count}"
 		        " says, each measured\n"
 		        f"(de {local}:count (Msg At)\n"
 		        f"\t(default At 0)\n\t{many} )\n"
@@ -4980,7 +5018,8 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 					complete = _without(missing, f"{placement.path}, a struct with no validate here")
 				continue
 			counted = (_struct_run(prefix, struct, placement, read, at, names,
-			                       structs_by_name, extents, constants, places)
+			                       structs_by_name, extents, constants, places,
+			                       reads)
 			           if direct and at is not None and not bit else None)
 			if counted is None and direct and at is not None and not bit \
 					and placement.kind == "field":

@@ -54,7 +54,7 @@ from situc.propagate import Resolved
 from situc.invariant import derived as derived_by
 from situc.invariant import expression as invariant_expression
 from situc.resolve import ResolvedSchema, ResolvedStruct
-from situc import traverse
+from situc import tally as tallies, traverse
 from situc.versions import HELD
 from situc.unparse import expr_to_source
 from situc.traverse import (arm_remaining_strides, chain_link, invalidating_members,
@@ -7338,6 +7338,63 @@ class Emitter:
 			lambda one, held: self._length_expression(one, held)
 			if held.kind == "variant" else self.size(one, held))
 
+	def _tally_goal(self, struct: ResolvedStruct, goal: str,
+			held: str = "self") -> str:
+		"""The number a run's sum ends at (26.1979)."""
+		# Of `self` and then named: `sum(run)` is read of nothing else.
+		number = self._over_fields(struct, goal, "self", cast="i64",
+		                           bounded=True).replace("self.", f"{held}.")
+		return f"situ_rt::nonneg({number})"
+
+	def _tally_call(self, struct: ResolvedStruct, run: str, goal: str,
+			held: str) -> str:
+		"""How many elements of `run` add up to `goal` (26.1979)."""
+		member = traverse.member_named(struct, run)
+		name   = _composed(c_name(local_name(struct, member)) + "_tally")
+		start  = self._offset_expression(struct, member)
+		if start is None:
+			raise UnknownName(run)
+		start = self._unparen(start).replace("self.", f"{held}.")
+		return f"{held}.{name}({start}, {self._tally_goal(struct, goal, held)})"
+
+	def _tally_walk(self, struct: ResolvedStruct,
+			placement: Placement) -> list[str]:
+		"""The walk behind it: C's `_tally_walk` says what it answers."""
+		element = self.resolved.structs.get(placement.type_name or "")
+		if placement.tally_each is None or element is None:
+			return []
+		name  = _composed(c_name(local_name(struct, placement)) + "_tally")
+		inner = _pascal(element.name)
+		adds  = self._over_fields(element, placement.tally_each, "element",
+		                          cast="i64", bounded=True)
+		return [
+			"",
+			f"\t/// How many elements of `{placement.name}` add up to `goal`, by",
+			f"\t/// `{placement.size_shown}`: one more than the frame holds",
+			"\t/// where it ends first.",
+			f"\tpub fn {name}(&self, start: usize, goal: usize) -> usize {{",
+			"\t\tlet mut at  = start;",
+			"\t\tlet mut n   = 0usize;",
+			"\t\tlet mut sum = 0usize;",
+			"",
+			"\t\twhile at < self.bytes.len() && sum < goal {",
+			f"\t\t\tlet element = {inner} {{ bytes: &self.bytes[at..]"
+			f"{self._child_fields(struct, placement, index='n')} }};",
+			(f"\t\t\tlet size    = {inner}::SIZE;"
+			 if element.layout.is_fixed_size else
+			 "\t\t\tlet size    = element.extent();"),
+			"",
+			"\t\t\tif size == 0 || size > situ_rt::remaining(self.bytes.len(), at) {",
+			"\t\t\t\tbreak;",
+			"\t\t\t}",
+			"\t\t\tat  += size;",
+			"\t\t\tn   += 1;",
+			f"\t\t\tsum = sum.saturating_add(situ_rt::nonneg({self._unparen(adds)}));",
+			"\t\t}",
+			"\t\tif sum < goal { n + 1 } else { n }",
+			"\t}",
+		]
+
 	def _sum_run(self, struct: ResolvedStruct, run: str) -> str:
 		"""`sum(run)`: the elements added, from the bytes (26.896)."""
 		found = self.resolved.find(f"{struct.name}.{run}")
@@ -7926,6 +7983,9 @@ class Emitter:
 		`extra` names the caller supplies as Rust expressions rather than as
 		fields of `struct` -- `remaining` in a repeat condition, and nothing
 		else. C's copy carries that reasoning too."""
+		counted = tallies.parts(source)
+		if counted is not None:
+			return f"({self._tally_call(struct, *counted, held)} as {cast})"
 		if "sum(" in source or "size(" in source:
 			source, sums = with_sums(
 				source,
@@ -9892,6 +9952,22 @@ class Emitter:
 		# -- walked that run for every element (26.1218).
 		asked   = f"probe.{_composed(base + '_count')}()"
 		count   = "total"
+		# A run that ends at a sum adds as it frames, its count being a walk
+		# of its own (26.1979).
+		summed: list[str] = []
+		if placement.tally_each is not None:
+			held = tallies.parts(placement.size_expr or "")
+			assert held is not None
+			asked  = self._tally_goal(struct, held[1], "probe")
+			count  = "(if sum < total { seen + 1 } else { seen })"
+			adds   = self._over_fields(element, placement.tally_each,
+			                           "element", cast="i64", bounded=True)
+			summed = [*([f"\t\t\tlet element = {inner} {{"
+			             " bytes: &data[pos..pos + part]"
+			             f"{self._child_fields(struct, placement, 'probe', 'seen')} }};"]
+			            if "element." in adds else []),
+			          "\t\t\tsum  = sum.saturating_add(situ_rt::nonneg("
+			          f"{self._unparen(adds)}));"]
 		body: list[str] = []
 
 		each  = traverse.hands_its_index(placement)
@@ -9988,6 +10064,7 @@ class Emitter:
 				"\t\t\t\t}",
 				"\t\t\t};",
 				*empty,
+				*summed,
 				"\t\t\tat  = situ_rt::need(at, part);",
 				"\t\t\tpos = situ_rt::need(pos, part);",
 				"\t\t\tseen += 1;",
@@ -10052,6 +10129,7 @@ class Emitter:
 		        *(["\t\t\tlet mut seen = 0usize;"]
 		          if cap is not None or counted or each else []),
 		        *([f"\t\t\tlet total = {asked};"] if counted else []),
+		        *(["\t\t\tlet mut sum = 0usize;"] if summed else []),
 		        *[f"\t{line}" if line else line for line in loop],
 		        "\t\t}"]
 
@@ -13264,7 +13342,7 @@ class Emitter:
 		                                      leaf_bounded=leaf_bounded)
 		if counted is None or not from_data:
 			return counted
-		return f"situ_rt::nonneg({counted})"
+		return f"situ_rt::nonneg({self._unparen(counted)})"
 
 	def _count_read(self, struct: ResolvedStruct,
 			placement: Placement,
@@ -13548,6 +13626,12 @@ class Emitter:
 		# ...and where the count *is* the walk, the walks below stop at the
 		# frame rather than calling it. A stopping rule that walks would make
 		# every step of a walk a walk of its own.
+		lines += self._tally_walk(struct, placement)
+		total = f"self.{_composed(base + '_count')}()"
+		if placement.tally_each is not None:
+			# Counted from where the span is told the run starts (26.1979).
+			begin = self._unparen(self._offset_expression(struct, placement) or "")
+			total = str(count).replace(f"_tally({begin},", "_tally(start,", 1)
 		bound = "" if count is None else f"n < self.{_composed(base + '_count')}() && "
 		cap   = traverse.cap_count(self.resolved.structs, placement)
 		each  = traverse.hands_its_index(placement)
@@ -13681,7 +13765,7 @@ class Emitter:
 				  # The count once: asked in the loop's condition it was read
 				  # for every element, and bitcoin's outputs' count, behind
 				  # the inputs, walked them each time (26.1218).
-				  f"\t\tlet total = self.{_composed(base + '_count')}();"]),
+				  f"\t\tlet total = {total};"]),
 				"",
 				f"\t\twhile {'n < total && ' if bound else ''}{more} {{",
 				f"\t\t\tlet element = {inner} {{ bytes: &self.bytes[at..]{self._child_fields(struct, placement, index='n')} }};",

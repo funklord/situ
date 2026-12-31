@@ -1367,6 +1367,8 @@ UNORACLED = {
 	             "--json reads them in test_gpt_reads_as_sfdisk_reads_it",
 	"gif":       "identify places every frame of Pillow's and "
 	             "ImageMagick's files in test_gif_reads_as_identify_reads_it",
+	"classfile": "javap gives each constant of this machine's classes its "
+	             "index in test_class_files_read_as_javap_reads_them",
 	"icmpv6":    "tshark reads Linux's and dnsmasq's neighbour discovery "
 	             "in test_icmpv6_reads_as_tshark_reads_it",
 	"jpeg":      "identify and Pillow's libjpeg read Pillow's and "

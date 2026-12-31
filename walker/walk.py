@@ -1151,6 +1151,7 @@ def _evaluate(view: View, code_at: int,
 			size_of    = lambda i: size_bits(view, i) // BITS_PER_BYTE,
 			offset_of  = lambda i: offset_bits(view, i) // BITS_PER_BYTE,
 			count_of   = lambda i: _count(view, i),
+			tally_of   = lambda i, goal, body: _tally(view, i, goal, body),
 			sum_of     = lambda i: _sum(view, i),
 			element_of = lambda run, k, i, base, frame: (	# noqa: E731
 				_element(view, run, k, i, base) if frame is None
@@ -1317,6 +1318,39 @@ def _sum(view: View, index: int) -> int:
 		piece = view.buffer[start + at * width:start + (at + 1) * width]
 		total += int.from_bytes(piece, _order(view, index))
 	return min(total, 0xFFFFFFFF)
+
+
+def _tally(view: View, index: int, goal: int, body: int) -> int:
+	"""How many elements of a run add up to `goal` (26.1979): one more than
+	the frame holds where it ends first, which is refused as any count is
+	that lies. `body` says what each adds."""
+	placement = view.image.placements[index]
+	if placement.type_struct == NONE:
+		raise Refused(f"placement {index} is not a run of structs")
+	at    = view.at + offset_bits(view, index) // BITS_PER_BYTE
+	goal  = min(max(goal, 0), 0xFFFFFFFF)
+	total = count = 0
+	while at < view.limit and total < goal:
+		sub = View(view.image, view.buffer, placement.type_struct, at,
+		           view.limit, child_args(view, index, count), {})
+		try:
+			extent = struct_extent(sub, 0)
+		except Unplaceable:
+			raise
+		except Refused:
+			break
+		if extent <= 0 or at + extent > view.limit:
+			break
+		try:
+			adds = _evaluate(sub, body, extent)
+		except Unplaceable:
+			raise
+		except Refused:
+			adds = 0
+		at    += extent
+		count += 1
+		total += min(max(adds, 0), 0xFFFFFFFF)
+	return count + 1 if total < goal else count
 
 
 def _element(view: View, run: int, at: int, field: int, base: int) -> int:
