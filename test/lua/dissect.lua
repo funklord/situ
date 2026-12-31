@@ -102,6 +102,15 @@ function Range:le_int64()
 	return wide(signed(self:le_uint(), self.length))
 end
 
+--- A float's own value, of 4 bytes or 8, as Wireshark reads one.
+function Range:float()
+	return (string.unpack(self.length == 4 and ">f" or ">d", self:bytes()))
+end
+
+function Range:le_float()
+	return (string.unpack(self.length == 4 and "<f" or "<d", self:bytes()))
+end
+
 function Range:bytes()
 	return self.buffer:sub(self.offset + 1, self.offset + self.length)
 end

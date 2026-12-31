@@ -10911,6 +10911,29 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1958 The dissector shows a known item's value
+
+Status:  settled 2026-12-31
+
+26.1167 named a tlv item in Wireshark and dissected one of a struct type; every other value stood
+as bytes, `fields: 08e907 (user_id)`. `tlv_read.typed_reads` already says how each `known` value is
+read, for the four languages (26.1954), and the dissector follows the same plan: the row ends with
+the value, cut to its type as they cut it. An enum is its name and number, a run the first eight of
+its elements, and a value that is not whole elements of its type has nothing said of it.
+
+Four faults were found on the way, all of them shown rather than refused:
+
+- A value that is a run of structs was dissected as the first of them alone.
+- One on another wire than its entry names was dissected as the struct all the same.
+- **CoAP's options had no names**, and could have had each other's. Their number is in no byte,
+  being the sum of the deltas ahead of it (`tag_running`), and the key looked up was the raw tag
+  byte. The number is carried from item to item now, as the readers carry it.
+- A message nested 500 deep met Wireshark's own limit, reported as a bug in the dissector. What can
+  hold itself stops at the bound the schema states (26.1957).
+
+Held in `test_a_dissector_shows_a_known_value.py`, in tshark: 19 values worked by hand, a run of
+structs, the bound, and CoAP's numbers.
+
 ### 26.1957 A message that can hold itself is followed as deep as it says
 
 Status:  settled 2026-12-31

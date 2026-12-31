@@ -43,6 +43,8 @@ from situc import ast, element as elements, exact
 from situc.expr import Interval
 from situc.layout import BITS_PER_BYTE, Placement, ValueRule
 from situc.timespec import TimeSpec
+from situc.types import ScalarKind
+from situc.tlv_read import TypedRead, typed_reads
 from situc.relation import conversation_key
 from situc.names import (
 	UnknownName, compared, expand_calls, is_truth, lua_spelling, over_fields, parsed,
@@ -317,10 +319,26 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema,
 	       for struct in resolved.structs.values()
 	       for entry in struct.entries):
 		lines.extend(FIXED_NUMBER_HELPER)
+	_KNOWN.clear()
+	_KNOWN.update({
+		entry.placement.path: {
+			held.known.tag: held for held in typed_reads(
+				entry.placement, schema, resolved.structs,
+				next((one for one in schema.varints()
+				      if one.name == entry.placement.tlv_tag_varint), None))}
+		for struct in resolved.structs.values() for entry in struct.entries
+		if entry.placement.kind == "tlv"})
+	_BOUNDS.clear()
+	_BOUNDS.update({
+		name: (min(traverse.known_cycle(resolved.structs, name)), bound[0])
+		for name in resolved.structs
+		if (bound := traverse.known_bound(schema, resolved.structs, name))})
 	lines.extend(_varint_functions(schema, resolved))
 	if any(_shows_value(entry.placement)
 	       for struct in resolved.structs.values()
 	       for entry in struct.entries) \
+			or any(held.element == "varint"
+			       for reads in _KNOWN.values() for held in reads.values()) \
 			or any(_let_value(resolved.structs[name], let) is not None
 			       and _let_bits(let)[0] == 64
 			       for name, lets in _LETS.items()
@@ -412,6 +430,12 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema,
 		lines[let64_at:let64_at] = DECIMAL_HELPER
 	if any("situ_float(" in line for line in lines):
 		lines[let64_at:let64_at] = FLOAT_HELPER
+	if any("situ_item_values(" in line for line in lines[let64_at:]):
+		lines[let64_at:let64_at] = ITEM_HELPER
+	if any("situ_deep." in line for line in lines[let64_at:]):
+		lines[let64_at:let64_at] = [
+			"", "-- How many messages of one kind a `known` value is inside of.",
+			"local situ_deep = {}"]
 	if any("situ_text(" in line for line in lines[let64_at:]):
 		lines[let64_at:let64_at] = TEXT_HELPER
 	if any("situ_number(" in line for line in lines[let64_at:]):
@@ -1401,6 +1425,30 @@ FIXED_NUMBER_HELPER = [
 ]
 
 
+ITEM_HELPER = [
+	"",
+	"-- The value of a `known` item as text (situ 26.1958): one element, or as",
+	"-- many as it holds, the first eight of them said. `one` gives an",
+	"-- element's text and its width, 0 where the bytes are none, and a value",
+	"-- that is not whole elements has no text. `run` is nil for a value that",
+	"-- is one number in however many bytes it has, none of them for 0.",
+	"local function situ_item_values(tvb, at, size, run, one)",
+	"\tif run == nil then return (one(tvb, at, size)) end",
+	"\tlocal stop, said = at + size, {}",
+	"\twhile at < stop do",
+	"\t\tlocal text, width = one(tvb, at, stop - at)",
+	"\t\tif width == 0 or at + width > stop then return nil end",
+	"\t\tat = at + width",
+	"\t\tif not run and at < stop then return nil end",
+	"\t\tif #said == 8 then said[9] = \"...\" break end",
+	"\t\tsaid[#said + 1] = text",
+	"\tend",
+	"\tif #said == 0 then return nil end",
+	"\treturn table.concat(said, \", \")",
+	"end",
+]
+
+
 STANDS_HELPER = [
 	"-- The longest of a run's terminators standing at `at`, or 0 (26.930).",
 	"--",
@@ -1654,6 +1702,8 @@ def _varint_functions(schema: ast.Schema,
 	                         if entry.placement.tlv_grammar else ())),
 	                      (entry.placement.tlv_grammar.length_type
 	                       if entry.placement.tlv_grammar else None))}
+	named |= {held.varint.name for reads in _KNOWN.values()
+	          for held in reads.values() if held.varint is not None}
 	_VARINTS.clear()
 	lines: list[str] = []
 	for decl in schema.varints():
@@ -2688,6 +2738,140 @@ def _tlv_number(type_name: str | None, placement: Placement,
 	return (f"situ_fixed_number(tvb, {at}, {width}, {little})")
 
 
+#: A tlv region's path -> how each `known` tag's value is read.
+_KNOWN: dict[str, dict[int, TypedRead]] = {}
+
+#: A struct that can hold itself as a `known` value -> the name its cycle is
+#: counted under, and how deep it is followed (26.1957).
+_BOUNDS: dict[str, tuple[str, int]] = {}
+
+
+def _item_value(placement: Placement, held: TypedRead) -> str | None:
+	"""A Lua function giving one element of a `known` value as text and its
+	width, or None where this does not show it (26.1958)."""
+	scalar = held.scalar
+	little = placement.endian is ast.Endian.LITTLE
+	unread = placement.marker is not None or _host_order(placement)
+
+	def said(number: str) -> str:
+		"""An enum's name before its number, as a field of it is shown."""
+		if held.enum is None:
+			return f"tostring({number})"
+		return (f"({_lua(held.enum)}_values[{number}] or \"Unknown\")"
+		        f" .. \" (\" .. {number} .. \")\"")
+
+	if held.element == "varint" and held.varint is not None:
+		read = (f"local w, _, v = {_varint_name(held.varint)}(tvb, at);"
+		        " if w == 0 then return nil, 0 end;")
+		if scalar is None:
+			signed = held.varint.transform is not None \
+				or held.varint.encoding is ast.VarintEncoding.SLEB128
+			spelled = "situ_s64" if signed else "situ_u64"
+			return (f"function(tvb, at) {read}"
+			        f" return tostring({spelled}(v)), w end")
+		# Cut to the type, as the four backends cut it: a protobuf `int32`
+		# of -1 is ten bytes of ones.
+		if scalar.bits == 64:
+			if held.enum is not None:
+				return None
+			whole = "situ_u64(v)" if not scalar.signed else \
+				"Int64(situ_u64(v):lower(), situ_u64(v):higher())"
+			return (f"function(tvb, at) {read}"
+			        f" return tostring({whole}), w end")
+		cut = f" local n = v % {1 << scalar.bits};"
+		if scalar.signed:
+			cut += (f" if n >= {1 << (scalar.bits - 1)} then"
+			        f" n = n - {1 << scalar.bits} end;")
+		return f"function(tvb, at) {read}{cut} return {said('n')}, w end"
+
+	if scalar is None or unread and held.width > 1:
+		return None
+	order = "le_" if little else ""
+	if held.element == "scalar":
+		at    = f"tvb(at, {held.width})"
+		guard = f"if room < {held.width} then return nil, 0 end;"
+		if scalar.is_bcd:
+			return None
+		if scalar.kind is ScalarKind.FLOAT:
+			if held.width not in (4, 8):
+				return None
+			shape = "%.7g" if held.width == 4 else "%.15g"
+			shown = f'string.format("{shape}", {at}:{order}float())'
+		elif held.width <= 4:
+			shown = said(f"{at}:{order}{'int' if scalar.signed else 'uint'}()")
+		elif held.enum is None:
+			shown = (f"tostring({at}:{order}"
+			         f"{'int64' if scalar.signed else 'uint64'}())")
+		else:
+			return None
+		return f"function(tvb, at, room) {guard} return {shown}, {held.width} end"
+	if held.element == "number" and not scalar.signed and held.width <= 4:
+		# The value as one integer in the bytes it has, none of them for 0.
+		number = f"situ_uint(tvb, at, room, {'true' if little else 'false'})"
+		return (f"function(tvb, at, room) if room > {held.width} then"
+		        f" return nil, 0 end; local n = room > 0 and {number} or 0;"
+		        f" return {said('n')}, room end")
+	return None
+
+
+def _item_reads(placement: Placement, table: str) -> list[str]:
+	"""The table of `_item_value` functions a region's tags have, each with
+	the wires it reads and whether the value is a run."""
+	rows = []
+	for tag, held in sorted(_KNOWN.get(placement.path, {}).items()):
+		one = _item_value(placement, held)
+		if one is not None:
+			rows.append(f"\t\t[{tag}] = {{ "
+			            + ("nil" if held.element == "number"
+			               else "true" if held.run else "false") + ","
+			            f" {_wires(held)}, {one} }},")
+	return [f"\tlocal {table} = {{", *rows, "\t}"] if rows else []
+
+
+def _item_structs(struct: ResolvedStruct, placement: Placement, local: str,
+		key: str, which: str) -> list[str]:
+	"""A `known` value dissected as the struct, or each of the structs, it
+	is, under the item's row."""
+	call  = "typed(tvb(from, wide):tvb(), pinfo, item)"
+	inner = [f"\t\t\t\t{call}"]
+	bound = _BOUNDS.get(struct.name)
+	if bound is not None:
+		# Wireshark's tree is 500 deep and what holds itself is as deep as
+		# its bytes say, so the readers' own bound is this one's.
+		cycle, most = bound
+		deep = f"situ_deep.{_lua(cycle)}"
+		name = _local(struct, placement)
+		inner = [
+			f"\t\t\t\tlocal deep = {deep} or 0",
+			f"\t\t\t\tif deep >= {most} then",
+			"\t\t\t\t\t" + _raise(struct, name, "too_deep",
+			                     f"`{name}` is nested more than {most} deep"),
+			"\t\t\t\t\tbreak",
+			"\t\t\t\tend",
+			f"\t\t\t\t{deep} = deep + 1",
+			*inner,
+			f"\t\t\t\t{deep} = deep",
+		]
+	return [
+		f"\t\tlocal kind = {local}_typed[{key}]",
+		f"\t\tif kind ~= nil and (kind[3] == nil or kind[3][{which}]) then",
+		"\t\t\tlocal typed, wide = kind[1], kind[2] > 0 and kind[2] or size",
+		"\t\t\tfor from = at - size, at - 1, math.max(wide, 1) do",
+		# A last one cut short says so itself.
+		"\t\t\t\twide = math.min(wide, at - from)",
+		*inner,
+		"\t\t\tend",
+		"\t\tend",
+	]
+
+
+def _wires(held: TypedRead) -> str:
+	"""The wires a value is of its type on, as a Lua set, or nil for any."""
+	if held.wires is None:
+		return "nil"
+	return "{ " + ", ".join(f"[{one}] = true" for one in held.wires) + " }"
+
+
 def _tlv(struct: ResolvedStruct, placement: Placement, field: str,
 		seek: list[str]) -> list[str] | None:
 	"""A tlv region's items, walked to the end of the frame (26.937).
@@ -2748,6 +2932,24 @@ def _tlv(struct: ResolvedStruct, placement: Placement, field: str,
 			widths[name] = max(widths.get(name, 0), 8 * wide + 1)
 		if cases:
 			parts.append("\t\tend")
+
+	# What one item hands the next (`tag_running`), CoAP's option number: in
+	# no byte, so a name looked for under the raw tag was another option's
+	# or none (26.1958).
+	running: list[str] = []
+	local = _lua(placement.path.replace(".", "_"))
+	decoded, sizes = dict(names), dict(widths)
+	for part in grammar.tag_running:
+		held  = f"{local}_{_lua(part.name)}"
+		value = _lua_expr(part.value, {**decoded, "previous": held},
+		                  {**sizes, "previous": 32})
+		if value is None:
+			return None
+		running.append(held)
+		names[part.name]  = f"{_lua(part.name)}_part"
+		widths[part.name] = 32
+		parts.append(f"\t\tlocal {_lua(part.name)}_part ="
+		             f" math.max(0, math.min(4294967295, {value}))")
 
 	def rule_lines(rule: "ValueRule | None") -> list[str] | None:
 		if rule is None or rule.kind == "error":
@@ -2818,38 +3020,48 @@ def _tlv(struct: ResolvedStruct, placement: Placement, field: str,
 	# so a region's `date` reached Wireshark as hex (26.1167). Keyed by
 	# what a `known` key matches -- the part decision 0023 names, or the
 	# raw tag.
-	key    = names.get(grammar.identity or "tag", "tag")
-	local  = _lua(placement.path.replace(".", "_"))
+	key    = names[grammar.identity or "tag"]
 	known  = [one for one in grammar.known]
-	typed  = [one for one in known
-	          if one.type_name in _STRUCTS
-	          and not any(held.parameter
-	                      for held in own_members(_STRUCTS[one.type_name]))]
+	reads  = _KNOWN.get(placement.path, {})
+	typed  = [(one.tag, reads[one.tag]) for one in known
+	          if one.tag in reads and reads[one.tag].element == "struct"]
+	which  = names.get(grammar.selector or "", "0")
 	tables = []
 	if known:
 		tables.append(f"\tlocal {local}_named = {{"
 		              + ", ".join(f'[{one.tag}] = "{one.name}"'
 		                          for one in known) + "}")
 	if typed:
+		# How wide one is, where the value is a run of them, and else 0.
 		tables.append(f"\tlocal {local}_typed = {{"
-		              + ", ".join(f'[{one.tag}] = Dissector.get("{one.type_name}")'
-		                          for one in typed) + "}")
+		              + ", ".join(
+			f'[{tag}] = {{ Dissector.get("{held.known.type_name}"),'
+			f" {held.width if held.run and not held.fills else 0},"
+			f" {_wires(held)} }}" for tag, held in typed) + "}")
+	values = _item_reads(placement, f"{local}_value")
+	tables += values
 	shown = [f"\t\tsubtree:add({field}, tvb(start, at - start))"]
 	if known:
 		shown = [
 			f"\t\tlocal item = subtree:add({field}, tvb(start, at - start))",
 			f"\t\tlocal named = {local}_named[{key}]",
 			"\t\tif named ~= nil then item:append_text(\" (\" .. named .. \")\") end",
-			*([f"\t\tlocal typed = {local}_typed[{key}]",
-			   "\t\tif typed ~= nil and size > 0 then",
-			   "\t\t\ttyped(tvb(at - size, size):tvb(), pinfo, item)",
-			   "\t\tend"] if typed else []),
+			*([f"\t\tlocal value = {local}_value[{key}]",
+			   f"\t\tif value ~= nil and (value[2] == nil or value[2][{which}])"
+			   " then",
+			   "\t\t\tlocal said = situ_item_values(tvb, at - size, size,"
+			   " value[1], value[3])",
+			   "\t\t\tif said ~= nil then item:append_text(\": \" .. said) end",
+			   "\t\tend"] if values else []),
+			*(_item_structs(struct, placement, local, key, which)
+			  if typed else []),
 		]
 
 	return [
 		f"\t-- {placement.path}: tag-length-value items, to the end of the"
 		" frame", *seek,
 		*tables,
+		*[f"\tlocal {held} = 0" for held in running],
 		*([f"\tlocal {local}_ended = false"] if grammar.end is not None
 		  else []),
 		"\twhile at < tvb:len() do",
@@ -2867,6 +3079,8 @@ def _tlv(struct: ResolvedStruct, placement: Placement, field: str,
 		*chain,
 		f"\t\tif size > tvb:len() - at then{cut} at = start; break end",
 		"\t\tat = at + size",
+		*[f"\t\t{held} = {names[part.name]}" for held, part
+		  in zip(running, grammar.tag_running)],
 		*shown,
 		"\tend",
 		# A walk stopping anywhere but the end tag reaches the frame's end,

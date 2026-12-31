@@ -43,6 +43,9 @@ of every file: regenerate when you take one.
   into, as before. `import-proto` writes `[limit = 100]`, where protobuf's own
   readers stop, so an imported schema refuses a deeper message with the depth
   error. (26.1957)
+- **The dissector shows what a `known` item holds**: `fields: 08e907 (user_id):
+  1001`, an enum by name, a run by its first eight, each struct of a run of them.
+  CoAP's options are named by their number; they had no names. (26.1958)
 
 - **C and C++ no longer take a tlv tag's part past 32 bits for its low 32**:
   protobuf's field 4294967297 was field 1, found by name; it is 4294967295 now,
