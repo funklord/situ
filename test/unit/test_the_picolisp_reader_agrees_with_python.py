@@ -643,6 +643,30 @@ def test_a_size_sums_and_shifts_by_a_field(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_size_masks_and_divides_a_whole_field(tmp_path: Path) -> None:
+	"""Each member a size reads is held to 2^31 - 1, and a mask, a shift
+	right, a quotient or a remainder of one was taken of the held value: bit
+	31 of a `u32` was never set, and `w % 5` of 0xFFFFFFFF was 2, not 0
+	(26.1913). Messages as long as the size says, and one byte short."""
+	schema = tmp_path / "unit.situ"
+	schema.write_text("target buffer;\nendian big;\nconst FIVE = 5;\n"
+	                  "struct bit  { u32 w; u8 a[(w >> 31) * 3]; u8 z; }\n"
+	                  "struct mask { u32 w; u8 a[(w & 0x80000001) >> 30]; u8 z; }\n"
+	                  "struct rest { u32 w; u8 a[w % FIVE + 1]; u8 z; }\n"
+	                  "struct part { u64 w; u8 a[w / 0x4000000000000000]; u8 z; }\n",
+	                  encoding="ascii")
+	top = bytes.fromhex("80000000")
+	_verdicts_as_python(schema, tmp_path, {
+		"bit":  [top + bytes(4), top + bytes(3), bytes(5)],
+		"mask": [top + bytes(3), top + bytes(2), bytes(5)],
+		"rest": [bytes.fromhex("ffffffff") + bytes(2),
+		         bytes.fromhex("ffffffff") + bytes(1), top + bytes(5),
+		         top + bytes(4)],
+		"part": [bytes.fromhex("ffffffffffffffff") + bytes(4),
+		         bytes.fromhex("ffffffffffffffff") + bytes(3)]})
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
 def test_a_run_hands_its_elements_their_arguments(tmp_path: Path) -> None:
 	"""pcap's records take the file's byte order, and each measures itself:
 	the walk called `:extent` with the message alone, so the run was

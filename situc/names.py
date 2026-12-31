@@ -328,6 +328,31 @@ def compared(expr: ast.Expr, asked: bool = False) -> ast.Expr:
 	return expr
 
 
+def read_whole(node: ast.Expr, constants: Mapping[str, int]) -> bool:
+	"""Whether a size reads the members of this subexpression whole and holds
+	what it comes to, rather than holding each: `guard_divisions`' rule, asked
+	of the expression as it was written, `constants` by the names it has for
+	them (26.1652, 26.1875, 26.1913)."""
+	def number(one: ast.Expr) -> int | None:
+		if isinstance(one, ast.IntLiteral):
+			return one.value
+		return constants.get(one.name) if isinstance(one, ast.NameRef) else None
+
+	def whole(one: ast.Expr) -> bool:
+		if isinstance(one, ast.Binary):
+			if one.op in ("/", "%"):
+				return (number(one.right) or 0) > 0 and whole(one.left)
+			return one.op in _BITWISE and whole(one.left) and whole(one.right)
+		return isinstance(one, (ast.NameRef, ast.Access, ast.IntLiteral)) \
+			or isinstance(one, ast.Call) and one.name == ast.ELEMENT
+
+	def reads(one: ast.Expr) -> bool:
+		return reads(one.left) or reads(one.right) \
+			if isinstance(one, ast.Binary) \
+			else number(one) is None
+	return isinstance(node, ast.Binary) and whole(node) and reads(node)
+
+
 def constants_written(source: str, constants: Mapping[str, int]) -> str:
 	"""`source` with each constant it names beside a division, a shift or a
 	mask written as its number, which is how `guard_divisions` knows one from

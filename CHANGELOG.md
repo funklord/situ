@@ -23,6 +23,8 @@ of every file: regenerate when you take one.
   holds; `validate` took such a message in C, C++, Rust and Python. PicoLisp
   refused it. A variant whose every arm is `error` is refused by the compiler.
   (26.1911)
+- **PicoLisp: a size that masks, shifts right or divides a field of 32 bits or
+  more reads all of it**: `u8 a[(w >> 31) * 3]` was always empty. (26.1913)
 - An image of a variant with a `case` past 2^63 has that case; both walkers read
   what follows the variant in the wrong place. (26.1912)
 - A size, a count, a placement or an argument reads a member of an earlier

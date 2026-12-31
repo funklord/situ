@@ -29,7 +29,7 @@ from dataclasses import dataclass, field, replace
 from situc import ast, chars, element as elements, grammar, traverse
 from situc.diagnostics import Diagnostic, SituError
 from situc.unparse import expr_to_source
-from situc.names import is_truth, parsed
+from situc.names import is_truth, parsed, read_whole
 from situc.expr import SIGNED_LIMIT, evaluate, let_field_intervals
 from situc.invariant import paths_in
 from situc.layout import BITS_PER_BYTE, Placement
@@ -1123,8 +1123,16 @@ def _size(prefix: str, struct: ResolvedStruct, expr: ast.Expr,
 	slice does not or uses an operator it has not. A `place` in the message
 	is the members' own values and may be below zero, which whoever reads
 	there refuses, as in the others (26.1586); an `index` is held as a size's
-	members are, and may be below zero too (26.1895)."""
-	def go(node: ast.Expr) -> str | None:
+	members are, and may be below zero too (26.1895).
+
+	A mask, a shift right, a quotient or a remainder is worked out of its
+	members' own values and held once (26.1913), as `names.guard_divisions`
+	has it for the others."""
+	def go(node: ast.Expr, bare: bool = False) -> str | None:
+		if not bare and not place and read_whole(node, constants):
+			value = go(node, True)
+			return None if value is None else \
+				f"(max {-LEAF_MAX} (min {LEAF_MAX} {value}))"
 		if isinstance(node, ast.IntLiteral):
 			return str(node.value)
 		if isinstance(node, ast.Remaining):
@@ -1132,11 +1140,11 @@ def _size(prefix: str, struct: ResolvedStruct, expr: ast.Expr,
 		if isinstance(node, (ast.NameRef, ast.Access)):
 			name = expr_to_source(node)
 			if name in read:
-				return read[name] if place else \
+				return read[name] if place or bare else \
 					f"(max {-LEAF_MAX} (min {LEAF_MAX} {read[name]}))"
 			return str(constants[name]) if name in constants else None
 		if isinstance(node, ast.Binary):
-			left, right = go(node.left), go(node.right)
+			left, right = go(node.left, bare), go(node.right, bare)
 			if left is None or right is None:
 				return None
 			# A divisor that is not a constant is 0 where the bytes say
@@ -1181,7 +1189,7 @@ def _size(prefix: str, struct: ResolvedStruct, expr: ast.Expr,
 				" (while (gt0 N) (inc 'C (& N 1)) (setq N (>> 1 N))) C)")
 		if isinstance(node, ast.Call) and node.name == ast.ELEMENT:
 			value = _element(prefix, struct, node, read, constants)
-			return value if value is None or place else \
+			return value if value is None or place or bare else \
 				f"(max {-LEAF_MAX} (min {LEAF_MAX} {value}))"
 		if isinstance(node, ast.Call) and node.name in ("min", "max",
 		                                                "align_up"):

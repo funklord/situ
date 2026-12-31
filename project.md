@@ -11122,6 +11122,18 @@ first: `0201aa`, a `while` run cut short with `after` past the frame, was BOUNDS
 there and CONSTRAINT in the four. Every reader refused it; the reason differed.
 `test_a_sized_variant_holds_its_tail_after_its_arm` failed since, and the test
 runs beside 26.1877 did not include it.
+### 26.1913 PicoLisp masks and divides a field, not what it is held to
+
+Status:  settled 2026-12-31
+
+A size holds each member it reads to 2^31 - 1, so that no sum passes 64 bits,
+except where the member is masked, shifted right, or divided: that is read
+whole and held once (26.1652, 26.1875). PicoLisp's sizes held the member first
+all the same: bit 31 of a `u32` was never set, `u8 a[(w >> 31) * 3]` was always
+empty, and `w % 5` of 0xffffffff was 2. `validate` took a message cut short by
+it. Which expressions are read whole is asked of `names.read_whole` now. Found
+by 26.1896's drawn schemas. Held by `test_a_size_masks_and_divides_a_whole_field`.
+
 ### 26.1912 Two arms the walkers did not find
 
 Status:  settled 2026-12-31
