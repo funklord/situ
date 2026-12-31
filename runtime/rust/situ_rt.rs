@@ -706,7 +706,7 @@ pub fn parse_bytes(bytes: &[u8], radix: u32, max: u64) -> Option<u64> {
 		if value >> 56 != 0 {
 			return None;
 		}
-		value = value << 8 | from_the_top(bytes, radix, i) as u64;
+		value = (value << 8) | from_the_top(bytes, radix, i) as u64;
 	}
 	if value <= max {
 		Some(value)
@@ -724,7 +724,7 @@ pub fn parse_signed_bytes(bytes: &[u8], radix: u32, max: u64) -> Option<u64> {
 		if value >> 55 != 0 && value >> 55 != 0x1FF {
 			return None;
 		}
-		value = value << 8 | from_the_top(bytes, radix, i) as u64;
+		value = (value << 8) | from_the_top(bytes, radix, i) as u64;
 	}
 	let held = if value >> 63 != 0 { !value } else { value };
 	if held <= max {
@@ -744,7 +744,7 @@ pub fn signed_bytes_minimal(bytes: &[u8], radix: u32) -> bool {
 	if bytes.len() < 2 {
 		return bytes.len() == 1;
 	}
-	let top = (from_the_top(bytes, radix, 0) as u32) << 8
+	let top = ((from_the_top(bytes, radix, 0) as u32) << 8)
 		| from_the_top(bytes, radix, 1) as u32;
 	(0x80..0xFF80).contains(&top)
 }
