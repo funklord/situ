@@ -1423,7 +1423,7 @@ def _check_when_sums(schema: ast.Schema, result: ResolvedSchema) -> None:
 def _check_when_widths(schema: ast.Schema, result: ResolvedSchema) -> None:
 	"""Refuse a rule whose arithmetic may pass 127 bits: it is computed
 	exactly, and C, C++ and Rust have no wider whole number (26.1490)."""
-	from situc.exact import too_wide
+	from situc.exact import never, too_wide
 	from situc.traverse import messages
 
 	for name, struct in result.structs.items():
@@ -1437,6 +1437,16 @@ def _check_when_widths(schema: ast.Schema, result: ResolvedSchema) -> None:
 					notes = ["a rule is computed exactly over the whole "
 					         "range of the types it reads: compare before "
 					         "multiplying, or read narrower fields"])
+			held = never(schema, result, struct, when)
+			if held is not None:
+				test, (low, high) = held
+				raise error(
+					"this comparison has one answer for every message",
+					test.span,
+					label = f"what is read holds {low} to {high}",
+					notes = [f"so `{when.name}` does not ask what it was "
+					         "written to: compare with a number that is "
+					         "among those (26.1974)"])
 
 
 def _check_when_extents(schema: ast.Schema, result: ResolvedSchema) -> None:

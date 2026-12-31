@@ -28,7 +28,7 @@ from __future__ import annotations
 import dataclasses
 import operator
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -586,10 +586,14 @@ def _unshifted(schema: ast.Schema, resolved: ResolvedSchema,
 	                  below)
 
 
-def too_wide(schema: ast.Schema, resolved: ResolvedSchema,
-		struct: ResolvedStruct, when: ast.When) -> ast.Expr | None:
-	"""The first part of a `when`, or of a rule in it, that may pass the
-	widest number C, C++ and Rust compute in."""
+_ORDERS = {"==": operator.eq, "!=": operator.ne, "<": operator.lt,
+           "<=": operator.le, ">": operator.gt, ">=": operator.ge}
+
+
+def _parts(schema: ast.Schema, resolved: ResolvedSchema,
+		struct: ResolvedStruct, when: ast.When
+		) -> Iterator[tuple[ast.Expr, Spans]]:
+	"""A `when`, and each rule over a run in it, with what its nodes can be."""
 	expr, same = traverse.run_equalities(when.expr, struct, resolved.structs,
 	                                     when.name)
 	asked: list[tuple[ResolvedStruct, ast.Expr, traverse.RunRule | None]] = [
@@ -597,9 +601,68 @@ def too_wide(schema: ast.Schema, resolved: ResolvedSchema,
 	asked += [(held.element, held.body, held) for held in same.values()
 	          if isinstance(held, traverse.RunRule) and held.kind != "unique"]
 	for over, body, rule in asked:
-		spans = rule_spans(schema, resolved, over, body, same, rule, struct)
-		if spans.wide is not None:
-			return spans.wide
+		yield body, rule_spans(schema, resolved, over, body, same, rule, struct)
+
+
+def too_wide(schema: ast.Schema, resolved: ResolvedSchema,
+		struct: ResolvedStruct, when: ast.When) -> ast.Expr | None:
+	"""The first part of a `when`, or of a rule in it, that may pass the
+	widest number C, C++ and Rust compute in."""
+	return next((spans.wide for _, spans in _parts(schema, resolved, struct,
+	                                               when)
+	             if spans.wide is not None), None)
+
+
+def never(schema: ast.Schema, resolved: ResolvedSchema,
+		struct: ResolvedStruct, when: ast.When
+		) -> tuple[ast.Binary, tuple[int, int]] | None:
+	"""A comparison of a `when` that a number decides whatever the message
+	says, and what the other side can be: `kind == 300` of a `u8` wherever
+	it stands, and `kind < 0` where it decides the rule. `kind >= 0 && kind
+	<= 12` is how a range is written, and has two answers."""
+	for body, spans in _parts(schema, resolved, struct, when):
+		by: list[tuple[ast.Binary, tuple[int, int]]] = []
+		settled = _settled(body, spans, by)
+		found = next((one for one in by if settled is not None
+		              or one[0].op in ("==", "!=")), None)
+		if found is not None:
+			return found
+	return None
+
+
+def _settled(expr: ast.Expr, spans: Spans,
+		by: list[tuple[ast.Binary, tuple[int, int]]]) -> bool | None:
+	"""The one answer `expr` has for every message, or None; `by` gains the
+	comparisons that have one."""
+	if isinstance(expr, ast.Unary) and expr.op == "!":
+		inner = _settled(expr.operand, spans, by)
+		return None if inner is None else not inner
+	if not isinstance(expr, ast.Binary):
+		return None
+	if expr.op in ("&&", "||"):
+		sides = [_settled(one, spans, by) for one in (expr.left, expr.right)]
+		if (expr.op == "||") in sides:
+			return expr.op == "||"
+		return None if None in sides else expr.op == "&&"
+	if expr.op not in _ORDERS:
+		return None
+	left, right = spans.of(expr.left), spans.of(expr.right)
+	for held, other in ((left, right), (right, left)):
+		if other.low != other.high or held.low == held.high:
+			continue
+		if expr.op in ("==", "!="):
+			if held.low <= other.low <= held.high:
+				continue
+			answer = expr.op == "!="
+		else:
+			ends = {_ORDERS[expr.op](*((one, other.low) if held is left
+			                           else (other.low, one)))
+			        for one in (held.low, held.high)}
+			if len(ends) == 2:
+				continue
+			answer = ends.pop()
+		by.append((expr, (held.low, held.high)))
+		return answer
 	return None
 
 

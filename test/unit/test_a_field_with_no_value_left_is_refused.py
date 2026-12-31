@@ -154,6 +154,21 @@ def test_two_cases_for_one_value_are_refused(read: str,
 		caught.value.diagnostic.render()
 
 
+@pytest.mark.parametrize("read, case, holds", [
+	("u8 k;", "300", "0 to 255"), ("i8 k;", "200", "-128 to 127"),
+	("u4 k; u4 j;", "16", "0 to 15"), ("kind k;", "256", "0 to 255"),
+])
+def test_a_case_past_the_fields_type_is_refused(read: str, case: str,
+		holds: str) -> None:
+	"""Dead beside arms that are read, and a warning in C (26.1973)."""
+	with pytest.raises(SituError) as caught:
+		solve(parse_text(HEAD + "bit_order msb_first;\n" + KINDS
+		                 + f"struct s {{ {read} variant v switch (k) {{"
+		                 f" case 1: u8 p; case {case}: u16 q; default: error;"
+		                 " } }\n"))
+	assert f"holds {holds}" in caught.value.diagnostic.render()
+
+
 def test_a_case_apiece_is_accepted() -> None:
 	solve(parse_text(HEAD + KINDS + "struct s { kind k; variant v switch (k)"
 	                 " { case kind.a: u8 p; case kind.c: u16 q;"

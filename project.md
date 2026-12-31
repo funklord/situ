@@ -10922,6 +10922,20 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1974 A `when` asks what a message can answer both ways
+
+Status:  settled 2026-12-31
+
+`when s.version == 0x300 refuse old "..."` over a `u8 version` was accepted and never fired, and
+`s.len < 0` over an unsigned one the same: the refusal a schema states, that no reader makes. A
+comparison in a `when`, or in a rule over a run's elements, that a number decides whatever the field's
+type holds is refused by name, a sum of fields by the range the sum has: an equality wherever it
+stands, an ordering where it decides the whole rule, since `n >= 0 && n <= 12` is how a range is
+written, five of the 193 imported descriptions among those who do. It is the type's range that is asked,
+not a `[max]` beside the field: `when` may name what `[max]` already refuses, to give it its sentence.
+A field's `[must_eq = 300]` was refused since 26.1455. None of the 16 schemas of our projects that have
+rules has such a one.
+
 ### 26.1973 A variant has one case for one value
 
 Status:  settled 2026-12-31
@@ -10930,6 +10944,9 @@ Status:  settled 2026-12-31
 accessors generated and never answering. It is refused at the second case, by value: two members of an
 enum that name one number, `case kind.a` beside `case kind.b`, are one value too, and so is a constant
 beside its number. A tlv's `value_size` had always refused the like.
+
+`case 300` over a `u8` beside cases that are read is refused too, where it was only as the last one
+left (26.1457): dead likewise, and gcc's `-Wtype-limits` said so of the generated C.
 
 ### 26.1972 `max_size` of a struct is its most, and takes a constant
 

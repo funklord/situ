@@ -2849,6 +2849,9 @@ class Solver:
 						notes = [f"both are {value}: no message reaches the "
 						         "second arm (26.1973)"])
 				cased[value] = arm.value
+				if runs is None:
+					self.refuse_past_type(variant, arm.value, int(value),
+					                      prefix, layout)
 
 			if arm.member is None:
 				# `error` rejects the message and `opaque` consumes the rest;
@@ -3222,6 +3225,27 @@ class Solver:
 			notes = [f"every other value is `default: error`, so `validate` "
 			         "would refuse every message: no message satisfies this "
 			         "schema (26.1457)"])
+
+	def refuse_past_type(self, variant: ast.Variant, value: ast.Expr,
+			number: int, prefix: str, layout: StructLayout) -> None:
+		"""A case the field switched on has no bits for: `case 300` of a
+		`u8`, dead beside arms that are read (26.1973). A `[max]` below the
+		case is no reason: `validate` refuses the field, and by its name."""
+		path = path_text(variant.discriminant)
+		read = next((one for one in layout.placements
+		             if one.path == f"{prefix}.{path}"), None)
+		if read is None or read.scalar is None or read.varint is not None \
+				or read.scalar.kind not in (
+				ScalarKind.UINT, ScalarKind.SINT, ScalarKind.BIT):
+			return
+		held = scalar_interval(read.scalar.bits, read.scalar.signed)
+		if held.hi is None or held.lo <= number <= held.hi:
+			return
+		raise error(
+			f"variant `{variant.name}` has a case `{path}` never is",
+			value.span,
+			label = f"{number}, and `{path}` holds {held.lo} to {held.hi}",
+			notes = ["no message reaches this arm (26.1973)"])
 
 	def discriminant_runs(self, variant: ast.Variant,
 			state: Walk) -> dict[str, bytes] | None:
