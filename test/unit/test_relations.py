@@ -2455,6 +2455,14 @@ def test_a_predicate_asks_about_a_path_there_is(name: str) -> None:
 	assert "unknown path `once.nothing`" in refused.value.diagnostic.render()
 
 
+def test_a_struct_has_no_alignment_to_ask_for() -> None:
+	"""`require aligned(once, 64)` held, whatever the number (26.1971)."""
+	schema = parse_text(HELD + "\nrequire aligned(once, 64);\n")
+	with pytest.raises(SituError) as refused:
+		requirements.discharge(schema, resolve(schema, solve(schema)))
+	assert "asks where a struct stands" in refused.value.diagnostic.render()
+
+
 def test_the_reach_rises_with_a_timing_policy() -> None:
 	"""A relation reaches `relate`; one that states a retransmission policy
 	reaches `drive`, because that is the rung with something to emit for it."""

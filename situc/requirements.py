@@ -325,6 +325,14 @@ def _discharge_capability(requirement: ast.Requirement, call: ast.Call,
 			)
 		vector = struct.vector
 
+	if call.name == "aligned" and struct is not None:
+		raise SituError(Diagnostic(
+			severity = Severity.ERROR,
+			message  = f"`aligned({path}, ..)` asks where a struct stands",
+			labels   = [Label(call.args[0].span, "placed by what holds it")],
+			notes    = ["ask it of a member: `aligned(header.sequence, 4)`, "
+			            "counted from where the message starts"]))
+
 	# No axis of one path: what it reaches answers, once it is a path.
 	if call.name == "no_alloc":
 		return _discharge_no_alloc(requirement, path, schema, resolved)

@@ -10940,7 +10940,8 @@ the offset of S's own type, which is nowhere and so the best there is: `example/
 header whose payload follows a run of options, and that built. `uncovered(S)` and
 `no_tag_invalidation(S)` read the tags that cover *all* of S, which a map line says rightly (26.522),
 where the question is whether writing in S stales one. All five ask S's members now and name the first
-that fails; within a run's element an offset counts from the element, so the run's own answers. Asked
+that fails; within a run's element an offset counts from the element, so the run's own answers.
+`aligned(S, n)` held for any n and is refused: S stands where its holder puts it. Asked
 of a member they are as they were, and none of 136 schemas of our projects asked one falsely.
 
 ### 26.1970 A `while` names an enum's member, of bytes too

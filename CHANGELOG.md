@@ -60,7 +60,8 @@ of every file: regenerate when you take one.
   under `X` encodes one input one way. (26.1971)
 - **`require absolute_static(S)`, `frame_static(S)`, `static(S)`, `uncovered(S)`
   and `no_tag_invalidation(S)` of a whole struct** ask its members. They held
-  of every struct, or of one no single tag covered whole. (26.1971)
+  of every struct, or of one no single tag covered whole. `aligned(S, n)`, which
+  held for any `n`, is an error: ask a member. (26.1971)
 - **A `while` names an enum's member**, `chunk cs[] while (kind !=
   chunk_type.iend)`, of an enum over bytes too: a PNG's chunks end at `IEND`.
   A `switch` and a `when` read such a label in a nested struct, `switch
