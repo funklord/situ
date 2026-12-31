@@ -424,6 +424,8 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema,
 		lines[let64_at:let64_at] = ELEMENT_HELPER
 	if any("situ_signed(" in line for line in lines[let64_at:]):
 		lines[let64_at:let64_at] = SIGNED_HELPER
+	if any("situ_wide_div(" in line for line in lines[let64_at:]):
+		lines[let64_at:let64_at] = WIDE_DIV_HELPER
 	if any("situ_swide(" in line for line in lines[let64_at:]):
 		lines[let64_at:let64_at] = SWIDE_HELPER
 	text = _called_directly("\n".join(lines).rstrip() + "\n")
@@ -1122,6 +1124,25 @@ SWIDE_HELPER = [
 	"local function situ_swide(high, low, half, whole)",
 	"\tif high >= half then high = high - whole end",
 	"\treturn high * 4294967296 + low",
+	"end",
+]
+
+
+#: Long division, sixteen bits at a time: each step stays below 2^48, exact
+#: as an integer and as Lua 5.2's float.
+WIDE_DIV_HELPER = [
+	"",
+	"-- A wide unsigned field, in its two words, by a divisor of at most 2^32:",
+	"-- quotient and remainder. As one number it is inexact past 2^63.",
+	"local function situ_wide_div(high, low, by)",
+	"\tlocal quotient, rest = 0, 0",
+	"\tfor _, part in ipairs({ math.floor(high / 65536), high % 65536,",
+	"\t                       math.floor(low / 65536), low % 65536 }) do",
+	"\t\trest = rest * 65536 + part",
+	"\t\tquotient = quotient * 65536 + math.floor(rest / by)",
+	"\t\trest = rest % by",
+	"\tend",
+	"\treturn quotient, rest",
 	"end",
 ]
 
@@ -2439,6 +2460,15 @@ def _lua_expr(node: "ast.Expr | None", names: dict[str, str],
 		if any(arg is None for arg in args):
 			return None
 		return f"math.{node.name}({args[0]}, {args[1]})"
+	# Around a shift or a mask, which the source's own spelling of it
+	# (`_lua_source`) does not reach (26.1936).
+	if isinstance(node, ast.Call) and node.name == "align_up" \
+			and len(node.args) == 2:
+		inner = _lua_number(node.args[0], names, widths)
+		to    = _lua_number(node.args[1], names, widths)
+		if inner is None or to is None or not to.isdigit() or int(to) < 1:
+			return None
+		return f"(math.floor(({inner} + {int(to) - 1}) / {to}) * {to})"
 	if isinstance(node, ast.Unary) and node.op == "!":
 		inner = _lua_truth(node.operand, names, widths)
 		return None if inner is None else f"(not {inner})"
@@ -2463,6 +2493,30 @@ def _lua_expr(node: "ast.Expr | None", names: dict[str, str],
 		return None
 	right_literal = node.right.value \
 		if isinstance(node.right, ast.IntLiteral) else None
+	if node.op in (">>", "&", "%", "/"):
+		words = _wide_words(left)
+		if words is not None:
+			divisor = right_literal
+			if divisor is None:
+				said = _lua_number(node.right, names, widths)
+				divisor = int(said) if said is not None and said.isdigit() \
+					else None
+			exact = None if divisor is None \
+				else _of_wide(node.op, *words, divisor)
+			if exact is not None:
+				return exact
+		# `(w & mask) >> by` is `(w >> by) & (mask >> by)`, whose shift is
+		# of the field as it was read.
+		masked = node.left
+		if node.op == ">>" and right_literal is not None \
+				and isinstance(masked, ast.Binary) and masked.op == "&" \
+				and isinstance(masked.right, ast.IntLiteral) \
+				and _wide_words(_lua_number(masked.left, names, widths)):
+			return _lua_expr(dataclasses.replace(
+				masked, left=dataclasses.replace(node, left=masked.left),
+				right=dataclasses.replace(
+					masked.right, value=masked.right.value >> right_literal)),
+				names, widths)
 	if node.op in (">>", "<<"):
 		if right_literal is None:
 			# By a field: ext4's `8 << (10 + log_block_size)`. A power of
@@ -2539,6 +2593,64 @@ def _lua_truth(node: "ast.Expr", names: dict[str, str],
 	if _is_truth(node):
 		return held
 	return f"({held} ~= 0)"
+
+
+def _wide_words(read: str | None) -> tuple[str, str] | None:
+	"""The two words of `situ_wide(high, low)`, where `read` is that call."""
+	if read is None or not read.startswith("situ_wide("):
+		return None
+	depth, comma = 0, None
+	for at, char in enumerate(read):
+		if char == "(":
+			depth += 1
+		elif char == ")":
+			depth -= 1
+			if depth == 0 and at != len(read) - 1:
+				return None		# more than the call
+		elif char == "," and depth == 1:
+			comma = at
+	if comma is None:
+		return None
+	return read[len("situ_wide("):comma].strip(), read[comma + 1:-1].strip()
+
+
+def _of_wide(op: str, high: str, low: str, by: int) -> str | None:
+	"""A 64-bit unsigned field by a constant, exactly, from its two words.
+
+	`situ_wide` is a float past 2^63, so 0xFFFFFFFFFFFFFFFF was 6 and not 5
+	by `% 10`, and what `/ 2^k` left of a value past 2^53 was rounded up
+	(26.1935). None where the words do not say it, for the caller to go on
+	as with any number.
+	"""
+	if op == ">>":
+		if not 0 < by < 64:
+			return None
+		if by >= 32:
+			return high if by == 32 else \
+				f"math.floor({high} / {1 << (by - 32)})"
+		return f"(situ_wide_div({high}, {low}, {1 << by}))"
+	if op == "&":
+		if by <= 0:
+			return None
+		first = (by & -by).bit_length() - 1
+		last  = by.bit_length()
+		if last > 64 or by != ((1 << last) - 1) ^ ((1 << first) - 1):
+			return None		# holes in the mask
+		if first == 0:
+			return (f"({low} % {1 << last})" if last <= 32 else None
+			        if last == 64 else
+			        f"(({high} % {1 << (last - 32)}) * 4294967296 + {low})")
+		# Back in its place as a float, which holds a power of two times
+		# this many bits exactly up to 53 of them.
+		if last - first > 53:
+			return None
+		return (f"({_of_wide('>>', high, low, first)} % {1 << (last - first)}"
+		        f" * 2.0 ^ {first})")
+	if not 0 < by <= 1 << 32:
+		return None
+	if op == "%":
+		return f"select(2, situ_wide_div({high}, {low}, {by}))"
+	return f"(situ_wide_div({high}, {low}, {by}))"
 
 
 def _lua_number(node: "ast.Expr", names: dict[str, str],
@@ -7175,11 +7287,18 @@ def _over_fields(struct: ResolvedStruct, source: str, base: str,
 	# 0)`, is 1 or 0 to every reader and Lua's `true` to the text: `1 ~=
 	# true` holds, so ext4's every real superblock was refused (26.1697).
 	# The tree spells it as a number.
-	if _UNSPELLABLE.search(source) \
+	# A 64-bit field's remainder is only exact from its words (26.1935).
+	wide = "%" in source and any(
+		_wide_words(read) is not None
+		and re.search(rf"\b{re.escape(name)}\b", source)
+		for name, read in reads.items())
+	if _UNSPELLABLE.search(source) or wide \
 			or (tree is not None and _counts_a_truth(tree)):
 		# The tree, where the caller has it: shifts by constants, masks of
 		# contiguous bits and `|` over disjoint bits are arithmetic, and
 		# anything else is still declined (26.940).
+		if tree is None and wide:
+			tree = _parsed(source)
 		if tree is None:
 			return None
 		widths = {entry.placement.path[len(struct.name) + 1:]:

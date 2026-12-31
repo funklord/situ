@@ -10893,6 +10893,25 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1936 The dissector rounds a shifted value up
+
+Status:  settled 2026-12-31
+
+`u8 c[align_up(n >> 1, 2)]` was called an operator the dissector does not spell: the shift sends
+the size to its tree speller, which knew `min` and `max` and not `align_up`, though the text
+speller does. It knows it now, to a constant alignment.
+
+### 26.1935 The dissector works a size out of a 64-bit field exactly
+
+Status:  settled 2026-12-31
+
+Lua's number of a `u64` past 2^63 is a float, enough for a length no frame holds and not for one
+worked out of it: `w % 10` of 2^64 - 1 was 6 and not 5, and `(w >> 44) & 7` of 2^63 - 1 was 0.
+`w >> 62`, where formats keep flags, was refused with every shift of 48 or more, so the member
+took the rest of the frame. A shift, mask, remainder or quotient by a constant is taken of the
+field's two words, by long division sixteen bits at a time, exact in Lua 5.2 as well. A mask with
+holes, and a shift of a quotient, are still said not to be spelled.
+
 ### 26.1934 Python ends the last record before its terminator
 
 Status:  settled 2026-12-31

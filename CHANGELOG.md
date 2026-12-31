@@ -94,6 +94,10 @@ of every file: regenerate when you take one.
 
 ### The dissector
 
+- A size that shifts, masks or divides a `u64` by a constant is exact:
+  `w % 10` was wrong past 2^63, and `w >> 62` took the rest of the frame.
+  (26.1935)
+- `align_up` around a shift or a mask is measured. (26.1936)
 - **An `indexed` region is read**: each element where the
   offset table says. It read them out of the table itself, and placed what
   follows wrong. (26.1915)
