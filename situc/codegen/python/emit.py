@@ -7628,25 +7628,42 @@ class Emitter:
 	def _element(self, struct: ResolvedStruct, source: str, index: str,
 			held: str) -> str:
 		"""One element of a run, `table[k].length` (26.1895)."""
-		read  = elements.of_text(source, struct.name, self.resolved.structs)
+		read = elements.of_text(source, struct.name, self.resolved.structs)
+		text = self._element_of(
+			struct, read, "0" if read.arm is not None else
+			self._over_fields(struct, index, "self", bounded=True))
+		return text if held == "self" \
+			else re.sub(r"\bself\.", f"{held}.", text)
+
+	def _element_of(self, struct: ResolvedStruct,
+			read: "elements.ElementRead", where: str) -> str:
+		if read.through:
+			# As the holder's struct reads it, over its own view, and 0 where
+			# the frame does not hold it (26.1939).
+			holder = read.through[0]
+			start  = self._offset_expression(struct, holder)
+			least  = traverse.least_bytes(self.resolved.structs, holder)
+			child, handed = self._child(struct, holder)
+			inner = re.sub(r"\bself\.", "_inside.", self._element_of(
+				self.resolved.structs[holder.type_name],
+				replace(read, through=read.through[1:]), "_which"))
+			return (f"((lambda _inside, _which: {inner})({child}(self._msg,"
+			        f" self._at + ({start}), self._len - ({start}){handed}),"
+			        f" {where}) if self._len - ({start}) >= {least} else 0)")
 		start = self._offset_expression(struct, read.run)
 		room  = f"self._len - ({start})"
 		if read.arm is not None:
 			# A run of the one arm chosen; C's copy says more (26.1896).
 			count = f"int({self._arm_present(struct, read.run, read.arm)})"
-			where = "0"
 			if read.run.size_expr is not None:
 				room = f"min({room}, {self._length_expression(struct, read.run)})"
 		else:
 			count = str(self._count_expression(struct, read.run))
-			where = self._over_fields(struct, index, "self", bounded=True)
 		load  = (f"_situ_element(self._msg.buffer[self._at + ({start}):],"
 		         f" {where}, {count}, {read.stride}, {read.first},"
 		         f" {read.width}, {read.big}, {room})")
-		text = element_value(load, read.shift, read.bits, read.signed,
+		return element_value(load, read.shift, read.bits, read.signed,
 		                     read.width)
-		return text if held == "self" \
-			else re.sub(r"\bself\.", f"{held}.", text)
 
 	def _disc(self, struct: ResolvedStruct, variant: Placement, held: str,
 			bounded: bool = False,

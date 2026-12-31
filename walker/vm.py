@@ -80,6 +80,8 @@ MATCHES = 0x28
 #: One element of a run, its index popped (26.1895): + u32 run, u32 field or
 #: none, u32 where in the element the struct holding that field starts.
 ELEMENT = 0x29
+#: The same of a run in a struct whose base is on the stack (26.1939).
+ELEMENT_IN = 0x2B
 #: Which element of a run is being handed its arguments (26.1897).
 INDEX = 0x2A
 _U64 = (1 << 64) - 1
@@ -199,7 +201,8 @@ def run(code: bytes, at: int, load_field: Callable[[int], int],
         rule_of: Callable[[int], int] | None = None,
         matches_of: Callable[[int, int], int] | None = None,
         parts: list[int] | None = None,
-        element_of: Callable[[int, int, int, int], int] | None = None,
+        element_of: Callable[[int, int, int, int, int | None], int]
+                    | None = None,
         nth: int | None = None) -> int:
 	"""Evaluate the program starting at `at` and return its one value.
 
@@ -263,13 +266,14 @@ def run(code: bytes, at: int, load_field: Callable[[int], int],
 				              "nothing here runs one")
 			stack.append(matches_of(index, grammar))
 			continue
-		if op == ELEMENT:
+		if op in (ELEMENT, ELEMENT_IN):
 			held, field, base = _struct.unpack_from("<III", code, pc)
 			pc += 12
+			frame = stack.pop() if op == ELEMENT_IN and stack else None
 			if element_of is None or not stack:
 				raise VmError("this program reads an element of a run and "
 				              "nothing here finds one")
-			stack.append(element_of(held, stack.pop(), field, base))
+			stack.append(element_of(held, stack.pop(), field, base, frame))
 			continue
 		if op == RULE:
 			row = _struct.unpack_from("<I", code, pc)[0]

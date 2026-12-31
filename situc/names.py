@@ -240,7 +240,7 @@ def elements_named(source: str) -> list[tuple[str, str]]:
 	return found
 
 
-_INDEXED = re.compile(r"(?<![\w.])[A-Za-z_]\w*\[")
+_INDEXED = re.compile(r"(?<![\w.])[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\[")
 _BELOW   = re.compile(r"(?:\.[A-Za-z_]\w*)*")
 
 #: What stands for an element lifted out: a read held as a leaf, unlike a

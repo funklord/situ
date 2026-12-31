@@ -1264,7 +1264,8 @@ def _element(prefix: str, struct: ResolvedStruct, call: ast.Call,
 	held = elements.of_text(expr_to_source(call, explicit=True), struct.name,
 	                        _structs)
 	run  = held.run
-	if run.offset_bits is None or run.offset_bits % BITS_PER_BYTE:
+	if run.offset_bits is None or run.offset_bits % BITS_PER_BYTE \
+			or held.through:		# or a nested struct's (26.1939)
 		return None
 	start = run.offset_bits // BITS_PER_BYTE
 	end   = "(length Msg)"

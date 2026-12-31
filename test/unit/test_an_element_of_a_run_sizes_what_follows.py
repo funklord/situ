@@ -101,9 +101,22 @@ def test_it_is_written_as_it_was_read() -> None:
 	("struct i { parameter u8 k [stream]; u8 a; }"
 	 " struct e { i(k = 3) p; } struct s { e t[2]; u8 x[t[0].p.a]; }",
 	 "which is handed arguments"),
-	("struct e { u8 a; } struct h { e t[2]; }"
-	 " struct s { h x; u8 y[x.t[0].a]; }",
-	 "a run this struct does not hold itself"),
+	("struct h { u8 l[2]; } struct s { u8 y[x.l[0]]; h x; }",
+	 "`x`, which is not declared before it in this struct"),
+	("struct h { u8 l[2]; } struct s { u8 x; u8 y[x.l[0]]; }",
+	 "a member of `x`, which is no struct"),
+	("struct h { u8 l[2]; } struct s { h x[2]; u8 y[x.l[0]]; }",
+	 "a run of `x`, which is a run itself"),
+	("struct h { u8 l[2]; } struct s { u8 k; h x at k; u8 y[x.l[0]]; }",
+	 "`x` is placed by `at`"),
+	("struct h { u8 l[2]; } struct s [version = v] { u8 v; h x [since = 2];"
+	 " u8 y[x.l[0]] [since = 2]; }",
+	 "of a member that is not in every version"),
+	("struct h { parameter u8 k [stream]; u8 l[2]; }"
+	 " struct s { h(k = 1) x; u8 y[x.l[0]]; }",
+	 "a run of `x`, whose struct is handed arguments"),
+	("struct h { u8 l[2]; } struct s { h x; u8 y[x.l[2]]; }",
+	 "`l` has no element `2`"),
 	('struct s { u8 l[] until ";"; u8 x[l[0]]; }', "found by walking it"),
 	("struct e { u8 a; } struct s { e t[] while (a != 0); u8 x[t[0].a]; }",
 	 "found by walking it"),
@@ -150,6 +163,15 @@ def test_writing_what_an_element_says_moves_what_it_sizes() -> None:
 	assert untouched["e"] == {"a"}
 
 
+def test_writing_in_a_struct_held_moves_what_it_sizes() -> None:
+	"""What the read goes through has its setter in the struct it is in."""
+	moves = invalidating_members(_resolved(
+		"struct e { u8 a; u8 b; } struct h { u8 n; e t[n]; u8 l[2]; }"
+		" struct s { h x; u8 y[x.t[x.l[1]].a]; u8 z; }").structs)
+	assert moves["e"] == {"a"}
+	assert {"n", "l"} <= moves["h"]
+
+
 def test_a_walker_that_does_not_know_it_says_so() -> None:
 	"""One opcode more and no other change to an image: one that reads no
 	element is the image it was."""
@@ -158,6 +180,7 @@ def test_a_walker_that_does_not_know_it_says_so() -> None:
 	                              metadata=True)
 	assert not coverage.unencodable
 	assert packer.Op.ELEMENT == 0x29
+	assert packer.Op.ELEMENT_IN == 0x2B
 
 
 def test_picolisp_reads_what_python_reads(tmp_path: Path) -> None:
@@ -183,3 +206,30 @@ def test_the_dissector_places_what_the_walker_does(tmp_path: Path) -> None:
 	assert said.compared and not said.differ, said
 	assert "situ_element(" in dissector(
 		parse_text(HEAD + TABLE), _resolved(TABLE), "unit")
+
+
+HELD = """struct e { u8 a; u8 len; }
+struct h { u8 k; e t[2]; u8 l[2]; }
+struct s { u8 c; h m; u8 b[m.t[m.k].len]; u8 d[m.l[1]]; u8 z; }
+struct far { u8 c; u8 pad[c]; h m; u8 b[m.t[1].len]; }
+"""
+
+
+@pytest.mark.skipif(test_dissector.LUA is None, reason="no Lua interpreter")
+def test_the_dissector_reads_through_a_struct_it_has_placed(
+		tmp_path: Path) -> None:
+	"""At a place the schema states, and at one the message decides."""
+	schema = parse_text(HEAD + HELD)
+	script = tmp_path / "unit.lua"
+	script.write_text(dissector(schema, resolve(schema, solve(schema)), "unit"),
+	                  encoding="ascii")
+	# k = 1, so `b` is two bytes at 8; `d` one, by the second of `l`.
+	rows = test_dissector.read_back(
+		script, "s", bytes.fromhex("00" "01" "0903" "0902" "0701"
+		                           "b1b2" "d1" "55"))[1]
+	assert [row[1:3] for row in rows
+	        if row[0].endswith((".b", ".d", ".z"))] == [(8, 2), (10, 1), (11, 1)]
+	rows = test_dissector.read_back(
+		script, "far", bytes.fromhex("01" "aa" "00" "0903" "0902" "0701"
+		                             "b1b2"))[1]
+	assert [row[1:3] for row in rows if row[0].endswith(".b")] == [(9, 2)]

@@ -1626,13 +1626,28 @@ def invalidating_members(
 						(nested[name][f"{one}{run}"] for one in inside
 						 if f"{one}{run}" in nested[name]), None)
 					arm = arms_read.get(run)
+					if "." in run:
+						# A nested struct's, `h.table[k].len` (26.1939).
+						at = name
+						*above, run = run.split(".")
+						for step in above:
+							at = nested[at][step]
+						arm = next((one for one in members_in_scope(structs[at])
+						            if one.kind == "variant"
+						            and one.path == f"{at}.{run}"), None)
+						if arm is None and not path:
+							found[at].add(run)
+						holds = at
+						at    = nested[at].get(run)
+					else:
+						holds = name
 					if arm is not None:
 						# A number in an arm has no setter in any language;
 						# a field of a struct there is that one's to set
 						# (26.1896).
 						step, _, path = path.partition(".")
 						at = next((one.type_name for one
-						           in struct.layout.placements
+						           in structs[holds].layout.placements
 						           if one.path == f"{arm.path}.{step}"
 						           and one.type_name in structs), None)
 					while at is not None and path:

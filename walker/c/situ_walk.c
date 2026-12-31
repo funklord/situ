@@ -2671,6 +2671,36 @@ static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
 		*out = (int64_t)held;
 		return SITU_WALK_OK;
 	}
+	if (what == SITU_WALK_ASK_ELEMENT_AT_IN
+	    || what == SITU_WALK_ASK_ELEMENT_VALUE_IN) {
+		const int      where   = what == SITU_WALK_ASK_ELEMENT_AT_IN;
+		const int64_t  start   = *out;
+		const uint32_t variant = variant_of_arm(ctx->image, index);
+		walk_ctx       below   = *ctx;
+		situ_walk_err  err     = owner_of(ctx->image,
+		                                  variant != SITU_WALK_NONE
+		                                  ? variant : index, &below.shape);
+
+		*out = where ? -1 : 0;
+		if (err != SITU_WALK_OK) {
+			return err;
+		}
+		if (start < 0 || start > (int64_t)ctx->len
+		    || !holds_minimum(ctx->image, below.shape,
+		                      ctx->len - (uint32_t)start)) {
+			return SITU_WALK_OK;
+		}
+		below.message += (uint32_t)start;
+		below.len     -= (uint32_t)start;
+		below.depth   += 1u;
+		err = ctx_load(&below, where ? SITU_WALK_ASK_ELEMENT_AT
+		                             : SITU_WALK_ASK_ELEMENT_VALUE,
+		               index, base, out);
+		if (err == SITU_WALK_OK && where && *out >= 0) {
+			*out += start;
+		}
+		return err;
+	}
 	if (what == SITU_WALK_ASK_ELEMENT_AT
 	    || what == SITU_WALK_ASK_ELEMENT_VALUE) {
 		/* `situ_element_u64`'s rule: an element the run has and the frame
@@ -11773,6 +11803,7 @@ situ_walk_err situ_walk_gated(const situ_walk_image *image, uint32_t gate,
 /* One element of a run, its index popped (26.1895): + u32 run, u32 field or
  * none, u32 where in the element the struct holding that field starts. */
 #define OP_ELEMENT 0x29u
+#define OP_ELEMENT_IN 0x2Bu
 /* Which element of a run is being handed its arguments (26.1897). */
 #define OP_INDEX 0x2Au
 
@@ -12356,9 +12387,14 @@ static situ_walk_err eval_parts(const situ_walk_image *image, uint32_t at,
 		}
 
 		/* One element of a run (26.1895): where it is, then its field as
-		 * `OP_FIELD_FROM` reads one, or its value where it is a number. */
-		if (op == OP_ELEMENT) {
-			if (pc + 12u > image->code_len || depth == 0u) {
+		 * `OP_FIELD_FROM` reads one, or its value where it is a number.
+		 * With `_IN`, of a run in the struct whose start is on the stack
+		 * above the index (26.1939). */
+		if (op == OP_ELEMENT || op == OP_ELEMENT_IN) {
+			const int below = op == OP_ELEMENT_IN;
+
+			if (pc + 12u > image->code_len || depth == 0u
+			    || (below && --depth == 0u)) {
 				return SITU_WALK_MALFORMED;
 			}
 			if (load == NULL) {
@@ -12368,18 +12404,21 @@ static situ_walk_err eval_parts(const situ_walk_image *image, uint32_t at,
 			const uint32_t run   = u32_at(arg);
 			const uint32_t field = u32_at(arg + 4u);
 			const int64_t  which = stack[depth - 1u];
-			int64_t        value = 0;
+			int64_t        value = below ? stack[depth] : 0;
 			situ_walk_err  err   = SITU_WALK_OK;
 
 			if (big[depth - 1u] || which < 0 || which > INT32_MAX) {
 				value = 0;
 			} else if (field == SITU_WALK_NONE) {
-				err = load(ctx, SITU_WALK_ASK_ELEMENT_VALUE, run,
+				err = load(ctx, below ? SITU_WALK_ASK_ELEMENT_VALUE_IN
+				                      : SITU_WALK_ASK_ELEMENT_VALUE, run,
 				           (int32_t)which, &value);
 			} else {
-				int64_t start = 0;
+				int64_t start = value;
 
-				err = load(ctx, SITU_WALK_ASK_ELEMENT_AT, run,
+				value = 0;
+				err = load(ctx, below ? SITU_WALK_ASK_ELEMENT_AT_IN
+				                      : SITU_WALK_ASK_ELEMENT_AT, run,
 				           (int32_t)which, &start);
 				if (err == SITU_WALK_OK && start >= 0) {
 					start += u32_at(arg + 8u);

@@ -1144,7 +1144,9 @@ def _evaluate(view: View, code_at: int,
 			offset_of  = lambda i: offset_bits(view, i) // BITS_PER_BYTE,
 			count_of   = lambda i: _count(view, i),
 			sum_of     = lambda i: _sum(view, i),
-			element_of = lambda run, k, i, base: _element(view, run, k, i, base),
+			element_of = lambda run, k, i, base, frame: (	# noqa: E731
+				_element(view, run, k, i, base) if frame is None
+				else _element_below(view, run, k, i, base, frame)),
 			spells     = lambda i, run, fold: _spells(view, i, run, fold),
 			let_of     = lambda row: let_value(view, row),
 			# A THUNK, so the offset it is measured from is computed only by a
@@ -1340,6 +1342,24 @@ def _element(view: View, run: int, at: int, field: int, base: int) -> int:
 		return _value_in(view, field, start + base)
 	piece = view.buffer[view.at + start:view.at + start + width]
 	return int.from_bytes(piece, _order(view, run), signed=placement.signed)
+
+
+def _element_below(view: View, run: int, at: int, field: int, base: int,
+		frame: int) -> int:
+	"""`_element` of a run in the struct `frame` bytes in, read over that
+	struct's own view, and 0 where the frame does not hold it (26.1939)."""
+	image  = view.image
+	member = next((index for index, (_, arms) in image.arms.items()
+	               if any(chosen == run for _, chosen, _ in arms)), run)
+	owner  = next(number for number, shape in enumerate(image.structs)
+	              if shape.first_placement <= member
+	              < shape.first_placement + shape.placement_count)
+	least = image.structs[owner].size_min_bits
+	room  = view.limit - view.at - frame
+	if room < 0 or least != NONE and room * BITS_PER_BYTE < least:
+		return 0
+	return _element(View(image, view.buffer, owner, view.at + frame, view.limit,
+	                     {}), run, at, field, base)
 
 
 #: How many elements of no bytes a run may pass, beside eight for each byte of

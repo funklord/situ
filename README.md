@@ -1117,7 +1117,8 @@ values; `popcount` over a bitmap; `size`, `offset` and `count` over the layout;
 one element of a run too, `lens[k]` or `table[k].length`, which is 0 where
 there is no element `k`; a `when s.k >= s.n refuse ...` refuses the message.
 They read a member of an earlier variant's arm the same way, `opt.len`, 0 where
-another arm is chosen.
+another arm is chosen, and either of them in a struct declared earlier,
+`header.table[k].length`.
 
 ```situ
 u8       body[length - 8];              // arithmetic over a field already read

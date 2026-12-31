@@ -642,6 +642,32 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		"s", "01aa" "00770309" "a1a2a3a4" "b1b2b3" "55",
 		("a len=4 first=161", "o ok=1 extent=3", "z 85",
 		 "c_value ok=1 value=119", "validate 0")),
+	# A run and an arm of a struct held, not of this one (26.1939).
+	"a size out of a table a nested struct holds": (
+		"struct nil { } struct e { u8 a; u16 len; }"
+		" struct h { u8 n; u8 k; u8 f; e t[n]; u8 l[3];"
+		" variant o switch (f & 1) { case 1: u8 len; default: nil no; } }"
+		" struct s { u8 c; u8 pad[c]; h m; u8 which;"
+		" u8 b[m.t[which].len]; u8 z; }",
+		"s", "01aa" "020103" "050001" "060002" "010203" "04" "01" "b1b2" "55",
+		("b len=2 first=177", "z 85", "validate 0")),
+	"a size out of a table two structs down": (
+		"struct nil { } struct e { u8 a; u16 len; }"
+		" struct h { u8 n; u8 k; u8 f; e t[n]; u8 l[3];"
+		" variant o switch (f & 1) { case 1: u8 len; default: nil no; } }"
+		" struct g { u8 x; h y; }"
+		" struct s { u8 c; u8 pad[c]; g m; u8 b[m.y.l[m.y.k]];"
+		" u8 d[m.y.o.len]; u8 z; }",
+		"s", "00" "09" "020103" "050001" "060002" "010203" "04" "b1b2"
+		"d1d2d3d4" "55",
+		("b len=2 first=177", "d len=4 first=209", "z 85", "validate 0")),
+	"a place and an argument out of a table a nested struct holds": (
+		"struct h { u8 n; u8 l[2]; u16 w[n]; }"
+		" struct p { parameter u8 v [stream]; u8 q; u8 r[v]; }"
+		" struct s { u8 c; u8 pad[c]; h m; p(v = m.w[1] & 0xFF) x;"
+		" u8 d[2] at m.w[c - 1]; u8 z; }",
+		"s", "01aa" "020102" "0003" "0002" "07a1a2" "55",
+		("d len=2 first=1", "z 85", "validate 0")),
 }
 
 

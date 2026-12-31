@@ -520,6 +520,10 @@ def _member_values(schema: ast.Schema) -> None:
 	                      for one in wellformed._walk_members(decl.members)
 	                      if isinstance(one, ast.Field)}
 	          for decl in structs.values()}
+	variants = {decl.name: {one.name
+	                        for one in wellformed._walk_members(decl.members)
+	                        if isinstance(one, ast.Variant)}
+	            for decl in structs.values()}
 
 	def held_by(expr: ast.Expr, owner: str) -> str | None:
 		"""The struct type `expr` names one of, read inside `owner`."""
@@ -539,6 +543,8 @@ def _member_values(schema: ast.Schema) -> None:
 	def within(node: object, base: ast.Expr, owner: str,
 			at: ast.Access) -> object:
 		"""`node`, written inside `owner`, as whoever holds `base` reads it."""
+		if isinstance(node, ast.NameRef) and node.name in variants[owner]:
+			return ast.Access(at.span, base, node.name)
 		if isinstance(node, ast.NameRef) and node.name in fields[owner]:
 			if fields[owner][node.name].parameter:
 				raise error(
@@ -579,6 +585,79 @@ def _member_values(schema: ast.Schema) -> None:
 			if members is not decl.members:
 				schema.decls[at] = replace(
 					decl, members=cast("tuple[ast.Member, ...]", members))
+
+
+#: Where a member's size, place and arguments stand in it: what reads an
+#: element of a run or a number of an arm (26.1895).
+_MEASURES = frozenset({"size", "located", "arguments"})
+
+
+def _arms_below(schema: ast.Schema) -> None:
+	"""`h.opt.len`, a number of an arm of a variant `h`'s struct holds, as the
+	read of it: an arm's member is known where the holder's type is, which is
+	after the parse and may be in another file (26.1939)."""
+	structs = {decl.name: decl for decl in schema.structs()}
+	members = {decl.name: {getattr(one, "name", ""): one
+	                       for one in wellformed._walk_members(decl.members)}
+	           for decl in structs.values()}
+	arms = {(name, held.name): frozenset(
+	            arm.member.name for arm in held.arms
+	            if isinstance(arm.member, ast.Field))
+	        for name, own in members.items() for held in own.values()
+	        if isinstance(held, ast.Variant)}
+	if not arms:
+		return
+
+	def read(node: object, owner: str) -> object:
+		if isinstance(node, ast.Access):
+			path: list[str] = []
+			held: ast.Expr = node
+			while isinstance(held, ast.Access):
+				path.insert(0, held.name)
+				held = held.base
+			if isinstance(held, ast.NameRef):
+				steps, at = [held.name, *path], owner
+				for depth, step in enumerate(steps[:-1]):
+					if steps[depth + 1] in arms.get((at, step), ()):
+						base: ast.Expr = ast.NameRef(held.span, steps[0])
+						for name in steps[1:depth + 1]:
+							base = ast.Access(node.span, base, name)
+						return ast.Call(node.span, ast.ELEMENT, (
+							base, ast.OnlyOne(node.span, 0, "0"),
+							ast.StringLiteral(node.span,
+							                  ".".join(steps[depth + 1:]))))
+					member = members[at].get(step)
+					if not isinstance(member, ast.Field) \
+							or member.type_ref.name not in structs:
+						break
+					at = member.type_ref.name
+			return node
+		return _rebuilt(node, lambda one: read(one, owner))
+
+	def member_read(node: object, owner: str) -> object:
+		"""A member with what measures and places it, and those it holds,
+		read."""
+		if isinstance(node, tuple):
+			return _rebuilt(node, lambda one: member_read(one, owner))
+		if not dataclasses.is_dataclass(node) or isinstance(node, type):
+			return node
+		changed = {}
+		for field in dataclasses.fields(node):
+			held = getattr(node, field.name)
+			if not isinstance(held, (ast.Node, tuple)):
+				continue
+			new = read(held, owner) if field.name in _MEASURES \
+				else member_read(held, owner)
+			if new is not held:
+				changed[field.name] = new
+		return dataclasses.replace(node, **changed) if changed else node
+
+	for at, decl in enumerate(schema.decls):
+		if isinstance(decl, ast.StructDecl):
+			new = member_read(decl.members, decl.name)
+			if new is not decl.members:
+				schema.decls[at] = replace(
+					decl, members=cast("tuple[ast.Member, ...]", new))
 
 
 def _lower_alignment(member: ast.Member) -> tuple[ast.Member, ...]:
@@ -789,6 +868,7 @@ class Parser:
 		_type_marker_parameters(schema)
 		_fold_relation_constants(schema)
 		_member_values(schema)
+		_arms_below(schema)
 		# Before the checks, so a start it hands down is held to every rule
 		# a parameter written by hand is (26.1601).
 		from situc import holders

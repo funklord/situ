@@ -3624,6 +3624,7 @@ class Emitter:
 			else:
 				lines.extend(self._sub_view(struct, placement))
 				lines.extend(self._values_through(struct, placement))
+				lines.extend(self._elements_through(struct, placement))
 				lines.extend(self._reached_through(struct, placement))
 			return lines
 
@@ -10393,6 +10394,25 @@ class Emitter:
 		"""One element of a run, `table[k].length`, and whether it is signed
 		(26.1895)."""
 		read  = elements.of_text(source, struct.name, self.resolved.structs)
+		where = ("0" if read.arm is not None else
+		         self._over_fields(struct, index, held, bounded=True))
+		if read.through:
+			# By a function over the holder's own view: `_elements_through`.
+			holder = read.through[0]
+			return (f"{self._element_name(struct, read)}({held},"
+			        f" {self._base_expression(struct, holder)}"
+			        + (f", {where}" if read.arm is None else "") + ")"), \
+				read.signed
+		return self._element_of(struct, read, where, held), read.signed
+
+	def _element_name(self, struct: ResolvedStruct,
+			read: "elements.ElementRead") -> str:
+		return ident(self.prefix, struct.name,
+		             c_name(".".join(elements.spelled(read))), "element_at")
+
+	def _element_of(self, struct: ResolvedStruct,
+			read: "elements.ElementRead", where: str, held: str) -> str:
+		"""`read`, a run or an arm of `struct` itself, over the view `held`."""
 		base  = self._base_expression(struct, read.run)
 		room  = f"situ_remaining_u32({held}.limit, {base})"
 		if read.arm is not None:
@@ -10400,20 +10420,17 @@ class Emitter:
 			# size where it has one (26.1896).
 			count = (f"({self._arm_present(struct, read.run, read.arm, held)})"
 			         " ? 1u : 0u")
-			where = "0"
 			if read.run.size_expr is not None:
 				room = (f"situ_min_u32({room},"
 				        f" {self._length_expression(struct, read.run, held)})")
 		else:
 			count = self._count_expression(struct, read.run, held)
-			where = self._over_fields(struct, index, held, bounded=True)
 		load  = (f"situ_element_u64(situ_base({held}) + {base},"
 		         f" {room}, {where}, {count},"
 		         f" {read.stride}u, {read.first}u, {read.width}u,"
 		         f" {int(read.big)})")
 		return element_value(load, read.shift, read.bits, read.signed,
-		                     read.width, "UINT64_C({})", "(int64_t){}"), \
-			read.signed
+		                     read.width, "UINT64_C({})", "(int64_t){}")
 
 	def _over_fields(self, struct: ResolvedStruct, source: str,
 			held: str, bounded: bool = False,
@@ -15286,6 +15303,50 @@ class Emitter:
 				*below,
 				f"	return {ident(self.prefix, owner.name, c_name(steps[-1]), which)}"
 				f"({view}{handed});",
+				"}",
+			]
+		return lines
+
+	def _elements_through(self, struct: ResolvedStruct,
+			outer: Placement) -> list[str]:
+		"""`h.table[k].len` and `h.opt.len`, each read this struct's members
+		make of a run or an arm in the struct at `outer`: over that struct's
+		own view from where the caller says it starts, and 0 where the frame
+		does not hold the least it takes (26.1939)."""
+		lines: list[str] = []
+		for read in elements.reads_through(struct.name, outer,
+		                                   self.resolved.structs):
+			views = ["view", *(f"in{depth}"
+			                   for depth in range(len(read.through)))]
+			below: list[str] = []
+			owner = struct
+			for depth, holder in enumerate(read.through):
+				at    = "at" if depth == 0 else re.sub(
+					r"\bview\b", views[depth],
+					self._base_expression(owner, holder))
+				room  = f"situ_remaining_u32({views[depth]}.limit, {at})"
+				least = traverse.least_bytes(self.resolved.structs, holder)
+				below += [
+					"\tif (" + (f"{room} < {least}u\n\t    || " if least else "")
+					+ f"situ_view_sub({views[depth]}, {at}, {room},"
+					f" &{views[depth + 1]}) != SITU_OK) {{",
+					"\t\treturn 0;",
+					"\t}",
+				]
+				owner = self.resolved.structs[holder.type_name]
+			lines += [
+				"",
+				f"static inline {'int64_t' if read.signed else 'uint64_t'}"
+				f" {self._element_name(struct, read)}"
+				"(situ_view_t view, uint32_t at"
+				+ (", int64_t which" if read.arm is None else "") + ")",
+				"{",
+				*[f"\tsitu_view_t {one};" for one in views[1:]],
+				"",
+				*below,
+				"\treturn " + re.sub(r"\bview\b", views[-1], self._element_of(
+					owner, read, "which" if read.arm is None else "0",
+					"view")) + ";",
 				"}",
 			]
 		return lines

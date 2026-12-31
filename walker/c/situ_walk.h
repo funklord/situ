@@ -934,6 +934,11 @@ typedef enum {
 	 * operands unused. Asked by an argument's program alone; a callback
 	 * that does not know refuses, as for a tag. */
 	SITU_WALK_ASK_INDEX = 17,
+	/* `ASK_ELEMENT_AT` and `ASK_ELEMENT_VALUE` of a run in a struct this
+	 * frame holds (26.1939): `*out` is where that struct starts, in bytes,
+	 * when asked. */
+	SITU_WALK_ASK_ELEMENT_AT_IN    = 18,
+	SITU_WALK_ASK_ELEMENT_VALUE_IN = 19,
 } situ_walk_ask;
 
 typedef situ_walk_err (*situ_walk_load)(void *ctx, situ_walk_ask what,

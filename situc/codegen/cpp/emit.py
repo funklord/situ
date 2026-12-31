@@ -903,6 +903,7 @@ class Emitter:
 		lines.extend(self._joins(struct))
 		lines.extend(self._rule_methods(struct))
 		lines.extend(self._matches_methods(struct))
+		lines.extend(self._elements_read(struct))
 		lines.extend(self._messages(struct))
 		lines.extend(self._gates(struct))
 		lines.append("};")
@@ -5374,25 +5375,72 @@ class Emitter:
 		"""One element of a run, `table[k].length`, and whether it is signed
 		(26.1895)."""
 		read  = elements.of_text(source, struct.name, self.resolved.structs)
+		where = ("0" if read.arm is not None else
+		         self._over_fields(struct, index, bounded=True))
+		return self._element_of(struct, read, where), read.signed
+
+	@staticmethod
+	def _element_name(read: "elements.ElementRead") -> str:
+		return c_name(".".join(elements.spelled(read))) + "_element_at_"
+
+	def _elements_read(self, struct: ResolvedStruct) -> list[str]:
+		"""What structs holding this one read of its runs and arms, which only
+		it can find (26.1939)."""
+		lines: list[str] = []
+		for read in elements.read_from_outside(struct.name,
+		                                       self.resolved.structs):
+			kind = "std::int64_t" if read.signed else "std::uint64_t"
+			lines += [
+				"",
+				f"\t/* `{'.'.join(elements.spelled(read))}` as a struct holding"
+				" this one reads it. */",
+				f"\t[[nodiscard]] {kind} {self._element_name(read)}("
+				+ ("std::int64_t situ_nth" if read.arm is None else "")
+				+ ") const noexcept",
+				"\t{",
+				"\t\treturn " + self._element_of(
+					struct, read, "situ_nth" if read.arm is None else "0") + ";",
+				"\t}",
+			]
+		return lines
+
+	def _element_of(self, struct: ResolvedStruct,
+			read: "elements.ElementRead", where: str) -> str:
+		if read.through:
+			# As the holder's struct reads it, over its own view, and 0 where
+			# the frame does not hold it (26.1939).
+			holder = read.through[0]
+			start  = self._offset_expression(struct, holder)
+			least  = traverse.least_bytes(self.resolved.structs, holder)
+			child  = self.resolved.structs[holder.type_name]
+			kind   = "std::int64_t" if read.signed else "std::uint64_t"
+			below  = replace(read, through=read.through[1:])
+			which  = where if read.arm is None else ""
+			floor  = (f"situ_remaining_u32(raw_.limit, ({start})) < {least}u"
+			          " || " if least else "")
+			return (f"[&]() noexcept -> {kind} {{ situ_view_t one;"
+			        f" if ({floor}situ_view_sub(::situ::rt::view::raw(),"
+			        f" ({start}), situ_remaining_u32(raw_.limit, ({start})),"
+			        " &one) != SITU_OK) { return 0; }"
+			        f" return ::{self.namespace}::{class_name(child)}(one)"
+			        f".{self._element_name(below)}({which}); }}()")
 		start = self._offset_expression(struct, read.run)
 		room  = f"situ_remaining_u32(raw_.limit, {start})"
 		if read.arm is not None:
 			# A run of the one arm chosen; C's copy says more (26.1896).
 			count = f"({self._arm_present(struct, read.run, read.arm)}) ? 1u : 0u"
-			where = "0"
 			if read.run.size_expr is not None:
 				room = (f"situ_min_u32({room},"
 				        f" {self._length_expression(struct, read.run)})")
 		else:
 			count = str(self._count_expression(struct, read.run))
-			where = self._over_fields(struct, index, bounded=True)
 		load  = (f"situ_element_u64(situ_base(raw_) + ({start}),"
 		         f" {room}, {where}, {count},"
 		         f" {read.stride}u, {read.first}u, {read.width}u,"
 		         f" {int(read.big)})")
 		return element_value(load, read.shift, read.bits, read.signed,
 		                     read.width, "UINT64_C({})",
-		                     "static_cast<std::int64_t>({})"), read.signed
+		                     "static_cast<std::int64_t>({})")
 
 	def _disc(self, struct: ResolvedStruct, variant: Placement,
 			bounded: bool = False,

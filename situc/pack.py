@@ -489,6 +489,9 @@ class Op:
 	# Which element of a run is being handed its arguments, counted from
 	# zero (26.1897): in an argument's program and in no other.
 	INDEX		= 0x2A
+	# `ELEMENT` of a run a nested struct holds, `h.table[k].len`: its base,
+	# popped, then the index, which is this struct's to read (26.1939).
+	ELEMENT_IN	= 0x2B		# + u32 run, u32 field, u32 byte base
 	MIN		= 0x30
 	MAX		= 0x31
 	ALIGN_UP	= 0x32
@@ -768,17 +771,8 @@ class Program:
 					return
 				raise PackError(f"no placement for `{path or expr}`")
 			if len(found) == 4:
-				field, start, steps, _ = found
-				self.emit(Op.PUSH, 0, "<q")
-				for ahead, step in steps:
-					if ahead:
-						self.emit(Op.PUSH, ahead, "<q")
-						self.emit(Op.ADD)
-					self.emit(Op.OFFSET_IN, step)
-				if start:
-					self.emit(Op.PUSH, start, "<q")
-					self.emit(Op.ADD)
-				self.emit(Op.FIELD_FROM, field)
+				self._base_of(found)
+				self.emit(Op.FIELD_FROM, found[0])
 				return
 			if len(found) == 3:
 				field, start, holder = found
@@ -873,6 +867,21 @@ class Program:
 			return
 		raise PackError(f"a relation cannot hold {type(expr).__name__}")
 
+	def _base_of(self, found: Found) -> None:
+		"""Leave on the stack where the struct a path ends in starts, in bytes
+		from this one's frame."""
+		steps = (((0, found[2]),) if len(found) == 3 else
+		         found[2] if len(found) == 4 else ())
+		self.emit(Op.PUSH, 0 if steps else found[1], "<q")
+		for ahead, step in steps:
+			if ahead:
+				self.emit(Op.PUSH, ahead, "<q")
+				self.emit(Op.ADD)
+			self.emit(Op.OFFSET_IN, step)
+		if steps and found[1]:
+			self.emit(Op.PUSH, found[1], "<q")
+			self.emit(Op.ADD)
+
 	def _call(self, expr: ast.Call, resolve_path: Resolver,
 	          consts: dict[str, int],
 	          enum_members: dict[str, int] | None = None) -> None:
@@ -899,14 +908,17 @@ class Program:
 				# which arm has to be chosen (26.1896).
 				member, _, below = below.partition(".")
 				at  = self.arm_row(run[0], member)
-				run = None if at is None else (at, 0)
-			if run is None or len(run) != 2 or run[1]:
+				run = None if at is None else (at, *run[1:])
+			if run is None:
 				raise PackError(f"no placement for the run `{name}`")
 			held = self.element_field(run[0], below) if below else (NONE, 0)
 			if held is None:
 				raise PackError(f"no placement for `{name}[].{below}`")
 			self.compile(index_of, resolve_path, consts, enum_members)
-			self.emit(Op.ELEMENT, run[0])
+			if name is not None and "." in name:
+				self._base_of(run)
+			self.emit(Op.ELEMENT if name is None or "." not in name
+			          else Op.ELEMENT_IN, run[0])
 			self.code += _struct.pack("<II", *held)
 			return
 		if expr.name in PATH_CALLS:

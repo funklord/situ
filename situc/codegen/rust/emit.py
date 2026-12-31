@@ -7079,13 +7079,38 @@ class Emitter:
 			held: str) -> tuple[str, bool]:
 		"""One element of a run, `table[k].length`, and whether it is signed
 		(26.1895)."""
-		read  = elements.of_text(source, struct.name, self.resolved.structs)
+		read = elements.of_text(source, struct.name, self.resolved.structs)
+		text = self._element_of(
+			struct, read, "0" if read.arm is not None else
+			self._over_fields(struct, index, "self", cast="i64", bounded=True))
+		return text if held == "self" \
+			else re.sub(r"\bself\.", f"{held}.", text), read.signed
+
+	def _element_of(self, struct: ResolvedStruct,
+			read: "elements.ElementRead", where: str) -> str:
+		if read.through:
+			# As the holder's struct reads it, over its own view, and 0 where
+			# the frame does not hold it (26.1939).
+			holder = read.through[0]
+			start  = self._offset_expression(struct, holder)
+			least  = traverse.least_bytes(self.resolved.structs, holder)
+			inner  = re.sub(r"\bself\.", "one.", self._element_of(
+				self.resolved.structs[holder.type_name],
+				replace(read, through=read.through[1:]),
+				"which" if read.arm is None else "0"))
+			handed = "".join(f", {name}: {value}" for name, value
+			                 in self._child_values(struct, holder, "self"))
+			value  = (f"match self.bytes.get({start}..) {{"
+			          f" Some(held) if held.len() >= {least} => {{"
+			          f" let one = {_pascal(holder.type_name)} {{ bytes: held"
+			          f"{handed} }}; {inner} }}, _ => 0 }}")
+			return value if read.arm is not None or where == "which" else \
+				f"{{ let which: i64 = {self._unparen(where)}; {value} }}"
 		start = self._offset_expression(struct, read.run)
 		until = ""
 		if read.arm is not None:
 			# A run of the one arm chosen; C's copy says more (26.1896).
 			count = f"usize::from({self._arm_present(struct, read.run, read.arm)})"
-			where = "0"
 			if read.run.size_expr is not None:
 				size  = self._unparen(
 					str(self._length_expression(struct, read.run)))
@@ -7093,16 +7118,12 @@ class Emitter:
 				         f" {size}), self.bytes.len())")
 		else:
 			count = str(self._count_expression(struct, read.run))
-			where = self._over_fields(struct, index, "self", cast="i64",
-			                          bounded=True)
 		load  = (f"situ_rt::element(&self.bytes[core::cmp::min({start},"
 		         f" self.bytes.len())..{until}], {self._unparen(where)}, {count},"
 		         f" ({read.stride}, {read.first}), {read.width},"
 		         f" {str(read.big).lower()})")
-		text = element_value(load, read.shift, read.bits, read.signed,
+		return element_value(load, read.shift, read.bits, read.signed,
 		                     read.width, "{}", "({} as i64)")
-		return text if held == "self" \
-			else re.sub(r"\bself\.", f"{held}.", text), read.signed
 
 	def _disc(self, struct: ResolvedStruct, variant: Placement,
 			extra: dict[str, str] | None = None) -> str:

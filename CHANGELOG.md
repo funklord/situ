@@ -12,6 +12,10 @@ of every file: regenerate when you take one.
 
 ## Since 1.23
 
+- **A size, a count, a placement or an argument reads an element or an arm of a
+  struct the message holds**: `u8 b[header.table[k].len]`,
+  `u8 d[header.opt.len]`, one struct down or several. An image with such a read
+  has a new opcode, which walkers before 1.24 refuse by name. (26.1939)
 - **Python: a run handed an argument that stands behind something of varying
   size**, `vs a; u8 n; lace(k = n) d[2]; vs c; u8 e[c.n];`, ended in
   `RecursionError` for every message where a second such size followed.

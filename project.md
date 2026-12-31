@@ -3116,6 +3116,10 @@ Permitted:
   integer, an enum or a struct of one fixed size, `path` a field of the
   latter. It is 0 where the arm is not the one chosen, or the frame or the
   variant's stated size does not hold it whole (26.1896)
+- either of them through a member that is a struct, `header.table[k].len` and
+  `header.opt.len`, and through a struct in that: 0 where the read would be 0
+  in the struct that holds it. Not through a run of structs, one placed by
+  `at`, one handed arguments, or one a version brings (26.1939)
 - `index` in an argument of a member that is a run: the element's own, from 0,
   alone or as another run's, `lacing[index]`. Where the struct has a member
   or a parameter, or the schema a constant or an enum, of that name, it is that
@@ -10941,6 +10945,31 @@ d[2]` behind a sized struct, with a second such place after it, asked the pass f
 pass was stepping over `d`, and the interpreter gave up: `RecursionError` from `at`, which 1.23
 raises too. C, C++ and Rust hand the arguments over in the walk itself and read it. Found by
 drawn schemas; two shapes in `test_small_shapes_read_alike.py`.
+
+### 26.1939 A size reads an element or an arm of a struct the message holds
+
+Status:  settled 2026-12-31
+
+`header m; u8 b[m.t[which].len]; u8 d[m.opt.len];`, in a size, a count, an `at` and an argument,
+one struct down or several. 26.1895 and 26.1896 took a run and a variant of the same struct; a
+table of lengths stands as often in a header, which is a struct of its own.
+
+**The read is the inner struct's, over a view from where that starts.** `element.py` finds the
+struct that holds the run by the steps in front of it, and asks 26.1895's or 26.1896's question
+there, so what is refused is refused once. Each backend writes the read beside the struct it is
+in, once for each pair of run and field: in C a static function taking the view, C++ a public
+method and Python and Rust a read over the slice from the holder's start. The index is worked out
+where the size stands and handed over. The dissector reads through a struct whose start it has in
+hand, by the schema or measured on the way, and says so where it has not; PicoLisp says that it
+reads none.
+
+`ELEMENT_IN` (0x2B) is the packed image's: the index and the holder's start are on the stack, the
+operand names the run by its own struct. An image without such a read is as it was, and a walker
+that does not know the opcode says so.
+
+Held by shapes in `test_small_shapes_read_alike.py`, refusals and what a write moves in
+`test_an_element_of_a_run_sizes_what_follows.py`, and two kinds of drawn schemas, 1600 of which
+found that a struct's own reads were looked for among the members of the structs it holds.
 
 ### 26.1938 A walker takes an empty element at the frame's end
 

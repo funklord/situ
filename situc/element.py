@@ -10,6 +10,9 @@ the run's count, or where the frame does not hold the element whole.
 A member of an earlier variant's arm, `u8 body[opt.len]`, is read the same way
 (26.1896): a variant is a run of the one arm its discriminant chooses, which
 is there or is not. The parser gives it `ast.OnlyOne` for an index.
+
+Either may be of a struct this one holds, `m.table[k].len` (26.1939): the read
+is that struct's own, from where it starts.
 """
 
 from __future__ import annotations
@@ -31,7 +34,8 @@ WIDEST = 8
 
 NOTES = ("the run is a counted one of this struct, declared before what reads "
          "it: `u16 lens[n]; u8 body[lens[k]];`, or of structs of one fixed "
-         "size, `table[k].length` (26.1895)",)
+         "size, `table[k].length` (26.1895); or of a struct declared before "
+         "it, `header.table[k].length` (26.1939)",)
 
 
 ARM_NOTES = ("a size, a count, an `at` and an argument read a number at a "
@@ -64,6 +68,10 @@ class ElementRead:
 	arm: "Arm | None" = None
 	#: That arm's member.
 	member: "Placement | None" = None
+	#: Where the run is a nested struct's, `h.table[k].len`: each struct on
+	#: the way to it, outermost first, and the one it is in (26.1939).
+	through: tuple["Placement", ...] = ()
+	owner: str = ""
 
 	@property
 	def whole(self) -> bool:
@@ -173,11 +181,15 @@ def read_of(call: ast.Call, struct: str, placements: "Iterable[Placement]",
 		raise error(f"`{shown}` reads {why}", call.span, label = label,
 		            notes = [*notes, *(ARM_NOTES if in_arm else NOTES)])
 
-	if not isinstance(target, ast.NameRef):
+	steps = _steps(target)
+	if steps is None:
 		refuse("an element of a run this struct does not hold itself",
 		       "not a member of this struct",
-		       "a run inside a nested struct, or inside another run's "
-		       "element, is read by that struct's own view")
+		       "a run inside another run's element is read by that struct's "
+		       "own view")
+	if len(steps) > 1:
+		return _through(refuse, struct, steps, call, placements, layouts)
+	assert isinstance(target, ast.NameRef)
 	run = next((held for held in placements
 	            if held.path == f"{struct}.{target.name}"), None)
 	if run is None and in_arm:
@@ -239,6 +251,60 @@ def read_of(call: ast.Call, struct: str, placements: "Iterable[Placement]",
 		       "an element is found by multiplying, so each takes the same "
 		       "whole number of bytes")
 	return _member(refuse, f"an element of {name}", run, inner, path)
+
+
+def _steps(target: ast.Expr) -> list[str] | None:
+	"""`h.table` as its names, or None for what is not a path."""
+	if isinstance(target, ast.NameRef):
+		return [target.name]
+	if isinstance(target, ast.Access):
+		above = _steps(target.base)
+		return None if above is None else [*above, target.name]
+	return None
+
+
+def _through(refuse: "Refusal", struct: str, steps: list[str], call: ast.Call,
+		placements: "Iterable[Placement]",
+		layouts: "Mapping[str, StructLayout]") -> ElementRead:
+	"""What `call` reads of a struct this one holds, whose own read it is once
+	the holder is found (26.1939)."""
+	step   = steps[0]
+	holder = next((held for held in placements
+	               if held.path == f"{struct}.{step}"), None)
+	if holder is None:
+		refuse(f"`{step}`, which is not declared before it in this struct",
+		       "no such member here")
+	inner = layouts.get(holder.type_name)
+	name  = f"`{step}`"
+	if inner is None or holder.kind != "field":
+		refuse(f"a member of {name}, which is no struct", "not a struct")
+	if holder.length_ast is not None or holder.pinned_runs is not None \
+			or holder.delimiters or holder.repeat_while is not None \
+			or holder.skip:
+		refuse(f"a run of {name}, which is a run itself",
+		       "one element of it is not named")
+	if holder.located is not None or holder.from_end is not None \
+			or holder.codec is not None or holder.sealed_by is not None \
+			or holder.offset_bits is not None \
+			and holder.offset_bits % BITS_PER_BYTE:
+		refuse(f"a run of {name}, which is not a plain member of the frame",
+		       "placed elsewhere")
+	if holder.since is not None:
+		refuse(f"a run of {name}, which only some versions of the message have",
+		       "a versioned member")
+	if any(held.parameter for held in inner.placements):
+		refuse(f"a run of {name}, whose struct is handed arguments",
+		       f"`{inner.name}` takes a `parameter`")
+	if inner.size_bits % BITS_PER_BYTE:
+		refuse(f"a run of {name}, and a `{inner.name}` is not whole bytes",
+		       "not whole bytes")
+	target: ast.Expr = ast.NameRef(call.span, steps[1])
+	for one in steps[2:]:
+		target = ast.Access(call.span, target, one)
+	read = read_of(ast.Call(call.span, call.name, (target, *call.args[1:])),
+	               inner.name, inner.placements, layouts, inner.value_ranges)
+	return replace(read, through=(holder, *read.through),
+	               owner=read.owner or inner.name)
 
 
 def _member(refuse: "Refusal", what: str, run: "Placement",
@@ -395,12 +461,82 @@ def of_text(source: str, struct: str, resolved: Mapping[str, HasLayout]
 	layouts = _Layouts(resolved)
 	placements = layouts[struct].placements
 	target, _, path = ast.element_parts(call)
-	if any(one.kind == "variant" and one.path == f"{struct}.{target.name}"
-	       for one in placements if isinstance(target, ast.NameRef)):
+	at = struct
+	for step in (_steps(target) or [""])[:-1]:
+		at = next(one.type_name for one in layouts[at].placements
+		          if one.path == f"{at}.{step}")
+	if any(one.kind == "variant"
+	       and one.path == f"{at}.{(_steps(target) or [''])[-1]}"
+	       for one in layouts[at].placements):
 		call = ast.Call(call.span, ast.ELEMENT, (
 			target, ast.OnlyOne(call.span, 0, "0"),
 			ast.StringLiteral(call.span, path)))
 	return read_of(call, struct, placements, layouts)
+
+
+def reads_through(struct: str, holder: "Placement",
+		resolved: Mapping[str, HasLayout]) -> list[ElementRead]:
+	"""What the members of `struct` read of a run or an arm in the struct
+	`holder` is, each once (26.1939)."""
+	found: dict[tuple[str, ...], ElementRead] = {}
+	for held in _own(struct, resolved):
+		for source in (held.size_expr, held.located,
+		               *(value for _, value in held.arguments)):
+			for text in _texts(source or ""):
+				if not text.startswith(f"{holder.name}."):
+					continue
+				read = of_text(text, struct, resolved)
+				found.setdefault(spelled(read), read)
+	return list(found.values())
+
+
+def _own(struct: str, resolved: Mapping[str, HasLayout]
+		) -> "list[Placement]":
+	"""The members of a struct, its arms' and its regions' too, and none of a
+	struct it holds, which are written in that one's names."""
+	placements = resolved[struct].layout.placements
+	inside = tuple(f"{held.path}{end}" for held in placements
+	               if held.type_name in resolved for end in (".", "["))
+	return [held for held in placements if not held.path.startswith(inside)]
+
+
+def read_from_outside(struct: str, resolved: Mapping[str, HasLayout]
+		) -> list[ElementRead]:
+	"""What other structs read of a run or an arm `struct` can find, each once
+	and as read from `struct` (26.1939)."""
+	found: dict[tuple[str, ...], ElementRead] = {}
+	for name, holder in ((name, held) for name in resolved
+	                     for held in _own(name, resolved)
+	                     if held.type_name in resolved):
+		for read in reads_through(name, holder, resolved):
+			for depth, step in enumerate(read.through):
+				if step.type_name == struct:
+					below = replace(read, through=read.through[depth + 1:])
+					found.setdefault(spelled(below), below)
+	return list(found.values())
+
+
+def _texts(source: str) -> list[str]:
+	"""Each element read an expression makes, those in an index among them."""
+	from situc.names import with_elements
+
+	found: list[str] = []
+
+	def read(text: str, index: str) -> str:
+		found.append(text)
+		with_elements(index, read)
+		return ""
+
+	if "[" in source:
+		with_elements(source, read)
+	return found
+
+
+def spelled(read: ElementRead) -> tuple[str, ...]:
+	"""What a read is of, each step of it, whatever its index."""
+	return (*(one.name for one in read.through), read.run.name,
+	        *((read.member.name,) if read.member is not None else ()),
+	        *(read.path.split(".") if read.path else ()))
 
 
 class _Layouts(Mapping[str, "StructLayout"]):

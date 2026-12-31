@@ -101,6 +101,13 @@ LACE = (" struct lace { parameter u8 k [stream]; u8 b[k]; }"
         " struct tick { parameter u8 k [stream]; u16 v; let u16 w = v + k; }")
 
 
+#: Runs and an arm a struct holds behind bytes of its own, for a holder to
+#: read (26.1939).
+NEST = (" struct nest { u8 n; u8 gap[n & 3]; row t[(n & 1) + 1]; u8 l[n & 3];"
+        " variant o switch (n & 1) { case 1: row x; default: none y; } }"
+        " struct nests { u8 f; nest i; }")
+
+
 def _seeds() -> range:
 	low, _, high = os.environ.get("SITU_DRAWN", "0:40").partition(":")
 	return range(int(low), int(high))
@@ -151,7 +158,7 @@ def _schema(choose: random.Random) -> str:
 
 		for one in range(choose.randrange(1, 5)):
 			field = f"m{one}"
-			kind  = choose.randrange(39)
+			kind  = choose.randrange(41)
 			if kind < 4:
 				rule = choose.choice(["", "", "", " [max = 9]", " [min = 1]"])
 				members.append(f"{scalar()} {field}{rule};")
@@ -316,6 +323,29 @@ def _schema(choose: random.Random) -> str:
 				               f"variant v{field} switch ({number()} & 1)"
 				               f" {{ case 1: {run} default: u8 o{field}; }}")
 				beside.add(LACE)
+			elif kind in (39, 40):
+				# A run or an arm of a struct this one holds (26.1939).
+				of, below = choose.choice([("nest", ""), ("nests", ".i")])
+				which = choose.choice([number(), "0", "1", f"{number()} & 1",
+				                       f"n{field}{below}.n"])
+				path  = choose.choice([".off", ".low", ".hi", ".lo", ".len"])
+				read  = f"n{field}{below}" + choose.choice(
+					[f".t[{which}]{path}", f".t[{which}]{path}",
+					 f".l[{which}]", f".o.x{path}"])
+				bare  = read
+				if read.endswith(".low"):
+					read = f"max({read}, 0)"
+				members.append(f"{of} n{field};")
+				members.append(choose.choice([
+					f"u8 {field}[{read}];", f"u16 {field}[{read} & 3];",
+					f"u8 {field}[{read}] at {number()}{counted()};",
+					f"u8 {field}[2] at {bare}{counted()};",
+					f"row {field}[{read} + 1];",
+					f"opaque {field}[{read} % 5];",
+					*([f"{one}(k = {read}) {field};"
+					   for one in [choose.choice(sorted(argued - {name}))]]
+					  if argued - {name} else [])]))
+				beside.update((ROW, " struct none { }", NEST))
 			elif kind == 30:
 				members.append(choose.choice([
 					f"positional {{ u16 {field}a; {scalar()} {field}b; }}",

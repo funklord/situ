@@ -7412,13 +7412,38 @@ def _element_read(struct: ResolvedStruct, source: str, index: str,
 	this where the run is at no place the body measured, or the value is
 	wider than the two reads make. `whole`: as a `UInt64`, exact past what a
 	Lua number holds."""
-	read = elements.of_text(source, struct.name, _STRUCTS)
+	read  = elements.of_text(source, struct.name, _STRUCTS)
+	where = ("0" if read.arm is not None else
+	         _over_fields(struct, index, base, tree=tree))
+	if where is None:
+		raise UnknownName(source)
+	held = ""
+	for holder in read.through:
+		# A nested struct's: as that one reads it from where it starts, and 0
+		# where the frame does not hold it (26.1939).
+		start = (_at(base, holder.offset_bits // BITS_PER_BYTE)
+		         if holder.offset_bits is not None else
+		         f"{_measured[holder.name]}_from"
+		         if base == "0" and holder.name in _measured else None)
+		if start is None:
+			raise UnknownName(source)
+		base  = f"({start})"		# never "0": `_measured` is this body's
+		held += (f"tvb:len() >= {base} + "
+		         f"{traverse.least_bytes(_STRUCTS, holder)} and ")
+		struct = _STRUCTS[holder.type_name]
+	value = _element_of(struct, read, where, base, whole, source)
+	return f"({held}{value} or {'UInt64(0)' if whole else '0'})" if held \
+		else value
+
+
+def _element_of(struct: ResolvedStruct, read: "elements.ElementRead",
+		where: str, base: str, whole: bool, source: str) -> str:
+	"""`read`, of a run or an arm of the struct at `base`, as Lua."""
 	run  = read.run
 	at   = (_at(base, run.offset_bits // BITS_PER_BYTE)
 	        if run.offset_bits is not None else
 	        f"{_measured[run.name]}_from"
 	        if base == "0" and run.name in _measured else None)
-	where: str | None = "0"
 	if read.arm is not None:
 		# A run of the one arm chosen, within the variant's stated size
 		# (26.1896).
@@ -7431,8 +7456,7 @@ def _element_read(struct: ResolvedStruct, source: str, index: str,
 		count = (str(run.array_count) if run.array_count is not None else
 		         _over_fields(struct, run.size_expr or run.sized_by or "",
 		                      base, tree=run.size_ast))
-		where = _over_fields(struct, index, base, tree=tree)
-	if at is None or count is None or where is None \
+	if at is None or count is None \
 			or read.width > 4 and (read.signed or not read.whole):
 		raise UnknownName(source)
 
