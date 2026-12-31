@@ -883,7 +883,8 @@ def evaluate(expr: ast.Expr, env: Env) -> int:
 			"`remaining` is not a compile-time constant",
 			expr.span,
 			label = "depends on the enclosing frame's extent",
-			notes = ["frame-relative sizing arrives in phase 5 (project.md section 26.5)"],
+			notes = ["it is read in a struct, by a member's size or a "
+			         "variant: `u8 rest[remaining];`, `switch (remaining)`"],
 		)
 
 	if isinstance(expr, ast.CharLiteral):
@@ -939,7 +940,8 @@ def _access(expr: ast.Access, env: Env) -> int:
 		"field references are not compile-time constants",
 		expr.span,
 		label = "not a constant",
-		notes = ["reading a value out of a parsed message arrives in phase 5"],
+		notes = ["a value of the message is read in the struct that holds "
+		         "it: a member's size, or a `let`"],
 	)
 
 
