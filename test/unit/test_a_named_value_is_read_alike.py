@@ -279,7 +279,7 @@ def test_a_value_that_fits_is_substituted_as_written() -> None:
 	("u32 k;", "k * 2", "below zero or past 31 bits"),
 	("u8 k [secret];", "k & 1", "the secret field `k`"),
 	("u8 k;", "k & 6", "a case its switch never is"),
-	("u8 k;", "(k > 1) + 1", "no number to compute with"),
+	("u8 k;", "(k > 1) - 1", "below zero or past 31 bits"),
 	("u8 k;", "min(k, 3)", "not arithmetic over fields"),
 	("u8 k;", "later & 1", "not in scope"),
 ])
