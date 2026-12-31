@@ -10915,6 +10915,19 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1964 A LEB128 number with a member to each byte
+
+Status:  settled 2026-12-31
+
+Mach-O's `uleb128` is ten members, `b1` to `b10`, each there `if` the one before has its high bit,
+and a `value` that sums them. A condition reads nothing that is itself read under a condition, so it
+was cut short at `b4`, and everything holding one with it: 26 cuts in the one spec. `ksy_varint`
+knows the shape now and writes the number, as it does `vlq_base128_le` (26.1904); 11 cuts are left.
+Only ten bytes are taken for one, a shorter chain being a number situ would read too much of.
+
+Kaitai's sum asks the eighth byte whether there is a tenth, so it has no value for a number of nine
+bytes. situ reads it.
+
 ### 26.1963 A size that is the struct's own is no frame
 
 Status:  settled 2026-12-31

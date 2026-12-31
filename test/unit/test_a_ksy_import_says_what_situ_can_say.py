@@ -667,3 +667,51 @@ def test_a_size_that_says_more_keeps_its_frame(inside: str, kept: str) -> None:
 		"  - {id: n, type: u1}\n  - {id: h, size: 4, type: held}\n"
 		f"types: {{held: {{seq: [{inside}]}}}}\n"), "one.ksy")
 	assert "h_frame" in schema, (kept, schema)
+
+
+def _by_the_byte(last: int = 10) -> str:
+	"""Mach-O's `uleb128`: a member to each byte of the number."""
+	said = "  uleb:\n    seq:\n      - {id: b1, type: u1}\n" + "".join(
+		f"      - {{id: b{at}, type: u1, if: 'b{at - 1} & 0x80 != 0'}}\n"
+		for at in range(2, last + 1))
+	parts = " + ".join(
+		f"((b{at} % 128) << {7 * at - 7})"
+		+ (f" + ((b{at} & 0x80 == 0) ? 0 : 0" if at < last else "")
+		for at in range(1, last + 1)).replace("? 0 : 0 + ", "? 0 : ")
+	return said + ("    instances:\n      value:\n"
+	               f"        value: {parts}{')' * (last - 1)}\n")
+
+
+WRITTEN_OUT = HEAD + ("  - {id: n, type: uleb}\n"
+	"  - {id: body, size: n.value}\n  - {id: z, type: u1}\ntypes:\n")
+
+
+@pytest.mark.parametrize("message, value, after", [
+	("026162 07", 2, 7),
+	("8200 6162 07", 2, 7),
+	("80828000" + "00" * 256 + "09", 256, 9),
+	("82808080808080808000 6162 07", 2, 7),
+])
+def test_a_number_with_a_member_to_each_byte(message: str, value: int,
+		after: int, tmp_path: Path) -> None:
+	schema, lossy = translate(WRITTEN_OUT + _by_the_byte(), "one.ksy")
+	assert len(lossy) == 1 and "one number, without `b1`" in lossy[0], lossy
+	(tmp_path / "one.situ").write_text(schema, encoding="utf-8")
+	built = _run(sys.executable, "-m", "situc", "build", "--target",
+	             "python", "--single-file", "--out", str(tmp_path),
+	             str(tmp_path / "one.situ"))
+	assert built.returncode == 0, schema + built.stderr
+	probe = tmp_path / "probe.py"
+	probe.write_text(
+		f"import one\nraw = bytearray.fromhex('{message}')\n"
+		"view = one.top.at(one.Message(raw), 0, len(raw))\n"
+		"print(view.n.value, view.z)\n", encoding="ascii")
+	read = _run(sys.executable, str(probe))
+	assert read.stdout.split() == [str(value), str(after)], \
+		schema + read.stdout + read.stderr
+
+
+def test_a_shorter_sum_is_another_number() -> None:
+	"""One of four bytes is not refused at the fifth: it is left as it is."""
+	_, lossy = translate(WRITTEN_OUT + _by_the_byte(4), "one.ksy")
+	assert not any("one number" in one for one in lossy), lossy
