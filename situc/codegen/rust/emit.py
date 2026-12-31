@@ -873,12 +873,6 @@ class Emitter:
 
 	# -- enums ---------------------------------------------------------
 
-	def _needs_dirty(self) -> bool:
-		"""Whether anything in this schema marks or clears a dirty bit."""
-		return any(entry.placement.covered_by or entry.placement.derived_by
-		           for struct in self.resolved.structs.values()
-		           for entry in struct.entries)
-
 	def _tokens(self, decl: ast.TokensDecl) -> list[str]:
 		"""A token set: named spans of differing length, and a lookup (0055).
 

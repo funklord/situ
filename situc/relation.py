@@ -1125,15 +1125,6 @@ KEY_BITS = 64
 KEY_MAX_BYTES = 64
 
 
-def keykey_width(resolved: ResolvedSchema, bind: Read) -> int:
-	struct = resolved.structs[bind.struct]
-	for entry in struct.entries:
-		placement = entry.placement
-		if placement.path == f"{bind.struct}.{bind.member}":
-			return placement.size_bits or 0
-	return 0
-
-
 #: A key part ends in a `Read` for a scalar or a `ReadBytes` for an exact
 #: byte string (0042); the `SubView`s before it are the walk that gets there.
 #: A backend asks `isinstance` of the last step, which it already did for the

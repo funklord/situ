@@ -47,16 +47,6 @@ def _closes_block(line: str) -> bool:
 	return line.rstrip().endswith("*/")
 
 
-def _block_at(lines: list[str], start: int) -> int | None:
-	"""Index of the line closing the comment block opening at `start`."""
-	if not lines[start].lstrip().startswith("/*"):
-		return None
-	end = start
-	while end < len(lines) and not _closes_block(lines[end]):
-		end += 1
-	return end if end < len(lines) else None
-
-
 def _body(lines: list[str], start: int, end: int) -> list[str]:
 	"""A block's text, without its opener or its closer."""
 	out = []
