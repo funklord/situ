@@ -5024,17 +5024,17 @@ def before_the_rest(structs: dict[str, ResolvedStruct],
 	did not hold it: a parent handed back one a fixed getter read past, and
 	one whose count ran over its frame, where the same struct without the
 	tail was refused (26.1374). So its extent is this or the view, whichever
-	is more. Only its minimum where it recurses, names a version or has a
-	length nobody can sum."""
+	is more, and behind that the tail its version carries, which is no part
+	of what this counts (26.1950). Only its minimum where it recurses or has
+	a length nobody can sum."""
 	least = struct.layout.size_bytes
 	parts = extent_parts(structs, struct)
-	if parts is None or is_recursive(structs, struct.name) \
-			or versioned_tail(structs, struct) is not None \
-			or any(held.kind == "pad" or held.pad_to for held in parts[1]):
+	if parts is None or is_recursive(structs, struct.name) or any(held.kind == "pad" or held.pad_to for held in parts[1]):
 		return least, []
 	held = [one for one in parts[1]
 	        if one.sized_by != "remaining" and one.kind != "tlv"]
-	return (parts[0], held) if held else (least, [])
+	tail = versioned_tail(structs, struct)
+	return (parts[0] - (tail[1] if tail else 0), held) if held else (least, [])
 
 
 def measured_extent(structs: dict[str, ResolvedStruct],

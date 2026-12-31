@@ -7719,11 +7719,12 @@ class Emitter:
 		"""
 		terms: list[str | tuple[str, int]] = []
 		least, rest = 0, False
+		whole = ends_in_the_frame(self.resolved.structs, struct, always=True)
 		# The view, and not a sum: a walked run stops at a cut element, and a
 		# view narrowed to it would hide it from `validate` (26.907). Never
 		# less than what it holds in front of its tail, or a parent handed
 		# back a view its fixed getters read past (26.1374).
-		if ends_in_the_frame(self.resolved.structs, struct, always=True):
+		if whole:
 			least = struct.layout.size_bytes
 			front, held = before_the_rest(self.resolved.structs, struct)
 			if held and all(self._measured_length(struct, one) is not None
@@ -7733,6 +7734,12 @@ class Emitter:
 				constant, variable = 0, []
 				terms = [f"view.limit < {least}u ? {least}u : view.limit"
 				         if least else "view.limit"]
+				if versioned_tail(self.resolved.structs, struct):
+					# Its version is read, so it has to be here.
+					constant = least
+					terms    = [f"view.limit < {least}u ? 0u"
+					            f" : view.limit - {least}u"
+					            if least else "view.limit"]
 		for placement in variable:
 			length = self._measured_length(struct, placement)
 			if length is None:
@@ -7741,7 +7748,9 @@ class Emitter:
 		tail = versioned_tail(self.resolved.structs, struct)
 		ending: list[str] = []
 		if tail is not None:
-			constant -= tail[1]
+			# Behind a tail that takes the rest of the frame there is no
+			# room for it, and none to take off (26.1950).
+			constant -= 0 if whole else tail[1]
 			ending = self._version_tail(struct, "extent",
 			        self._version_of(struct, tail[0], "view"))
 
@@ -7783,7 +7792,8 @@ class Emitter:
 			# where Rust and Python answered the length (26.1182).
 			body: list[str] = []
 			if constant and any(re.search(r"\bview\b", str(term)) for term in terms):
-				said  = "\n".join(map(str, terms))
+				said  = "\n".join(map(str, [*terms, *ending] if whole
+				                            else terms))
 				reach = self._prefix_reach(struct, said, constant)
 				# Short of those bytes, the extent is measured over a copy
 				# reading zero past the frame, as Rust's and Python's

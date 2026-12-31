@@ -16,6 +16,10 @@ of every file: regenerate when you take one.
   long.len;` of a variant's arms, `let u32 at = table[k].off;` of a run and
   `let u16 body = hdr.len - 4;` of a nested struct, 0 where there is none. An
   image with such a value needs a walker of 1.24 or later. (26.1948)
+- **A struct with a member of a later version behind a run to the frame's end**,
+  `struct s [version = v] { u8 v; attrs a; u16 late [since = 2]; }`, was refused
+  by C whatever its version, where it is an element or a member; C++, Rust and
+  Python took one of version 2, for whose `late` there is no room. (26.1950)
 
 ## Since 1.23
 

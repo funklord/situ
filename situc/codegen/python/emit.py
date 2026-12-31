@@ -9328,10 +9328,15 @@ class Emitter:
 			least = struct.layout.size_bytes
 			front, held = before_the_rest(self.resolved.structs, struct)
 			sized = [self._length_expression(struct, one) for one in held]
+			# And the tail this message's version carries behind that, for
+			# which the frame has no room (26.1950).
+			tail  = versioned_tail(self.resolved.structs, struct)
+			later = (f" + {self._version_tail(tail, 'self')}" if tail else "")
 			if sized and None not in sized:
 				return (f"max({' + '.join([str(front), *map(str, sized)])},"
-				        " self._len)")
-			return f"max({least}, self._len)" if least else "self._len"
+				        f" self._len){later}")
+			return (f"max({least}, self._len)" if least else "self._len") \
+				+ later
 
 		parts = extent_parts(self.resolved.structs, struct)
 		if parts is None:

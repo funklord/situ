@@ -4749,6 +4749,16 @@ class Emitter:
 			sized = [self._length_expression(struct, one) for one in held]
 			if sized and None not in sized:
 				return [str(front), *map(str, sized)]
+			# And the tail this message's version carries behind that, for
+			# which the frame has no room (26.1950): `_extent_method` adds
+			# it, but where the struct recurses.
+			tail = versioned_tail(self.resolved.structs, struct)
+			if tail is not None:
+				return [str(least),
+				        f"(raw_.limit < {least}u ? 0u : raw_.limit - {least}u)"
+				        if least else "raw_.limit",
+				        *([self._version_tail(struct, tail)] if is_recursive(
+					        self.resolved.structs, struct.name) else [])]
 			return [f"(raw_.limit < {least}u ? {least}u : raw_.limit)"
 			        if least else "raw_.limit"]
 
@@ -4864,7 +4874,12 @@ class Emitter:
 			# after the fixed one, and a one-byte tail read past the buffer
 			# (26.1220, C's same guard).
 			reach = int(terms[0]) if terms[0].isdigit() else 0
-			said = " + ".join(terms[1:])
+			whole = ends_in_the_frame(self.resolved.structs, struct,
+			                          always=True)
+			tail  = (versioned_tail(self.resolved.structs, struct) if whole
+			         else None)
+			later = [self._version_tail(struct, tail)] if tail else []
+			said  = " + ".join([*terms[1:], *later])
 			for one in struct.layout.placements:
 				if one.offset_bits is None or one.scalar is None \
 						or "." in one.path[len(struct.name) + 1:]:
@@ -4888,8 +4903,7 @@ class Emitter:
 			          and not self._reads_nested(struct, said) else None)
 			# What stands in front of a tail that takes the rest: the view
 			# is the extent wherever it holds that much.
-			if len(terms) > 1 and ends_in_the_frame(
-					self.resolved.structs, struct, always=True):
+			if len(terms) > 1 and whole:
 				least = struct.layout.size_bytes
 				if padded is not None:
 					floor = []
@@ -4903,7 +4917,9 @@ class Emitter:
 				        *floor,
 				        "\t\tconst std::uint32_t front ="
 				        f" {_saturating_sum(terms)};",
-				        "\t\treturn front < raw_.limit ? raw_.limit : front;",
+				        "\t\treturn " + _saturating_sum([
+					        "front < raw_.limit ? raw_.limit : front",
+					        *later]) + ";",
 				        "\t}"]
 			if padded is not None:
 				return [*head, *self._extent_over_a_copy(struct, padded),

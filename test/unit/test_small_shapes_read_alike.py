@@ -772,6 +772,23 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" u8 z; }",
 		"s", "0000" "0001" "aa" "0905010203" "0a000b" "55",
 		("a len=1 first=170", "h ok=1 extent=5", "z 85", "validate 0")),
+	# C refused every message and the others found room for `late`
+	# (26.1950).
+	"a later version's member behind a run to the frame's end": (
+		"struct tl { tlv m (tag_type = u8, tag_decode = { kind = tag & 7,"
+		" more = tag >> 3 }, tag_identity = kind,"
+		" value_size = switch (kind) { case 1: 1, default: more }, ); }"
+		" struct s3 [version = v] { u8 v; tl m0; u16 late [since = 2]; }"
+		" struct s { u8 a; s3 rest[remaining]; }",
+		"s", "00" "01" "0105" "0106", ("rest count=1", "validate 0")),
+	"a struct of a later version around such a one": (
+		"struct tl { tlv m (tag_type = u8, tag_decode = { kind = tag & 7,"
+		" more = tag >> 3 }, tag_identity = kind,"
+		" value_size = switch (kind) { case 1: 1, default: more }, ); }"
+		" struct s1 [version = v] { u8 v; tl m0; u8 n [since = 2]; }"
+		" struct s3 [version = v] { u8 v; s1 m0; u64 late [since = 2]; }"
+		" struct s { u8 a; s3 rest[remaining]; }",
+		"s", "00" "01" "01" "0105" "0106", ("rest count=1", "validate 0")),
 }
 
 

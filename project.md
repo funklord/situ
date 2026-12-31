@@ -10897,6 +10897,19 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1950 A later version's member stands behind what takes the rest of the frame
+
+Status:  settled 2026-12-31
+
+`struct s [version = v] { u8 v; attrs a; u16 late [since = 2]; }`, where `attrs` runs to the end
+of its frame, has no room for `late`: a version-1 message is as long as its view, and a version-2
+one is two bytes longer than any view, so it is no element and no member. The walkers said so. C
+took the tail off a constant that did not hold it and measured some four thousand million bytes,
+so it refused every message, and version 1 with it; C++, Rust and Python left the tail out and
+handed out a version-2 one, which `validate` then refused. `before_the_rest` counts what stands in
+front of the tail in a struct that names a version too, and each backend adds the version's own.
+Found by a drawn schema, 4001.
+
 ### 26.1949 What finds a number is no part of the expression around it
 
 Status:  settled 2026-12-31
