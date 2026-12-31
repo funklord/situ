@@ -2671,12 +2671,12 @@ class Emitter:
 			           else f"raw & {hex((1 << 64) - 1)}" if low else "raw")
 			return [
 				*lines,
-				"\t\tone = bytearray(16)",
-				f"\t\tused = {varint_stem(declared)}_put(one, 0, {spelled}"
+				"\t\troom = bytearray(16)",
+				f"\t\tused = {varint_stem(declared)}_put(room, 0, {spelled}"
 				f"{varint_put_tail(declared)})",
 				"\t\tif used == 0:",
 				'\t\t\traise ConstraintError(f"{raw} has no encoding")',
-				"\t\tone = one[:used]",
+				"\t\tone = bytes(room[:used])",
 			]
 		size = "(raw.bit_length() + 7) // 8" if held.element == "number" \
 			else str(held.width)
