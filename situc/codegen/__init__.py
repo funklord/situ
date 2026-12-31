@@ -1374,7 +1374,8 @@ def digit_pattern(resolved: ResolvedSchema, struct: ResolvedStruct,
 	into six bytes is not `"070701"`, and the baseline has to write what a
 	reader will parse.
 	"""
-	if placement.radix is None or placement.offset_bits is None:
+	if placement.radix is None or placement.offset_bits is None \
+			or placement.is_bytes:
 		return None
 	if "[]" in placement.path:
 		return None		# its offset is in the element, and the run is empty

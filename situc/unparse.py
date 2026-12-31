@@ -853,7 +853,8 @@ def _wrap(rendered: str, binding: int, parent_binding: int) -> str:
 #: round-tripped through here: an unknown radix rendered as nothing, so
 #: `octal u32 mode[8]` came back a binary `u32[8]`. A radix this table
 #: lacks is now a KeyError rather than a silent change of construct.
-RADIX_KEYWORDS = {8: "octal", 10: "decimal", 16: "hex"}
+RADIX_KEYWORDS = {8: "octal", 10: "decimal", 16: "hex",
+                  ast.BYTES: "number"}
 
 
 def _radix_to_source(radix: int | None, scaled: bool = False) -> str:

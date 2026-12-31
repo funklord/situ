@@ -1688,14 +1688,23 @@ def _measured(expr: ast.Expr, struct: ResolvedStruct,
 	return expr
 
 
+def _radix(placement: Placement) -> int:
+	"""A number's radix as a row holds it, in one byte. 1 is a `number`'s
+	base 256, high byte first, and 17 the same low byte first (26.1983):
+	no digits have either, so a reader from before them refuses the image's
+	member and does not read it wrong."""
+	radix = placement.radix or 0
+	return {ast.BYTES: 1, ast.BYTES_LOW: 17}.get(radix, radix)
+
+
 def _spelled(placement: Placement) -> int:
 	"""A text number's spelling row (26.1166): its radix, and above the low
 	byte the rules `digits_spelled` takes -- none for `[minimal]`'s, so an
 	image packed before the rules came apart reads the same."""
 	check = traverse.spelling_check(placement)
 	assert placement.radix is not None and check is not None
-	return placement.radix if check[1] is None \
-		else placement.radix | (check[1] << 8)
+	return _radix(placement) if check[1] is None \
+		else _radix(placement) | (check[1] << 8)
 
 
 def pack(schema: ast.Schema, resolved: ResolvedSchema,
@@ -4792,7 +4801,7 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 			_u32(struct_index.get(placement.type_name)),
 			_u32(located_at.get(placement.path)),
 			_u32(repeat_at.get(placement.path)),
-			placement.radix or 0,
+			_radix(placement),
 			text,
 			(min(placement.array_count or 0, 0xFFFF) if placement.radix
 			 else scalar.digits if is_bcd and scalar is not None else 0),

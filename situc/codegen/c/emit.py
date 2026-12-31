@@ -218,6 +218,9 @@ def _uint_parser(placement: Placement) -> str:
 	`[padded]` lets the digits stop at a NUL or a space inside the width; the
 	function has `situ_parse_uint`'s signature, so only the name differs.
 	"""
+	if placement.is_bytes:
+		return ("situ_parse_signed_bytes" if placement.scalar is not None
+		        and placement.scalar.signed else "situ_parse_bytes")
 	return ("situ_parse_uint_padded" if placement.radix_padded
 	        else "situ_parse_uint_plus" if placement.radix_signs & 1
 	        else "situ_parse_uint")
@@ -11730,13 +11733,20 @@ class Emitter:
 			   "\treturn held < room ? held : room;",
 			   "}"] if sized else []),
 			"",
-			f"/* `{placement.name}`: {width} digits, padded, holding 0..{limit}.",
-			" *",
-			f" * The range is the field's rather than {scalar.name}'s: three"
-			" bytes cannot",
-			f" * hold what {scalar.name} can, and a check against the type"
-			" would accept a",
-			" * value the field cannot represent. */",
+			*([f"/* `{placement.name}`: one {scalar.name} in as many bytes as"
+			   " the message says, its",
+			   f" * {'high' if placement.radix == ast.BYTES else 'low'} byte"
+			   " first. A value past the type is refused. */"]
+			  if placement.is_bytes else [
+				f"/* `{placement.name}`: {width} digits, padded, holding 0..{limit}.",
+				" *",
+				f" * The range is the field's rather than {scalar.name}'s: three"
+				" bytes cannot",
+				f" * hold what {scalar.name} can, and a check against the type"
+				" would accept a",
+				" * value the field cannot represent. */"] if not sized else [
+				f"/* `{placement.name}`: a {scalar.name} in as many digits as"
+				" the message says. */"]),
 			f"static inline const uint8_t *"
 			f"{ident(self.prefix, struct.name, local, 'ptr')}(situ_view_t view)",
 			"{",
@@ -15240,7 +15250,8 @@ class Emitter:
 
 		local  = c_name(self._local(struct, placement))
 		ctype  = self._field_ctype(placement)
-		limit  = (1 << scalar.bits) - 1
+		limit  = (placement.radix_max or 0) if placement.is_bytes \
+			else (1 << scalar.bits) - 1
 
 		# A nested member has no `_ptr` of this struct's own, and does not
 		# need one: its offset is a constant here.
@@ -15260,7 +15271,8 @@ class Emitter:
 		         and self._nested_digits(struct, placement)
 		         or f"{ident(self.prefix, struct.name, local, 'len')}(view)")
 		source = (base, width)
-		signed_text = bool(placement.scalar and placement.scalar.signed)
+		signed_text = bool(placement.scalar and placement.scalar.signed) \
+			and not placement.is_bytes
 
 		# THE BOUNDS CHECK THE COMMENT BELOW PROMISES (26.714). It says an
 		# unvalidated frame "reads zero, which is the same bargain every
@@ -15287,12 +15299,17 @@ class Emitter:
 
 		return [
 			"",
+			"/* The same bytes, read where an error cannot be returned: the"
+			if placement.is_bytes else
 			"/* The same digits, read where an error cannot be returned: the",
 			" * offset arithmetic downstream of this field is not fallible, and",
 			" * making it so would put an error path in every accessor after it.",
 			" *",
-			" * `validate` is what makes this safe -- it refuses a frame whose",
-			" * digits are not digits, so a validated frame always parses here.",
+			*([" * `validate` is what makes this safe -- it refuses a frame whose",
+			   " * value is past the type, so a validated frame always reads here."]
+			  if placement.is_bytes else [
+				" * `validate` is what makes this safe -- it refuses a frame whose",
+				" * digits are not digits, so a validated frame always parses here."]),
 			" * An unvalidated one reads zero, which is the same bargain every",
 			" * other accessor makes with the bounds check it did not do. */",
 			f"static inline {ctype} "
@@ -17130,8 +17147,10 @@ class Emitter:
 
 		if spelling_check(placement):
 			lines.extend([
-				"\t/* `[minimal]`: one spelling per value, so a leading zero",
-				"\t * is a second way to write a number that already has one. */",
+				*(["\t/* `[minimal]`: no byte the value does not need. */"]
+				  if placement.is_bytes else [
+					"\t/* `[minimal]`: one spelling per value, so a leading zero",
+					"\t * is a second way to write a number that already has one. */"]),
 				f"\tif (!situ_{_spell(placement)}({ptr}(view),",
 				f"\t\t\t{count}, {placement.radix}u{_rules(placement)})) {{",
 				"\t\t return SITU_ERR_CONSTRAINT;",
@@ -17144,6 +17163,8 @@ class Emitter:
 		# checked here rather than either number, which is why neither is
 		# read afterwards (0056).
 		lines.extend([
+			f"\t/* {placement.path}: its value has to be one the type holds. */"
+			if placement.is_bytes else
 			f"\t/* {placement.path}: its digits have to be digits, in range. */",
 			"\t{",
 			f"\t\t{self._field_ctype(placement)} parsed;",
@@ -20138,7 +20159,9 @@ class Emitter:
 		absent, _named = guard
 
 		local = c_name(self._local(struct, placement))
-		inner = self._attr_checks(struct, placement, f"{local}_parsed",
+		asked = f"(int64_t){local}_parsed" if scalar.signed \
+			else f"{local}_parsed"
+		inner = self._attr_checks(struct, placement, asked,
 		                          self.resolved.layout.env)
 		spell = ([f"\t\t/* `[minimal]`: one spelling per value. */",
 		          f"\t\tif (!situ_{_spell(placement)}(situ_base(view) + ({start}),"

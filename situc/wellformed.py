@@ -316,9 +316,43 @@ def check_text_numbers(schema: ast.Schema) -> None:
 			_check_one_text_number(member)
 
 
+def _check_sized_number(member: ast.Field) -> None:
+	"""What `number u32 n[size]` may be (26.1983)."""
+	from situc.parser import evaluate_literal
+	scalar = member.type_ref.scalar
+	assert member.array is not None and member.array.size is not None
+	if scalar is None or scalar.kind not in (ScalarKind.UINT, ScalarKind.SINT):
+		raise error(
+			f"`{member.name}` is a number of bytes, so its type must be an "
+			"integer", member.type_ref.span,
+			label = f"`{member.type_ref.name}` is not one",
+			notes = ["the type says which values it may hold"])
+	width = evaluate_literal(member.array.size)
+	if width is not None:
+		raise error(
+			f"`{member.name}` is always {width} bytes", member.array.size.span,
+			label = "a constant",
+			notes = [f"`{'i' if scalar.signed else 'u'}{8 * width} "
+			         f"{member.name};` is that number" if 1 <= width <= 8 else
+			         "an integer of a fixed width is a type, up to `u64`",
+			         "`number` is for a width the message says"])
+	for attr in member.attrs:
+		if attr.name in (*SPELLING_ATTRS, "padded", "trim",
+		                 "case_insensitive", "encoding"):
+			raise error(
+				f"`[{attr.name}]` rules on digits, and `{member.name}` has "
+				"none", attr.span, label = "here",
+				notes = ["`[minimal]` refuses a byte the value does not "
+				         "need"])
+
+
 def _check_one_text_number(member: ast.Field) -> None:
 	scalar = member.type_ref.scalar
 	fixed  = member.array is not None and member.array.size is not None
+
+	if member.radix == ast.BYTES:
+		_check_sized_number(member)
+		return
 
 	if scalar is None or scalar.kind not in (ScalarKind.UINT, ScalarKind.SINT):
 		raise error(
@@ -5487,7 +5521,9 @@ def _check_located_run(member: ast.Member, structs: set[str],
 		if member.until is not None:
 			what, spelled = "ends at a delimiter", "[] until ..."
 		elif member.radix is not None:
-			what, spelled = "is a number in digits", "[...]"
+			what, spelled = ("is a number the message sizes"
+			                 if member.radix == ast.BYTES else
+			                 "is a number in digits"), "[...]"
 		elif member.type_ref.name in varints:
 			what, spelled = "is a varint", "[...]" if run else ""
 		elif run and member.type_ref.name in enums:

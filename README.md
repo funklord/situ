@@ -1824,8 +1824,21 @@ Each rule `[minimal]` holds is also the schema's to state alone:
 case above radix ten, and the two spellings situ otherwise refuses,
 `[plus_sign]` for `+7` and `[negative_zero]` for `-0` (26.1166).
 
-`scaled` is the fourth, and it reads a number that may carry a point and an
-exponent:
+And a number may take **as many bytes as another field says**: CFF's
+offsets, DER's INTEGER, a CoAP option's.
+
+```situ
+u8          offset_size  [min = 1, max = 4];
+number u32  offset[offset_size];                // 0x000102 reads as 258
+number i64  serial[length]  [minimal];          // no byte it does not need
+```
+
+The byte order is the scope's or its own `[endian = ...]`, a signed one is
+two's complement at whatever width it has, no bytes are 0, and one past its
+type is refused.
+
+`scaled` is the fourth radix, and it reads a number that may carry a point
+and an exponent:
 
 ```situ
 scaled i64  price  until ",";     // "12.5e3" reads as 125 and 2

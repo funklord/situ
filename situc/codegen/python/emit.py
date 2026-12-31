@@ -231,6 +231,9 @@ def _uint_parser(placement: Placement) -> str:
 	`[padded]` lets the digits stop at a NUL or a space inside the width; the
 	function has `parse_uint`'s signature, so only the name differs.
 	"""
+	if placement.is_bytes:
+		return ("parse_signed_bytes" if placement.scalar is not None
+		        and placement.scalar.signed else "parse_bytes")
 	return ("parse_uint_padded" if placement.radix_padded
 	        else "parse_uint_plus" if placement.radix_signs & 1
 	        else "parse_uint")
@@ -824,14 +827,19 @@ class Emitter:
 		       for p in placements):
 			needed.append("scan_any_relaxed")
 		if any(p.radix is not None and not (p.scalar and p.scalar.signed)
-		       and not p.scaled for p in placements):
+		       and not p.scaled and not p.is_bytes for p in placements):
 			needed.append("parse_uint")
 		if any(p.radix is not None and p.scalar and p.scalar.signed
-		       and not p.scaled for p in placements):
+		       and not p.scaled and not p.is_bytes for p in placements):
 			needed.append("parse_int")
+		for parser in ("parse_bytes", "parse_signed_bytes"):
+			if any(p.is_bytes and _uint_parser(p) == parser
+			       for p in placements):
+				needed.append(parser)
 		if any(p.scaled for p in placements):
 			needed.append("parse_scaled")
-		for stem in ("digits_minimal", "digits_spelled"):
+		for stem in ("digits_minimal", "digits_spelled", "bytes_minimal",
+		             "signed_bytes_minimal"):
 			if any((spelling_check(p) or ("", None))[0] == stem
 			       for p in placements):
 				needed.append(stem)
@@ -4367,15 +4375,20 @@ class Emitter:
 			"",
 			"\t@property",
 			f"\tdef {name}(self) -> int:",
-			f'\t\t"""{placement.path}: {width} digits, padded, holding'
-			f' 0..{limit}.',
-			"",
-			f"\t\tThe range is the field's rather than {scalar.name}'s:"
-			f" {width} bytes",
-			f"\t\tcannot hold what {scalar.name} can, and a check against the",
-			"\t\ttype would accept a value the field cannot represent.",
-			"",
-			'\t\tRaises ConstraintError where the bytes are not digits."""',
+			*([f'\t\t"""{placement.path}: one {scalar.name}, its'
+			   f" {'high' if placement.radix == ast.BYTES else 'low'} byte"
+			   " first.", "",
+			   '\t\tRaises ConstraintError where the type does not hold it."""']
+			  if placement.is_bytes else [
+				f'\t\t"""{placement.path}: {width} digits, padded, holding'
+				f' 0..{limit}.',
+				"",
+				f"\t\tThe range is the field's rather than {scalar.name}'s:"
+				f" {width} bytes",
+				f"\t\tcannot hold what {scalar.name} can, and a check against the",
+				"\t\ttype would accept a value the field cannot represent.",
+				"",
+				'\t\tRaises ConstraintError where the bytes are not digits."""']),
 			*([f"\t\tif {placement.array_count or self._length_expression(struct, placement)}"
 			   f" > max(0, self._len - ({start})):",
 			   f'\t\t\traise BoundsError("{placement.path}: the digits are '
@@ -4384,6 +4397,8 @@ class Emitter:
 			f" {placement.radix}, {limit})",
 			"\t\tif value is None:",
 			f'\t\t\traise ConstraintError(',
+			f'\t\t\t\t"{placement.path} is past what {scalar.name} holds")'
+			if placement.is_bytes else
 			f'\t\t\t\tf"{placement.path} is not {width} digits in base'
 			f' {placement.radix}")',
 			"\t\treturn value",
@@ -14533,6 +14548,8 @@ class Emitter:
 			f" {placement.radix}, {limit})",
 			f"\t\t\tif {local} is None:",
 			"\t\t\t\traise ConstraintError(",
+			f'\t\t\t\t\t"{placement.path} is past what {scalar.name} holds")'
+			if placement.is_bytes else
 			f'\t\t\t\t\t"{placement.path} is not {said} in base'
 			f' {placement.radix}")',
 			*[f"\t{one}" for one in inner],

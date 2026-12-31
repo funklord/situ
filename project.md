@@ -1365,7 +1365,7 @@ argument      = ident "=" expr ;
 located       = "at" expr [ "from" ident ] ; (* 0042; `from` the member's own struct, 26.1600 *)
 repeat        = "while" "(" expr ")" [ "|" "end" ] [ "max" expr ] ;   (* section 8.6.6, 26.927 *)
 tally         = "until" "sum" "(" expr ")" ( "==" | ">=" ) expr ;   (* section 8.6.9, 26.1979 *)
-radix         = "decimal" | "hex" | "octal" | "scaled" ;   (* section 8.6.2, 0056 *)
+radix         = "decimal" | "hex" | "octal" | "scaled" | "number" ;   (* 8.6.2, 0056; `number` 8.6.10 *)
 reserved      = "reserved" scalar_type [ array_spec ] [ attrs ] ";" ;
 preamble      = "preamble" "u8" [ array_spec ] "=" string   (* 0052 *)
                 [ attrs ] ";" ;
@@ -2430,6 +2430,26 @@ and `until` looks for a spelling; none of them adds.
 - **`E` is arithmetic over the element's own fields**, as a `while`'s condition is, without a call; `N` is
   what a size may be, and neither reads `remaining`. A run a region or an arm holds is said in a struct of
   its own, handed `N` as an argument.
+
+### 8.6.10 A number in as many bytes as a field says
+
+`number T x[N];`: one integer in `N` bytes, `T` being its domain as it is of a number in digits. Each byte is a
+digit of base 256.
+
+```situ
+u8          offset_size  [min = 1, max = 4];
+number u32  offset[offset_size];
+number i64  serial[length]  [minimal];
+```
+
+- **The byte order is the scope's**, or `[endian = ...]` of its own; one the message chooses is refused.
+- **A signed one is two's complement at the width it has**: `FF` is -1, and so is `FF FF`.
+- **No bytes are 0**, as in `form = number` of a tlv (26.1167).
+- **A value past `T` is refused**, not a width past it: `00 00 00 00 07` is a `u16`.
+- **`[minimal]` is no byte the value does not need**, so an unsigned 0 is no bytes and a signed one is `00`,
+  as DER has its INTEGER. Without it the member is `NonCanonical`.
+- A width the schema states is a type, `u24`, and `number u32 v[3]` is refused saying so.
+- `number` is a word before a scalar type and a name, and a name everywhere else.
 
 ### 8.7 Enums
 
@@ -10949,6 +10969,29 @@ UPDATE announces routes is what its length leaves after two regions.
 Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
+
+### 26.1983 A number whose width is another field's
+
+Status:  settled 2026-12-31
+
+CFF's offsets are `offSize` bytes each, DER's INTEGER is its length's, and SQLite, SNMP and CoAP do the same.
+situ had a width of the schema's (`u24`), a varint, and a tlv's `form = number`, and nothing for this: the
+schema said `u8 offset[n]` and whoever read it added the bytes up, so no size, `switch` or rule could use the
+value. `number u32 offset[n]` is it (8.6.10).
+
+- **It is a text number of base 256**, so where the digits are, what the getter answers and what `validate`
+  asks were all there: each reader learnt one parse and one question about spelling. Its axes are not a text
+  number's: `ValueConverted`, since nothing about a byte is no digit.
+- Rejected: `u(n) offset`, a type with an argument, which no other type has and which `u8 x[n]` reads like;
+  and a struct of the standard library, since a field read out of a struct handed its size is not one its
+  holder can size anything by.
+- **In the image its radix is 1, or 17 with its low byte first.** No digits have either, so a walker from
+  before refuses the member by name.
+- No builder writes one yet: its width would be computed from its value into the field that says it. Nor may
+  one be placed by `at`, as no number in digits may.
+- **The dissector read a number whose digits a field counts as 0** where it sized something, `decimal u32
+  v[n]; u8 d[v]`, having asked for the fewest digits there may be. Behind a run it showed nothing after `d`.
+  It counts them now, in a struct inside another too.
 
 ### 26.1982 A named value says what a size says
 

@@ -945,6 +945,38 @@ situ_walk_err situ_walk_scan(const situ_walk_image *image,
 
 /* -- text numbers -------------------------------------------------------- */
 
+/* A `number` (26.1983): digits of base 256, the high one first or the low
+ * one, and no bytes at all are 0. */
+#define RADIX_BYTES_HIGH 1u
+#define RADIX_BYTES_LOW  17u
+
+static uint8_t byte_from_top(const uint8_t *data, uint32_t len,
+                             uint32_t radix, uint32_t i)
+{
+	return data[radix == RADIX_BYTES_LOW ? len - 1u - i : i];
+}
+
+/* Refuses what 64 bits do not hold, a signed one as its two's complement. */
+static situ_walk_err parse_bytes(const uint8_t *data, uint32_t len,
+                                 uint32_t radix, int is_signed, uint64_t *out)
+{
+	uint64_t value = 0u;
+
+	if (is_signed && len > 0u && byte_from_top(data, len, radix, 0u) >= 0x80u) {
+		value = 0xffffffffffffffffu;
+	}
+	for (uint32_t i = 0u; i < len; i++) {
+		const uint64_t lost = is_signed ? value >> 55 : value >> 56;
+
+		if (lost != 0u && !(is_signed && lost == 0x1ffu)) {
+			return SITU_WALK_CONSTRAINT;
+		}
+		value = (value << 8) | byte_from_top(data, len, radix, i);
+	}
+	*out = value;
+	return SITU_WALK_OK;
+}
+
 /* The digits of a text number, in the member's own terms: `situ_parse_uint`
  * without the declared domain, because that is a `validate` question and this
  * answers what the field holds. Refuses on overflow of `uint64_t` rather than
@@ -957,6 +989,9 @@ static situ_walk_err parse_digits(const uint8_t *data, uint32_t len,
 	uint64_t value    = 0u;
 	int      negative = 0;
 
+	if (radix == RADIX_BYTES_HIGH || radix == RADIX_BYTES_LOW) {
+		return parse_bytes(data, len, radix, is_signed, out);
+	}
 	if (len == 0u || radix < 2u || radix > 16u) {
 		return SITU_WALK_CONSTRAINT;	/* no digits is not the number zero */
 	}
@@ -5701,11 +5736,26 @@ static situ_walk_err digit_span(const situ_walk_image *image,
  * row with no rules mirrors `situ_digits_minimal`, skipping a leading `-`;
  * one with them `situ_digits_spelled`, skipping a `-` or a `+`, so on `+07`
  * the walk names the check C names. */
-static int spelled(const uint8_t *digits, uint32_t count, int64_t against)
+static int spelled(const uint8_t *digits, uint32_t count, int64_t against,
+                   int is_signed)
 {
 	const uint64_t row   = (uint64_t)against;
 	const uint64_t radix = row & 0xFFu;
 	const uint64_t rules = (row >> 8) != 0u ? row >> 8 : 3u;
+
+	/* A `number` has no byte its value does not need (26.1983). */
+	if (radix == RADIX_BYTES_HIGH || radix == RADIX_BYTES_LOW) {
+		const uint32_t first  = count > 0u ? byte_from_top(digits, count,
+		                                          (uint32_t)radix, 0u) : 1u;
+		const uint32_t second = count > 1u ? byte_from_top(digits, count,
+		                                          (uint32_t)radix, 1u) : 0u;
+		const uint32_t top    = (first << 8) | second;
+
+		if (!is_signed) {
+			return first != 0u;
+		}
+		return count == 1u || (count > 1u && top >= 0x80u && top < 0xFF80u);
+	}
 
 	if (count > 0u && (digits[0] == (uint8_t)'-'
 	                   || ((row >> 8) != 0u && digits[0] == (uint8_t)'+'))) {
@@ -7888,7 +7938,7 @@ static situ_walk_err arm_constraints(const situ_walk_image *image,
 				*verdict = SITU_WALK_CONSTRAINT;
 				return SITU_WALK_OK;
 			}
-			broken = !spelled(digits, count_of, want);
+			broken = !spelled(digits, count_of, want, arm_signed);
 		}
 
 		if (broken) {
@@ -11522,7 +11572,8 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 					*verdict = SITU_WALK_CONSTRAINT;
 					return SITU_WALK_OK;
 				}
-				broken = !spelled(digits, count_of, want);
+				broken = !spelled(digits, count_of, want,
+				                  (held.flags & FLAG_SIGNED) != 0u);
 			}
 
 			if (broken) {

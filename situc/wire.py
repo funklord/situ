@@ -621,7 +621,10 @@ def _constraints(placement: Placement, env: Env) -> list[str]:
 	if placement.pad_bounds is not None:
 		facts.append(f"pad-random={placement.pad_bounds[0]}"
 		             f"..{placement.pad_bounds[1]}")
-	if placement.radix is not None:
+	if placement.is_bytes:
+		facts.append("number=" + ("big" if placement.radix == ast.BYTES
+		                          else "little"))
+	elif placement.radix is not None:
 		facts.append(f"radix={placement.radix}")
 	# 26.1165: what time the count is. Two consumers reading `expires_at`
 	# in different units, or from different epochs, disagreed only as a
@@ -2694,7 +2697,7 @@ def _order_shown(old_width: str, new_width: str, was: set[str],
 #: helps with -- so these are breaking, and the constraint facts are not.
 INTERPRETATION = (
 	"big", "little", "native", "msb_first", "lsb_first",
-	"radix=", "scaled", "peek", "sized-by=", "varint=", "codec=", "encoding=",
+	"radix=", "number=", "scaled", "peek", "sized-by=", "varint=", "codec=", "encoding=",
 	"nonce=", "key=", "pad-to=",
 	"endian-from=", "quote=", "escape=", "trim=", "fold-case",
 	"nul_terminated",

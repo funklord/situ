@@ -376,7 +376,17 @@ def _is_delimited(context: Context) -> bool:
 
 
 def _is_text_number(context: Context) -> bool:
-	return context.placement.radix is not None
+	return context.placement.radix is not None \
+		and not context.placement.is_bytes
+
+
+def _is_sized_number(context: Context) -> bool:
+	"""`number u32 n[size]` (26.1983)."""
+	return context.placement.is_bytes
+
+
+def _is_loose_sized_number(context: Context) -> bool:
+	return context.placement.is_bytes and not context.placement.radix_minimal
 
 
 def _is_loose_text_number(context: Context) -> bool:
@@ -388,7 +398,7 @@ def _is_loose_text_number(context: Context) -> bool:
 	shipped without using it.
 	"""
 	placement = context.placement
-	if placement.radix is None:
+	if placement.radix is None or placement.is_bytes:
 		return False
 	# 26.1166: one spelling per value takes every rule -- no leading zero,
 	# a fixed case above radix ten, and no `+` or `-0` -- which is what
@@ -965,6 +975,33 @@ TABLE: tuple[Row, ...] = (
 			            "back a number",
 		),
 		applies = _is_text_number,
+	),
+	Row(
+		rule = Rule(
+			name      = "sized-number",
+			construct = "an integer in as many bytes as a field says",
+			effects   = (
+				Effect(Axis.REPR, Value("ValueConverted"),
+				       "the value is assembled from its bytes, and more of them "
+				       "than the type holds is refused"),
+			),
+			remedy    = "read it through the generated getter; a width the "
+			            "schema can state is a type, `u24`",
+		),
+		applies = _is_sized_number,
+	),
+	Row(
+		rule = Rule(
+			name      = "non-minimal-sized-number",
+			construct = "a number that may have more bytes than it needs",
+			effects   = (
+				Effect(Axis.CANONICAL, Value("NonCanonical"),
+				       "`05` and `00 05` are one value, so the bytes do not "
+				       "follow from the number"),
+			),
+			remedy    = "`[minimal]` refuses a byte the value does not need",
+		),
+		applies = _is_loose_sized_number,
 	),
 	Row(
 		rule = Rule(

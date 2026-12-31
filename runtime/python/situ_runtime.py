@@ -855,6 +855,39 @@ def parse_uint(data: memoryview | bytes, radix: int, limit: int) -> int | None:
 	return value if 0 <= value <= limit else None
 
 
+def _from_the_top(data: memoryview | bytes, radix: int) -> bytes:
+	"""The bytes of a `number`, the high one first: 257 says it is last."""
+	raw = bytes(data)
+	return raw[::-1] if radix == 257 else raw
+
+
+def parse_bytes(data: memoryview | bytes, radix: int,
+		limit: int) -> int | None:
+	"""`number u32 n[size]` (26.1983): one integer in as many bytes as there
+	are, None where it is past `limit`. No bytes are 0."""
+	value = int.from_bytes(_from_the_top(data, radix), "big")
+	return value if value <= limit else None
+
+
+def parse_signed_bytes(data: memoryview | bytes, radix: int,
+		limit: int) -> int | None:
+	"""The same in two's complement, from `-limit - 1`."""
+	value = int.from_bytes(_from_the_top(data, radix), "big", signed=True)
+	return value if -limit - 1 <= value <= limit else None
+
+
+def bytes_minimal(data: memoryview | bytes, radix: int) -> bool:
+	"""`[minimal]`: no byte the value does not need, so 0 is no bytes."""
+	return _from_the_top(data, radix)[:1] != b"\0"
+
+
+def signed_bytes_minimal(data: memoryview | bytes, radix: int) -> bool:
+	"""And of a signed one a byte: DER's INTEGER is this."""
+	top = _from_the_top(data, radix)[:2]
+	return len(top) == 1 or \
+		len(top) == 2 and 0x80 <= int.from_bytes(top, "big") < 0xFF80
+
+
 def padded_digits(data: "memoryview | bytes") -> bytes:
 	"""The digits of a `[padded]` field, or no bytes where it is malformed.
 

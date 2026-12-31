@@ -645,6 +645,9 @@ def _radix_refusal(placement: Placement) -> str | None:
 			# one cannot be found.
 			return f"ends at `{chr(ending[0])}`, which is a digit at radix " \
 			       f"{placement.radix}"
+	elif placement.is_bytes:
+		return "is as many bytes as the message says, which is not computed " \
+		       "from its value"
 	elif placement.array_count is None:
 		return "is written in digits with neither a width nor `[minimal]`"
 	return None

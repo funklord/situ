@@ -23,7 +23,7 @@ from situc import tally as tallies
 from situc.expr import (Env, evaluate, let_field_intervals, let_interval,
                         scalar_interval)
 from situc.invariant import paths_in
-from situc.types import BITS_PER_BYTE, ScalarKind
+from situc.types import BITS_PER_BYTE, ScalarKind, is_scalar_name
 from situc.diagnostics import (SituError, Source, Span, error,
                                not_yet_implemented)
 from situc.lexer import Token, TokenKind, tokenize
@@ -722,6 +722,12 @@ BARE_ATTRIBUTE_NAMES = ATTRIBUTE_NAMES - VALUE_ATTRIBUTES
 #: header are octal text, and hull reads tar from registries and
 #: `docker export` (suggestion/hull.md section 19, 26.756).
 RADIX_KEYWORDS = {"decimal": 10, "hex": 16, "octal": 8}
+
+#: `number u32 offset[size];` -- an integer in as many bytes as a field says
+#: (26.1983), each byte a digit in base 256, which is why it is here. A word a
+#: schema may have used for a type or a member, so it is this only before a
+#: scalar and a name.
+NUMBER_KEYWORD = "number"
 
 #: `scaled i64 v until ","` -- base ten, and a point and an exponent
 #: allowed (0056). In the radix slot because that is what it is: a
@@ -2377,6 +2383,8 @@ class Parser:
 			if token.text in RADIX_KEYWORDS \
 					or token.text == SCALED_KEYWORD:
 				return self.parse_text_field()
+			if token.text == NUMBER_KEYWORD and self._opens_a_number():
+				return self.parse_sized_number()
 			if token.text == "endian_marker":
 				return self.parse_marker_field()
 			if token.text == "peek":
@@ -3433,6 +3441,33 @@ class Parser:
 		self.expect_symbol(";", "after the preamble declaration")
 		return ast.Reserved(self.span_from(start), type_ref, array, attrs,
 		                    pinned = held)
+
+	def _opens_a_number(self) -> bool:
+		"""Whether `number` here is the keyword: a scalar's name and the
+		member's follow it, where a type of that name has one word after."""
+		after = self.tokens[self.pos + 1:self.pos + 3]
+		return len(after) == 2 and after[1].kind is TokenKind.IDENT \
+			and after[0].kind is TokenKind.IDENT and is_scalar_name(after[0].text)
+
+	def parse_sized_number(self) -> ast.Field:
+		"""`number u32 offset[size];` -- one integer in `size` bytes.
+
+		`u32` says which values it may hold, as it does of a text number: the
+		bytes are the message's to count, in the scope's byte order, and an
+		`i32` is two's complement at whatever width it came in."""
+		start = self.advance()
+		field = self.parse_field()
+		width = field.array.size if field.array is not None else None
+		if width is None or field.until is not None \
+				or field.repeat is not None or field.tally is not None:
+			raise error(
+				f"`number {field.name}` says no count of bytes",
+				field.span,
+				label = "expected `[size]`",
+				notes = [f"`number {field.type_ref.name} {field.name}[n]` is "
+				         "one integer in as many bytes as `n` says"])
+		return dataclasses.replace(field, span=self.span_from(start),
+		                           radix=ast.BYTES)
 
 	def parse_text_field(self) -> ast.Field:
 		"""`decimal u32 n until ":"` -- a number written as digits.

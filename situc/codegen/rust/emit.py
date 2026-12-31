@@ -203,6 +203,9 @@ def _uint_parser(placement: Placement) -> str:
 	`[padded]` lets the digits stop at a NUL or a space inside the width; the
 	function has `parse_uint`'s signature, so only the name differs.
 	"""
+	if placement.is_bytes:
+		return ("parse_signed_bytes" if placement.scalar is not None
+		        and placement.scalar.signed else "parse_bytes")
 	return ("parse_uint_padded" if placement.radix_padded
 	        else "parse_uint_plus" if placement.radix_signs & 1
 	        else "parse_uint")
@@ -3695,6 +3698,9 @@ class Emitter:
 				return []
 			return [
 				"",
+				f"\t/// `{placement.path}`: the bytes of one {scalar.name}, its"
+				f" {'high' if placement.radix == ast.BYTES else 'low'} one first."
+				if placement.is_bytes else
 				f"\t/// `{placement.path}`: as many digits as the message says.",
 				f"\tpub fn {name}_digits(&self) -> &[u8] {{",
 				f"\t\tlet at = {at};",
@@ -11369,7 +11375,9 @@ class Emitter:
 		if scalar is None or width == "0" or start is None:
 			return []
 
-		inner = self._attr_checks(struct, placement, f"{name}_parsed")
+		asked = f"({name}_parsed as i64)" if scalar.signed \
+			else f"{name}_parsed"
+		inner = self._attr_checks(struct, placement, asked)
 		spell = ([f"\t\t\tif !situ_rt::{_spell(placement)}("
 		          f"&self.bytes[{name}_at..{name}_at + {width}],"
 		          f" {placement.radix}{_rules(placement)}) {{",

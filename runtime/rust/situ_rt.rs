@@ -692,6 +692,63 @@ pub fn parse_uint(bytes: &[u8], radix: u32, max: u64) -> Option<u64> {
 	Some(value)
 }
 
+/// Byte `i` of a `number`, counted from its high one: radix 257 says the low
+/// one comes first.
+fn from_the_top(bytes: &[u8], radix: u32, i: usize) -> u8 {
+	bytes[if radix == 257 { bytes.len() - 1 - i } else { i }]
+}
+
+/// `number u32 n[size]` (26.1983): one integer in as many bytes as there are,
+/// `None` where it is past `max`. No bytes are 0.
+pub fn parse_bytes(bytes: &[u8], radix: u32, max: u64) -> Option<u64> {
+	let mut value: u64 = 0;
+	for i in 0..bytes.len() {
+		if value >> 56 != 0 {
+			return None;
+		}
+		value = value << 8 | from_the_top(bytes, radix, i) as u64;
+	}
+	if value <= max {
+		Some(value)
+	} else {
+		None
+	}
+}
+
+/// The same in two's complement, from `-max - 1`, as the value's 64 bits.
+pub fn parse_signed_bytes(bytes: &[u8], radix: u32, max: u64) -> Option<u64> {
+	let negative = !bytes.is_empty() && from_the_top(bytes, radix, 0) >= 0x80;
+	let mut value: u64 = if negative { u64::MAX } else { 0 };
+	for i in 0..bytes.len() {
+		// The shift would lose the sign.
+		if value >> 55 != 0 && value >> 55 != 0x1FF {
+			return None;
+		}
+		value = value << 8 | from_the_top(bytes, radix, i) as u64;
+	}
+	let held = if value >> 63 != 0 { !value } else { value };
+	if held <= max {
+		Some(value)
+	} else {
+		None
+	}
+}
+
+/// `[minimal]`: no byte the value does not need, so 0 is no bytes.
+pub fn bytes_minimal(bytes: &[u8], radix: u32) -> bool {
+	bytes.is_empty() || from_the_top(bytes, radix, 0) != 0
+}
+
+/// And of a signed one a byte: DER's INTEGER is this.
+pub fn signed_bytes_minimal(bytes: &[u8], radix: u32) -> bool {
+	if bytes.len() < 2 {
+		return bytes.len() == 1;
+	}
+	let top = (from_the_top(bytes, radix, 0) as u32) << 8
+		| from_the_top(bytes, radix, 1) as u32;
+	(0x80..0xFF80).contains(&top)
+}
+
 /// `parse_uint` over the digits a `[padded]` field holds (26.948).
 ///
 /// The digits stop at the first NUL or space, and every byte from there to

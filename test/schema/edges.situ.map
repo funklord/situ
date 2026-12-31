@@ -1223,6 +1223,18 @@ struct signed_whole size=16 mutate=Immutable repr=ValueConverted atomic=NonAtomi
   signed_whole.stamp                     offset=AbsoluteStatic(0x0C) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord auth=Covered(whole_sig)
   signed_whole.whole_sig                 offset=AbsoluteStatic(0x0E) size=Fixed(2) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Immutable
 
+struct sized_number size=3.. mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
+  sized_number.width                     offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  sized_number.offset                    offset=AbsoluteStatic(0x01) size=Bounded(0, 4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  sized_number.body                      offset=Dynamic size=Bounded(0, 7) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  sized_number.length                    offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  sized_number.value                     offset=Dynamic size=Bounded(0, 255) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  sized_number.low                       offset=Dynamic size=Bounded(1, 2) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical
+  sized_number.arm                       offset=Dynamic size=Bounded(0, 3) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical
+  sized_number.arm.one                   offset=Dynamic size=Bounded(0, 3) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical
+  sized_number.arm.none                  offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  sized_number.rest                      offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical
+
 struct sized_text size=1..256 mutate=Shifting atomic=NonAtomic
   sized_text.n                           offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
   sized_text.body                        offset=AbsoluteStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting

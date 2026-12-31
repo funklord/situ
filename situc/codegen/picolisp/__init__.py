@@ -272,6 +272,23 @@ RUNTIME = """\
 	(let (M (** 2 65)  R (Op (if (lt0 A) (+ A M) A) (if (lt0 B) (+ B M) B)))
 		(if (>= R (** 2 64)) (- R M) R) ) )
 
+# A `number` (26.1983) from its high byte, as Python's `parse_bytes` and
+# `parse_signed_bytes`: base 256, NIL past LIMIT, and no bytes are 0.
+(de {p}_bytes (L Limit Signed)
+	(let (V 0  N (length L)  Neg (and Signed L (>= (car L) 128)))
+		(for B L (setq V (+ (* V 256) B)))
+		(when Neg (dec 'V (** 256 N)))
+		(and (>= V (- -1 Limit)) (<= V Limit) V) ) )
+
+# And whether it is in no byte its value does not need.
+(de {p}_bytes_minimal (L Signed)
+	(cond
+		((not Signed) (not (and L (=0 (car L)))))
+		((cdr L)
+			(let W (+ (* 256 (car L)) (cadr L))
+				(and (>= W 128) (< W 65408)) ) )
+		(T (and L T)) ) )
+
 # The same with one leading `+` taken, as Python's `parse_uint_plus`.
 (de {p}_uint_plus (L Radix Limit)
 	({p}_uint (if (and (cdr L) (= (car L) 43)) (cdr L) L) Radix Limit) )
@@ -1952,12 +1969,20 @@ def _unread_digits(placement: Placement) -> str | None:
 	if scalar is None or scalar.kind not in (ScalarKind.UINT, ScalarKind.SINT) \
 			or scalar.is_bcd or scalar.frac_bits:
 		return f"`{placement.type_name}` is not a plain integer"
-	if not 2 <= placement.radix <= 16:
+	if not 2 <= placement.radix <= 16 and not placement.is_bytes:
 		return f"base {placement.radix} has digits Python's parse does not"
-	unknown = sorted({attr.name for attr in placement.attrs} - set(TEXT_ATTRS))
+	unknown = sorted({attr.name for attr in placement.attrs}
+	                 - set(TEXT_ATTRS)
+	                 - ({"endian"} if placement.is_bytes else set()))
 	if unknown:
 		return f"its digits state [{', '.join(unknown)}], which this does not read"
 	return None
+
+
+def _from_the_top(placement: Placement, digits: str) -> str:
+	"""A `number`'s bytes, its high one first."""
+	return f"(reverse {digits})" if placement.radix == ast.BYTES_LOW \
+		else digits
 
 
 def _parse_digits(prefix: str, placement: Placement, digits: str) -> str:
@@ -1967,6 +1992,9 @@ def _parse_digits(prefix: str, placement: Placement, digits: str) -> str:
 	scalar = placement.scalar
 	assert scalar is not None and placement.radix is not None
 	radix = placement.radix
+	if placement.is_bytes:
+		return (f"({prefix}_bytes {_from_the_top(placement, digits)}"
+		        f" {placement.radix_max}{' T' if scalar.signed else ''})")
 	if scalar.signed:
 		if placement.radix_signs:
 			return (f"({prefix}_int_signs {digits} {radix}"
@@ -1988,6 +2016,9 @@ def _spelling(prefix: str, placement: Placement, digits: str) -> str | None:
 	check = spelling_check(placement)
 	if check is None:
 		return None
+	if placement.is_bytes:
+		return (f"({prefix}_bytes_minimal {_from_the_top(placement, digits)}"
+		        + (" T)" if check[0] == "signed_bytes_minimal" else ")"))
 	radix = placement.radix or 10
 	if check[0] == "digits_minimal":
 		return f"({prefix}_spelled {digits} {radix} 3)"

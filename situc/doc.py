@@ -1041,9 +1041,12 @@ def _notes(placement: Placement) -> list[str]:
 	if placement.covered_by:
 		notes.append("covered by " + ", ".join(placement.covered_by))
 	if placement.radix is not None:
-		base = {8: "octal", 10: "decimal", 16: "hexadecimal"}.get(
-			placement.radix, f"base {placement.radix}")
-		notes.append(f"{base} digits")
+		base = {8: "octal digits", 10: "decimal digits",
+		        16: "hexadecimal digits",
+		        ast.BYTES: "one number, its high byte first",
+		        ast.BYTES_LOW: "one number, its low byte first"}.get(
+			placement.radix, f"base {placement.radix} digits")
+		notes.append(base)
 		# Where the digits stop is part of the encoding (26.948): somebody
 		# writing an encoder from this table needs to know `644` and a NUL
 		# is a spelling a reader accepts.

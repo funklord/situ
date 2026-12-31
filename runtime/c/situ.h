@@ -1587,6 +1587,84 @@ static inline int situ_parse_uint(const uint8_t *data, uint32_t len,
 	return 0;
 }
 
+/* `number u32 n[size]` (26.1983): one integer in `len` bytes, the high byte
+ * first where `radix` is 256 and the low one where it is 257. More bytes than
+ * the value needs are read; a value past `max` is refused, and no bytes at
+ * all are 0. */
+#define SITU_BYTES_HIGH 256u
+#define SITU_BYTES_LOW  257u
+
+static inline uint8_t situ_byte_from_top(const uint8_t *data, uint32_t len,
+        uint32_t radix, uint32_t i)
+{
+	return data[radix == SITU_BYTES_LOW ? len - 1u - i : i];
+}
+
+static inline int situ_parse_bytes(const uint8_t *data, uint32_t len,
+        uint32_t radix, uint64_t max, uint64_t *out)
+{
+	uint64_t value = 0u;
+	uint32_t i;
+
+	for (i = 0u; i < len; i++) {
+		if (value >> 56 != 0u) {
+			return -1;
+		}
+		value = (value << 8) | situ_byte_from_top(data, len, radix, i);
+	}
+	if (value > max) {
+		return -1;
+	}
+	*out = value;
+	return 0;
+}
+
+/* The same in two's complement: `out` is the value's 64 bits, and what is
+ * refused is a value past `max` or below `-max - 1`. */
+static inline int situ_parse_signed_bytes(const uint8_t *data, uint32_t len,
+        uint32_t radix, uint64_t max, uint64_t *out)
+{
+	uint64_t value = 0u;
+	uint32_t i;
+
+	if (len > 0u && situ_byte_from_top(data, len, radix, 0u) >= 0x80u) {
+		value = ~(uint64_t)0u;
+	}
+	for (i = 0u; i < len; i++) {
+		if (value >> 55 != 0u && value >> 55 != 0x1FFu) {
+			return -1;	/* the shift would lose the sign */
+		}
+		value = (value << 8) | situ_byte_from_top(data, len, radix, i);
+	}
+	if ((value >> 63 != 0u ? ~value : value) > max) {
+		return -1;
+	}
+	*out = value;
+	return 0;
+}
+
+/* `[minimal]` on one: no byte the value does not need, so the only spelling
+ * of an unsigned 0 is no bytes. */
+static inline int situ_bytes_minimal(const uint8_t *data, uint32_t len,
+        uint32_t radix)
+{
+	return len == 0u || situ_byte_from_top(data, len, radix, 0u) != 0u;
+}
+
+/* And of a signed one a byte: DER's INTEGER is this. */
+static inline int situ_signed_bytes_minimal(const uint8_t *data, uint32_t len,
+        uint32_t radix)
+{
+	uint32_t top;
+
+	if (len < 2u) {
+		return len == 1u;
+	}
+	top = ((uint32_t)situ_byte_from_top(data, len, radix, 0u) << 8)
+	    | situ_byte_from_top(data, len, radix, 1u);
+	return top >= 0x80u && top < 0xFF80u;
+}
+
 /* `[padded]` (26.948): a fixed-width text number whose digits stop at the
  * first NUL or space, every byte after them to the end of the width being
  * a NUL or a space -- ustar's `0000644` and a NUL. A field with no

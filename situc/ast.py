@@ -40,6 +40,13 @@ class Expr(Node):
 	pass
 
 
+#: The radix of `number u32 n[size]`, an integer whose digits are its bytes
+#: (26.1983). A member's own is this where the high byte is first and
+#: `BYTES_LOW` where the low one is.
+BYTES     = 256
+BYTES_LOW = 257
+
+
 @dataclass(frozen=True)
 class IntLiteral(Expr):
 	span: Span

@@ -5617,6 +5617,9 @@ def spelling_check(placement: Placement) -> tuple[str, int | None] | None:
 	rules = placement.radix_rules
 	if not rules:
 		return None
+	if placement.is_bytes:
+		return ("signed_bytes_minimal" if placement.scalar is not None
+		        and placement.scalar.signed else "bytes_minimal"), None
 	radix = placement.radix or 10
 	if rules == 3 or (radix <= 10 and rules == 1):
 		return "digits_minimal", None

@@ -231,6 +231,9 @@ def _uint_parser(placement: Placement) -> str:
 	`[padded]` lets the digits stop at a NUL or a space inside the width; the
 	function has `situ_parse_uint`'s signature, so only the name differs.
 	"""
+	if placement.is_bytes:
+		return ("situ_parse_signed_bytes" if placement.scalar is not None
+		        and placement.scalar.signed else "situ_parse_bytes")
 	return ("situ_parse_uint_padded" if placement.radix_padded
 	        else "situ_parse_uint_plus" if placement.radix_signs & 1
 	        else "situ_parse_uint")
@@ -12678,13 +12681,16 @@ class Emitter:
 			   "\t\treturn held < room ? held : room;",
 			   "\t}"] if sized else []),
 			"",
-			f"\t/* {placement.path}: {width} digits, padded, holding"
-			f" 0..{limit}.",
-			"\t *",
-			f"\t * The range is the field's rather than {scalar.name}'s:"
-			f" {width} bytes",
-			f"\t * cannot hold what {scalar.name} can, and a check against the",
-			"\t * type would accept a value the field cannot represent. */",
+			*([f"\t/* {placement.path}: the bytes of one {scalar.name}, its"
+			   f" {'high' if placement.radix == ast.BYTES else 'low'} one"
+			   " first. */"] if placement.is_bytes else [
+				f"\t/* {placement.path}: {width} digits, padded, holding"
+				f" 0..{limit}.",
+				"\t *",
+				f"\t * The range is the field's rather than {scalar.name}'s:"
+				f" {width} bytes",
+				f"\t * cannot hold what {scalar.name} can, and a check against the",
+				"\t * type would accept a value the field cannot represent. */"]),
 			f"\t[[nodiscard]] ::situ::rt::const_bytes {name}_digits()"
 			" const noexcept",
 			"\t{",
@@ -17078,7 +17084,9 @@ class Emitter:
 				else f"{present}{since}"
 
 		name  = bare_name(local_name(struct, placement))
-		inner = self._attr_checks(struct, placement, f"{name}_parsed")
+		asked = f"static_cast<std::int64_t>({name}_parsed)" \
+			if scalar.signed else f"{name}_parsed"
+		inner = self._attr_checks(struct, placement, asked)
 		spell = ([f"\t\t\tif (!situ_{_spell(placement)}(situ_base(raw_) + ({start}),"
 		          f" {width}, {placement.radix}u{_rules(placement)})) {{",
 		          "\t\t\t\treturn ::situ::rt::err::constraint;",

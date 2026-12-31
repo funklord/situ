@@ -2731,7 +2731,8 @@ def digits_of(view: View, index: int) -> bytes:
 			data = b""
 		else:
 			data = data[:stop] if stop else b"0"
-	if not data:
+	if not data and view.image.placements[index].radix \
+			not in (BYTES_HIGH, BYTES_LOW):
 		raise Refused("a text number with no digits")
 	return data
 
@@ -2815,6 +2816,11 @@ def parse_scaled_digits(view: View, index: int) -> tuple[int, int]:
 	return value, scale
 
 
+#: A `number` (26.1983) is digits of base 256, whichever end comes first,
+#: and no bytes at all are 0.
+BYTES_HIGH, BYTES_LOW = 1, 17
+
+
 def parse_digits(view: View, index: int) -> int:
 	"""A text number's value: digits, not bits (section 8.6.2).
 
@@ -2838,6 +2844,10 @@ def parse_digits(view: View, index: int) -> int:
 	"""
 	placement = view.image.placements[index]
 	radix = placement.radix
+	if radix in (BYTES_HIGH, BYTES_LOW):
+		return int.from_bytes(digits_of(view, index),
+		                      "big" if radix == BYTES_HIGH else "little",
+		                      signed=bool(placement.signed))
 	if radix < 2 or radix > 16:
 		raise Refused(f"radix {radix} is not one to parse")
 

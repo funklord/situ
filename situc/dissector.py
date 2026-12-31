@@ -366,7 +366,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema,
 	       for entry in struct.entries):
 		lines.extend(TIME_HELPER)
 	# Same rule: only where a number is written as digits.
-	if any(entry.placement.radix is not None
+	if any(entry.placement.radix is not None and not entry.placement.is_bytes
 	       for struct in resolved.structs.values()
 	       for entry in struct.entries):
 		lines.extend(DIGITS_HELPER)
@@ -440,6 +440,8 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema,
 			"local situ_deep = {}"]
 	if any("situ_text(" in line for line in lines[let64_at:]):
 		lines[let64_at:let64_at] = TEXT_HELPER
+	if any("situ_bytes" in line for line in lines[let64_at:]):
+		lines[let64_at:let64_at] = BYTES_HELPER
 	if any("situ_number(" in line for line in lines[let64_at:]):
 		lines[let64_at:let64_at] = NUMBER_HELPER
 	if any("situ_encoded(" in line for line in lines[let64_at:]):
@@ -1114,6 +1116,79 @@ NUMBER_HELPER = [
 	"\t\tend",
 	"\tend",
 	"\treturn text:sub(1, 1) == \"-\" and -value or value",
+	"end",
+]
+
+
+#: A `number` (26.1983), whose type says how many of its bits may differ
+#: from its sign's and whose radix which end comes first.
+BYTES_HELPER = [
+	"",
+	"-- One integer in as many bytes as there are (situ 26.1983), as two words",
+	"-- of its 64 bits; nil where the frame lacks them or `bits` do not hold",
+	"-- it. No bytes are 0.",
+	"local function situ_bytes_words(tvb, at, width, little, signed, bits)",
+	"\tif at < 0 or width < 0 or at + width > tvb:len() then return nil end",
+	"\tif width == 0 then return 0, 0 end",
+	"\tlocal raw = tvb(at, width):raw()",
+	"\tif little then raw = raw:reverse() end",
+	"\tlocal fill = signed and raw:byte(1) >= 128 and 255 or 0",
+	"\tfor i = 1, #raw - 8 do",
+	"\t\tif raw:byte(i) ~= fill then return nil end",
+	"\tend",
+	"\traw = string.rep(string.char(fill), 8 - #raw) .. raw:sub(-8)",
+	"\tlocal words = {0, 0}",
+	"\tfor i = 1, 8 do",
+	"\t\tlocal k = i > 4 and 2 or 1",
+	"\t\twords[k] = words[k] * 256 + raw:byte(i)",
+	"\tend",
+	"\tlocal high, low = words[1], words[2]",
+	"\tif fill > 0 then high, low = 4294967295 - high, 4294967295 - low end",
+	"\tif signed then bits = bits - 1 end",
+	"\tif high >= 2 ^ math.max(0, bits - 32) or bits <= 32",
+	"\t                and (high > 0 or low >= 2 ^ bits) then",
+	"\t\treturn nil",
+	"\tend",
+	"\treturn words[1], words[2]",
+	"end",
+	"",
+	"-- Its value, 0 where `validate` refuses it: exact as Lua's integers are.",
+	"local function situ_bytes(tvb, at, width, little, signed, bits)",
+	"\tlocal high, low = situ_bytes_words(tvb, at, width, little, signed, bits)",
+	"\tif high == nil then return 0 end",
+	"\tif high >= 2147483648 then",
+	"\t\tif signed then return (high - 4294967296) * 4294967296 + low end",
+	"\t\treturn high * 4294967296.0 + low",
+	"\tend",
+	"\treturn high * 4294967296 + low",
+	"end",
+	"",
+	"-- The same as Wireshark's 64-bit number, `of` it: UInt64 or Int64.",
+	"local function situ_bytes64(of, tvb, at, width, little, signed, bits)",
+	"\tlocal high, low = situ_bytes_words(tvb, at, width, little, signed, bits)",
+	"\treturn of(low or 0, high or 0)",
+	"end",
+	"",
+	"-- Why `validate` refuses it, or nil: \"digits_minimal\" for a byte its",
+	"-- value does not need where `minimal`, \"digits\" past its type.",
+	"local function situ_bytes_refused(tvb, at, width, little, signed, bits,",
+	"                                  minimal)",
+	"\tif at < 0 or width < 0 or at + width > tvb:len() then",
+	"\t\treturn minimal and \"digits_minimal\" or \"digits\"",
+	"\tend",
+	"\tlocal function top(i)",
+	"\t\tlocal from = little and width - 1 - i or i",
+	"\t\treturn i < width and tvb(at + from, 1):uint() or 0",
+	"\tend",
+	"\tif minimal and signed and (width == 0 or width > 1",
+	"\t                and (top(0) * 256 + top(1) < 128",
+	"\t                     or top(0) * 256 + top(1) >= 65408))",
+	"\t                or minimal and not signed and width > 0 and top(0) == 0 then",
+	"\t\treturn \"digits_minimal\"",
+	"\tend",
+	"\tif situ_bytes_words(tvb, at, width, little, signed, bits) == nil then",
+	"\t\treturn \"digits\"",
+	"\tend",
 	"end",
 ]
 
@@ -3453,6 +3528,12 @@ def _field(resolved: ResolvedSchema, struct: ResolvedStruct,
 	# Measured over the corpus: 597 field declarations, of which 7 moved
 	# from `bytes` to `string` and nothing else moved at all. The rule
 	# swept exactly the members it names.
+	if placement.is_bytes and placement.scalar is not None:
+		wide = next(one for one in (8, 16, 24, 32, 64)
+		            if one >= placement.scalar.bits)
+		return (f"{_lua(struct.name)}.fields.{_lua(name)} = ProtoField."
+		        f"{'int' if placement.scalar.signed else 'uint'}{wide}"
+		        f"(\"{abbrev}\", \"{name}\", base.DEC)")
 	if placement.radix is not None:
 		return (f"{_lua(struct.name)}.fields.{_lua(name)} = "
 		        f"ProtoField.string(\"{abbrev}\", \"{name}\")")
@@ -6011,7 +6092,8 @@ def _located_lines(resolved: ResolvedSchema, struct: ResolvedStruct,
 		*([f"\t\tlocal {local}_tree = subtree:add({field},"
 		   f" tvb({local}_at, {extent}))",
 		   f"\t\t{nested}"] if nested is not None else
-		  [f"\t\tsubtree:add({field}, tvb({local}_at, {extent}))"]),
+		  [f"\t\tsubtree:add({field}, tvb({local}_at, {extent})"
+		   f"{_shown_number(placement, f'{local}_at', extent)})"]),
 		*short,
 		"\tend",
 		*([] if inner is not None else
@@ -6566,6 +6648,76 @@ def _dynamic_width(placement: Placement) -> int | None:
 
 
 
+def _bytes_call(placement: Placement, at: str, width: str,
+		of: str = "") -> str:
+	"""A `number`'s value (26.1983) in `width` bytes from `at`: a Lua number,
+	or OF them, Wireshark's `UInt64` or `Int64`."""
+	assert placement.scalar is not None
+	asked = (f"tvb, {at}, {width},"
+	         f" {'true' if placement.radix == ast.BYTES_LOW else 'false'},"
+	         f" {'true' if placement.scalar.signed else 'false'},"
+	         f" {placement.scalar.bits}")
+	return f"situ_bytes64({of}, {asked})" if of else f"situ_bytes({asked})"
+
+
+def _shown_number(placement: Placement, at: str, width: str) -> str:
+	"""What a `number`'s row is handed after its bytes, which Wireshark does
+	not read as one; nothing for any other member."""
+	if not placement.is_bytes or placement.scalar is None:
+		return ""
+	wide = "Int64" if placement.scalar.signed else "UInt64"
+	return ", " + _bytes_call(placement, at, width,
+	                          wide if placement.scalar.bits > 32 else "")
+
+
+def _digits_value(placement: Placement, spot: str,
+		width: str | None) -> str | None:
+	"""What a number written in WIDTH bytes from `spot` spells, 0 where it
+	spells none; a delimited one is as wide as its scan says."""
+	if placement.delimiters:
+		width = f"({_scan_call(placement, spot)})"
+	if width is None:
+		return None
+	if placement.is_bytes:
+		return _bytes_call(placement, spot, width)
+	plus   = ", true" if placement.radix_signs & 1 else ""
+	helper = ("situ_digits_padded" if placement.radix_padded
+	          else "situ_digits")
+	return f"{helper}(tvb, {spot}, {width}, {placement.radix}{plus})"
+
+
+def _digit_width(placement: Placement, base: str) -> str | None:
+	"""How many bytes a number written in them has, its struct starting at
+	BASE: as many as the schema states, or as the message says -- the fewest
+	it may have were read, so `u8 d[v]` after `decimal u32 v[n]` was none
+	(26.1983). None where the count is not to be read from there."""
+	if placement.is_fixed_size:
+		return str((placement.size_bits or 0) // BITS_PER_BYTE)
+	first, *rest = placement.path.split(".")
+	structs = _RULED[0][1].structs if _RULED else {}
+	struct  = structs.get(first)
+	if struct is None or not rest or "remaining" in (
+			placement.size_expr or placement.sized_by or "remaining"):
+		return None
+	if len(rest) == 1:
+		return _counted_count(struct, placement, base)
+	# In a struct inside it, whose own fields say it.
+	for name in rest[:-1]:
+		held = next((one for one in own_members(struct)
+		             if one.name == name), None)
+		struct = structs.get(held.type_name or "") if held else None
+		if struct is None:
+			return None
+	inner = next((one for one in own_members(struct)
+	              if one.name == rest[-1]), None)
+	if inner is None or inner.offset_bits is None \
+			or placement.offset_bits is None:
+		return None
+	start = (placement.offset_bits - inner.offset_bits) // BITS_PER_BYTE
+	with _capturing():
+		return _counted_count(struct, inner, _at(base, start))
+
+
 def _scan_call(placement: Placement, at: str,
 		end: str = "tvb:len()") -> str:
 	"""`situ_scan(...)` for one member, from `at`, as far as `end`.
@@ -6783,6 +6935,17 @@ def _capturable(struct: ResolvedStruct,
 	return [held for held in members
 	        if _varint_value(held) is not None and held.offset_bits is None
 	        and re.search(rf"\b{re.escape(held.name)}\b", named)
+	        # And a number written in digits or bytes, wherever its width is
+	        # to be read: nothing after `d[v]` was shown where `v` followed a
+	        # run (26.1983).
+	        or held.kind == "field" and held.radix is not None
+	        and held.offset_bits is None and held.scalar is not None
+	        and held.scalar.bits <= 32
+	        and (not held.scalar.signed or held.is_bytes)
+	        and not (held.scaled or held.trimmed or held.skip)
+	        and held.located is None and held.since is None
+	        and "remaining" not in (held.size_expr or held.sized_by or "")
+	        and re.search(rf"\b{re.escape(held.name)}\b", named)
 	        or held.kind == "field" and held.scalar is not None
 	        and held.offset_bits is None and held.array_count is None
 	        and (not held.scalar.signed
@@ -6818,7 +6981,7 @@ def _wide_capturable(struct: ResolvedStruct,
 
 
 def _capture_line(placement: Placement, spot: str,
-		there: str | None = None) -> str:
+		there: str | None = None, base: str = "0") -> str:
 	"""`local <name>_value = ...`, a length's driver read where it stands.
 
 	Shared by a dissector's body, where it stands at `at`, and an extent
@@ -6837,6 +7000,13 @@ def _capture_line(placement: Placement, spot: str,
 	decl = _varint_value(placement)
 	if decl is not None:
 		return f"local {name} = select(2, {_varint_name(decl)}(tvb, {spot}))"
+	if placement.radix is not None:
+		# From the spot, whose struct starts where its driver is read.
+		value = _digits_value(placement, spot, _digit_width(placement, base))
+		if value is None:
+			del _captured[placement.path]
+			return f"-- {placement.path}: a count this cannot read here"
+		return f"local {name} = {value}"
 	little = "true" if placement.endian is ast.Endian.LITTLE else "false"
 	if placement.from_end is not None:
 		spot = f"tvb:len() - {placement.from_end}"
@@ -6906,15 +7076,9 @@ def _read_bits(placement: Placement, base: str) -> str | None:
 			# Scanned inline rather than declined: the parentheses truncate
 			# `situ_scan` to its first return, and the helper is emitted for
 			# any schema that has a delimiter to scan for.
-			plus = ", true" if placement.radix_signs & 1 else ""
-			if placement.delimiters:
-				return (f"situ_digits(tvb, {_at(base, first)}, "
-				        f"({_scan_call(placement, _at(base, first))}), "
-				        f"{placement.radix}{plus})")
-			helper = ("situ_digits_padded" if placement.radix_padded
-			          else "situ_digits")
-			return (f"{helper}(tvb, {_at(base, first)}, {count},"
-			        f" {placement.radix}{plus})")
+			spot = _at(base, first)
+			return _digits_value(placement, spot,
+			                     _digit_width(placement, base))
 
 		if _host_order(placement):
 			return None		# no answer a capture can give
@@ -7486,6 +7650,12 @@ def _over_fields(struct: ResolvedStruct, source: str, base: str,
 		# cannot reach a dissector at all and is refused before this.
 		if held.parameter:
 			reads[local] = f"{_lua(struct.name)}_arg.{_lua(held.name)}"
+			continue
+		# One whose width the message says is read over the fields saying it,
+		# and so only where it is asked for: its own width asked for itself.
+		if held.radix is not None and not held.is_fixed_size \
+				and not re.search(rf"(?<![\w.]){re.escape(local)}(?![\w.])",
+				                  source):
 			continue
 		one = _read(held, base if holder_base == "0" else holder_base)
 		if one is not None and held.scalar is not None and held.scalar.signed \
@@ -8166,7 +8336,7 @@ def _extent_steps(resolved: ResolvedSchema,
 					and bits % BITS_PER_BYTE == 0:
 				spot = "n" if not bits else f"n + {bits // BITS_PER_BYTE}"
 				steps.append("\t" + _capture_line(
-					placement, spot, _version_held(struct, placement)))
+					placement, spot, _version_held(struct, placement), "at"))
 			# The SPAN, as every other function that adds members up asks
 			# it (`traverse.fixed_span_bits`): a `parameter` and a `peek`
 			# occupy nothing. This added `size_bits`, so `entry`'s extent
@@ -8340,7 +8510,7 @@ def _measured_terms(resolved: ResolvedSchema,
 		              for held in _capturable(struct, own_members(struct))}
 		for placement in own_members(struct):
 			if placement.path in capturable:
-				_capture_line(placement, "n")
+				_capture_line(placement, "n", base="at")
 			if not any(one is placement for one in variable):
 				continue
 			one = _length(resolved, struct, placement)
@@ -9434,6 +9604,33 @@ def _base_digits(value: int, base: int) -> str:
 			return text
 
 
+def _bytes_checks(resolved: ResolvedSchema, struct: ResolvedStruct,
+		placement: Placement, at: str, width: str) -> list[str]:
+	"""`_digits_checks` of a `number` (26.1983)."""
+	assert placement.scalar is not None
+	local   = _local(struct, placement)
+	name    = _lua(local)
+	minimal = traverse.spelling_check(placement) is not None
+	asked   = _bytes_call(placement, at, width)[len("situ_bytes("):-1]
+	lines   = [f"\t-- {struct.name}.{local}: whether its type holds it"
+	           " (26.1983)",
+	           f"\tlocal {name}_refused = situ_bytes_refused({asked},"
+	           f" {'true' if minimal else 'false'})"]
+	if minimal:
+		said = f"`{local}` has a byte its value does not need"
+		lines.extend([f"\tif {name}_refused == \"digits_minimal\" then",
+		              f"\t\t{_raise(struct, local, 'digits_minimal', said)}",
+		              "\tend"])
+	said = f"`{local}` is past what `{placement.type_name}` holds"
+	lines.extend([f"\tif {name}_refused == \"digits\" then",
+	              f"\t\t{_raise(struct, local, 'digits', said)}",
+	              "\tend"])
+	return [*lines, *_value_checks(
+		resolved, struct, placement, _bytes_call(placement, at, width),
+		f"{name}_refused == nil",
+		exact=_bytes_call(placement, at, width, "UInt64"))]
+
+
 def _digits_checks(resolved: ResolvedSchema, struct: ResolvedStruct,
 		placement: Placement, at: str, width: str,
 		delimited: bool = False) -> list[str]:
@@ -9458,6 +9655,8 @@ def _digits_checks(resolved: ResolvedSchema, struct: ResolvedStruct,
 			struct, placement, resolved.structs) \
 			is not traverse.Check.TEXT_NUMBER:
 		return []
+	if placement.is_bytes:
+		return _bytes_checks(resolved, struct, placement, at, width)
 	base = 10 if placement.scaled else radix
 	if not 2 <= base <= 16:
 		return []
@@ -9627,7 +9826,8 @@ def _repeated(resolved: ResolvedSchema, struct: ResolvedStruct,
 			_RAW,
 			*seek,
 			"\tif tvb:len() > at then",
-			f"\t\tsubtree:add({field}, tvb(at))",
+			f"\t\tsubtree:add({field}, tvb(at)"
+			f"{_shown_number(placement, 'at', 'tvb:len() - at')})",
 			"\tend",
 			"\tat = tvb:len()",
 		]
@@ -9645,7 +9845,8 @@ def _repeated(resolved: ResolvedSchema, struct: ResolvedStruct,
 			*seek,
 			*_rest_checks(resolved, struct, placement, f"tvb:len() - {left}"),
 			f"\tif tvb:len() - {left} > at then",
-			f"\t\tsubtree:add({field}, tvb(at, tvb:len() - {left} - at))",
+			f"\t\tsubtree:add({field}, tvb(at, tvb:len() - {left} - at)"
+			f"{_shown_number(placement, 'at', f'tvb:len() - {left} - at')})",
 			f"\t\tat = tvb:len() - {left}",
 			"\tend",
 		]
@@ -9703,7 +9904,8 @@ def _repeated(resolved: ResolvedSchema, struct: ResolvedStruct,
 			   f"\t\t{_CUT[0]}", "\tend"] if wide > 1 and _CUT else []),
 			*_rest_checks(resolved, struct, placement, "tvb:len()"),
 			"\tif tvb:len() > at then",
-			f"\t\tsubtree:add({field}, tvb(at))",
+			f"\t\tsubtree:add({field}, tvb(at)"
+			f"{_shown_number(placement, 'at', 'tvb:len() - at')})",
 			"\tend",
 			"\tat = tvb:len()",
 		]
@@ -9777,7 +9979,8 @@ def _repeated(resolved: ResolvedSchema, struct: ResolvedStruct,
 			   f"\t\t{name}_len = {footprint}\t-- `[size = {footprint}]`",
 			   "\tend"] if footprint is not None else []),
 			f"\tif tvb:len() >= at + {name}_len then",
-			f"\t\tsubtree:add({field}, tvb(at, {name}_len))",
+			f"\t\tsubtree:add({field}, tvb(at, {name}_len)"
+			f"{_shown_number(placement, 'at', f'{name}_len')})",
 			"\tend",
 			*_word_kept(struct, placement, "at", f"at + {name}_len"),
 			*_run_checks(struct, placement, f"{name}_len"),

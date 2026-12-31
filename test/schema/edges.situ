@@ -2988,6 +2988,24 @@ struct counted_digits {
 	u8           rest[remaining];
 }
 
+// One integer in as many bytes as a field says (26.1983): CFF's offsets of
+// `offSize` bytes, and DER's INTEGER, whose length is its value's. The value
+// sizes what follows, a signed one is as wide as its struct is told, and one
+// stands in an arm and at a place the data says.
+struct sized_number {
+	u8          width [max = 4];
+	number u32  offset[width];
+	u8          body[offset & 7];
+	u8          length;
+	number i64  value[length] [minimal];
+	number i16  low[2 - (width & 1)] [endian = little, min = -300, max = 300];
+	variant arm switch (width) {
+		case 1: number u16 one[length & 3];
+		default: u8 none;
+	}
+	number u64  rest[remaining];
+}
+
 // Digits, then a one-byte unit, which is how fuzznet writes a duration
 // (`14d`): a text number run to the frame less a fixed tail, and the tail a
 // sized token (0070). Before, `[remaining]` left a tail only to plain `u8`

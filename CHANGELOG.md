@@ -37,6 +37,13 @@ of every file: regenerate when you take one.
 - **A named value takes `&&`, `||`, `!`, `min` and `max`**, `let u8 has =
   version > 2 && flags;`, and `x & 7` may size a run whatever `x` is, `u8 pad[~n
   & 3]`. (26.1982)
+- **A number may take as many bytes as a field says**: `number u32
+  offset[offset_size];` is CFF's offset, `number i64 serial[length]
+  [minimal];` DER's INTEGER, and either sizes, places and chooses what follows
+  as any other number does. An image with one needs a walker of this release.
+  (26.1983)
+- **The dissector counts by a number whose digits a field counts**, `decimal
+  u32 v[n]; u8 body[v];`, where it read 0. (26.1983)
 
 ## Since 1.24
 

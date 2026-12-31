@@ -36,7 +36,7 @@ from walker.walk import (BCD, BITS_PER_BYTE, DESCENT, Refused, TooDeep,
                          says_little, decode_varint,
                          Unsupplied, View, child_args, frame_end,
                          acquire, digits_of,
-                         parse_digits, parse_scaled_digits,
+                         BYTES_HIGH, BYTES_LOW, parse_digits, parse_scaled_digits,
                          read_bytes, read_scalar, discriminant, _value_of,
                          _arm_predates, _ceiling, _evaluate, _read_at,
                          _sizes_in_bytes,
@@ -1293,7 +1293,7 @@ assert TERMINATED == TERMINATED_ROW
 DIGITS_VALID, DIGITS_MINIMAL = 9, 10
 
 
-def spelled(digits: bytes, against: int) -> bool:
+def spelled(digits: bytes, against: int, signed: bool) -> bool:
 	"""Whether digits follow their spelling row (26.1166): the radix in the
 	low byte, and above it the rules -- 1 no leading zero, 2 no upper-case
 	digit, 4 no lower-case one -- where none means `[minimal]`'s, 1 | 2.
@@ -1301,6 +1301,13 @@ def spelled(digits: bytes, against: int) -> bool:
 	leading `-`, and `situ_digits_spelled` one with them, skipping a `-` or
 	a `+` -- so on `+07` the two name the check C names."""
 	radix, rules = against & 0xFF, against >> 8 or 3
+	# A `number` has no byte its value does not need (26.1983).
+	if radix in (BYTES_HIGH, BYTES_LOW):
+		top = bytes(digits if radix == BYTES_HIGH else digits[::-1])[:2]
+		if not signed:
+			return top[:1] != b"\0"
+		return len(top) == 1 or len(top) == 2 \
+			and 0x80 <= int.from_bytes(top, "big") < 0xFF80
 	if digits[:1] == b"-" or (against >> 8 and digits[:1] == b"+"):
 		digits = digits[1:]
 	if not digits:
@@ -2301,7 +2308,7 @@ def _validate_here(image: Image, view: View, struct_index: int,
 			# is skipped before the question is asked, exactly as
 			# `situ_digits_minimal` skips it: `-042` is non-minimal for the
 			# same reason `042` is.
-			if not spelled(digits, against):
+			if not spelled(digits, against, bool(placement.signed)):
 				return fail(ERR_CONSTRAINT, index, DIGITS_MINIMAL)
 
 		for check, against in held:
@@ -2947,7 +2954,7 @@ def _arm_constraints(image: Image, view: View, chosen: int) -> int:
 			digits = digits_of(view, chosen)
 		except Refused:
 			return ERR_CONSTRAINT
-		if not spelled(digits, against):
+		if not spelled(digits, against, bool(placement.signed)):
 			return ERR_CONSTRAINT
 
 	for check, against in held:

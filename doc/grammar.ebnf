@@ -183,8 +183,9 @@ tally		= "until" "sum" "(" expr ")" ( "==" | ">=" ) expr ;	(* section 8.6.9 *)
  * exponent, whose value is an exact (significand, power of ten) rather
  * than a float. In one slot because all four are the same fact about a
  * member: the digits are the value, and the scalar beside them names its
- * domain. *)
-radix		= "decimal" | "hex" | "octal" | "scaled" ;
+ * domain. `number` is one too (8.6.10): its digits are bytes, as many as
+ * its array_spec says, and it is a word there only. *)
+radix		= "decimal" | "hex" | "octal" | "scaled" | "number" ;
 reserved	= "reserved" scalar_type [ array_spec ] [ attrs ] ";" ;
 
 (* Section 8.4a, decision 0052. Fixed bytes nobody may read: a reserved

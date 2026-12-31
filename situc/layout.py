@@ -718,6 +718,11 @@ class Placement:
 		return unparse.expr_to_source(self.located_ast)
 
 	@property
+	def is_bytes(self) -> bool:
+		"""`number u32 n[size]`: an integer whose digits are its bytes."""
+		return self.radix in (ast.BYTES, ast.BYTES_LOW)
+
+	@property
 	def radix_max(self) -> int | None:
 		"""The largest value this text number can hold.
 
@@ -3668,7 +3673,7 @@ class Solver:
 			tally_ast          = _adds(member),
 			tally_exact        = getattr(getattr(member, "tally", None),
 			                             "exact", True),
-			radix              = getattr(member, "radix", None),
+			radix              = self._radix(member, local),
 			scaled             = bool(getattr(member, "scaled", False)),
 			peek               = bool(getattr(member, "peek", False)),
 			from_end           = self._from_end(member, scalar),
@@ -3993,6 +3998,23 @@ class Solver:
 		        and not isinstance(attr.value, ast.StringLiteral)]
 		if held:
 			state.relations[name] = held
+
+	def _radix(self, member: ast.Field | ast.Reserved,
+			scope: Scope) -> int | None:
+		"""The member's radix, which for `number` says the byte order too."""
+		radix: int | None = getattr(member, "radix", None)
+		if radix != ast.BYTES:
+			return radix
+		if scope.marker is not None or scope.endian not in (
+				ast.Endian.BIG, ast.Endian.LITTLE):
+			assert isinstance(member, ast.Field)
+			raise error(
+				f"`number {member.name}` has no byte order the schema states",
+				member.span, label = "which byte is first?",
+				notes = ["add `[endian = big]` or `[endian = little]`: one a "
+				         "marker or the machine decides is not read here"])
+		return ast.BYTES if scope.endian is ast.Endian.BIG \
+			else ast.BYTES_LOW
 
 	def _radix_digits(self, member: ast.Field) -> int | None:
 		"""How many digits a fixed-width text number is written in."""

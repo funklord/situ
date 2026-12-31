@@ -1038,6 +1038,19 @@ struct signed_whole size=16
   piece.part_sig covers: piece.a piece.b piece.part_body
   whole_sig covers: piece piece.a piece.b piece.part_body piece.part_sig stamp version whole_body
 
+struct sized_number size=3..
+  @0x0000   1         u8         width  max=4
+  @0x0001   0..4      u32        offset  sized-by=width number=big
+  ~         0..7      u8         body  sized-by=offset&7
+  ~         1         u8         length
+  ~         0..255    i64        value  sized-by=length number=big minimal
+  ~         1..2      i16        low  sized-by=2-(width&1) number=little min=-300 max=300
+  ~         0..3      variant    arm
+  ~         0..       u64        rest  sized-by=remaining number=big
+  arm switch: width
+  arm case 1: one u16 0..3  sized-by=length&3 number=big
+  arm case default: none u8 1
+
 struct sized_text size=1..256
   @0x0000   1         u8         n
   @0x0001   0..255    u8         body  sized-by=n encoding=ascii
