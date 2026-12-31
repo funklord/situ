@@ -10946,7 +10946,14 @@ Status:  settled 2026-12-31
 by nothing that way. `validate` in PicoLisp refused the message and C, C++, Rust and Python
 took it; in 1.22 too. `situ_each` stopped at an element of no bytes, as a walk that ends by
 its bytes must, and this one ends by its count. `situ_upto` never did. An element that would
-begin where the frame has ended is refused still, empty or not, by every reader.
+begin where the frame has ended is refused still, empty or not, by every reader. A carried
+struct's frame is its own bytes, and PicoLisp asks it of the whole message, so a struct with
+such a run is asked by whoever carries it through `situ_X_validate:within`, which cuts there.
+
+So a count of empty elements at the very end of a frame is refused where the same count with
+a byte behind it is taken. That is all six readers' answer, given so that an element whose
+varint the frame cuts short, which measures nothing too, is not taken for whole. None of
+the 2911 fonts read had such a table, and it stands for now.
 
 ### 26.1924 An arm's builder takes no name a struct's builder has
 

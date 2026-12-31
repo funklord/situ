@@ -42,7 +42,7 @@ from situc.traverse import (arguments, arm_members, declared_depth, depth_limit,
                             RunEquality, RunLength, RunMatches, RunRule,
                             INNER, OUTER, PRIOR, THERE,
                             recursion_cycle,
-                            reserved_constraint, size_floor,
+                            data_sized, own_members, reserved_constraint, size_floor,
                             marker_argument, marker_literals, run_word,
                             join_of, Joined, element_lead, follow_of,
                             region_extent, LetSpelling, let_source, read_lets,
@@ -3322,6 +3322,45 @@ def _cut(prefix: str, name: str, end: str, body: str) -> str:
 	return f"({prefix}_cut Msg {end} '(({name}){body}))"
 
 
+def _within(text: str, prefix: str,
+		structs: dict[str, ResolvedStruct]) -> str:
+	"""`text` with a struct that counts elements of maybe no bytes asked over
+	its own bytes, where another struct holds it.
+
+	An element that would begin where the frame has ended is refused, and a
+	carried struct's frame is its own bytes: a count of empty ones behind
+	which the message goes on is whole in a struct that stands alone and not
+	in one that is carried (26.1925). A frame already cut -- a `[holds]` run's
+	`M` or an arm's window `Fr` -- is its own."""
+	for struct in structs.values():
+		if not any(member.array_count is not None or data_sized(member)
+		           for member in own_members(struct)
+		           if (inner := structs.get(member.type_name or ""))
+		           is not None and not inner.layout.is_fixed_size
+		           and not size_floor(structs, inner.name)
+		           # Whose floor is not known, and is no nought.
+		           and not is_recursive(structs, inner.name)):
+			continue
+		name  = f"{prefix}_{struct.name}"
+		taken = re.search(rf"(?m)^\(de {re.escape(name)}_validate"
+		                  r" \(Msg At([^)]*)\)", text)
+		if taken is None or f"(de {name}:extent (Msg At" not in text:
+			continue
+		called = re.escape(f"{name}_validate")
+		moved  = re.sub(rf"(?<!\(de )\b{called}(?= Msg| \(cons Msg| M O| M A|\)| '|$)",
+		                f"{name}_validate:within", text)
+		if moved == text:
+			continue
+		body = _cut(prefix, "Fr",
+		            f"(+ At ({name}:extent Msg At{taken[1]}))",
+		            f" ({name}_validate Fr At{taken[1]})")
+		text = moved + (
+			f"\n# {struct.name}'s verdict where another struct holds it.\n"
+			f"(de {name}_validate:within (Msg At{taken[1]})\n"
+			f"\t(default At 0)\n\t{body} )\n")
+	return text
+
+
 def _bound(prefix: str, name: str, value: str) -> str:
 	"""`let`'s binding of `name` to a frame cut short, the whole message
 	beside it where a `follow` may read past it."""
@@ -5297,6 +5336,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 		for joined in join_of(schema, resolved.structs, struct):
 			out.append(_join(prefix, struct, joined, "\n".join(out),
 			                 constants))
+	out[5:] = [_within("\n".join(out[5:]), prefix, resolved.structs)]
 	# The runtime's functions are not held: each is called from one that is.
 	out[5:] = [_held("\n".join(out[5:]), prefix)]
 	if nests:

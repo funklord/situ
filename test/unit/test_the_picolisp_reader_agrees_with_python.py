@@ -703,6 +703,47 @@ struct two  { rest runs[2]; }
 	_reads_as_python(schema, tmp_path / "again")
 
 
+CARRIED = {
+	"beside":  "struct t { u8 k; each(f = k) e; u8 z; }",
+	"a_run":   "struct t { u8 k; each(f = k) e[k]; u8 z; }",
+	"fixed":   "struct t { alone e[2]; u8 z; }",
+	"an_arm":  "struct t { u8 k; variant v switch (k) {"
+	           " case 0: each(f = 0) a; case 1: alone b; default: error; }"
+	           " u8 z; }",
+	"placed":  "struct t { u8 k; u8 p; each(f = k) e at p; alone g at k; }",
+	"windowed": "struct t { u8 k; u8 n; variant v[n] switch (k) {"
+	           " case 0: each(f = 0) a; case 1: alone b; default: error; }"
+	           " u8 z; }",
+	"held":    "struct t { u8 n; u8 b[n] [holds = alone]; u8 z; }",
+}
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+@pytest.mark.parametrize("name", CARRIED)
+def test_a_run_of_nothing_in_a_carried_struct_ends_there(name: str,
+		tmp_path: Path) -> None:
+	"""An empty element is refused where its frame has ended, and a carried
+	struct's frame is its own bytes: PicoLisp asked it of the whole message,
+	and took what the others refuse (26.1925)."""
+	schema = tmp_path / "unit.situ"
+	schema.write_text("""target buffer;
+endian big;
+struct value { parameter u16 f [stream]; i16 w[popcount(f)]; }
+struct each  { parameter u16 f [stream]; u8 count; value(f = f) values[count]; }
+struct alone { u8 f; value(f = f) values[2]; }
+""" + CARRIED[name] + "\n", encoding="ascii")
+	rng    = random.Random(3)
+	frames = ["00 01 00", "01 00 00", "00 00 00 00", "01 01 00 00 00",
+	          "03 00 00 00 00", "02 00 00 00 00 00 00", "01 02 00 00"]
+	frames += [" ".join(f"{rng.choice([0, 0, 0, 1, 2, 3]):02x}"
+	                    for _ in range(rng.randrange(1, 9)))
+	           for _ in range(60)]
+	schema.with_suffix(".vectors").write_text("".join(
+		f"t case{at} {frame}\n" for at, frame in enumerate(frames)),
+		encoding="ascii")
+	_reads_as_python(schema, tmp_path)
+
+
 @pytest.mark.skipif(PIL is None, reason="no PicoLisp")
 def test_a_kind_peeked_behind_whitespace_is_read(tmp_path: Path) -> None:
 	"""A `skip` member was one PicoLisp could not place, so JSON's value

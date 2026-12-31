@@ -45,6 +45,9 @@ def _mutants(data: bytes) -> list[bytes]:
 def test_every_refusal_over_the_corpus_is_named() -> None:
 	refused = 0
 	unnamed: list[str] = []
+	# Not judged at all, which is no refusal: OpenType's layout tables nest
+	# past the eight levels a walker follows, valid ones too (26.1923).
+	unjudged: set[str] = set()
 	for vectors in sorted(ROOT.glob("example/*/*.vectors")):
 		schema = vectors.with_suffix(".situ")
 		if not schema.exists():
@@ -70,10 +73,16 @@ def test_every_refusal_over_the_corpus_is_named() -> None:
 					continue
 				if said in (report.CLEAN, report.BY_MESSAGE):
 					continue
+				if said == report.CANNOT_SAY and report._validate(
+						image, acquire(image, message, which, handed),
+						which) is None:
+					unjudged.add(schema.stem)
+					continue
 				refused += 1
 				if said == report.CANNOT_SAY:
 					unnamed.append(f"{schema.stem} {case.struct} {message.hex()}")
 	assert not unnamed, f"{len(unnamed)} refusals unnamed: {unnamed[:5]}"
+	assert unjudged == {"opentype"}, unjudged
 	# The population: a sweep that reached no refusal names every one.
 	assert refused > 1000, f"only {refused} refusals asked"
 
