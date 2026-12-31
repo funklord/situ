@@ -393,6 +393,7 @@ def _one(struct: ResolvedStruct, prefix: str, emitter: Emitter) -> list[str]:
 		"\t}",
 		"",
 		"\tuint32_t at = 0u;",
+		*(["\tconst uint8_t *first;"] if runs else []),
 	]
 
 	for entry in struct.entries:
@@ -410,8 +411,11 @@ def _one(struct: ResolvedStruct, prefix: str, emitter: Emitter) -> list[str]:
 			lines += [
 				f"\tout->{held} = {length};",
 				f"\tout->{bare_name(local)}     = backing + at;",
+				# Asked once: the backing may be the message as far as a
+				# compiler knows, so it found the member again for each byte.
+				f"\tfirst = {source};",
 				f"\tfor (uint32_t i = 0u; i < out->{held}; i++) {{",
-				f"\t\tbacking[at + i] = {source}[i];",
+				"\t\tbacking[at + i] = first[i];",
 				"\t}",
 				f"\tat += out->{held};",
 			]

@@ -10561,10 +10561,14 @@ class Emitter:
 		# three of the four backends. C kept the order all along (26.889).
 		leading, tail = leading_bytes(struct, parts)
 		terms: list[str | tuple[str, str]] = []
+		noted = self._from_noted(struct, placement, parts)
+		if noted is not None:
+			tail = noted[2]
 
 		for other in tail:
 			if isinstance(other, int):
-				terms.append(str(other))
+				if other or noted is None:
+					terms.append(str(other))
 				continue
 			unit = self._alignment(struct, other)
 			if unit is not None:
@@ -10573,6 +10577,8 @@ class Emitter:
 			length = self._length_expression(struct, other)
 			if length is None:
 				return None
+			if noted is not None:
+				length = self._beside(struct, noted[1], length, noted[0])
 			terms.append(length)
 
 		if not terms:
@@ -10583,8 +10589,8 @@ class Emitter:
 		# buffer -- and it is still the same arithmetic, because four backends
 		# that disagree about where a member is mean the schema means four
 		# things (26.27).
-		folded = str(leading)
-		if traverse.leads_past_the_minimum(struct, leading):
+		folded = str(leading) if noted is None else noted[0]
+		if noted is None and traverse.leads_past_the_minimum(struct, leading):
 			folded = f"min({leading}, self._len)"
 		for term in terms:
 			if isinstance(term, tuple):
@@ -11875,14 +11881,15 @@ class Emitter:
 		start = self._offset_expression(struct, walk[1][index])
 		return (start, index, rest) if start is not None else None
 
-	def _beside(self, struct: ResolvedStruct, index: int, length: str) -> str:
-		"""`length` with its read of the noted field made at `noted`, where
+	def _beside(self, struct: ResolvedStruct, index: int, length: str,
+			held: str = "noted") -> str:
+		"""`length` with its read of the noted field made at `held`, where
 		each read walked to the field again."""
 		moved = self._reading_marks(struct, length)
 		if set(re.findall(r"marks\[(\d+)\]", moved)) != {str(index)} \
 				or "_marked(" in moved:
 			return length
-		return moved.replace(f"marks[{index}]", "noted")
+		return moved.replace(f"marks[{index}]", held)
 
 	def _chain_body(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str] | None:

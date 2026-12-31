@@ -72,7 +72,8 @@ def test_six_readers_find_each_member_alike(seed: int, tmp_path: Path) -> None:
 
 def _strings(count: int) -> str:
 	return "endian big;\nstruct s0 {\n" + "".join(
-		f"\tu8 n{at};\n\tu8 d{at}[n{at}];\n" for at in range(count)) + "}\n"
+		f"\tu8 n{at};\n\tu8 d{at}[n{at}];\n" for at in range(count)) \
+		+ "\tu32 last;\n}\n"
 
 
 def _built(where: Path, count: int, target: str) -> str:
@@ -96,3 +97,31 @@ def test_an_offset_is_one_walk_and_what_is_left(target: str, walk: str,
 	body = found.group(1)
 	assert body.count(walk) == 1, body
 	assert not re.search(r"\bn[0-9]\b|n[0-9]_get", body), body
+
+
+@pytest.mark.parametrize("target, head, walk", [
+	("cpp", r" last\(\) const", "walked_("),
+	("rust", r"pub fn last\(", "_walked("),
+	("python", r"def last\(self\) -> int", "_walked(")])
+def test_a_number_behind_them_is_read_by_one_walk(target: str, head: str,
+		walk: str, tmp_path: Path) -> None:
+	"""A getter there wrote its own sum, one walk to a term (26.1978)."""
+	text  = _built(tmp_path, 12, target)
+	found = re.search(head + r"(.*?\n)(?:\t\}|\n)", text, re.S)
+	assert found is not None
+	body = found.group(1)
+	assert body.count(walk) == 1, body
+	assert not re.search(r"\bn(?:[0-9]|10)\b", body), body
+
+
+def test_a_decoded_run_is_found_once_not_for_each_byte(tmp_path: Path) -> None:
+	"""`backing[at + i] = d_ptr(view)[i]`, and each `_ptr` a walk: 476
+	instructions to a byte in a struct of 32 strings (26.1978)."""
+	schema = tmp_path / "row.situ"
+	schema.write_text(_strings(6), encoding="ascii")
+	assert main(["build", str(schema), "--target", "c", "--layer", "edit",
+	             "--out", str(tmp_path)]) == 0
+	text  = (tmp_path / "row_edit.h").read_text()
+	loops = re.findall(r"\tfor \([^\n]*\n(.*?)\n\t\}", text, re.S)
+	assert len(loops) == 6
+	assert not any("(view" in loop for loop in loops), loops

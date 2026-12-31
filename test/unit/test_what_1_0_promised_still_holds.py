@@ -68,6 +68,13 @@ MENDED = {
 }
 
 
+def _of_the_check(declared: str) -> bool:
+	"""A helper of C++'s one-pass check, which hands it the places it has
+	measured so far: nobody else can, and what is measured changes with how
+	an offset is worked out (26.1978)."""
+	return re.search(r"\w_lifted(?:_\d+)?\(std::uint32_t e_", declared) is not None
+
+
 def _arguments_in_the_view(declared: set[str]) -> set[str]:
 	"""C's functions as 1.0 spelled them: a struct's arguments stand behind
 	the call and every view is a `situ_view_t`.
@@ -131,6 +138,7 @@ def test_a_schema_of_1_0(name: str, shipped: Path, tmp_path: Path) -> None:
 	gone = [f"{target}: {one}" for target, names in was["declares"].items()
 	        for one in names if one not in now[target] and one not in known
 	        and one not in told.get(target, ())
+	        and not _of_the_check(one)
 	        and not (target == "c" and _arguments_in_the_view({one}) <= held)]
 	assert not gone, "declared by 1.0 and not now, or not alike:\n" \
 		+ "\n".join(gone[:20])

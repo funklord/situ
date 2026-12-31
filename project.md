@@ -10922,6 +10922,24 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1978 A decoded run is found once, not once for each byte
+
+Status:  settled 2026-12-31
+
+Two more from asking which functions still walk per member, at 8 and at 32 lengths.
+
+**C's owned `decode` copied with `backing[at + i] = d_ptr(view)[i]`**, and `d_ptr` is a walk. No compiler
+may ask it once: the backing could be the message. 32 strings of 200 bytes took 3.05M instructions, 476 to
+a byte; it is 80 thousand, with the pointer asked before the loop. C++, Rust and Python copied a slice
+already. The scan for a loop that asks a walk (run 39) had read the accessors and not this layer; over
+every layer of the corpus, 319 headers, there is no other.
+
+**A scalar's getter and setter in C++, Rust and Python write their offset as an expression**, which
+26.1977 did not reach: it starts from the noted field too, and `offset_once` holds the one walk. Python's
+fast check swaps such an expression for the place its own walk found, by its text, and looked after
+`_walked()` had been swapped in it: it looks first now. QUIC's initial packet had lost its fast check, and
+the test of the measured schemas said so.
+
 ### 26.1977 A member behind many lengths is found by one walk
 
 Status:  settled 2026-12-31

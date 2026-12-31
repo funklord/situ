@@ -18,6 +18,10 @@ of every file: regenerate when you take one.
   fuzznet's `music_row` in a third of the instructions. In Python, an
   `_offset` past the end of a cut-short message is the end, as in the other
   three; it could be a few bytes more. (26.1977)
+- **A number behind several lengths is read by one walk** in C++, Rust and
+  Python, and **C's owned `_edit_decode` finds each run once**, where it found
+  it again for each byte it copied: a message of 32 strings of 200 bytes takes
+  a 38th of the instructions. (26.1978)
 
 ## Since 1.24
 

@@ -790,6 +790,12 @@ class OnePass:
 			local: dict[str, str], chosen: dict[str, dict[str, int]],
 			measured: list[Placement]) -> str:
 		"""One line with what the walk found put in."""
+		if self.flat:
+			# radiotap's checks spell each field's offset out, a chain of
+			# every presence bit before it (26.1213). First, while a chain
+			# from a noted field still reads as it was written (26.1978).
+			for chain, name in self.spelled:
+				line = line.replace(chain, f"o_{name}")
 		for member in recursing:
 			name = local[member.path]
 			line = re.sub(rf"\bself\.{name}_(?:extent|span)\b(?![(_])",
@@ -810,10 +816,6 @@ class OnePass:
 			for name in self.offsets:
 				line = re.sub(rf"\bself\.{name}_offset\b(?![(_])",
 				              f"o_{name}", line)
-			# radiotap's checks spell each field's offset out, a chain of
-			# every presence bit before it (26.1213).
-			for chain, name in self.spelled:
-				line = line.replace(chain, f"o_{name}")
 		return line
 
 	def _lift(self, struct: ResolvedStruct, line: str,
