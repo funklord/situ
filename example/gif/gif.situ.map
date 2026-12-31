@@ -19,11 +19,11 @@ struct application size=13.. access=Sequential mutate=Shifting atomic=NonAtomic 
   application.data.blocks                offset=AbsoluteStatic(0x0C) size=Unbounded align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnWrite
   application.data.blocks[]              offset=FrameStatic(0x00) size=Bounded(1, 256) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnWrite
   application.data.blocks[].size         offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
-  application.data.blocks[].data         offset=FrameStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting effect=EffectOnWrite
+  application.data.blocks[].data         offset=FrameStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnWrite
 
 struct block size=1.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
   block.introducer                       offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
-  block.body                             offset=AbsoluteStatic(0x01) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnWrite
+  block.body                             offset=AbsoluteStatic(0x01) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
   block.body.image                       offset=AbsoluteStatic(0x01) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
   block.body.image.left                  offset=AbsoluteStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
   block.body.image.top                   offset=AbsoluteStatic(0x03) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
@@ -44,10 +44,10 @@ struct block size=1.. access=Sequential mutate=Shifting address=Unstable repr=Va
   block.body.image.pixels.blocks         offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable effect=EffectOnWrite
   block.body.image.pixels.blocks[]       offset=FrameStatic(0x00) size=Bounded(1, 256) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable effect=EffectOnWrite
   block.body.image.pixels.blocks[].size  offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
-  block.body.image.pixels.blocks[].data  offset=FrameStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable effect=EffectOnWrite
+  block.body.image.pixels.blocks[].data  offset=FrameStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
   block.body.extension                   offset=AbsoluteStatic(0x01) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnWrite
   block.body.extension.label             offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
-  block.body.extension.body              offset=AbsoluteStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnWrite
+  block.body.extension.body              offset=AbsoluteStatic(0x02) size=Unbounded align=Aligned(2) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnWrite
   block.body.extension.body.control      offset=AbsoluteStatic(0x02) size=Fixed(6) align=Aligned(2) repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
   block.body.extension.body.control.size offset=AbsoluteStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
   block.body.extension.body.control.<reserved0> offset=AbsoluteStatic(0x03) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
@@ -65,7 +65,7 @@ struct block size=1.. access=Sequential mutate=Shifting address=Unstable repr=Va
   block.body.extension.body.application.data.blocks offset=AbsoluteStatic(0x0E) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnWrite
   block.body.extension.body.application.data.blocks[] offset=FrameStatic(0x00) size=Bounded(1, 256) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnWrite
   block.body.extension.body.application.data.blocks[].size offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
-  block.body.extension.body.application.data.blocks[].data offset=FrameStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting effect=EffectOnWrite
+  block.body.extension.body.application.data.blocks[].data offset=FrameStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnWrite
   block.body.extension.body.plain_text   offset=AbsoluteStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnWrite
   block.body.extension.body.plain_text.size offset=AbsoluteStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
   block.body.extension.body.plain_text.grid offset=AbsoluteStatic(0x03) size=Fixed(12) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
@@ -73,17 +73,17 @@ struct block size=1.. access=Sequential mutate=Shifting address=Unstable repr=Va
   block.body.extension.body.plain_text.text.blocks offset=AbsoluteStatic(0x0F) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnWrite
   block.body.extension.body.plain_text.text.blocks[] offset=FrameStatic(0x00) size=Bounded(1, 256) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnWrite
   block.body.extension.body.plain_text.text.blocks[].size offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
-  block.body.extension.body.plain_text.text.blocks[].data offset=FrameStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting effect=EffectOnWrite
+  block.body.extension.body.plain_text.text.blocks[].data offset=FrameStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnWrite
   block.body.extension.body.comment      offset=AbsoluteStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnWrite
   block.body.extension.body.comment.blocks offset=AbsoluteStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnWrite
   block.body.extension.body.comment.blocks[] offset=FrameStatic(0x00) size=Bounded(1, 256) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnWrite
   block.body.extension.body.comment.blocks[].size offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
-  block.body.extension.body.comment.blocks[].data offset=FrameStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting effect=EffectOnWrite
+  block.body.extension.body.comment.blocks[].data offset=FrameStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnWrite
   block.body.extension.body.unknown      offset=AbsoluteStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnWrite
   block.body.extension.body.unknown.blocks offset=AbsoluteStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnWrite
   block.body.extension.body.unknown.blocks[] offset=FrameStatic(0x00) size=Bounded(1, 256) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnWrite
   block.body.extension.body.unknown.blocks[].size offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
-  block.body.extension.body.unknown.blocks[].data offset=FrameStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting effect=EffectOnWrite
+  block.body.extension.body.unknown.blocks[].data offset=FrameStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnWrite
   block.body.trailer                     offset=AbsoluteStatic(0x01) size=Fixed(0) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
 
 struct colour size=3 effect=EffectOnWrite
@@ -95,11 +95,11 @@ struct data_blocks size=1.. access=Sequential mutate=Shifting atomic=NonAtomic e
   data_blocks.blocks                     offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnWrite
   data_blocks.blocks[]                   offset=FrameStatic(0x00) size=Bounded(1, 256) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnWrite
   data_blocks.blocks[].size              offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
-  data_blocks.blocks[].data              offset=FrameStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting effect=EffectOnWrite
+  data_blocks.blocks[].data              offset=FrameStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnWrite
 
 struct extension size=2.. access=Sequential mutate=Shifting repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
   extension.label                        offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
-  extension.body                         offset=AbsoluteStatic(0x01) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnWrite
+  extension.body                         offset=AbsoluteStatic(0x01) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnWrite
   extension.body.control                 offset=AbsoluteStatic(0x01) size=Fixed(6) align=Aligned(1) repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
   extension.body.control.size            offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
   extension.body.control.<reserved0>     offset=AbsoluteStatic(0x02) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
@@ -117,7 +117,7 @@ struct extension size=2.. access=Sequential mutate=Shifting repr=ValueConverted 
   extension.body.application.data.blocks offset=AbsoluteStatic(0x0D) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnWrite
   extension.body.application.data.blocks[] offset=FrameStatic(0x00) size=Bounded(1, 256) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnWrite
   extension.body.application.data.blocks[].size offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
-  extension.body.application.data.blocks[].data offset=FrameStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting effect=EffectOnWrite
+  extension.body.application.data.blocks[].data offset=FrameStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnWrite
   extension.body.plain_text              offset=AbsoluteStatic(0x01) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnWrite
   extension.body.plain_text.size         offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
   extension.body.plain_text.grid         offset=AbsoluteStatic(0x02) size=Fixed(12) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
@@ -125,17 +125,17 @@ struct extension size=2.. access=Sequential mutate=Shifting repr=ValueConverted 
   extension.body.plain_text.text.blocks  offset=AbsoluteStatic(0x0E) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnWrite
   extension.body.plain_text.text.blocks[] offset=FrameStatic(0x00) size=Bounded(1, 256) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnWrite
   extension.body.plain_text.text.blocks[].size offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
-  extension.body.plain_text.text.blocks[].data offset=FrameStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting effect=EffectOnWrite
+  extension.body.plain_text.text.blocks[].data offset=FrameStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnWrite
   extension.body.comment                 offset=AbsoluteStatic(0x01) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnWrite
   extension.body.comment.blocks          offset=AbsoluteStatic(0x01) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnWrite
   extension.body.comment.blocks[]        offset=FrameStatic(0x00) size=Bounded(1, 256) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnWrite
   extension.body.comment.blocks[].size   offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
-  extension.body.comment.blocks[].data   offset=FrameStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting effect=EffectOnWrite
+  extension.body.comment.blocks[].data   offset=FrameStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnWrite
   extension.body.unknown                 offset=AbsoluteStatic(0x01) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnWrite
   extension.body.unknown.blocks          offset=AbsoluteStatic(0x01) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnWrite
   extension.body.unknown.blocks[]        offset=FrameStatic(0x00) size=Bounded(1, 256) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnWrite
   extension.body.unknown.blocks[].size   offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
-  extension.body.unknown.blocks[].data   offset=FrameStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting effect=EffectOnWrite
+  extension.body.unknown.blocks[].data   offset=FrameStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnWrite
 
 struct gif size=14.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
   gif.signature                          offset=AbsoluteStatic(0x00) size=Fixed(3) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
@@ -156,10 +156,10 @@ struct gif size=14.. access=Sequential mutate=Shifting address=Unstable repr=Val
   gif.colours[].red                      offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
   gif.colours[].green                    offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
   gif.colours[].blue                     offset=FrameStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
-  gif.blocks                             offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
+  gif.blocks                             offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
   gif.blocks[]                           offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
   gif.blocks[].introducer                offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
-  gif.blocks[].body                      offset=FrameStatic(0x01) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
+  gif.blocks[].body                      offset=FrameStatic(0x01) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
   gif.blocks[].body.image                offset=FrameStatic(0x01) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
   gif.blocks[].body.image.left           offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic address=FrameStable effect=EffectOnWrite
   gif.blocks[].body.image.top            offset=FrameStatic(0x03) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic address=FrameStable effect=EffectOnWrite
@@ -180,10 +180,10 @@ struct gif size=14.. access=Sequential mutate=Shifting address=Unstable repr=Val
   gif.blocks[].body.image.pixels.blocks  offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable effect=EffectOnWrite
   gif.blocks[].body.image.pixels.blocks[] offset=FrameStatic(0x00) size=Bounded(1, 256) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable effect=EffectOnWrite
   gif.blocks[].body.image.pixels.blocks[].size offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
-  gif.blocks[].body.image.pixels.blocks[].data offset=FrameStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable effect=EffectOnWrite
+  gif.blocks[].body.image.pixels.blocks[].data offset=FrameStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
   gif.blocks[].body.extension            offset=FrameStatic(0x01) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable effect=EffectOnWrite
   gif.blocks[].body.extension.label      offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
-  gif.blocks[].body.extension.body       offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
+  gif.blocks[].body.extension.body       offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable effect=EffectOnWrite
   gif.blocks[].body.extension.body.control offset=FrameStatic(0x02) size=Fixed(6) align=Aligned(2) repr=ValueConverted atomic=NonAtomic address=FrameStable effect=EffectOnWrite
   gif.blocks[].body.extension.body.control.size offset=FrameStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
   gif.blocks[].body.extension.body.control.<reserved0> offset=FrameStatic(0x03) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable effect=EffectOnWrite
@@ -201,7 +201,7 @@ struct gif size=14.. access=Sequential mutate=Shifting address=Unstable repr=Val
   gif.blocks[].body.extension.body.application.data.blocks offset=FrameStatic(0x0E) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable effect=EffectOnWrite
   gif.blocks[].body.extension.body.application.data.blocks[] offset=FrameStatic(0x00) size=Bounded(1, 256) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable effect=EffectOnWrite
   gif.blocks[].body.extension.body.application.data.blocks[].size offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
-  gif.blocks[].body.extension.body.application.data.blocks[].data offset=FrameStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable effect=EffectOnWrite
+  gif.blocks[].body.extension.body.application.data.blocks[].data offset=FrameStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
   gif.blocks[].body.extension.body.plain_text offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable effect=EffectOnWrite
   gif.blocks[].body.extension.body.plain_text.size offset=FrameStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
   gif.blocks[].body.extension.body.plain_text.grid offset=FrameStatic(0x03) size=Fixed(12) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic address=FrameStable effect=EffectOnWrite
@@ -209,19 +209,19 @@ struct gif size=14.. access=Sequential mutate=Shifting address=Unstable repr=Val
   gif.blocks[].body.extension.body.plain_text.text.blocks offset=FrameStatic(0x0F) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable effect=EffectOnWrite
   gif.blocks[].body.extension.body.plain_text.text.blocks[] offset=FrameStatic(0x00) size=Bounded(1, 256) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable effect=EffectOnWrite
   gif.blocks[].body.extension.body.plain_text.text.blocks[].size offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
-  gif.blocks[].body.extension.body.plain_text.text.blocks[].data offset=FrameStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable effect=EffectOnWrite
+  gif.blocks[].body.extension.body.plain_text.text.blocks[].data offset=FrameStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
   gif.blocks[].body.extension.body.comment offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable effect=EffectOnWrite
   gif.blocks[].body.extension.body.comment.blocks offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable effect=EffectOnWrite
   gif.blocks[].body.extension.body.comment.blocks[] offset=FrameStatic(0x00) size=Bounded(1, 256) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable effect=EffectOnWrite
   gif.blocks[].body.extension.body.comment.blocks[].size offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
-  gif.blocks[].body.extension.body.comment.blocks[].data offset=FrameStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable effect=EffectOnWrite
+  gif.blocks[].body.extension.body.comment.blocks[].data offset=FrameStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
   gif.blocks[].body.extension.body.unknown offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable effect=EffectOnWrite
   gif.blocks[].body.extension.body.unknown.blocks offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable effect=EffectOnWrite
   gif.blocks[].body.extension.body.unknown.blocks[] offset=FrameStatic(0x00) size=Bounded(1, 256) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable effect=EffectOnWrite
   gif.blocks[].body.extension.body.unknown.blocks[].size offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
-  gif.blocks[].body.extension.body.unknown.blocks[].data offset=FrameStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable effect=EffectOnWrite
+  gif.blocks[].body.extension.body.unknown.blocks[].data offset=FrameStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
   gif.blocks[].body.trailer              offset=FrameStatic(0x01) size=Fixed(0) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic address=FrameStable effect=EffectOnWrite
-  gif.after                              offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
+  gif.after                              offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
 
 struct graphic_control size=6 repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
   graphic_control.size                   offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
@@ -253,7 +253,7 @@ struct image size=11.. access=Sequential mutate=Shifting address=Unstable repr=V
   image.pixels.blocks                    offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable effect=EffectOnWrite
   image.pixels.blocks[]                  offset=FrameStatic(0x00) size=Bounded(1, 256) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable effect=EffectOnWrite
   image.pixels.blocks[].size             offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
-  image.pixels.blocks[].data             offset=FrameStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable effect=EffectOnWrite
+  image.pixels.blocks[].data             offset=FrameStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
 
 struct logical_screen size=7 repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
   logical_screen.width                   offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
@@ -274,8 +274,8 @@ struct plain_text size=14.. access=Sequential mutate=Shifting atomic=NonAtomic e
   plain_text.text.blocks                 offset=AbsoluteStatic(0x0D) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnWrite
   plain_text.text.blocks[]               offset=FrameStatic(0x00) size=Bounded(1, 256) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnWrite
   plain_text.text.blocks[].size          offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
-  plain_text.text.blocks[].data          offset=FrameStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting effect=EffectOnWrite
+  plain_text.text.blocks[].data          offset=FrameStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnWrite
 
-struct sub_block size=1..256 mutate=Shifting effect=EffectOnWrite
+struct sub_block size=1..256 mutate=Shifting atomic=NonAtomic effect=EffectOnWrite
   sub_block.size                         offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
-  sub_block.data                         offset=AbsoluteStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting effect=EffectOnWrite
+  sub_block.data                         offset=AbsoluteStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnWrite

@@ -413,7 +413,7 @@ def _member_failing(resolved: ResolvedSchema, struct: ResolvedStruct,
 		if actual.base != required.base if demand.exact \
 				else not is_at_least(demand.axis, actual, required):
 			# One that says why, before one that only holds it.
-			if entry.blame(demand.axis):
+			if entry.own_blame(demand.axis):
 				return entry
 			first = first or entry
 	return first
@@ -451,7 +451,7 @@ def _member_blame(entries: list[Resolved], axis: Axis, required: Value) -> list[
 	for entry in entries:
 		if is_at_least(axis, entry.vector.get(axis), required):
 			continue
-		found.extend(entry.blame(axis))
+		found.extend(entry.own_blame(axis))
 	return found
 
 

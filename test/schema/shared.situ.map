@@ -15,6 +15,6 @@ struct stamp size=6 repr=ValueConverted
   stamp.seconds                          offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
   stamp.millis                           offset=AbsoluteStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
 
-struct str size=2..257 mutate=Shifting repr=ValueConverted
+struct str size=2..257 mutate=Shifting repr=ValueConverted atomic=NonAtomic
   str.len                                offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
-  str.v                                  offset=AbsoluteStatic(0x02) size=Bounded(0, 255) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  str.v                                  offset=AbsoluteStatic(0x02) size=Bounded(0, 255) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting

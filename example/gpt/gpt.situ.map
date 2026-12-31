@@ -20,7 +20,7 @@ struct disk size=1024 mutate=Immutable address=Unstable repr=ValueConverted atom
   disk.mbr.boot_code                     offset=AbsoluteStatic(0x00) size=Fixed(440) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
   disk.mbr.disk_signature                offset=AbsoluteStatic(0x1B8) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
   disk.mbr.unknown                       offset=AbsoluteStatic(0x1BC) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
-  disk.mbr.partitions                    offset=AbsoluteStatic(0x1BE) size=Fixed(64) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
+  disk.mbr.partitions                    offset=AbsoluteStatic(0x1BE) size=Fixed(64) align=Aligned(2) repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
   disk.mbr.partitions[]                  offset=FrameStatic(0x00) size=Fixed(16) align=Aligned(8) repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
   disk.mbr.partitions[].boot_indicator   offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
   disk.mbr.partitions[].start_chs        offset=FrameStatic(0x01) size=Fixed(3) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
@@ -54,7 +54,7 @@ struct disk size=1024 mutate=Immutable address=Unstable repr=ValueConverted atom
   disk.table.count                       parameter
   disk.table.first                       parameter
   disk.table.last                        parameter
-  disk.table.entries                     offset=FrameStatic(0x00) size=Bounded(0, 2097152) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
+  disk.table.entries                     offset=FrameStatic(0x00) size=Bounded(0, 2097152) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
   disk.table.entries[]                   offset=FrameStatic(0x00) size=Fixed(128) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=FrameStable effect=EffectOnWrite
   disk.table.entries[].type              offset=FrameStatic(0x00) size=Fixed(16) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=FrameStable effect=EffectOnWrite
   disk.table.entries[].type.first        offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable effect=EffectOnWrite
@@ -127,7 +127,7 @@ struct partition_table size=0..2097152 mutate=Shifting repr=ValueConverted atomi
   partition_table.count                  parameter
   partition_table.first                  parameter
   partition_table.last                   parameter
-  partition_table.entries                offset=AbsoluteStatic(0x00) size=Bounded(0, 2097152) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnWrite
+  partition_table.entries                offset=AbsoluteStatic(0x00) size=Bounded(0, 2097152) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting effect=EffectOnWrite
   partition_table.entries[]              offset=FrameStatic(0x00) size=Fixed(128) align=Aligned(8) repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
   partition_table.entries[].type         offset=FrameStatic(0x00) size=Fixed(16) align=Aligned(8) repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
   partition_table.entries[].type.first   offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
@@ -148,7 +148,7 @@ struct protective_mbr size=512 repr=ValueConverted atomic=NonAtomic effect=Effec
   protective_mbr.boot_code               offset=AbsoluteStatic(0x00) size=Fixed(440) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
   protective_mbr.disk_signature          offset=AbsoluteStatic(0x1B8) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
   protective_mbr.unknown                 offset=AbsoluteStatic(0x1BC) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
-  protective_mbr.partitions              offset=AbsoluteStatic(0x1BE) size=Fixed(64) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
+  protective_mbr.partitions              offset=AbsoluteStatic(0x1BE) size=Fixed(64) align=Aligned(2) repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
   protective_mbr.partitions[]            offset=FrameStatic(0x00) size=Fixed(16) align=Aligned(8) repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
   protective_mbr.partitions[].boot_indicator offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
   protective_mbr.partitions[].start_chs  offset=FrameStatic(0x01) size=Fixed(3) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite

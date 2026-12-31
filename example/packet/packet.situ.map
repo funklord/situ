@@ -35,5 +35,5 @@ struct packet size=62..1086 mutate=Immutable address=Unstable repr=ValueConverte
   packet.sealed.inner_kind               offset=AbsoluteStatic(0x18) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord stage=VerifyGated auth=Covered(tag)
   packet.sealed.inner_seq                offset=AbsoluteStatic(0x1A) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic stage=VerifyGated auth=Covered(tag)
   packet.sealed.session_key              offset=AbsoluteStatic(0x1E) size=Fixed(16) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic stage=VerifyGated auth=Covered(tag) secrecy=Secret
-  packet.sealed.body                     offset=AbsoluteStatic(0x2E) size=Bounded(0, 1024) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting stage=VerifyGated auth=Covered(tag)
+  packet.sealed.body                     offset=AbsoluteStatic(0x2E) size=Bounded(0, 1024) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting stage=VerifyGated auth=Covered(tag)
   packet.tag                             offset=Dynamic size=Fixed(16) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Immutable address=Unstable

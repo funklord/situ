@@ -15,7 +15,7 @@ struct entry size=1..30 mutate=Shifting address=Unstable repr=ValueConverted ato
   entry.more                             offset=AbsoluteStatic(0x00) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
   entry.type                             offset=AbsoluteStatic(0x00:1) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
   entry.size                             offset=AbsoluteStatic(0x00) size=Bounded(1, 10) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack canonical=NonCanonical
-  entry.base                             offset=Dynamic size=Bounded(0, 20) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  entry.base                             offset=Dynamic size=Bounded(0, 20) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical
   entry.base.commit                      offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
   entry.base.tree                        offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
   entry.base.blob                        offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable

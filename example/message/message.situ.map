@@ -41,13 +41,13 @@ struct message size=11.. mutate=Shifting address=Unstable repr=ValueConverted at
   message.hdr.length                     offset=AbsoluteStatic(0x03) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
   message.hdr.rec_count                  offset=AbsoluteStatic(0x05) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
   message.hdr.seq                        offset=AbsoluteStatic(0x07) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
-  message.opts                           offset=AbsoluteStatic(0x0B) size=Bounded(0, 1500) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
-  message.recs                           offset=Dynamic size=Bounded(0, 524280) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  message.opts                           offset=AbsoluteStatic(0x0B) size=Bounded(0, 1500) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  message.recs                           offset=Dynamic size=Bounded(0, 524280) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
   message.recs[]                         offset=FrameStatic(0x00) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=FrameStable
   message.recs[].id                      offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
   message.recs[].kind                    offset=FrameStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=FrameStable
   message.recs[].value                   offset=FrameStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord address=FrameStable
-  message.trailer                        offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  message.trailer                        offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
 
 struct record size=8 repr=ValueConverted
   record.id                              offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord

@@ -74,8 +74,18 @@ class Resolved:
 	weakenings: list[Weakening] = field(default_factory=list)
 
 	def blame(self, axis: Axis) -> list[Weakening]:
-		"""Every rule that weakened one axis, in the order they fired."""
-		return [w for w in self.weakenings if w.effect.axis is axis]
+		"""Every rule that weakened one axis, in the order they fired, and
+		for an axis something it holds weakened, that member's."""
+		found = [w for w in self.weakenings if w.effect.axis is axis]
+		# A field whose place is not known has no known boundary, and no
+		# rule of its own says so: what moved it is why.
+		if not found and axis is Axis.ALIGN:
+			return self.blame(Axis.OFFSET)
+		return found
+
+	def own_blame(self, axis: Axis) -> list[Weakening]:
+		"""The rules that fired on this field, not on what it holds."""
+		return [w for w in self.blame(axis) if w.subject == self.placement.path]
 
 
 # ---------------------------------------------------------------------------
@@ -274,7 +284,10 @@ def _is_aggregate_or_array(context: Context) -> bool:
 	"""
 	return (context.is_aggregate
 	        or context.scalar is None
-	        or context.placement.array_count is not None)
+	        # However the run ends: `u8 d[n]` was one atomic word where
+	        # `u8 d[2]` was not (26.1976).
+	        or _is_array(context.placement)
+	        or bool(context.placement.delimiters))
 
 
 def _is_odd_width_scalar(context: Context) -> bool:

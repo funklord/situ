@@ -18,17 +18,17 @@ struct aligned_header size=8 repr=ValueConverted
 
 struct byte_run size=3..261 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
   byte_run.n                             offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
-  byte_run.data                          offset=AbsoluteStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  byte_run.data                          offset=AbsoluteStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   byte_run.<pad>                         offset=Dynamic size=Bounded(0, 3) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
   byte_run.trailer                       offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
 
 struct pickle_string size=4..65542 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
   pickle_string.used                     offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
-  pickle_string.data                     offset=AbsoluteStatic(0x02) size=Bounded(0, 65535) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  pickle_string.data                     offset=AbsoluteStatic(0x02) size=Bounded(0, 65535) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   pickle_string.<pad>                    offset=Dynamic size=Bounded(0, 3) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
   pickle_string.trailer                  offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
 
-struct trailing_pad size=2..65540 mutate=Shifting address=Unstable repr=ValueConverted
+struct trailing_pad size=2..65540 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
   trailing_pad.used                      offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
-  trailing_pad.data                      offset=AbsoluteStatic(0x02) size=Bounded(0, 65535) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  trailing_pad.data                      offset=AbsoluteStatic(0x02) size=Bounded(0, 65535) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   trailing_pad.<pad>                     offset=Dynamic size=Bounded(0, 3) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable

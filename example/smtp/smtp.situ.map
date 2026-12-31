@@ -15,15 +15,15 @@
 # unverified: run `situc gen-codec-tests` to falsify a lying one.
 codec dot_stuffing derived expansion=ratio_bounded(3,2) seekable=none granularity=stream invertible deterministic
 
-struct command size=3..528 access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
-  command.verb                           offset=AbsoluteStatic(0x00) size=Bounded(1, 16) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting canonical=NonCanonical
-  command.argument                       offset=Scanned size=Bounded(2, 512) align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
+struct command size=3..528 access=Sequential mutate=Shifting address=Unstable atomic=NonAtomic canonical=NonCanonical
+  command.verb                           offset=AbsoluteStatic(0x00) size=Bounded(1, 16) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  command.argument                       offset=Scanned size=Bounded(2, 512) align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
 
 struct data_block size=5.. access=Sequential mutate=RewriteRequired atomic=NonAtomic stage=TransformTime effect=EffectOnRead
   data_block.body                        offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
-  data_block.body.content                offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=RewriteRequired stage=TransformTime
+  data_block.body.content                offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=RewriteRequired stage=TransformTime
 
 struct reply_line size=6..516 mutate=Shifting repr=TextConverted atomic=NonAtomic
   reply_line.code                        offset=AbsoluteStatic(0x00) size=Fixed(3) align=Aligned(8) repr=TextConverted atomic=NonAtomic
   reply_line.separator                   offset=AbsoluteStatic(0x03) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
-  reply_line.text                        offset=AbsoluteStatic(0x04) size=Bounded(2, 512) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  reply_line.text                        offset=AbsoluteStatic(0x04) size=Bounded(2, 512) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting

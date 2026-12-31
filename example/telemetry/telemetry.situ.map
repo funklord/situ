@@ -37,7 +37,7 @@ struct telemetry_frame size=56 repr=ValueConverted atomic=NonAtomic
   telemetry_frame.timestamp_high         offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
   telemetry_frame.timestamp_low          offset=AbsoluteStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
   telemetry_frame.device_id              offset=AbsoluteStatic(0x0C) size=Fixed(8) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic
-  telemetry_frame.readings               offset=AbsoluteStatic(0x14) size=Fixed(32) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic
+  telemetry_frame.readings               offset=AbsoluteStatic(0x14) size=Fixed(32) align=Aligned(4) repr=ValueConverted atomic=NonAtomic
   telemetry_frame.readings[]             offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=NonAtomic
   telemetry_frame.readings[].value       offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
   telemetry_frame.readings[].status      offset=FrameStatic(0x02) size=Fixed(1) align=Aligned(2) repr=ValueConverted atomic=NonAtomic

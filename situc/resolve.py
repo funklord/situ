@@ -23,7 +23,8 @@ from situc.layout import (BITS_PER_BYTE, Placement, SchemaLayout,
                           StructLayout, regions_covered_by,
                           transform_covers)
 from situc.names import elements_named
-from situc.propagate import Context, Resolved, apply, render_size
+from situc.propagate import (Context, Resolved, Weakening, apply,
+                             render_size)
 
 
 @dataclass
@@ -229,19 +230,28 @@ def _meet_aggregates(entries: list[Resolved], structs: dict[str, ast.StructDecl]
 	"""
 	# Each struct-typed path's members, in their order: asked of every path
 	# for every such field, hull's manifest took a minute (26.1887).
+	#
+	# A run of structs is what its element is, which has a path of its own,
+	# `r.xs[]`, and so met the members where the run did not: big-endian
+	# numbers in it needed no conversion, by the run's line (26.1976). A
+	# variant is its arms, by the same reasoning.
 	within: dict[str, list[Resolved]] = {
 		entry.placement.path: [] for entry in entries
-		if entry.placement.type_name in structs}
-	for path, other in {entry.placement.path: entry
-	                    for entry in entries}.items():
+		if entry.placement.type_name in structs
+		or entry.placement.kind == "variant"}
+	paths = {entry.placement.path: entry for entry in entries}
+	for path, other in paths.items():
 		at = path.find(".")
 		while at >= 0:
-			if path[:at] in within:
-				within[path[:at]].append(other)
+			for held in (path[:at], path[:at].removesuffix("[]")):
+				if held in within:
+					within[held].append(other)
+				if not path[:at].endswith("[]"):
+					break
 			at = path.find(".", at + 1)
 
 	for entry in entries:
-		if entry.placement.type_name not in structs:
+		if entry.placement.path not in within:
 			continue
 
 		# One of each kind: a meet with what it has met changes nothing.
@@ -255,8 +265,40 @@ def _meet_aggregates(entries: list[Resolved], structs: dict[str, ast.StructDecl]
 		merged = meet_all(members)
 		for axis in (Axis.OFFSET, Axis.SIZE, Axis.ALIGN):
 			merged = _force(merged, axis, entry.vector.get(axis))
+		# What may be done to a run or a variant as a whole is its own: a
+		# PNG's chunks are replaced, and lie under no tag, though each holds
+		# a checksum nobody sets. The editor asks these of it.
+		if entry.placement.kind == "variant" \
+				or f"{entry.placement.path}[]" in paths:
+			for axis in (Axis.MUTATE, Axis.AUTH, Axis.STAGE):
+				merged = _force(merged, axis, entry.vector.get(axis))
 
-		entry.vector = entry.vector.meet(merged)
+		met = entry.vector.meet(merged)
+		entry.weakenings.extend(_inherited(entry, met,
+		                                   within[entry.placement.path]))
+		entry.vector = met
+
+
+def _inherited(entry: Resolved, met: Vector,
+		members: list[Resolved]) -> list[Weakening]:
+	"""Why a field is weaker than its own rules made it: the first member
+	that is as weak, and that member's reasons. `explain` marked the axis
+	weakened with no reason, and a failed `require` said "nothing upstream
+	weakened it" (26.1976)."""
+	found = []
+	for axis, value in met.items():
+		if value == entry.vector.get(axis):
+			continue
+		for member in members:
+			if member.vector.get(axis) != value:
+				continue
+			reasons = member.own_blame(axis)
+			found += [replace(why, effect=replace(why.effect,
+			          because=f"in `{why.subject}`: {why.effect.because}"))
+			          for why in reasons]
+			if reasons:
+				break
+	return found
 
 
 def _force(vector: Vector, axis: Axis, value: Value) -> Vector:

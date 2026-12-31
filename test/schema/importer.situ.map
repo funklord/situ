@@ -18,12 +18,12 @@ struct record size=9..264 mutate=Shifting repr=ValueConverted atomic=NonAtomic
   record.taken.millis                    offset=AbsoluteStatic(0x05) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
   record.name                            offset=AbsoluteStatic(0x07) size=Bounded(2, 257) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
   record.name.len                        offset=AbsoluteStatic(0x07) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
-  record.name.v                          offset=AbsoluteStatic(0x09) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  record.name.v                          offset=AbsoluteStatic(0x09) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
 
 struct stamp size=6 repr=ValueConverted
   stamp.seconds                          offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
   stamp.millis                           offset=AbsoluteStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
 
-struct str size=2..257 mutate=Shifting repr=ValueConverted
+struct str size=2..257 mutate=Shifting repr=ValueConverted atomic=NonAtomic
   str.len                                offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
-  str.v                                  offset=AbsoluteStatic(0x02) size=Bounded(0, 255) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  str.v                                  offset=AbsoluteStatic(0x02) size=Bounded(0, 255) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting

@@ -27,9 +27,9 @@ struct cpio_entry size=111..4294971507 mutate=Shifting address=Unstable repr=Tex
   cpio_entry.header.rdevminor            offset=AbsoluteStatic(0x56) size=Fixed(8) align=Aligned(2) repr=TextConverted atomic=NonAtomic canonical=NonCanonical
   cpio_entry.header.namesize             offset=AbsoluteStatic(0x5E) size=Fixed(8) align=Aligned(2) repr=TextConverted atomic=NonAtomic canonical=NonCanonical
   cpio_entry.header.check                offset=AbsoluteStatic(0x66) size=Fixed(8) align=Aligned(2) repr=TextConverted atomic=NonAtomic canonical=NonCanonical
-  cpio_entry.name                        offset=AbsoluteStatic(0x6E) size=Bounded(1, 4096) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  cpio_entry.name                        offset=AbsoluteStatic(0x6E) size=Bounded(1, 4096) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   cpio_entry.<reserved0>                 offset=Dynamic size=Bounded(0, 3) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
-  cpio_entry.data                        offset=Dynamic size=Bounded(0, 4294967295) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  cpio_entry.data                        offset=Dynamic size=Bounded(0, 4294967295) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
   cpio_entry.<reserved1>                 offset=Dynamic size=Bounded(0, 3) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
 
 struct cpio_header size=110 repr=TextConverted atomic=NonAtomic canonical=NonCanonical

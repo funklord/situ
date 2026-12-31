@@ -29,7 +29,7 @@ struct ustar_entry size=512..68719477758 mutate=Shifting address=Unstable repr=T
   ustar_entry.header.devminor            offset=AbsoluteStatic(0x151) size=Fixed(8) align=Aligned(1) repr=TextConverted atomic=NonAtomic canonical=NonCanonical
   ustar_entry.header.prefix              offset=AbsoluteStatic(0x159) size=Fixed(155) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic
   ustar_entry.header.<reserved0>         offset=AbsoluteStatic(0x1F4) size=Fixed(12) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic
-  ustar_entry.data                       offset=AbsoluteStatic(0x200) size=Bounded(0, 68719476735) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  ustar_entry.data                       offset=AbsoluteStatic(0x200) size=Bounded(0, 68719476735) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   ustar_entry.<reserved0>                offset=Dynamic size=Bounded(0, 511) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
 
 struct ustar_header size=512 repr=TextConverted atomic=NonAtomic canonical=NonCanonical

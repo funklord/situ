@@ -55,7 +55,7 @@ struct pes size=9.. mutate=Shifting address=Unstable repr=ValueConverted atomic=
   pes.crc_flag                           offset=AbsoluteStatic(0x07:6) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
   pes.extension_flag                     offset=AbsoluteStatic(0x07:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
   pes.header_data_length                 offset=AbsoluteStatic(0x08) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
-  pes.times                              offset=AbsoluteStatic(0x09) size=Bounded(0, 10) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  pes.times                              offset=AbsoluteStatic(0x09) size=Bounded(0, 10) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
   pes.times.no_time                      offset=AbsoluteStatic(0x09) size=Fixed(0) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic
   pes.times.pts_only                     offset=AbsoluteStatic(0x09) size=Fixed(5) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
   pes.times.pts_only.prefix              offset=AbsoluteStatic(0x09) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
@@ -82,7 +82,7 @@ struct pes size=9.. mutate=Shifting address=Unstable repr=ValueConverted atomic=
   pes.times.pts_dts.dts.marker_b         offset=AbsoluteStatic(0x10:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
   pes.times.pts_dts.dts.low              offset=AbsoluteStatic(0x11) size=Fixed(15bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
   pes.times.pts_dts.dts.marker_c         offset=AbsoluteStatic(0x12:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
-  pes.clock                              offset=Dynamic size=Bounded(0, 6) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  pes.clock                              offset=Dynamic size=Bounded(0, 6) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
   pes.clock.escr_present                 offset=Dynamic size=Fixed(6) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
   pes.clock.escr_present.reserved        offset=FrameStatic(0x00) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
   pes.clock.escr_present.base_high       offset=FrameStatic(0x00:2) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
@@ -94,7 +94,7 @@ struct pes size=9.. mutate=Shifting address=Unstable repr=ValueConverted atomic=
   pes.clock.escr_present.extension       offset=FrameStatic(0x04:6) size=Fixed(9bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
   pes.clock.escr_present.marker_d        offset=FrameStatic(0x05:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
   pes.clock.escr_absent                  offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
-  pes.rate                               offset=Dynamic size=Bounded(0, 3) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  pes.rate                               offset=Dynamic size=Bounded(0, 3) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
   pes.rate.rate_present                  offset=Dynamic size=Fixed(3) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
   pes.rate.rate_present.marker_a         offset=FrameStatic(0x00) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
   pes.rate.rate_present.rate             offset=FrameStatic(0x00:1) size=Fixed(22bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
@@ -103,16 +103,16 @@ struct pes size=9.. mutate=Shifting address=Unstable repr=ValueConverted atomic=
   pes.trick                              offset=Dynamic size=Bounded(0, 1) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
   pes.trick.trick_present                offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
   pes.trick.trick_absent                 offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
-  pes.copy                               offset=Dynamic size=Bounded(0, 1) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  pes.copy                               offset=Dynamic size=Bounded(0, 1) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
   pes.copy.copy_present                  offset=Dynamic size=Fixed(1) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
   pes.copy.copy_present.marker           offset=FrameStatic(0x00) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
   pes.copy.copy_present.info             offset=FrameStatic(0x00:1) size=Fixed(7bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
   pes.copy.copy_absent                   offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
-  pes.check                              offset=Dynamic size=Bounded(0, 2) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  pes.check                              offset=Dynamic size=Bounded(0, 2) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
   pes.check.crc_present                  offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
   pes.check.crc_present.previous_packet_crc offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
   pes.check.crc_absent                   offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
-  pes.rest                               offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  pes.rest                               offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
 
 struct pts_and_dts size=10 repr=ValueConverted atomic=NonAtomic
   pts_and_dts.pts                        offset=AbsoluteStatic(0x00) size=Fixed(5) align=Aligned(8) repr=ValueConverted atomic=NonAtomic

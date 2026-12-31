@@ -47,4 +47,4 @@ struct sqlite_file_header size=100 repr=ValueConverted atomic=NonAtomic
 struct table_leaf_cell size=2..18446744073709551633 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
   table_leaf_cell.payload_size           offset=AbsoluteStatic(0x00) size=Bounded(1, 9) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack canonical=NonCanonical
   table_leaf_cell.rowid                  offset=Dynamic size=Bounded(1, 9) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=Unstable canonical=NonCanonical
-  table_leaf_cell.payload                offset=Dynamic size=Bounded(0, 18446744073709551615) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  table_leaf_cell.payload                offset=Dynamic size=Bounded(0, 18446744073709551615) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable

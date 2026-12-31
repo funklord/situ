@@ -25,11 +25,11 @@ struct initial size=10..9223372036854775872 mutate=Shifting address=Unstable rep
   initial.number_length                  offset=AbsoluteStatic(0x00:6) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
   initial.version                        offset=AbsoluteStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
   initial.destination_length             offset=AbsoluteStatic(0x05) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
-  initial.destination                    offset=AbsoluteStatic(0x06) size=Bounded(0, 20) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  initial.destination                    offset=AbsoluteStatic(0x06) size=Bounded(0, 20) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   initial.source_length                  offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
-  initial.source                         offset=Dynamic size=Bounded(0, 20) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  initial.source                         offset=Dynamic size=Bounded(0, 20) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
   initial.token_length                   offset=Dynamic size=Bounded(1, 8) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=Unstable canonical=NonCanonical
-  initial.token                          offset=Dynamic size=Bounded(0, 4611686018427387903) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  initial.token                          offset=Dynamic size=Bounded(0, 4611686018427387903) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
   initial.length                         offset=Dynamic size=Bounded(1, 8) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=Unstable canonical=NonCanonical
   initial.packet_number                  offset=Dynamic size=Bounded(1, 4) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
   initial.payload                        offset=Dynamic size=Bounded(0, 4611686018427387902) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable

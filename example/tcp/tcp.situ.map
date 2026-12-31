@@ -41,7 +41,7 @@ struct tcp_header size=20.. mutate=Immutable address=Unstable repr=ValueConverte
   tcp_header.checksum                    offset=AbsoluteStatic(0x10) size=Fixed(2) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Immutable
   tcp_header.urgent_pointer              offset=AbsoluteStatic(0x12) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord auth=Covered(checksum)
   tcp_header.options                     offset=AbsoluteStatic(0x14) size=Bounded(0, 40) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting auth=Covered(checksum)
-  tcp_header.payload                     offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable auth=Covered(checksum)
+  tcp_header.payload                     offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable auth=Covered(checksum)
 
 struct tcp_option size=1..255 mutate=Shifting atomic=NonAtomic
   tcp_option.kind                        offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord

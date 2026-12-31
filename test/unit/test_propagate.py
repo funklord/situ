@@ -14,7 +14,9 @@ import pytest
 
 from pathlib import Path
 
+from situc import requirements
 from situc.capability import DOMAINS, Axis, Value
+from situc.cli import analyse
 from situc.diagnostics import SituError
 from situc.layout import solve
 from situc.pack import pack
@@ -43,6 +45,14 @@ def entries(body: str, preamble: str = PREAMBLE) -> dict[str, Resolved]:
 		for struct in resolved.structs.values()
 		for entry in struct.entries
 	}
+
+
+def failure(body: str) -> str:
+	"""The notes of the one requirement that fails."""
+	schema = parse_text(PREAMBLE + body)
+	with pytest.raises(SituError) as failed:
+		requirements.discharge(schema, resolve(schema, solve(schema)))
+	return "\n".join(failed.value.diagnostic.notes)
 
 
 def axis_of(body: str, path: str, axis: Axis, preamble: str = PREAMBLE) -> Value:
@@ -479,6 +489,75 @@ def test_a_run_of_varying_structs_is_walked_however_it_ends(run: str,
 	body = ("struct v { u8 n; u8 d[n]; } struct w { u8 q; u8 r; } "
 	        f"struct S {{ u8 a; {run} }}")
 	assert axis_of(body, "S.xs", Axis.ACCESS) == Value(access)
+
+
+ENDINGS = ["xs[2];", "xs[a];", "xs[remaining];", "xs[] while (n != 0);",
+           'xs[] until ";";', 'xs[] until ";" max 9;']
+
+
+@pytest.mark.parametrize("ending", ENDINGS)
+@pytest.mark.parametrize("element", ["u8", "u16", "w", "big16"])
+def test_a_run_is_what_its_elements_are_however_it_ends(element: str,
+		ending: str) -> None:
+	"""`u8 d[n]` was one atomic word where `u8 d[2]` was not, and a run of
+	big-endian structs needed no conversion where its element did
+	(26.1976)."""
+	if element in ("u8", "u16") and "while" in ending:
+		pytest.skip("a `while` run repeats a struct")
+	body = ("struct w { u8 n; u8 r; } struct big16 { u16 n; } "
+	        f"struct S {{ u8 a; {element} {ending} }}")
+	assert axis_of(body, "S.xs", Axis.ATOMIC) == Value("NonAtomic")
+	assert axis_of(body, "S.xs", Axis.REPR) == Value(
+		"ValueConverted" if element in ("u16", "big16") else "MemoryIdentical")
+
+
+def test_a_variant_is_what_its_arms_are() -> None:
+	"""Its line said canonical and unconverted over arms that are neither
+	(26.1976)."""
+	body = ("enum E : u8 { a = 1, default = pass, } struct Inner { E kind; } "
+	        "struct S { u8 a; variant m switch (a) { "
+	        "case 1: Inner i; case 2: u16 n; default: error; } }")
+	assert axis_of(body, "S.m", Axis.CANONICAL) == Value("NonCanonical")
+	assert axis_of(body, "S.m", Axis.REPR) == Value("ValueConverted")
+
+
+@pytest.mark.parametrize("path, axis, where", [
+	("S.held", Axis.CANONICAL, "S.held.k"), ("S.run", Axis.CANONICAL, "S.run[].k"),
+	("S.m", Axis.CANONICAL, "S.m.i.k"), ("S.m", Axis.REPR, "S.m.n"),
+])
+def test_what_a_member_weakened_names_the_member(path: str, axis: Axis,
+		where: str) -> None:
+	"""`explain` marked the axis weakened and gave no reason, and a failed
+	`require` said "nothing upstream weakened it" (26.1976)."""
+	body = ("enum E : u8 { a = 1, default = pass, } struct Inner { E k; } "
+	        "struct S { u8 a; Inner held; Inner run[a]; variant m switch (a) "
+	        "{ case 1: Inner i; case 2: u16 n; default: error; } }")
+	entry = entries(body)[path]
+	[why] = entry.blame(axis)
+	assert f"in `{where}`: " in why.effect.because
+	assert not entry.own_blame(axis)
+
+	word = {Axis.CANONICAL: "canonical", Axis.REPR: "memory_identical"}[axis]
+	said = failure(body + f" require {word}({path});")
+	assert where in said
+	assert "nothing upstream" not in said
+
+
+def test_an_unknown_boundary_is_blamed_on_what_moved_the_field() -> None:
+	body = "struct S { u8 n; u8 d[n]; u32 x; }"
+	assert "`d` has size Bounded(0, 255)" in failure(
+		body + " require aligned(S.x, 4);")
+
+
+def test_what_may_be_done_to_a_whole_run_is_its_own() -> None:
+	"""The editor asks it whether the whole may be replaced, and a run of
+	records that each hold a checksum may (26.1976)."""
+	_, png, _ = analyse(ROOT / "example/png/png.situ")
+	chunks = next(entry for entry in png.structs["png_file"].entries
+	              if entry.placement.path == "png_file.chunks")
+	assert chunks.vector.get(Axis.MUTATE) == Value("Shifting")
+	assert chunks.vector.get(Axis.AUTH) == Value("Uncovered")
+	assert chunks.vector.get(Axis.STAGE) == Value("CompileTime")
 
 
 def test_a_remaining_run_of_varints_has_no_maximum() -> None:

@@ -10922,6 +10922,32 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1976 A run is what its elements are, and a variant its arms
+
+Status:  settled 2026-12-31
+
+Asked of every axis for seven element types and nine ways to end a run, the vectors differed where
+only the ending did:
+
+- `u8 d[n]`, `u8 d[remaining]` and `u8 d[] until ";"` were `AtomicWord`, where `u8 d[2]` is `NonAtomic`.
+  `aggregate-or-array` asked for a literal count. `require atomic(d)` held of 255 bytes.
+- A run of structs was `MemoryIdentical` whatever was in them, where its element, `xs[]`, and a struct
+  held once say `ValueConverted` for a big-endian number inside: the meet of an aggregate looked for
+  members under `xs.`, and an element's are under `xs[].`. So `require memory_identical`
+  or `canonical` of a run asked nothing of what it held, and held.
+
+- A variant said nothing of its arms: `require canonical` of one held over an arm that is not.
+
+A run now meets its elements' members, and a variant its arms', as a held struct meets its own. None says
+anything of the members' offsets, sizes or alignment, as before, and a run or a variant keeps its own
+`mutate`, `auth` and `stage`: a PNG's chunks are replaced as a whole and lie under no tag, though each
+holds a checksum nobody sets, and the editor asks these axes what it may do. The maps of 66 examples move; no layout and no code does, beyond
+the comment over each accessor in C. A
+`require` of one of the three over a run may now fail; none in the corpus or in our consumers does.
+`explain` and a failed `require` name the member a
+weakness came from, with its reason, where they said nothing or "nothing upstream weakened it".
+Bytes that `holds` names a schema for stay bytes: what reads the struct in them asks that struct.
+
 ### 26.1975 A run that ends at a delimiter is walked
 
 Status:  settled 2026-12-31

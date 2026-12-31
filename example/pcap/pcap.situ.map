@@ -19,19 +19,19 @@ struct pcap size=24.. access=Sequential mutate=Shifting repr=ConditionallyConver
   pcap.sigfigs                           offset=AbsoluteStatic(0x0C) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(magic) atomic=AtomicWord canonical=CanonicalGiven(magic)
   pcap.snaplen                           offset=AbsoluteStatic(0x10) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(magic) atomic=AtomicWord canonical=CanonicalGiven(magic)
   pcap.network                           offset=AbsoluteStatic(0x14) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(magic) atomic=AtomicWord canonical=CanonicalGiven(magic)
-  pcap.packets                           offset=AbsoluteStatic(0x18) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
+  pcap.packets                           offset=AbsoluteStatic(0x18) size=Unbounded align=Aligned(8) repr=ConditionallyConverted(order) atomic=NonAtomic access=Sequential mutate=Shifting canonical=CanonicalGiven(order)
   pcap.packets[]                         offset=FrameStatic(0x00) size=Bounded(16, 4294967311) align=Aligned(8) repr=ConditionallyConverted(order) atomic=NonAtomic access=Sequential mutate=Shifting canonical=CanonicalGiven(order)
   pcap.packets[].order                   parameter
   pcap.packets[].ts_sec                  offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
   pcap.packets[].ts_usec                 offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
   pcap.packets[].incl_len                offset=FrameStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
   pcap.packets[].orig_len                offset=FrameStatic(0x0C) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
-  pcap.packets[].data                    offset=FrameStatic(0x10) size=Bounded(0, 4294967295) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  pcap.packets[].data                    offset=FrameStatic(0x10) size=Bounded(0, 4294967295) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
 
-struct record size=16..4294967311 mutate=Shifting repr=ConditionallyConverted(order) canonical=CanonicalGiven(order)
+struct record size=16..4294967311 mutate=Shifting repr=ConditionallyConverted(order) atomic=NonAtomic canonical=CanonicalGiven(order)
   record.order                           parameter
   record.ts_sec                          offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
   record.ts_usec                         offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
   record.incl_len                        offset=AbsoluteStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
   record.orig_len                        offset=AbsoluteStatic(0x0C) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
-  record.data                            offset=AbsoluteStatic(0x10) size=Bounded(0, 4294967295) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  record.data                            offset=AbsoluteStatic(0x10) size=Bounded(0, 4294967295) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting

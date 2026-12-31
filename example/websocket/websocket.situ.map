@@ -21,7 +21,7 @@ struct frame size=2..18446744073709551629 mutate=Shifting address=Unstable repr=
   frame.mask.key                         offset=Dynamic size=Fixed(4) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
   frame.mask.key.key                     offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable
   frame.mask.unmasked                    offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
-  frame.payload                          offset=Dynamic size=Bounded(0, 18446744073709551615) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  frame.payload                          offset=Dynamic size=Bounded(0, 18446744073709551615) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
 
 struct masking_key size=4 atomic=NonAtomic
   masking_key.key                        offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
@@ -29,7 +29,7 @@ struct masking_key size=4 atomic=NonAtomic
 struct nothing size=0
 
 struct stream size=0.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
-  stream.frames                          offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
+  stream.frames                          offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
   stream.frames[]                        offset=FrameStatic(0x00) size=Bounded(2, 18446744073709551629) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
   stream.frames[].fin                    offset=FrameStatic(0x00) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
   stream.frames[].<reserved0>            offset=FrameStatic(0x00:1) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
@@ -40,4 +40,4 @@ struct stream size=0.. access=Sequential mutate=Shifting address=Unstable repr=V
   stream.frames[].mask.key               offset=Dynamic size=Fixed(4) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
   stream.frames[].mask.key.key           offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable
   stream.frames[].mask.unmasked          offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
-  stream.frames[].payload                offset=Dynamic size=Bounded(0, 18446744073709551615) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  stream.frames[].payload                offset=Dynamic size=Bounded(0, 18446744073709551615) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable

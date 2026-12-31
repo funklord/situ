@@ -35,7 +35,7 @@ struct elf64 size=64 mutate=Shifting address=Unstable repr=ValueConverted atomic
   elf64.shstrndx                         offset=AbsoluteStatic(0x3E) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
   elf64.programs                         offset=DataPlaced size=Bounded(0, 3669960) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical
   elf64.programs.count                   parameter
-  elf64.programs.entries                 offset=FrameStatic(0x00) size=Bounded(0, 3669960) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
+  elf64.programs.entries                 offset=FrameStatic(0x00) size=Bounded(0, 3669960) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
   elf64.programs.entries[]               offset=FrameStatic(0x00) size=Fixed(56) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=FrameStable
   elf64.programs.entries[].type          offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
   elf64.programs.entries[].flags         offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=FrameStable
@@ -47,7 +47,7 @@ struct elf64 size=64 mutate=Shifting address=Unstable repr=ValueConverted atomic
   elf64.programs.entries[].align         offset=FrameStatic(0x30) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
   elf64.sections                         offset=DataPlaced size=Bounded(0, 4194240) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical
   elf64.sections.count                   parameter
-  elf64.sections.entries                 offset=FrameStatic(0x00) size=Bounded(0, 4194240) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
+  elf64.sections.entries                 offset=FrameStatic(0x00) size=Bounded(0, 4194240) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
   elf64.sections.entries[]               offset=FrameStatic(0x00) size=Fixed(64) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=FrameStable
   elf64.sections.entries[].name          offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
   elf64.sections.entries[].type          offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=FrameStable
@@ -81,7 +81,7 @@ struct program_header size=56 repr=ValueConverted
 
 struct program_table size=0..3669960 mutate=Shifting repr=ValueConverted atomic=NonAtomic
   program_table.count                    parameter
-  program_table.entries                  offset=AbsoluteStatic(0x00) size=Bounded(0, 3669960) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  program_table.entries                  offset=AbsoluteStatic(0x00) size=Bounded(0, 3669960) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting
   program_table.entries[]                offset=FrameStatic(0x00) size=Fixed(56) align=Aligned(8) repr=ValueConverted atomic=NonAtomic
   program_table.entries[].type           offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
   program_table.entries[].flags          offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
@@ -106,7 +106,7 @@ struct section_header size=64 repr=ValueConverted
 
 struct section_table size=0..4194240 mutate=Shifting repr=ValueConverted atomic=NonAtomic
   section_table.count                    parameter
-  section_table.entries                  offset=AbsoluteStatic(0x00) size=Bounded(0, 4194240) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  section_table.entries                  offset=AbsoluteStatic(0x00) size=Bounded(0, 4194240) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting
   section_table.entries[]                offset=FrameStatic(0x00) size=Fixed(64) align=Aligned(8) repr=ValueConverted atomic=NonAtomic
   section_table.entries[].name           offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
   section_table.entries[].type           offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord

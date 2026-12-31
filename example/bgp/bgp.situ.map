@@ -13,7 +13,7 @@
 
 struct aggregator size=6..8 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
   aggregator.as_octets                   parameter
-  aggregator.number                      offset=AbsoluteStatic(0x00) size=Bounded(2, 4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  aggregator.number                      offset=AbsoluteStatic(0x00) size=Bounded(2, 4) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting
   aggregator.number.two                  offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
   aggregator.number.four                 offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
   aggregator.speaker                     offset=Dynamic size=Fixed(4) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
@@ -21,13 +21,13 @@ struct aggregator size=6..8 mutate=Shifting address=Unstable repr=ValueConverted
 
 struct as_path size=0.. access=Sequential mutate=Shifting repr=ValueConverted atomic=NonAtomic
   as_path.as_octets                      parameter
-  as_path.segments                       offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
+  as_path.segments                       offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting
   as_path.segments[]                     offset=FrameStatic(0x00) size=Bounded(4, 1022) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting
   as_path.segments[].as_octets           parameter
   as_path.segments[].kind                offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
   as_path.segments[].count               offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
-  as_path.segments[].numbers             offset=FrameStatic(0x02) size=Bounded(2, 1020) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
-  as_path.segments[].numbers.two         offset=FrameStatic(0x02) size=Bounded(2, 510) align=Aligned(2) repr=ValueConverted atomic=AtomicWord mutate=Shifting
+  as_path.segments[].numbers             offset=FrameStatic(0x02) size=Bounded(2, 1020) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  as_path.segments[].numbers.two         offset=FrameStatic(0x02) size=Bounded(2, 510) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting
   as_path.segments[].numbers.four        offset=FrameStatic(0x02) size=Bounded(4, 1020) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting
 
 struct attribute size=3.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
@@ -38,19 +38,19 @@ struct attribute size=3.. access=Sequential mutate=Shifting address=Unstable rep
   attribute.extended                     offset=AbsoluteStatic(0x00:3) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
   attribute.<reserved0>                  offset=AbsoluteStatic(0x00:4) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
   attribute.kind                         offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord canonical=NonCanonical
-  attribute.length_high                  offset=AbsoluteStatic(0x02) size=Bounded(0, 1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  attribute.length_high                  offset=AbsoluteStatic(0x02) size=Bounded(0, 1) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   attribute.length_low                   offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
-  attribute.value                        offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical
+  attribute.value                        offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   attribute.value.origin                 offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
   attribute.value.path                   offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
   attribute.value.path.as_octets         parameter
-  attribute.value.path.segments          offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
+  attribute.value.path.segments          offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   attribute.value.path.segments[]        offset=FrameStatic(0x00) size=Bounded(4, 1022) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   attribute.value.path.segments[].as_octets parameter
   attribute.value.path.segments[].kind   offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
   attribute.value.path.segments[].count  offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
-  attribute.value.path.segments[].numbers offset=FrameStatic(0x02) size=Bounded(2, 1020) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
-  attribute.value.path.segments[].numbers.two offset=FrameStatic(0x02) size=Bounded(2, 510) align=Aligned(2) repr=ValueConverted atomic=AtomicWord mutate=Shifting address=FrameStable
+  attribute.value.path.segments[].numbers offset=FrameStatic(0x02) size=Bounded(2, 1020) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
+  attribute.value.path.segments[].numbers.two offset=FrameStatic(0x02) size=Bounded(2, 510) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
   attribute.value.path.segments[].numbers.four offset=FrameStatic(0x02) size=Bounded(4, 1020) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
   attribute.value.next_hop               offset=Dynamic size=Fixed(4) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
   attribute.value.next_hop.octets        offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable
@@ -59,7 +59,7 @@ struct attribute size=3.. access=Sequential mutate=Shifting address=Unstable rep
   attribute.value.aggregated             offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
   attribute.value.aggregator             offset=Dynamic size=Bounded(6, 8) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
   attribute.value.aggregator.as_octets   parameter
-  attribute.value.aggregator.number      offset=FrameStatic(0x00) size=Bounded(2, 4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
+  attribute.value.aggregator.number      offset=FrameStatic(0x00) size=Bounded(2, 4) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
   attribute.value.aggregator.number.two  offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
   attribute.value.aggregator.number.four offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
   attribute.value.aggregator.speaker     offset=Dynamic size=Fixed(4) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
@@ -73,9 +73,9 @@ struct attribute size=3.. access=Sequential mutate=Shifting address=Unstable rep
   attribute.value.reach                  offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   attribute.value.reach.family           offset=FrameStatic(0x00) size=Fixed(3) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=FrameStable canonical=NonCanonical
   attribute.value.reach.next_hop_length  offset=FrameStatic(0x03) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
-  attribute.value.reach.next_hop         offset=FrameStatic(0x04) size=Bounded(0, 255) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  attribute.value.reach.next_hop         offset=FrameStatic(0x04) size=Bounded(0, 255) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
   attribute.value.reach.<reserved0>      offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
-  attribute.value.reach.routes           offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  attribute.value.reach.routes           offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
   attribute.value.reach.routes.ipv4      offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
   attribute.value.reach.routes.ipv4.all  offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   attribute.value.reach.routes.ipv4.all[] offset=FrameStatic(0x00) size=Bounded(1, 5) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
@@ -96,10 +96,10 @@ struct attribute size=3.. access=Sequential mutate=Shifting address=Unstable rep
   attribute.value.reach.routes.ipv6_multicast.all[] offset=FrameStatic(0x00) size=Bounded(1, 17) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   attribute.value.reach.routes.ipv6_multicast.all[].bits offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
   attribute.value.reach.routes.ipv6_multicast.all[].octets offset=FrameStatic(0x01) size=Bounded(0, 16) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
-  attribute.value.reach.routes.other     offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  attribute.value.reach.routes.other     offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
   attribute.value.unreach                offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   attribute.value.unreach.family         offset=FrameStatic(0x00) size=Fixed(3) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=FrameStable canonical=NonCanonical
-  attribute.value.unreach.routes         offset=FrameStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
+  attribute.value.unreach.routes         offset=FrameStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   attribute.value.unreach.routes.ipv4    offset=FrameStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   attribute.value.unreach.routes.ipv4.all offset=FrameStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   attribute.value.unreach.routes.ipv4.all[] offset=FrameStatic(0x00) size=Bounded(1, 5) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
@@ -120,18 +120,18 @@ struct attribute size=3.. access=Sequential mutate=Shifting address=Unstable rep
   attribute.value.unreach.routes.ipv6_multicast.all[] offset=FrameStatic(0x00) size=Bounded(1, 17) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   attribute.value.unreach.routes.ipv6_multicast.all[].bits offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
   attribute.value.unreach.routes.ipv6_multicast.all[].octets offset=FrameStatic(0x01) size=Bounded(0, 16) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
-  attribute.value.unreach.routes.other   offset=FrameStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
-  attribute.value.large                  offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  attribute.value.unreach.routes.other   offset=FrameStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
+  attribute.value.large                  offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
   attribute.value.large[]                offset=FrameStatic(0x00) size=Fixed(12) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=FrameStable
   attribute.value.large[].administrator  offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
   attribute.value.large[].local_data_1   offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=FrameStable
   attribute.value.large[].local_data_2   offset=FrameStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
-  attribute.value.other                  offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  attribute.value.other                  offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
 
 struct attribute_list size=0.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
   attribute_list.as_octets               parameter
   attribute_list.announces               parameter
-  attribute_list.all                     offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
+  attribute_list.all                     offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   attribute_list.all[]                   offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   attribute_list.all[].as_octets         parameter
   attribute_list.all[].optional          offset=FrameStatic(0x00) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
@@ -140,19 +140,19 @@ struct attribute_list size=0.. access=Sequential mutate=Shifting address=Unstabl
   attribute_list.all[].extended          offset=FrameStatic(0x00:3) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
   attribute_list.all[].<reserved0>       offset=FrameStatic(0x00:4) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
   attribute_list.all[].kind              offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord canonical=NonCanonical
-  attribute_list.all[].length_high       offset=FrameStatic(0x02) size=Bounded(0, 1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  attribute_list.all[].length_high       offset=FrameStatic(0x02) size=Bounded(0, 1) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   attribute_list.all[].length_low        offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
-  attribute_list.all[].value             offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical
+  attribute_list.all[].value             offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   attribute_list.all[].value.origin      offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
   attribute_list.all[].value.path        offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
   attribute_list.all[].value.path.as_octets parameter
-  attribute_list.all[].value.path.segments offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
+  attribute_list.all[].value.path.segments offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   attribute_list.all[].value.path.segments[] offset=FrameStatic(0x00) size=Bounded(4, 1022) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   attribute_list.all[].value.path.segments[].as_octets parameter
   attribute_list.all[].value.path.segments[].kind offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
   attribute_list.all[].value.path.segments[].count offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
-  attribute_list.all[].value.path.segments[].numbers offset=FrameStatic(0x02) size=Bounded(2, 1020) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
-  attribute_list.all[].value.path.segments[].numbers.two offset=FrameStatic(0x02) size=Bounded(2, 510) align=Aligned(2) repr=ValueConverted atomic=AtomicWord mutate=Shifting address=FrameStable
+  attribute_list.all[].value.path.segments[].numbers offset=FrameStatic(0x02) size=Bounded(2, 1020) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
+  attribute_list.all[].value.path.segments[].numbers.two offset=FrameStatic(0x02) size=Bounded(2, 510) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
   attribute_list.all[].value.path.segments[].numbers.four offset=FrameStatic(0x02) size=Bounded(4, 1020) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
   attribute_list.all[].value.next_hop    offset=Dynamic size=Fixed(4) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
   attribute_list.all[].value.next_hop.octets offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable
@@ -161,7 +161,7 @@ struct attribute_list size=0.. access=Sequential mutate=Shifting address=Unstabl
   attribute_list.all[].value.aggregated  offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
   attribute_list.all[].value.aggregator  offset=Dynamic size=Bounded(6, 8) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
   attribute_list.all[].value.aggregator.as_octets parameter
-  attribute_list.all[].value.aggregator.number offset=FrameStatic(0x00) size=Bounded(2, 4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
+  attribute_list.all[].value.aggregator.number offset=FrameStatic(0x00) size=Bounded(2, 4) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
   attribute_list.all[].value.aggregator.number.two offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
   attribute_list.all[].value.aggregator.number.four offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
   attribute_list.all[].value.aggregator.speaker offset=Dynamic size=Fixed(4) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
@@ -175,9 +175,9 @@ struct attribute_list size=0.. access=Sequential mutate=Shifting address=Unstabl
   attribute_list.all[].value.reach       offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   attribute_list.all[].value.reach.family offset=FrameStatic(0x00) size=Fixed(3) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=FrameStable canonical=NonCanonical
   attribute_list.all[].value.reach.next_hop_length offset=FrameStatic(0x03) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
-  attribute_list.all[].value.reach.next_hop offset=FrameStatic(0x04) size=Bounded(0, 255) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  attribute_list.all[].value.reach.next_hop offset=FrameStatic(0x04) size=Bounded(0, 255) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
   attribute_list.all[].value.reach.<reserved0> offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
-  attribute_list.all[].value.reach.routes offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  attribute_list.all[].value.reach.routes offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
   attribute_list.all[].value.reach.routes.ipv4 offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
   attribute_list.all[].value.reach.routes.ipv4.all offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   attribute_list.all[].value.reach.routes.ipv4.all[] offset=FrameStatic(0x00) size=Bounded(1, 5) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
@@ -198,10 +198,10 @@ struct attribute_list size=0.. access=Sequential mutate=Shifting address=Unstabl
   attribute_list.all[].value.reach.routes.ipv6_multicast.all[] offset=FrameStatic(0x00) size=Bounded(1, 17) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   attribute_list.all[].value.reach.routes.ipv6_multicast.all[].bits offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
   attribute_list.all[].value.reach.routes.ipv6_multicast.all[].octets offset=FrameStatic(0x01) size=Bounded(0, 16) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
-  attribute_list.all[].value.reach.routes.other offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  attribute_list.all[].value.reach.routes.other offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
   attribute_list.all[].value.unreach     offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   attribute_list.all[].value.unreach.family offset=FrameStatic(0x00) size=Fixed(3) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=FrameStable canonical=NonCanonical
-  attribute_list.all[].value.unreach.routes offset=FrameStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
+  attribute_list.all[].value.unreach.routes offset=FrameStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   attribute_list.all[].value.unreach.routes.ipv4 offset=FrameStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   attribute_list.all[].value.unreach.routes.ipv4.all offset=FrameStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   attribute_list.all[].value.unreach.routes.ipv4.all[] offset=FrameStatic(0x00) size=Bounded(1, 5) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
@@ -222,39 +222,39 @@ struct attribute_list size=0.. access=Sequential mutate=Shifting address=Unstabl
   attribute_list.all[].value.unreach.routes.ipv6_multicast.all[] offset=FrameStatic(0x00) size=Bounded(1, 17) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   attribute_list.all[].value.unreach.routes.ipv6_multicast.all[].bits offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
   attribute_list.all[].value.unreach.routes.ipv6_multicast.all[].octets offset=FrameStatic(0x01) size=Bounded(0, 16) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
-  attribute_list.all[].value.unreach.routes.other offset=FrameStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
-  attribute_list.all[].value.large       offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  attribute_list.all[].value.unreach.routes.other offset=FrameStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
+  attribute_list.all[].value.large       offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
   attribute_list.all[].value.large[]     offset=FrameStatic(0x00) size=Fixed(12) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=FrameStable
   attribute_list.all[].value.large[].administrator offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
   attribute_list.all[].value.large[].local_data_1 offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=FrameStable
   attribute_list.all[].value.large[].local_data_2 offset=FrameStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
-  attribute_list.all[].value.other       offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  attribute_list.all[].value.other       offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
 
 struct capability size=2..257 mutate=Shifting repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
   capability.kind                        offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord canonical=NonCanonical
   capability.length                      offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
-  capability.value                       offset=AbsoluteStatic(0x02) size=Bounded(0, 255) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  capability.value                       offset=AbsoluteStatic(0x02) size=Bounded(0, 255) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
   capability.value.family                offset=AbsoluteStatic(0x02) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
   capability.value.family.afi            offset=AbsoluteStatic(0x02) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
   capability.value.family.<reserved0>    offset=AbsoluteStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord
   capability.value.family.safi           offset=AbsoluteStatic(0x05) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
   capability.value.refresh               offset=AbsoluteStatic(0x02) size=Fixed(0) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic
   capability.value.as_number             offset=AbsoluteStatic(0x02) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
-  capability.value.other                 offset=AbsoluteStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  capability.value.other                 offset=AbsoluteStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
 
 struct capability_list size=0.. access=Sequential mutate=Shifting repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
-  capability_list.all                    offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
+  capability_list.all                    offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting canonical=NonCanonical
   capability_list.all[]                  offset=FrameStatic(0x00) size=Bounded(2, 257) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting canonical=NonCanonical
   capability_list.all[].kind             offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord canonical=NonCanonical
   capability_list.all[].length           offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
-  capability_list.all[].value            offset=FrameStatic(0x02) size=Bounded(0, 255) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  capability_list.all[].value            offset=FrameStatic(0x02) size=Bounded(0, 255) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
   capability_list.all[].value.family     offset=FrameStatic(0x02) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
   capability_list.all[].value.family.afi offset=FrameStatic(0x02) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
   capability_list.all[].value.family.<reserved0> offset=FrameStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord
   capability_list.all[].value.family.safi offset=FrameStatic(0x05) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
   capability_list.all[].value.refresh    offset=FrameStatic(0x02) size=Fixed(0) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic
   capability_list.all[].value.as_number  offset=FrameStatic(0x02) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
-  capability_list.all[].value.other      offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  capability_list.all[].value.other      offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
 
 struct ipv4_address size=4 atomic=NonAtomic
   ipv4_address.octets                    offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
@@ -269,7 +269,7 @@ struct message size=19..4096 access=Sequential mutate=Shifting address=Unstable 
   message.marker                         offset=AbsoluteStatic(0x00) size=Fixed(16) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
   message.length                         offset=AbsoluteStatic(0x10) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
   message.kind                           offset=AbsoluteStatic(0x12) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
-  message.body                           offset=AbsoluteStatic(0x13) size=Bounded(0, 4077) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  message.body                           offset=AbsoluteStatic(0x13) size=Bounded(0, 4077) align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   message.body.open                      offset=AbsoluteStatic(0x13) size=Bounded(10, 265) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
   message.body.open.version              offset=AbsoluteStatic(0x13) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
   message.body.open.as_number            offset=AbsoluteStatic(0x14) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
@@ -277,18 +277,18 @@ struct message size=19..4096 access=Sequential mutate=Shifting address=Unstable 
   message.body.open.identifier           offset=AbsoluteStatic(0x18) size=Fixed(4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
   message.body.open.identifier.octets    offset=AbsoluteStatic(0x18) size=Fixed(4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
   message.body.open.parameters_length    offset=AbsoluteStatic(0x1C) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord
-  message.body.open.parameters           offset=AbsoluteStatic(0x1D) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  message.body.open.parameters           offset=AbsoluteStatic(0x1D) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   message.body.update                    offset=AbsoluteStatic(0x13) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   message.body.update.as_octets          parameter
   message.body.update.length             parameter
   message.body.update.withdrawn_length   offset=AbsoluteStatic(0x13) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
-  message.body.update.withdrawn          offset=AbsoluteStatic(0x15) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  message.body.update.withdrawn          offset=AbsoluteStatic(0x15) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   message.body.update.attributes_length  offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
-  message.body.update.attributes         offset=Dynamic size=Bounded(0, 65535) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  message.body.update.attributes         offset=Dynamic size=Bounded(0, 65535) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   message.body.update.attributes.list    offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   message.body.update.attributes.list.as_octets parameter
   message.body.update.attributes.list.announces parameter
-  message.body.update.attributes.list.all offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
+  message.body.update.attributes.list.all offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   message.body.update.attributes.list.all[] offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   message.body.update.attributes.list.all[].as_octets parameter
   message.body.update.attributes.list.all[].optional offset=FrameStatic(0x00) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
@@ -297,19 +297,19 @@ struct message size=19..4096 access=Sequential mutate=Shifting address=Unstable 
   message.body.update.attributes.list.all[].extended offset=FrameStatic(0x00:3) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
   message.body.update.attributes.list.all[].<reserved0> offset=FrameStatic(0x00:4) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
   message.body.update.attributes.list.all[].kind offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=FrameStable canonical=NonCanonical
-  message.body.update.attributes.list.all[].length_high offset=FrameStatic(0x02) size=Bounded(0, 1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  message.body.update.attributes.list.all[].length_high offset=FrameStatic(0x02) size=Bounded(0, 1) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
   message.body.update.attributes.list.all[].length_low offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
-  message.body.update.attributes.list.all[].value offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical
+  message.body.update.attributes.list.all[].value offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   message.body.update.attributes.list.all[].value.origin offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
   message.body.update.attributes.list.all[].value.path offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
   message.body.update.attributes.list.all[].value.path.as_octets parameter
-  message.body.update.attributes.list.all[].value.path.segments offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
+  message.body.update.attributes.list.all[].value.path.segments offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   message.body.update.attributes.list.all[].value.path.segments[] offset=FrameStatic(0x00) size=Bounded(4, 1022) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   message.body.update.attributes.list.all[].value.path.segments[].as_octets parameter
   message.body.update.attributes.list.all[].value.path.segments[].kind offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
   message.body.update.attributes.list.all[].value.path.segments[].count offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
-  message.body.update.attributes.list.all[].value.path.segments[].numbers offset=FrameStatic(0x02) size=Bounded(2, 1020) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
-  message.body.update.attributes.list.all[].value.path.segments[].numbers.two offset=FrameStatic(0x02) size=Bounded(2, 510) align=Aligned(2) repr=ValueConverted atomic=AtomicWord mutate=Shifting address=FrameStable
+  message.body.update.attributes.list.all[].value.path.segments[].numbers offset=FrameStatic(0x02) size=Bounded(2, 1020) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
+  message.body.update.attributes.list.all[].value.path.segments[].numbers.two offset=FrameStatic(0x02) size=Bounded(2, 510) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
   message.body.update.attributes.list.all[].value.path.segments[].numbers.four offset=FrameStatic(0x02) size=Bounded(4, 1020) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
   message.body.update.attributes.list.all[].value.next_hop offset=Dynamic size=Fixed(4) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
   message.body.update.attributes.list.all[].value.next_hop.octets offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable
@@ -318,7 +318,7 @@ struct message size=19..4096 access=Sequential mutate=Shifting address=Unstable 
   message.body.update.attributes.list.all[].value.aggregated offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
   message.body.update.attributes.list.all[].value.aggregator offset=Dynamic size=Bounded(6, 8) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
   message.body.update.attributes.list.all[].value.aggregator.as_octets parameter
-  message.body.update.attributes.list.all[].value.aggregator.number offset=FrameStatic(0x00) size=Bounded(2, 4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
+  message.body.update.attributes.list.all[].value.aggregator.number offset=FrameStatic(0x00) size=Bounded(2, 4) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
   message.body.update.attributes.list.all[].value.aggregator.number.two offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
   message.body.update.attributes.list.all[].value.aggregator.number.four offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
   message.body.update.attributes.list.all[].value.aggregator.speaker offset=Dynamic size=Fixed(4) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
@@ -332,9 +332,9 @@ struct message size=19..4096 access=Sequential mutate=Shifting address=Unstable 
   message.body.update.attributes.list.all[].value.reach offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   message.body.update.attributes.list.all[].value.reach.family offset=FrameStatic(0x00) size=Fixed(3) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=FrameStable canonical=NonCanonical
   message.body.update.attributes.list.all[].value.reach.next_hop_length offset=FrameStatic(0x03) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
-  message.body.update.attributes.list.all[].value.reach.next_hop offset=FrameStatic(0x04) size=Bounded(0, 255) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  message.body.update.attributes.list.all[].value.reach.next_hop offset=FrameStatic(0x04) size=Bounded(0, 255) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
   message.body.update.attributes.list.all[].value.reach.<reserved0> offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
-  message.body.update.attributes.list.all[].value.reach.routes offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  message.body.update.attributes.list.all[].value.reach.routes offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
   message.body.update.attributes.list.all[].value.reach.routes.ipv4 offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
   message.body.update.attributes.list.all[].value.reach.routes.ipv4.all offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   message.body.update.attributes.list.all[].value.reach.routes.ipv4.all[] offset=FrameStatic(0x00) size=Bounded(1, 5) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
@@ -355,10 +355,10 @@ struct message size=19..4096 access=Sequential mutate=Shifting address=Unstable 
   message.body.update.attributes.list.all[].value.reach.routes.ipv6_multicast.all[] offset=FrameStatic(0x00) size=Bounded(1, 17) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   message.body.update.attributes.list.all[].value.reach.routes.ipv6_multicast.all[].bits offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
   message.body.update.attributes.list.all[].value.reach.routes.ipv6_multicast.all[].octets offset=FrameStatic(0x01) size=Bounded(0, 16) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
-  message.body.update.attributes.list.all[].value.reach.routes.other offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  message.body.update.attributes.list.all[].value.reach.routes.other offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
   message.body.update.attributes.list.all[].value.unreach offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   message.body.update.attributes.list.all[].value.unreach.family offset=FrameStatic(0x00) size=Fixed(3) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=FrameStable canonical=NonCanonical
-  message.body.update.attributes.list.all[].value.unreach.routes offset=FrameStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
+  message.body.update.attributes.list.all[].value.unreach.routes offset=FrameStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   message.body.update.attributes.list.all[].value.unreach.routes.ipv4 offset=FrameStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   message.body.update.attributes.list.all[].value.unreach.routes.ipv4.all offset=FrameStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   message.body.update.attributes.list.all[].value.unreach.routes.ipv4.all[] offset=FrameStatic(0x00) size=Bounded(1, 5) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
@@ -379,13 +379,13 @@ struct message size=19..4096 access=Sequential mutate=Shifting address=Unstable 
   message.body.update.attributes.list.all[].value.unreach.routes.ipv6_multicast.all[] offset=FrameStatic(0x00) size=Bounded(1, 17) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   message.body.update.attributes.list.all[].value.unreach.routes.ipv6_multicast.all[].bits offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
   message.body.update.attributes.list.all[].value.unreach.routes.ipv6_multicast.all[].octets offset=FrameStatic(0x01) size=Bounded(0, 16) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
-  message.body.update.attributes.list.all[].value.unreach.routes.other offset=FrameStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
-  message.body.update.attributes.list.all[].value.large offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  message.body.update.attributes.list.all[].value.unreach.routes.other offset=FrameStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
+  message.body.update.attributes.list.all[].value.large offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
   message.body.update.attributes.list.all[].value.large[] offset=FrameStatic(0x00) size=Fixed(12) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=FrameStable
   message.body.update.attributes.list.all[].value.large[].administrator offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
   message.body.update.attributes.list.all[].value.large[].local_data_1 offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=FrameStable
   message.body.update.attributes.list.all[].value.large[].local_data_2 offset=FrameStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
-  message.body.update.attributes.list.all[].value.other offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  message.body.update.attributes.list.all[].value.other offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
   message.body.update.announced          offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
   message.body.update.announced[]        offset=FrameStatic(0x00) size=Bounded(1, 5) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   message.body.update.announced[].bits   offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
@@ -393,20 +393,20 @@ struct message size=19..4096 access=Sequential mutate=Shifting address=Unstable 
   message.body.notification              offset=AbsoluteStatic(0x13) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   message.body.notification.code         offset=AbsoluteStatic(0x13) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
   message.body.notification.subcode      offset=AbsoluteStatic(0x14) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord
-  message.body.notification.data         offset=AbsoluteStatic(0x15) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  message.body.notification.data         offset=AbsoluteStatic(0x15) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   message.body.keepalive                 offset=AbsoluteStatic(0x13) size=Fixed(0) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic
   message.body.refresh                   offset=AbsoluteStatic(0x13) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
   message.body.refresh.afi               offset=AbsoluteStatic(0x13) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
   message.body.refresh.<reserved0>       offset=AbsoluteStatic(0x15) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
   message.body.refresh.safi              offset=AbsoluteStatic(0x16) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
-  message.body.refresh.filters           offset=AbsoluteStatic(0x17) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  message.body.refresh.filters           offset=AbsoluteStatic(0x17) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
 
 struct mp_reach size=5.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
   mp_reach.family                        offset=AbsoluteStatic(0x00) size=Fixed(3) align=Aligned(8) repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
   mp_reach.next_hop_length               offset=AbsoluteStatic(0x03) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
-  mp_reach.next_hop                      offset=AbsoluteStatic(0x04) size=Bounded(0, 255) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  mp_reach.next_hop                      offset=AbsoluteStatic(0x04) size=Bounded(0, 255) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   mp_reach.<reserved0>                   offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
-  mp_reach.routes                        offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  mp_reach.routes                        offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
   mp_reach.routes.ipv4                   offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
   mp_reach.routes.ipv4.all               offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   mp_reach.routes.ipv4.all[]             offset=FrameStatic(0x00) size=Bounded(1, 5) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
@@ -427,11 +427,11 @@ struct mp_reach size=5.. access=Sequential mutate=Shifting address=Unstable repr
   mp_reach.routes.ipv6_multicast.all[]   offset=FrameStatic(0x00) size=Bounded(1, 17) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   mp_reach.routes.ipv6_multicast.all[].bits offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
   mp_reach.routes.ipv6_multicast.all[].octets offset=FrameStatic(0x01) size=Bounded(0, 16) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
-  mp_reach.routes.other                  offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  mp_reach.routes.other                  offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
 
 struct mp_unreach size=3.. access=Sequential mutate=Shifting repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
   mp_unreach.family                      offset=AbsoluteStatic(0x00) size=Fixed(3) align=Aligned(8) repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
-  mp_unreach.routes                      offset=AbsoluteStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  mp_unreach.routes                      offset=AbsoluteStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
   mp_unreach.routes.ipv4                 offset=AbsoluteStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
   mp_unreach.routes.ipv4.all             offset=AbsoluteStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
   mp_unreach.routes.ipv4.all[]           offset=FrameStatic(0x00) size=Bounded(1, 5) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
@@ -452,7 +452,7 @@ struct mp_unreach size=3.. access=Sequential mutate=Shifting repr=ValueConverted
   mp_unreach.routes.ipv6_multicast.all[] offset=FrameStatic(0x00) size=Bounded(1, 17) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
   mp_unreach.routes.ipv6_multicast.all[].bits offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
   mp_unreach.routes.ipv6_multicast.all[].octets offset=FrameStatic(0x01) size=Bounded(0, 16) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
-  mp_unreach.routes.other                offset=AbsoluteStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  mp_unreach.routes.other                offset=AbsoluteStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
 
 struct multiprotocol size=4 repr=ValueConverted
   multiprotocol.afi                      offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
@@ -461,19 +461,19 @@ struct multiprotocol size=4 repr=ValueConverted
 
 struct nothing size=0
 
-struct notification size=2.. mutate=Shifting
+struct notification size=2.. mutate=Shifting atomic=NonAtomic
   notification.code                      offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
   notification.subcode                   offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
-  notification.data                      offset=AbsoluteStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  notification.data                      offset=AbsoluteStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
 
 struct old_session size=0.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
-  old_session.messages                   offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
+  old_session.messages                   offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   old_session.messages[]                 offset=FrameStatic(0x00) size=Bounded(19, 4096) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   old_session.messages[].as_octets       parameter
   old_session.messages[].marker          offset=FrameStatic(0x00) size=Fixed(16) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
   old_session.messages[].length          offset=FrameStatic(0x10) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
   old_session.messages[].kind            offset=FrameStatic(0x12) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
-  old_session.messages[].body            offset=FrameStatic(0x13) size=Bounded(0, 4077) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  old_session.messages[].body            offset=FrameStatic(0x13) size=Bounded(0, 4077) align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   old_session.messages[].body.open       offset=FrameStatic(0x13) size=Bounded(10, 265) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
   old_session.messages[].body.open.version offset=FrameStatic(0x13) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
   old_session.messages[].body.open.as_number offset=FrameStatic(0x14) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
@@ -481,18 +481,18 @@ struct old_session size=0.. access=Sequential mutate=Shifting address=Unstable r
   old_session.messages[].body.open.identifier offset=FrameStatic(0x18) size=Fixed(4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
   old_session.messages[].body.open.identifier.octets offset=FrameStatic(0x18) size=Fixed(4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
   old_session.messages[].body.open.parameters_length offset=FrameStatic(0x1C) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord
-  old_session.messages[].body.open.parameters offset=FrameStatic(0x1D) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  old_session.messages[].body.open.parameters offset=FrameStatic(0x1D) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   old_session.messages[].body.update     offset=FrameStatic(0x13) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   old_session.messages[].body.update.as_octets parameter
   old_session.messages[].body.update.length parameter
   old_session.messages[].body.update.withdrawn_length offset=FrameStatic(0x13) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
-  old_session.messages[].body.update.withdrawn offset=FrameStatic(0x15) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  old_session.messages[].body.update.withdrawn offset=FrameStatic(0x15) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   old_session.messages[].body.update.attributes_length offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
-  old_session.messages[].body.update.attributes offset=Dynamic size=Bounded(0, 65535) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  old_session.messages[].body.update.attributes offset=Dynamic size=Bounded(0, 65535) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   old_session.messages[].body.update.attributes.list offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   old_session.messages[].body.update.attributes.list.as_octets parameter
   old_session.messages[].body.update.attributes.list.announces parameter
-  old_session.messages[].body.update.attributes.list.all offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
+  old_session.messages[].body.update.attributes.list.all offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   old_session.messages[].body.update.attributes.list.all[] offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   old_session.messages[].body.update.attributes.list.all[].as_octets parameter
   old_session.messages[].body.update.attributes.list.all[].optional offset=FrameStatic(0x00) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
@@ -501,19 +501,19 @@ struct old_session size=0.. access=Sequential mutate=Shifting address=Unstable r
   old_session.messages[].body.update.attributes.list.all[].extended offset=FrameStatic(0x00:3) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
   old_session.messages[].body.update.attributes.list.all[].<reserved0> offset=FrameStatic(0x00:4) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
   old_session.messages[].body.update.attributes.list.all[].kind offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=FrameStable canonical=NonCanonical
-  old_session.messages[].body.update.attributes.list.all[].length_high offset=FrameStatic(0x02) size=Bounded(0, 1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  old_session.messages[].body.update.attributes.list.all[].length_high offset=FrameStatic(0x02) size=Bounded(0, 1) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
   old_session.messages[].body.update.attributes.list.all[].length_low offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
-  old_session.messages[].body.update.attributes.list.all[].value offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical
+  old_session.messages[].body.update.attributes.list.all[].value offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   old_session.messages[].body.update.attributes.list.all[].value.origin offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
   old_session.messages[].body.update.attributes.list.all[].value.path offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
   old_session.messages[].body.update.attributes.list.all[].value.path.as_octets parameter
-  old_session.messages[].body.update.attributes.list.all[].value.path.segments offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
+  old_session.messages[].body.update.attributes.list.all[].value.path.segments offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   old_session.messages[].body.update.attributes.list.all[].value.path.segments[] offset=FrameStatic(0x00) size=Bounded(4, 1022) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   old_session.messages[].body.update.attributes.list.all[].value.path.segments[].as_octets parameter
   old_session.messages[].body.update.attributes.list.all[].value.path.segments[].kind offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
   old_session.messages[].body.update.attributes.list.all[].value.path.segments[].count offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
-  old_session.messages[].body.update.attributes.list.all[].value.path.segments[].numbers offset=FrameStatic(0x02) size=Bounded(2, 1020) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
-  old_session.messages[].body.update.attributes.list.all[].value.path.segments[].numbers.two offset=FrameStatic(0x02) size=Bounded(2, 510) align=Aligned(2) repr=ValueConverted atomic=AtomicWord mutate=Shifting address=FrameStable
+  old_session.messages[].body.update.attributes.list.all[].value.path.segments[].numbers offset=FrameStatic(0x02) size=Bounded(2, 1020) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
+  old_session.messages[].body.update.attributes.list.all[].value.path.segments[].numbers.two offset=FrameStatic(0x02) size=Bounded(2, 510) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
   old_session.messages[].body.update.attributes.list.all[].value.path.segments[].numbers.four offset=FrameStatic(0x02) size=Bounded(4, 1020) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
   old_session.messages[].body.update.attributes.list.all[].value.next_hop offset=Dynamic size=Fixed(4) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
   old_session.messages[].body.update.attributes.list.all[].value.next_hop.octets offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable
@@ -522,7 +522,7 @@ struct old_session size=0.. access=Sequential mutate=Shifting address=Unstable r
   old_session.messages[].body.update.attributes.list.all[].value.aggregated offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
   old_session.messages[].body.update.attributes.list.all[].value.aggregator offset=Dynamic size=Bounded(6, 8) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
   old_session.messages[].body.update.attributes.list.all[].value.aggregator.as_octets parameter
-  old_session.messages[].body.update.attributes.list.all[].value.aggregator.number offset=FrameStatic(0x00) size=Bounded(2, 4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
+  old_session.messages[].body.update.attributes.list.all[].value.aggregator.number offset=FrameStatic(0x00) size=Bounded(2, 4) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
   old_session.messages[].body.update.attributes.list.all[].value.aggregator.number.two offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
   old_session.messages[].body.update.attributes.list.all[].value.aggregator.number.four offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
   old_session.messages[].body.update.attributes.list.all[].value.aggregator.speaker offset=Dynamic size=Fixed(4) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
@@ -536,9 +536,9 @@ struct old_session size=0.. access=Sequential mutate=Shifting address=Unstable r
   old_session.messages[].body.update.attributes.list.all[].value.reach offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   old_session.messages[].body.update.attributes.list.all[].value.reach.family offset=FrameStatic(0x00) size=Fixed(3) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=FrameStable canonical=NonCanonical
   old_session.messages[].body.update.attributes.list.all[].value.reach.next_hop_length offset=FrameStatic(0x03) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
-  old_session.messages[].body.update.attributes.list.all[].value.reach.next_hop offset=FrameStatic(0x04) size=Bounded(0, 255) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  old_session.messages[].body.update.attributes.list.all[].value.reach.next_hop offset=FrameStatic(0x04) size=Bounded(0, 255) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
   old_session.messages[].body.update.attributes.list.all[].value.reach.<reserved0> offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
-  old_session.messages[].body.update.attributes.list.all[].value.reach.routes offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  old_session.messages[].body.update.attributes.list.all[].value.reach.routes offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
   old_session.messages[].body.update.attributes.list.all[].value.reach.routes.ipv4 offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
   old_session.messages[].body.update.attributes.list.all[].value.reach.routes.ipv4.all offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   old_session.messages[].body.update.attributes.list.all[].value.reach.routes.ipv4.all[] offset=FrameStatic(0x00) size=Bounded(1, 5) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
@@ -559,10 +559,10 @@ struct old_session size=0.. access=Sequential mutate=Shifting address=Unstable r
   old_session.messages[].body.update.attributes.list.all[].value.reach.routes.ipv6_multicast.all[] offset=FrameStatic(0x00) size=Bounded(1, 17) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   old_session.messages[].body.update.attributes.list.all[].value.reach.routes.ipv6_multicast.all[].bits offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
   old_session.messages[].body.update.attributes.list.all[].value.reach.routes.ipv6_multicast.all[].octets offset=FrameStatic(0x01) size=Bounded(0, 16) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
-  old_session.messages[].body.update.attributes.list.all[].value.reach.routes.other offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  old_session.messages[].body.update.attributes.list.all[].value.reach.routes.other offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
   old_session.messages[].body.update.attributes.list.all[].value.unreach offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   old_session.messages[].body.update.attributes.list.all[].value.unreach.family offset=FrameStatic(0x00) size=Fixed(3) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=FrameStable canonical=NonCanonical
-  old_session.messages[].body.update.attributes.list.all[].value.unreach.routes offset=FrameStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
+  old_session.messages[].body.update.attributes.list.all[].value.unreach.routes offset=FrameStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   old_session.messages[].body.update.attributes.list.all[].value.unreach.routes.ipv4 offset=FrameStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   old_session.messages[].body.update.attributes.list.all[].value.unreach.routes.ipv4.all offset=FrameStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   old_session.messages[].body.update.attributes.list.all[].value.unreach.routes.ipv4.all[] offset=FrameStatic(0x00) size=Bounded(1, 5) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
@@ -583,13 +583,13 @@ struct old_session size=0.. access=Sequential mutate=Shifting address=Unstable r
   old_session.messages[].body.update.attributes.list.all[].value.unreach.routes.ipv6_multicast.all[] offset=FrameStatic(0x00) size=Bounded(1, 17) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   old_session.messages[].body.update.attributes.list.all[].value.unreach.routes.ipv6_multicast.all[].bits offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
   old_session.messages[].body.update.attributes.list.all[].value.unreach.routes.ipv6_multicast.all[].octets offset=FrameStatic(0x01) size=Bounded(0, 16) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
-  old_session.messages[].body.update.attributes.list.all[].value.unreach.routes.other offset=FrameStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
-  old_session.messages[].body.update.attributes.list.all[].value.large offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  old_session.messages[].body.update.attributes.list.all[].value.unreach.routes.other offset=FrameStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
+  old_session.messages[].body.update.attributes.list.all[].value.large offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
   old_session.messages[].body.update.attributes.list.all[].value.large[] offset=FrameStatic(0x00) size=Fixed(12) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=FrameStable
   old_session.messages[].body.update.attributes.list.all[].value.large[].administrator offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
   old_session.messages[].body.update.attributes.list.all[].value.large[].local_data_1 offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=FrameStable
   old_session.messages[].body.update.attributes.list.all[].value.large[].local_data_2 offset=FrameStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
-  old_session.messages[].body.update.attributes.list.all[].value.other offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  old_session.messages[].body.update.attributes.list.all[].value.other offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
   old_session.messages[].body.update.announced offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
   old_session.messages[].body.update.announced[] offset=FrameStatic(0x00) size=Bounded(1, 5) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   old_session.messages[].body.update.announced[].bits offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
@@ -597,13 +597,13 @@ struct old_session size=0.. access=Sequential mutate=Shifting address=Unstable r
   old_session.messages[].body.notification offset=FrameStatic(0x13) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   old_session.messages[].body.notification.code offset=FrameStatic(0x13) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
   old_session.messages[].body.notification.subcode offset=FrameStatic(0x14) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord
-  old_session.messages[].body.notification.data offset=FrameStatic(0x15) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  old_session.messages[].body.notification.data offset=FrameStatic(0x15) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   old_session.messages[].body.keepalive  offset=FrameStatic(0x13) size=Fixed(0) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic
   old_session.messages[].body.refresh    offset=FrameStatic(0x13) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
   old_session.messages[].body.refresh.afi offset=FrameStatic(0x13) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
   old_session.messages[].body.refresh.<reserved0> offset=FrameStatic(0x15) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
   old_session.messages[].body.refresh.safi offset=FrameStatic(0x16) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
-  old_session.messages[].body.refresh.filters offset=FrameStatic(0x17) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  old_session.messages[].body.refresh.filters offset=FrameStatic(0x17) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
 
 struct open size=10..265 mutate=Shifting repr=ValueConverted atomic=NonAtomic
   open.version                           offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
@@ -612,54 +612,54 @@ struct open size=10..265 mutate=Shifting repr=ValueConverted atomic=NonAtomic
   open.identifier                        offset=AbsoluteStatic(0x05) size=Fixed(4) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic
   open.identifier.octets                 offset=AbsoluteStatic(0x05) size=Fixed(4) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic
   open.parameters_length                 offset=AbsoluteStatic(0x09) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
-  open.parameters                        offset=AbsoluteStatic(0x0A) size=Bounded(0, 255) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  open.parameters                        offset=AbsoluteStatic(0x0A) size=Bounded(0, 255) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
 
 struct optional_parameter size=2..257 access=Sequential mutate=Shifting repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
   optional_parameter.kind                offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
   optional_parameter.length              offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
-  optional_parameter.value               offset=AbsoluteStatic(0x02) size=Bounded(0, 255) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  optional_parameter.value               offset=AbsoluteStatic(0x02) size=Bounded(0, 255) align=Aligned(2) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting canonical=NonCanonical
   optional_parameter.value.capabilities  offset=AbsoluteStatic(0x02) size=Unbounded align=Aligned(2) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting canonical=NonCanonical
-  optional_parameter.value.capabilities.all offset=AbsoluteStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
+  optional_parameter.value.capabilities.all offset=AbsoluteStatic(0x02) size=Unbounded align=Aligned(2) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting canonical=NonCanonical
   optional_parameter.value.capabilities.all[] offset=FrameStatic(0x00) size=Bounded(2, 257) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting canonical=NonCanonical
   optional_parameter.value.capabilities.all[].kind offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord canonical=NonCanonical
   optional_parameter.value.capabilities.all[].length offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
-  optional_parameter.value.capabilities.all[].value offset=FrameStatic(0x02) size=Bounded(0, 255) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  optional_parameter.value.capabilities.all[].value offset=FrameStatic(0x02) size=Bounded(0, 255) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
   optional_parameter.value.capabilities.all[].value.family offset=FrameStatic(0x02) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
   optional_parameter.value.capabilities.all[].value.family.afi offset=FrameStatic(0x02) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
   optional_parameter.value.capabilities.all[].value.family.<reserved0> offset=FrameStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord
   optional_parameter.value.capabilities.all[].value.family.safi offset=FrameStatic(0x05) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
   optional_parameter.value.capabilities.all[].value.refresh offset=FrameStatic(0x02) size=Fixed(0) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic
   optional_parameter.value.capabilities.all[].value.as_number offset=FrameStatic(0x02) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
-  optional_parameter.value.capabilities.all[].value.other offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
-  optional_parameter.value.other         offset=AbsoluteStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  optional_parameter.value.capabilities.all[].value.other offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  optional_parameter.value.other         offset=AbsoluteStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
 
 struct optional_parameter_list size=0.. access=Sequential mutate=Shifting repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
-  optional_parameter_list.all            offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
+  optional_parameter_list.all            offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting canonical=NonCanonical
   optional_parameter_list.all[]          offset=FrameStatic(0x00) size=Bounded(2, 257) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting canonical=NonCanonical
   optional_parameter_list.all[].kind     offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
   optional_parameter_list.all[].length   offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
-  optional_parameter_list.all[].value    offset=FrameStatic(0x02) size=Bounded(0, 255) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  optional_parameter_list.all[].value    offset=FrameStatic(0x02) size=Bounded(0, 255) align=Aligned(2) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting canonical=NonCanonical
   optional_parameter_list.all[].value.capabilities offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting canonical=NonCanonical
-  optional_parameter_list.all[].value.capabilities.all offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
+  optional_parameter_list.all[].value.capabilities.all offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting canonical=NonCanonical
   optional_parameter_list.all[].value.capabilities.all[] offset=FrameStatic(0x00) size=Bounded(2, 257) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting canonical=NonCanonical
   optional_parameter_list.all[].value.capabilities.all[].kind offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord canonical=NonCanonical
   optional_parameter_list.all[].value.capabilities.all[].length offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
-  optional_parameter_list.all[].value.capabilities.all[].value offset=FrameStatic(0x02) size=Bounded(0, 255) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  optional_parameter_list.all[].value.capabilities.all[].value offset=FrameStatic(0x02) size=Bounded(0, 255) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
   optional_parameter_list.all[].value.capabilities.all[].value.family offset=FrameStatic(0x02) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
   optional_parameter_list.all[].value.capabilities.all[].value.family.afi offset=FrameStatic(0x02) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
   optional_parameter_list.all[].value.capabilities.all[].value.family.<reserved0> offset=FrameStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord
   optional_parameter_list.all[].value.capabilities.all[].value.family.safi offset=FrameStatic(0x05) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
   optional_parameter_list.all[].value.capabilities.all[].value.refresh offset=FrameStatic(0x02) size=Fixed(0) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic
   optional_parameter_list.all[].value.capabilities.all[].value.as_number offset=FrameStatic(0x02) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
-  optional_parameter_list.all[].value.capabilities.all[].value.other offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
-  optional_parameter_list.all[].value.other offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  optional_parameter_list.all[].value.capabilities.all[].value.other offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  optional_parameter_list.all[].value.other offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
 
 struct path_segment size=4..1022 mutate=Shifting repr=ValueConverted atomic=NonAtomic
   path_segment.as_octets                 parameter
   path_segment.kind                      offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
   path_segment.count                     offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
-  path_segment.numbers                   offset=AbsoluteStatic(0x02) size=Bounded(2, 1020) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
-  path_segment.numbers.two               offset=AbsoluteStatic(0x02) size=Bounded(2, 510) align=Aligned(2) repr=ValueConverted atomic=AtomicWord mutate=Shifting
+  path_segment.numbers                   offset=AbsoluteStatic(0x02) size=Bounded(2, 1020) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  path_segment.numbers.two               offset=AbsoluteStatic(0x02) size=Bounded(2, 510) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting
   path_segment.numbers.four              offset=AbsoluteStatic(0x02) size=Bounded(4, 1020) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting
 
 struct route size=1..5 mutate=Shifting
@@ -682,20 +682,20 @@ struct route_list size=0.. access=Sequential mutate=Shifting atomic=NonAtomic
   route_list.all[].bits                  offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
   route_list.all[].octets                offset=FrameStatic(0x01) size=Bounded(0, 4) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
 
-struct route_refresh size=4.. mutate=Shifting repr=ValueConverted
+struct route_refresh size=4.. mutate=Shifting repr=ValueConverted atomic=NonAtomic
   route_refresh.afi                      offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
   route_refresh.<reserved0>              offset=AbsoluteStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
   route_refresh.safi                     offset=AbsoluteStatic(0x03) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
-  route_refresh.filters                  offset=AbsoluteStatic(0x04) size=Unbounded align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  route_refresh.filters                  offset=AbsoluteStatic(0x04) size=Unbounded align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
 
 struct session size=0.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
-  session.messages                       offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
+  session.messages                       offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   session.messages[]                     offset=FrameStatic(0x00) size=Bounded(19, 4096) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   session.messages[].as_octets           parameter
   session.messages[].marker              offset=FrameStatic(0x00) size=Fixed(16) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
   session.messages[].length              offset=FrameStatic(0x10) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
   session.messages[].kind                offset=FrameStatic(0x12) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
-  session.messages[].body                offset=FrameStatic(0x13) size=Bounded(0, 4077) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  session.messages[].body                offset=FrameStatic(0x13) size=Bounded(0, 4077) align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   session.messages[].body.open           offset=FrameStatic(0x13) size=Bounded(10, 265) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
   session.messages[].body.open.version   offset=FrameStatic(0x13) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
   session.messages[].body.open.as_number offset=FrameStatic(0x14) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
@@ -703,18 +703,18 @@ struct session size=0.. access=Sequential mutate=Shifting address=Unstable repr=
   session.messages[].body.open.identifier offset=FrameStatic(0x18) size=Fixed(4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
   session.messages[].body.open.identifier.octets offset=FrameStatic(0x18) size=Fixed(4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
   session.messages[].body.open.parameters_length offset=FrameStatic(0x1C) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord
-  session.messages[].body.open.parameters offset=FrameStatic(0x1D) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  session.messages[].body.open.parameters offset=FrameStatic(0x1D) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   session.messages[].body.update         offset=FrameStatic(0x13) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   session.messages[].body.update.as_octets parameter
   session.messages[].body.update.length  parameter
   session.messages[].body.update.withdrawn_length offset=FrameStatic(0x13) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
-  session.messages[].body.update.withdrawn offset=FrameStatic(0x15) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  session.messages[].body.update.withdrawn offset=FrameStatic(0x15) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   session.messages[].body.update.attributes_length offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
-  session.messages[].body.update.attributes offset=Dynamic size=Bounded(0, 65535) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  session.messages[].body.update.attributes offset=Dynamic size=Bounded(0, 65535) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   session.messages[].body.update.attributes.list offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   session.messages[].body.update.attributes.list.as_octets parameter
   session.messages[].body.update.attributes.list.announces parameter
-  session.messages[].body.update.attributes.list.all offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
+  session.messages[].body.update.attributes.list.all offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   session.messages[].body.update.attributes.list.all[] offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   session.messages[].body.update.attributes.list.all[].as_octets parameter
   session.messages[].body.update.attributes.list.all[].optional offset=FrameStatic(0x00) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
@@ -723,19 +723,19 @@ struct session size=0.. access=Sequential mutate=Shifting address=Unstable repr=
   session.messages[].body.update.attributes.list.all[].extended offset=FrameStatic(0x00:3) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
   session.messages[].body.update.attributes.list.all[].<reserved0> offset=FrameStatic(0x00:4) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
   session.messages[].body.update.attributes.list.all[].kind offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=FrameStable canonical=NonCanonical
-  session.messages[].body.update.attributes.list.all[].length_high offset=FrameStatic(0x02) size=Bounded(0, 1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  session.messages[].body.update.attributes.list.all[].length_high offset=FrameStatic(0x02) size=Bounded(0, 1) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
   session.messages[].body.update.attributes.list.all[].length_low offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
-  session.messages[].body.update.attributes.list.all[].value offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical
+  session.messages[].body.update.attributes.list.all[].value offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   session.messages[].body.update.attributes.list.all[].value.origin offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
   session.messages[].body.update.attributes.list.all[].value.path offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
   session.messages[].body.update.attributes.list.all[].value.path.as_octets parameter
-  session.messages[].body.update.attributes.list.all[].value.path.segments offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
+  session.messages[].body.update.attributes.list.all[].value.path.segments offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   session.messages[].body.update.attributes.list.all[].value.path.segments[] offset=FrameStatic(0x00) size=Bounded(4, 1022) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   session.messages[].body.update.attributes.list.all[].value.path.segments[].as_octets parameter
   session.messages[].body.update.attributes.list.all[].value.path.segments[].kind offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
   session.messages[].body.update.attributes.list.all[].value.path.segments[].count offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
-  session.messages[].body.update.attributes.list.all[].value.path.segments[].numbers offset=FrameStatic(0x02) size=Bounded(2, 1020) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
-  session.messages[].body.update.attributes.list.all[].value.path.segments[].numbers.two offset=FrameStatic(0x02) size=Bounded(2, 510) align=Aligned(2) repr=ValueConverted atomic=AtomicWord mutate=Shifting address=FrameStable
+  session.messages[].body.update.attributes.list.all[].value.path.segments[].numbers offset=FrameStatic(0x02) size=Bounded(2, 1020) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
+  session.messages[].body.update.attributes.list.all[].value.path.segments[].numbers.two offset=FrameStatic(0x02) size=Bounded(2, 510) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
   session.messages[].body.update.attributes.list.all[].value.path.segments[].numbers.four offset=FrameStatic(0x02) size=Bounded(4, 1020) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
   session.messages[].body.update.attributes.list.all[].value.next_hop offset=Dynamic size=Fixed(4) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
   session.messages[].body.update.attributes.list.all[].value.next_hop.octets offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable
@@ -744,7 +744,7 @@ struct session size=0.. access=Sequential mutate=Shifting address=Unstable repr=
   session.messages[].body.update.attributes.list.all[].value.aggregated offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
   session.messages[].body.update.attributes.list.all[].value.aggregator offset=Dynamic size=Bounded(6, 8) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
   session.messages[].body.update.attributes.list.all[].value.aggregator.as_octets parameter
-  session.messages[].body.update.attributes.list.all[].value.aggregator.number offset=FrameStatic(0x00) size=Bounded(2, 4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
+  session.messages[].body.update.attributes.list.all[].value.aggregator.number offset=FrameStatic(0x00) size=Bounded(2, 4) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
   session.messages[].body.update.attributes.list.all[].value.aggregator.number.two offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
   session.messages[].body.update.attributes.list.all[].value.aggregator.number.four offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
   session.messages[].body.update.attributes.list.all[].value.aggregator.speaker offset=Dynamic size=Fixed(4) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
@@ -758,9 +758,9 @@ struct session size=0.. access=Sequential mutate=Shifting address=Unstable repr=
   session.messages[].body.update.attributes.list.all[].value.reach offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   session.messages[].body.update.attributes.list.all[].value.reach.family offset=FrameStatic(0x00) size=Fixed(3) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=FrameStable canonical=NonCanonical
   session.messages[].body.update.attributes.list.all[].value.reach.next_hop_length offset=FrameStatic(0x03) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
-  session.messages[].body.update.attributes.list.all[].value.reach.next_hop offset=FrameStatic(0x04) size=Bounded(0, 255) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  session.messages[].body.update.attributes.list.all[].value.reach.next_hop offset=FrameStatic(0x04) size=Bounded(0, 255) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
   session.messages[].body.update.attributes.list.all[].value.reach.<reserved0> offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
-  session.messages[].body.update.attributes.list.all[].value.reach.routes offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  session.messages[].body.update.attributes.list.all[].value.reach.routes offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
   session.messages[].body.update.attributes.list.all[].value.reach.routes.ipv4 offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
   session.messages[].body.update.attributes.list.all[].value.reach.routes.ipv4.all offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   session.messages[].body.update.attributes.list.all[].value.reach.routes.ipv4.all[] offset=FrameStatic(0x00) size=Bounded(1, 5) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
@@ -781,10 +781,10 @@ struct session size=0.. access=Sequential mutate=Shifting address=Unstable repr=
   session.messages[].body.update.attributes.list.all[].value.reach.routes.ipv6_multicast.all[] offset=FrameStatic(0x00) size=Bounded(1, 17) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   session.messages[].body.update.attributes.list.all[].value.reach.routes.ipv6_multicast.all[].bits offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
   session.messages[].body.update.attributes.list.all[].value.reach.routes.ipv6_multicast.all[].octets offset=FrameStatic(0x01) size=Bounded(0, 16) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
-  session.messages[].body.update.attributes.list.all[].value.reach.routes.other offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  session.messages[].body.update.attributes.list.all[].value.reach.routes.other offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
   session.messages[].body.update.attributes.list.all[].value.unreach offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   session.messages[].body.update.attributes.list.all[].value.unreach.family offset=FrameStatic(0x00) size=Fixed(3) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=FrameStable canonical=NonCanonical
-  session.messages[].body.update.attributes.list.all[].value.unreach.routes offset=FrameStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
+  session.messages[].body.update.attributes.list.all[].value.unreach.routes offset=FrameStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   session.messages[].body.update.attributes.list.all[].value.unreach.routes.ipv4 offset=FrameStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   session.messages[].body.update.attributes.list.all[].value.unreach.routes.ipv4.all offset=FrameStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   session.messages[].body.update.attributes.list.all[].value.unreach.routes.ipv4.all[] offset=FrameStatic(0x00) size=Bounded(1, 5) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
@@ -805,13 +805,13 @@ struct session size=0.. access=Sequential mutate=Shifting address=Unstable repr=
   session.messages[].body.update.attributes.list.all[].value.unreach.routes.ipv6_multicast.all[] offset=FrameStatic(0x00) size=Bounded(1, 17) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   session.messages[].body.update.attributes.list.all[].value.unreach.routes.ipv6_multicast.all[].bits offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
   session.messages[].body.update.attributes.list.all[].value.unreach.routes.ipv6_multicast.all[].octets offset=FrameStatic(0x01) size=Bounded(0, 16) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
-  session.messages[].body.update.attributes.list.all[].value.unreach.routes.other offset=FrameStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
-  session.messages[].body.update.attributes.list.all[].value.large offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  session.messages[].body.update.attributes.list.all[].value.unreach.routes.other offset=FrameStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
+  session.messages[].body.update.attributes.list.all[].value.large offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
   session.messages[].body.update.attributes.list.all[].value.large[] offset=FrameStatic(0x00) size=Fixed(12) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=FrameStable
   session.messages[].body.update.attributes.list.all[].value.large[].administrator offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
   session.messages[].body.update.attributes.list.all[].value.large[].local_data_1 offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=FrameStable
   session.messages[].body.update.attributes.list.all[].value.large[].local_data_2 offset=FrameStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
-  session.messages[].body.update.attributes.list.all[].value.other offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  session.messages[].body.update.attributes.list.all[].value.other offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
   session.messages[].body.update.announced offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
   session.messages[].body.update.announced[] offset=FrameStatic(0x00) size=Bounded(1, 5) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   session.messages[].body.update.announced[].bits offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
@@ -819,25 +819,25 @@ struct session size=0.. access=Sequential mutate=Shifting address=Unstable repr=
   session.messages[].body.notification   offset=FrameStatic(0x13) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   session.messages[].body.notification.code offset=FrameStatic(0x13) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
   session.messages[].body.notification.subcode offset=FrameStatic(0x14) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord
-  session.messages[].body.notification.data offset=FrameStatic(0x15) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  session.messages[].body.notification.data offset=FrameStatic(0x15) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   session.messages[].body.keepalive      offset=FrameStatic(0x13) size=Fixed(0) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic
   session.messages[].body.refresh        offset=FrameStatic(0x13) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
   session.messages[].body.refresh.afi    offset=FrameStatic(0x13) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
   session.messages[].body.refresh.<reserved0> offset=FrameStatic(0x15) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
   session.messages[].body.refresh.safi   offset=FrameStatic(0x16) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
-  session.messages[].body.refresh.filters offset=FrameStatic(0x17) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  session.messages[].body.refresh.filters offset=FrameStatic(0x17) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
 
 struct update size=4.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
   update.as_octets                       parameter
   update.length                          parameter
   update.withdrawn_length                offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
-  update.withdrawn                       offset=AbsoluteStatic(0x02) size=Bounded(0, 65535) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  update.withdrawn                       offset=AbsoluteStatic(0x02) size=Bounded(0, 65535) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   update.attributes_length               offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
-  update.attributes                      offset=Dynamic size=Bounded(0, 65535) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  update.attributes                      offset=Dynamic size=Bounded(0, 65535) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   update.attributes.list                 offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   update.attributes.list.as_octets       parameter
   update.attributes.list.announces       parameter
-  update.attributes.list.all             offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
+  update.attributes.list.all             offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   update.attributes.list.all[]           offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   update.attributes.list.all[].as_octets parameter
   update.attributes.list.all[].optional  offset=FrameStatic(0x00) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
@@ -846,19 +846,19 @@ struct update size=4.. access=Sequential mutate=Shifting address=Unstable repr=V
   update.attributes.list.all[].extended  offset=FrameStatic(0x00:3) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
   update.attributes.list.all[].<reserved0> offset=FrameStatic(0x00:4) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
   update.attributes.list.all[].kind      offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=FrameStable canonical=NonCanonical
-  update.attributes.list.all[].length_high offset=FrameStatic(0x02) size=Bounded(0, 1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  update.attributes.list.all[].length_high offset=FrameStatic(0x02) size=Bounded(0, 1) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
   update.attributes.list.all[].length_low offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
-  update.attributes.list.all[].value     offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical
+  update.attributes.list.all[].value     offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   update.attributes.list.all[].value.origin offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
   update.attributes.list.all[].value.path offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
   update.attributes.list.all[].value.path.as_octets parameter
-  update.attributes.list.all[].value.path.segments offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
+  update.attributes.list.all[].value.path.segments offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   update.attributes.list.all[].value.path.segments[] offset=FrameStatic(0x00) size=Bounded(4, 1022) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   update.attributes.list.all[].value.path.segments[].as_octets parameter
   update.attributes.list.all[].value.path.segments[].kind offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
   update.attributes.list.all[].value.path.segments[].count offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
-  update.attributes.list.all[].value.path.segments[].numbers offset=FrameStatic(0x02) size=Bounded(2, 1020) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
-  update.attributes.list.all[].value.path.segments[].numbers.two offset=FrameStatic(0x02) size=Bounded(2, 510) align=Aligned(2) repr=ValueConverted atomic=AtomicWord mutate=Shifting address=FrameStable
+  update.attributes.list.all[].value.path.segments[].numbers offset=FrameStatic(0x02) size=Bounded(2, 1020) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
+  update.attributes.list.all[].value.path.segments[].numbers.two offset=FrameStatic(0x02) size=Bounded(2, 510) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
   update.attributes.list.all[].value.path.segments[].numbers.four offset=FrameStatic(0x02) size=Bounded(4, 1020) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
   update.attributes.list.all[].value.next_hop offset=Dynamic size=Fixed(4) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
   update.attributes.list.all[].value.next_hop.octets offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable
@@ -867,7 +867,7 @@ struct update size=4.. access=Sequential mutate=Shifting address=Unstable repr=V
   update.attributes.list.all[].value.aggregated offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
   update.attributes.list.all[].value.aggregator offset=Dynamic size=Bounded(6, 8) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
   update.attributes.list.all[].value.aggregator.as_octets parameter
-  update.attributes.list.all[].value.aggregator.number offset=FrameStatic(0x00) size=Bounded(2, 4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
+  update.attributes.list.all[].value.aggregator.number offset=FrameStatic(0x00) size=Bounded(2, 4) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
   update.attributes.list.all[].value.aggregator.number.two offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
   update.attributes.list.all[].value.aggregator.number.four offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
   update.attributes.list.all[].value.aggregator.speaker offset=Dynamic size=Fixed(4) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
@@ -881,9 +881,9 @@ struct update size=4.. access=Sequential mutate=Shifting address=Unstable repr=V
   update.attributes.list.all[].value.reach offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   update.attributes.list.all[].value.reach.family offset=FrameStatic(0x00) size=Fixed(3) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=FrameStable canonical=NonCanonical
   update.attributes.list.all[].value.reach.next_hop_length offset=FrameStatic(0x03) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
-  update.attributes.list.all[].value.reach.next_hop offset=FrameStatic(0x04) size=Bounded(0, 255) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  update.attributes.list.all[].value.reach.next_hop offset=FrameStatic(0x04) size=Bounded(0, 255) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
   update.attributes.list.all[].value.reach.<reserved0> offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
-  update.attributes.list.all[].value.reach.routes offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  update.attributes.list.all[].value.reach.routes offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
   update.attributes.list.all[].value.reach.routes.ipv4 offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
   update.attributes.list.all[].value.reach.routes.ipv4.all offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   update.attributes.list.all[].value.reach.routes.ipv4.all[] offset=FrameStatic(0x00) size=Bounded(1, 5) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
@@ -904,10 +904,10 @@ struct update size=4.. access=Sequential mutate=Shifting address=Unstable repr=V
   update.attributes.list.all[].value.reach.routes.ipv6_multicast.all[] offset=FrameStatic(0x00) size=Bounded(1, 17) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   update.attributes.list.all[].value.reach.routes.ipv6_multicast.all[].bits offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
   update.attributes.list.all[].value.reach.routes.ipv6_multicast.all[].octets offset=FrameStatic(0x01) size=Bounded(0, 16) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
-  update.attributes.list.all[].value.reach.routes.other offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  update.attributes.list.all[].value.reach.routes.other offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
   update.attributes.list.all[].value.unreach offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   update.attributes.list.all[].value.unreach.family offset=FrameStatic(0x00) size=Fixed(3) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=FrameStable canonical=NonCanonical
-  update.attributes.list.all[].value.unreach.routes offset=FrameStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
+  update.attributes.list.all[].value.unreach.routes offset=FrameStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   update.attributes.list.all[].value.unreach.routes.ipv4 offset=FrameStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   update.attributes.list.all[].value.unreach.routes.ipv4.all offset=FrameStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   update.attributes.list.all[].value.unreach.routes.ipv4.all[] offset=FrameStatic(0x00) size=Bounded(1, 5) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
@@ -928,13 +928,13 @@ struct update size=4.. access=Sequential mutate=Shifting address=Unstable repr=V
   update.attributes.list.all[].value.unreach.routes.ipv6_multicast.all[] offset=FrameStatic(0x00) size=Bounded(1, 17) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   update.attributes.list.all[].value.unreach.routes.ipv6_multicast.all[].bits offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
   update.attributes.list.all[].value.unreach.routes.ipv6_multicast.all[].octets offset=FrameStatic(0x01) size=Bounded(0, 16) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
-  update.attributes.list.all[].value.unreach.routes.other offset=FrameStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
-  update.attributes.list.all[].value.large offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  update.attributes.list.all[].value.unreach.routes.other offset=FrameStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
+  update.attributes.list.all[].value.large offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
   update.attributes.list.all[].value.large[] offset=FrameStatic(0x00) size=Fixed(12) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=FrameStable
   update.attributes.list.all[].value.large[].administrator offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
   update.attributes.list.all[].value.large[].local_data_1 offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=FrameStable
   update.attributes.list.all[].value.large[].local_data_2 offset=FrameStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
-  update.attributes.list.all[].value.other offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  update.attributes.list.all[].value.other offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
   update.announced                       offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
   update.announced[]                     offset=FrameStatic(0x00) size=Bounded(1, 5) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   update.announced[].bits                offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable

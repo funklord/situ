@@ -40,7 +40,7 @@ struct ntp_datagram size=48..72 mutate=Shifting repr=ValueConverted atomic=NonAt
   ntp_datagram.packet.transmit           offset=AbsoluteStatic(0x28) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=NonAtomic
   ntp_datagram.packet.transmit.seconds   offset=AbsoluteStatic(0x28) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
   ntp_datagram.packet.transmit.fraction  offset=AbsoluteStatic(0x2C) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
-  ntp_datagram.authenticator             offset=AbsoluteStatic(0x30) size=Bounded(0, 24) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  ntp_datagram.authenticator             offset=AbsoluteStatic(0x30) size=Bounded(0, 24) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting
   ntp_datagram.authenticator.none        offset=AbsoluteStatic(0x30) size=Fixed(0) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
   ntp_datagram.authenticator.md5         offset=AbsoluteStatic(0x30) size=Fixed(20) align=Aligned(8) repr=ValueConverted atomic=NonAtomic
   ntp_datagram.authenticator.md5.key_id  offset=AbsoluteStatic(0x30) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord

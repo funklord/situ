@@ -31,11 +31,11 @@ struct from_the_low_bit size=6..69 mutate=Shifting address=Unstable repr=ValueCo
 struct held size=4..515 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
   held.kind                              offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
   held.length                            offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
-  held.body                              offset=AbsoluteStatic(0x02) size=Bounded(0, 128) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  held.body                              offset=AbsoluteStatic(0x02) size=Bounded(0, 128) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting
   held.body.pair                         offset=AbsoluteStatic(0x02) size=Fixed(1) align=Unaligned repr=ValueConverted atomic=NonAtomic
   held.body.many                         offset=AbsoluteStatic(0x02) size=Bounded(0, 128) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting
   held.body.other                        offset=AbsoluteStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
-  held.name                              offset=Dynamic size=Bounded(0, 255) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  held.name                              offset=Dynamic size=Bounded(0, 255) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
   held.number                            offset=Dynamic size=Bounded(2, 130) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
   held.number.count                      offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
   held.number.digit                      offset=FrameStatic(0x01) size=Bounded(0, 128) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable

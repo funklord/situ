@@ -18,33 +18,33 @@ struct dns_servers size=6.. mutate=Shifting repr=ValueConverted atomic=NonAtomic
   dns_servers.servers[]                  offset=FrameStatic(0x00) size=Fixed(16) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
   dns_servers.servers[].octets           offset=FrameStatic(0x00) size=Fixed(16) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
 
-struct echo size=4.. mutate=Shifting repr=ValueConverted
+struct echo size=4.. mutate=Shifting repr=ValueConverted atomic=NonAtomic
   echo.identifier                        offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
   echo.sequence                          offset=AbsoluteStatic(0x02) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
-  echo.data                              offset=AbsoluteStatic(0x04) size=Unbounded align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  echo.data                              offset=AbsoluteStatic(0x04) size=Unbounded align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
 
 struct icmpv6 size=4.. access=Sequential mutate=Shifting repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
   icmpv6.type                            offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
   icmpv6.code                            offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
   icmpv6.checksum                        offset=AbsoluteStatic(0x02) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
-  icmpv6.body                            offset=AbsoluteStatic(0x04) size=Unbounded align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  icmpv6.body                            offset=AbsoluteStatic(0x04) size=Unbounded align=Aligned(4) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting canonical=NonCanonical
   icmpv6.body.echo_request               offset=AbsoluteStatic(0x04) size=Unbounded align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting
   icmpv6.body.echo_request.identifier    offset=AbsoluteStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
   icmpv6.body.echo_request.sequence      offset=AbsoluteStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
-  icmpv6.body.echo_request.data          offset=AbsoluteStatic(0x08) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  icmpv6.body.echo_request.data          offset=AbsoluteStatic(0x08) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   icmpv6.body.echo_reply                 offset=AbsoluteStatic(0x04) size=Unbounded align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting
   icmpv6.body.echo_reply.identifier      offset=AbsoluteStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
   icmpv6.body.echo_reply.sequence        offset=AbsoluteStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
-  icmpv6.body.echo_reply.data            offset=AbsoluteStatic(0x08) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  icmpv6.body.echo_reply.data            offset=AbsoluteStatic(0x08) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   icmpv6.body.router_solicitation        offset=AbsoluteStatic(0x04) size=Unbounded align=Aligned(4) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting canonical=NonCanonical
   icmpv6.body.router_solicitation.<reserved0> offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
-  icmpv6.body.router_solicitation.options offset=AbsoluteStatic(0x08) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
+  icmpv6.body.router_solicitation.options offset=AbsoluteStatic(0x08) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting canonical=NonCanonical
   icmpv6.body.router_solicitation.options[] offset=FrameStatic(0x00) size=Bounded(8, 2040) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting canonical=NonCanonical
   icmpv6.body.router_solicitation.options[].type offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
   icmpv6.body.router_solicitation.options[].length offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
-  icmpv6.body.router_solicitation.options[].body offset=FrameStatic(0x02) size=Bounded(6, 2038) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting canonical=NonCanonical
-  icmpv6.body.router_solicitation.options[].body.source_link offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
-  icmpv6.body.router_solicitation.options[].body.target_link offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  icmpv6.body.router_solicitation.options[].body offset=FrameStatic(0x02) size=Bounded(6, 2038) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  icmpv6.body.router_solicitation.options[].body.source_link offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  icmpv6.body.router_solicitation.options[].body.target_link offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   icmpv6.body.router_solicitation.options[].body.prefix offset=FrameStatic(0x02) size=Fixed(30) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
   icmpv6.body.router_solicitation.options[].body.prefix.prefix_length offset=FrameStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
   icmpv6.body.router_solicitation.options[].body.prefix.on_link offset=FrameStatic(0x03) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
@@ -64,7 +64,7 @@ struct icmpv6 size=4.. access=Sequential mutate=Shifting repr=ValueConverted ato
   icmpv6.body.router_solicitation.options[].body.dns.servers offset=FrameStatic(0x08) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   icmpv6.body.router_solicitation.options[].body.dns.servers[] offset=FrameStatic(0x00) size=Fixed(16) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
   icmpv6.body.router_solicitation.options[].body.dns.servers[].octets offset=FrameStatic(0x00) size=Fixed(16) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
-  icmpv6.body.router_solicitation.options[].body.other offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  icmpv6.body.router_solicitation.options[].body.other offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   icmpv6.body.router_advertisement       offset=AbsoluteStatic(0x04) size=Unbounded align=Aligned(4) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting canonical=NonCanonical
   icmpv6.body.router_advertisement.hop_limit offset=AbsoluteStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord
   icmpv6.body.router_advertisement.managed offset=AbsoluteStatic(0x05) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
@@ -73,13 +73,13 @@ struct icmpv6 size=4.. access=Sequential mutate=Shifting repr=ValueConverted ato
   icmpv6.body.router_advertisement.router_lifetime offset=AbsoluteStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
   icmpv6.body.router_advertisement.reachable_time offset=AbsoluteStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
   icmpv6.body.router_advertisement.retransmit_timer offset=AbsoluteStatic(0x0C) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
-  icmpv6.body.router_advertisement.options offset=AbsoluteStatic(0x10) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
+  icmpv6.body.router_advertisement.options offset=AbsoluteStatic(0x10) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting canonical=NonCanonical
   icmpv6.body.router_advertisement.options[] offset=FrameStatic(0x00) size=Bounded(8, 2040) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting canonical=NonCanonical
   icmpv6.body.router_advertisement.options[].type offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
   icmpv6.body.router_advertisement.options[].length offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
-  icmpv6.body.router_advertisement.options[].body offset=FrameStatic(0x02) size=Bounded(6, 2038) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting canonical=NonCanonical
-  icmpv6.body.router_advertisement.options[].body.source_link offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
-  icmpv6.body.router_advertisement.options[].body.target_link offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  icmpv6.body.router_advertisement.options[].body offset=FrameStatic(0x02) size=Bounded(6, 2038) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  icmpv6.body.router_advertisement.options[].body.source_link offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  icmpv6.body.router_advertisement.options[].body.target_link offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   icmpv6.body.router_advertisement.options[].body.prefix offset=FrameStatic(0x02) size=Fixed(30) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
   icmpv6.body.router_advertisement.options[].body.prefix.prefix_length offset=FrameStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
   icmpv6.body.router_advertisement.options[].body.prefix.on_link offset=FrameStatic(0x03) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
@@ -99,18 +99,18 @@ struct icmpv6 size=4.. access=Sequential mutate=Shifting repr=ValueConverted ato
   icmpv6.body.router_advertisement.options[].body.dns.servers offset=FrameStatic(0x08) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   icmpv6.body.router_advertisement.options[].body.dns.servers[] offset=FrameStatic(0x00) size=Fixed(16) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
   icmpv6.body.router_advertisement.options[].body.dns.servers[].octets offset=FrameStatic(0x00) size=Fixed(16) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
-  icmpv6.body.router_advertisement.options[].body.other offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  icmpv6.body.router_advertisement.options[].body.other offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   icmpv6.body.neighbour_solicitation     offset=AbsoluteStatic(0x04) size=Unbounded align=Aligned(4) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting canonical=NonCanonical
   icmpv6.body.neighbour_solicitation.<reserved0> offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
   icmpv6.body.neighbour_solicitation.target offset=AbsoluteStatic(0x08) size=Fixed(16) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
   icmpv6.body.neighbour_solicitation.target.octets offset=AbsoluteStatic(0x08) size=Fixed(16) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
-  icmpv6.body.neighbour_solicitation.options offset=AbsoluteStatic(0x18) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
+  icmpv6.body.neighbour_solicitation.options offset=AbsoluteStatic(0x18) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting canonical=NonCanonical
   icmpv6.body.neighbour_solicitation.options[] offset=FrameStatic(0x00) size=Bounded(8, 2040) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting canonical=NonCanonical
   icmpv6.body.neighbour_solicitation.options[].type offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
   icmpv6.body.neighbour_solicitation.options[].length offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
-  icmpv6.body.neighbour_solicitation.options[].body offset=FrameStatic(0x02) size=Bounded(6, 2038) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting canonical=NonCanonical
-  icmpv6.body.neighbour_solicitation.options[].body.source_link offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
-  icmpv6.body.neighbour_solicitation.options[].body.target_link offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  icmpv6.body.neighbour_solicitation.options[].body offset=FrameStatic(0x02) size=Bounded(6, 2038) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  icmpv6.body.neighbour_solicitation.options[].body.source_link offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  icmpv6.body.neighbour_solicitation.options[].body.target_link offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   icmpv6.body.neighbour_solicitation.options[].body.prefix offset=FrameStatic(0x02) size=Fixed(30) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
   icmpv6.body.neighbour_solicitation.options[].body.prefix.prefix_length offset=FrameStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
   icmpv6.body.neighbour_solicitation.options[].body.prefix.on_link offset=FrameStatic(0x03) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
@@ -130,7 +130,7 @@ struct icmpv6 size=4.. access=Sequential mutate=Shifting repr=ValueConverted ato
   icmpv6.body.neighbour_solicitation.options[].body.dns.servers offset=FrameStatic(0x08) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   icmpv6.body.neighbour_solicitation.options[].body.dns.servers[] offset=FrameStatic(0x00) size=Fixed(16) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
   icmpv6.body.neighbour_solicitation.options[].body.dns.servers[].octets offset=FrameStatic(0x00) size=Fixed(16) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
-  icmpv6.body.neighbour_solicitation.options[].body.other offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  icmpv6.body.neighbour_solicitation.options[].body.other offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   icmpv6.body.neighbour_advertisement    offset=AbsoluteStatic(0x04) size=Unbounded align=Aligned(4) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting canonical=NonCanonical
   icmpv6.body.neighbour_advertisement.router offset=AbsoluteStatic(0x04) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
   icmpv6.body.neighbour_advertisement.solicited offset=AbsoluteStatic(0x04:1) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
@@ -139,13 +139,13 @@ struct icmpv6 size=4.. access=Sequential mutate=Shifting repr=ValueConverted ato
   icmpv6.body.neighbour_advertisement.<reserved1> offset=AbsoluteStatic(0x05) size=Fixed(3) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
   icmpv6.body.neighbour_advertisement.target offset=AbsoluteStatic(0x08) size=Fixed(16) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
   icmpv6.body.neighbour_advertisement.target.octets offset=AbsoluteStatic(0x08) size=Fixed(16) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
-  icmpv6.body.neighbour_advertisement.options offset=AbsoluteStatic(0x18) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
+  icmpv6.body.neighbour_advertisement.options offset=AbsoluteStatic(0x18) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting canonical=NonCanonical
   icmpv6.body.neighbour_advertisement.options[] offset=FrameStatic(0x00) size=Bounded(8, 2040) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting canonical=NonCanonical
   icmpv6.body.neighbour_advertisement.options[].type offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
   icmpv6.body.neighbour_advertisement.options[].length offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
-  icmpv6.body.neighbour_advertisement.options[].body offset=FrameStatic(0x02) size=Bounded(6, 2038) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting canonical=NonCanonical
-  icmpv6.body.neighbour_advertisement.options[].body.source_link offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
-  icmpv6.body.neighbour_advertisement.options[].body.target_link offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  icmpv6.body.neighbour_advertisement.options[].body offset=FrameStatic(0x02) size=Bounded(6, 2038) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  icmpv6.body.neighbour_advertisement.options[].body.source_link offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  icmpv6.body.neighbour_advertisement.options[].body.target_link offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   icmpv6.body.neighbour_advertisement.options[].body.prefix offset=FrameStatic(0x02) size=Fixed(30) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
   icmpv6.body.neighbour_advertisement.options[].body.prefix.prefix_length offset=FrameStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
   icmpv6.body.neighbour_advertisement.options[].body.prefix.on_link offset=FrameStatic(0x03) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
@@ -165,8 +165,8 @@ struct icmpv6 size=4.. access=Sequential mutate=Shifting repr=ValueConverted ato
   icmpv6.body.neighbour_advertisement.options[].body.dns.servers offset=FrameStatic(0x08) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   icmpv6.body.neighbour_advertisement.options[].body.dns.servers[] offset=FrameStatic(0x00) size=Fixed(16) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
   icmpv6.body.neighbour_advertisement.options[].body.dns.servers[].octets offset=FrameStatic(0x00) size=Fixed(16) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
-  icmpv6.body.neighbour_advertisement.options[].body.other offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
-  icmpv6.body.rest                       offset=AbsoluteStatic(0x04) size=Unbounded align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  icmpv6.body.neighbour_advertisement.options[].body.other offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  icmpv6.body.rest                       offset=AbsoluteStatic(0x04) size=Unbounded align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
 
 struct ipv6_address size=16 atomic=NonAtomic
   ipv6_address.octets                    offset=AbsoluteStatic(0x00) size=Fixed(16) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
@@ -183,13 +183,13 @@ struct neighbour_advertisement size=20.. access=Sequential mutate=Shifting repr=
   neighbour_advertisement.<reserved1>    offset=AbsoluteStatic(0x01) size=Fixed(3) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
   neighbour_advertisement.target         offset=AbsoluteStatic(0x04) size=Fixed(16) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic
   neighbour_advertisement.target.octets  offset=AbsoluteStatic(0x04) size=Fixed(16) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic
-  neighbour_advertisement.options        offset=AbsoluteStatic(0x14) size=Unbounded align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
+  neighbour_advertisement.options        offset=AbsoluteStatic(0x14) size=Unbounded align=Aligned(4) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting canonical=NonCanonical
   neighbour_advertisement.options[]      offset=FrameStatic(0x00) size=Bounded(8, 2040) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting canonical=NonCanonical
   neighbour_advertisement.options[].type offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
   neighbour_advertisement.options[].length offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
-  neighbour_advertisement.options[].body offset=FrameStatic(0x02) size=Bounded(6, 2038) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting canonical=NonCanonical
-  neighbour_advertisement.options[].body.source_link offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
-  neighbour_advertisement.options[].body.target_link offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  neighbour_advertisement.options[].body offset=FrameStatic(0x02) size=Bounded(6, 2038) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  neighbour_advertisement.options[].body.source_link offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  neighbour_advertisement.options[].body.target_link offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   neighbour_advertisement.options[].body.prefix offset=FrameStatic(0x02) size=Fixed(30) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
   neighbour_advertisement.options[].body.prefix.prefix_length offset=FrameStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
   neighbour_advertisement.options[].body.prefix.on_link offset=FrameStatic(0x03) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
@@ -209,19 +209,19 @@ struct neighbour_advertisement size=20.. access=Sequential mutate=Shifting repr=
   neighbour_advertisement.options[].body.dns.servers offset=FrameStatic(0x08) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   neighbour_advertisement.options[].body.dns.servers[] offset=FrameStatic(0x00) size=Fixed(16) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
   neighbour_advertisement.options[].body.dns.servers[].octets offset=FrameStatic(0x00) size=Fixed(16) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
-  neighbour_advertisement.options[].body.other offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  neighbour_advertisement.options[].body.other offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
 
 struct neighbour_solicitation size=20.. access=Sequential mutate=Shifting repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
   neighbour_solicitation.<reserved0>     offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
   neighbour_solicitation.target          offset=AbsoluteStatic(0x04) size=Fixed(16) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic
   neighbour_solicitation.target.octets   offset=AbsoluteStatic(0x04) size=Fixed(16) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic
-  neighbour_solicitation.options         offset=AbsoluteStatic(0x14) size=Unbounded align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
+  neighbour_solicitation.options         offset=AbsoluteStatic(0x14) size=Unbounded align=Aligned(4) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting canonical=NonCanonical
   neighbour_solicitation.options[]       offset=FrameStatic(0x00) size=Bounded(8, 2040) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting canonical=NonCanonical
   neighbour_solicitation.options[].type  offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
   neighbour_solicitation.options[].length offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
-  neighbour_solicitation.options[].body  offset=FrameStatic(0x02) size=Bounded(6, 2038) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting canonical=NonCanonical
-  neighbour_solicitation.options[].body.source_link offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
-  neighbour_solicitation.options[].body.target_link offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  neighbour_solicitation.options[].body  offset=FrameStatic(0x02) size=Bounded(6, 2038) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  neighbour_solicitation.options[].body.source_link offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  neighbour_solicitation.options[].body.target_link offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   neighbour_solicitation.options[].body.prefix offset=FrameStatic(0x02) size=Fixed(30) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
   neighbour_solicitation.options[].body.prefix.prefix_length offset=FrameStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
   neighbour_solicitation.options[].body.prefix.on_link offset=FrameStatic(0x03) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
@@ -241,14 +241,14 @@ struct neighbour_solicitation size=20.. access=Sequential mutate=Shifting repr=V
   neighbour_solicitation.options[].body.dns.servers offset=FrameStatic(0x08) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   neighbour_solicitation.options[].body.dns.servers[] offset=FrameStatic(0x00) size=Fixed(16) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
   neighbour_solicitation.options[].body.dns.servers[].octets offset=FrameStatic(0x00) size=Fixed(16) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
-  neighbour_solicitation.options[].body.other offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  neighbour_solicitation.options[].body.other offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
 
 struct option size=8..2040 mutate=Shifting repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
   option.type                            offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
   option.length                          offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
-  option.body                            offset=AbsoluteStatic(0x02) size=Bounded(6, 2038) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting canonical=NonCanonical
-  option.body.source_link                offset=AbsoluteStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
-  option.body.target_link                offset=AbsoluteStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  option.body                            offset=AbsoluteStatic(0x02) size=Bounded(6, 2038) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  option.body.source_link                offset=AbsoluteStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  option.body.target_link                offset=AbsoluteStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   option.body.prefix                     offset=AbsoluteStatic(0x02) size=Fixed(30) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
   option.body.prefix.prefix_length       offset=AbsoluteStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
   option.body.prefix.on_link             offset=AbsoluteStatic(0x03) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
@@ -268,7 +268,7 @@ struct option size=8..2040 mutate=Shifting repr=ValueConverted atomic=NonAtomic 
   option.body.dns.servers                offset=AbsoluteStatic(0x08) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   option.body.dns.servers[]              offset=FrameStatic(0x00) size=Fixed(16) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
   option.body.dns.servers[].octets       offset=FrameStatic(0x00) size=Fixed(16) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
-  option.body.other                      offset=AbsoluteStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  option.body.other                      offset=AbsoluteStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
 
 struct prefix_information size=30 repr=ValueConverted atomic=NonAtomic
   prefix_information.prefix_length       offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
@@ -289,13 +289,13 @@ struct router_advertisement size=12.. access=Sequential mutate=Shifting repr=Val
   router_advertisement.router_lifetime   offset=AbsoluteStatic(0x02) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
   router_advertisement.reachable_time    offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
   router_advertisement.retransmit_timer  offset=AbsoluteStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
-  router_advertisement.options           offset=AbsoluteStatic(0x0C) size=Unbounded align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
+  router_advertisement.options           offset=AbsoluteStatic(0x0C) size=Unbounded align=Aligned(4) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting canonical=NonCanonical
   router_advertisement.options[]         offset=FrameStatic(0x00) size=Bounded(8, 2040) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting canonical=NonCanonical
   router_advertisement.options[].type    offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
   router_advertisement.options[].length  offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
-  router_advertisement.options[].body    offset=FrameStatic(0x02) size=Bounded(6, 2038) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting canonical=NonCanonical
-  router_advertisement.options[].body.source_link offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
-  router_advertisement.options[].body.target_link offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  router_advertisement.options[].body    offset=FrameStatic(0x02) size=Bounded(6, 2038) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  router_advertisement.options[].body.source_link offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  router_advertisement.options[].body.target_link offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   router_advertisement.options[].body.prefix offset=FrameStatic(0x02) size=Fixed(30) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
   router_advertisement.options[].body.prefix.prefix_length offset=FrameStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
   router_advertisement.options[].body.prefix.on_link offset=FrameStatic(0x03) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
@@ -315,17 +315,17 @@ struct router_advertisement size=12.. access=Sequential mutate=Shifting repr=Val
   router_advertisement.options[].body.dns.servers offset=FrameStatic(0x08) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   router_advertisement.options[].body.dns.servers[] offset=FrameStatic(0x00) size=Fixed(16) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
   router_advertisement.options[].body.dns.servers[].octets offset=FrameStatic(0x00) size=Fixed(16) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
-  router_advertisement.options[].body.other offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  router_advertisement.options[].body.other offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
 
 struct router_solicitation size=4.. access=Sequential mutate=Shifting repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
   router_solicitation.<reserved0>        offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
-  router_solicitation.options            offset=AbsoluteStatic(0x04) size=Unbounded align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
+  router_solicitation.options            offset=AbsoluteStatic(0x04) size=Unbounded align=Aligned(4) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting canonical=NonCanonical
   router_solicitation.options[]          offset=FrameStatic(0x00) size=Bounded(8, 2040) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting canonical=NonCanonical
   router_solicitation.options[].type     offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
   router_solicitation.options[].length   offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
-  router_solicitation.options[].body     offset=FrameStatic(0x02) size=Bounded(6, 2038) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting canonical=NonCanonical
-  router_solicitation.options[].body.source_link offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
-  router_solicitation.options[].body.target_link offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  router_solicitation.options[].body     offset=FrameStatic(0x02) size=Bounded(6, 2038) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  router_solicitation.options[].body.source_link offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  router_solicitation.options[].body.target_link offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   router_solicitation.options[].body.prefix offset=FrameStatic(0x02) size=Fixed(30) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
   router_solicitation.options[].body.prefix.prefix_length offset=FrameStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
   router_solicitation.options[].body.prefix.on_link offset=FrameStatic(0x03) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
@@ -345,4 +345,4 @@ struct router_solicitation size=4.. access=Sequential mutate=Shifting repr=Value
   router_solicitation.options[].body.dns.servers offset=FrameStatic(0x08) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
   router_solicitation.options[].body.dns.servers[] offset=FrameStatic(0x00) size=Fixed(16) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
   router_solicitation.options[].body.dns.servers[].octets offset=FrameStatic(0x00) size=Fixed(16) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
-  router_solicitation.options[].body.other offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  router_solicitation.options[].body.other offset=FrameStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting

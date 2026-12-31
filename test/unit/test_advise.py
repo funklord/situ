@@ -771,10 +771,10 @@ def test_the_report_reads_old_to_new_in_every_group() -> None:
 	"""A direction marker that reversed the reading order would be unreadable."""
 	rendered = revision.render(changes(
 		"struct rec { u16 n [max = 8]; u8 body[8]; }",
-		"struct rec { u16 n [max = 8]; u8 body[n]; }"))
+		"struct rec { u8 n [max = 8]; u8 body[n]; }"))
 
 	assert "! rec.body: mutate InPlaceFixed -> Shifting" in rendered
-	assert "+ rec.body: atomic NonAtomic -> AtomicWord" in rendered
+	assert "+ rec.n: repr ValueConverted -> MemoryIdentical" in rendered
 	assert "regression(s)" in rendered
 
 

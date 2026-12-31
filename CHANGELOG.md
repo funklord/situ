@@ -62,6 +62,14 @@ of every file: regenerate when you take one.
   and `no_tag_invalidation(S)` of a whole struct** ask its members. They held
   of every struct, or of one no single tag covered whole. `aligned(S, n)`, which
   held for any `n`, is an error: ask a member. (26.1971)
+- **A run's capabilities are its elements'**, however it ends, and a
+  variant's are its arms': `u8 d[n]` is
+  not one atomic word, and a run of structs with a big-endian number inside
+  is not `MemoryIdentical`. `require atomic`, `memory_identical` or
+  `canonical` of either may now fail, and most `.situ.map` files move on
+  their lines; no layout and no code. `explain`, the editor's hover and a
+  failed `require` name the member a weakness came from, with its reason.
+  (26.1976)
 - **A run of varying structs that ends at a delimiter**, `form items[] until
   ")"`, is `access = Sequential`, was `Random`: a `require random_access` of one
   may now fail, a `.situ.map` moves, and no generated code. (26.1975)
