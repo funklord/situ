@@ -154,6 +154,7 @@ from situc.traverse import (arm_remaining_strides, chain_link,
 	recursion_cycle,
 	region_extent,
 	offset_walk,
+	parts_after,
 	read_behind_recursion,
 	remaining_stride,
 	tlv_admitted_tags,
@@ -11850,6 +11851,39 @@ class Emitter:
 			"\t\treturn at",
 		]
 
+	def _from_noted(self, struct: ResolvedStruct, placement: Placement,
+			parts: list[int | Placement]
+			) -> tuple[str, int, list[int | Placement]] | None:
+		"""The nearest field the pass notes ahead of `placement`: where it
+		is, its index, and what lies between (`traverse.parts_after`). None
+		where the sum reads no such field, and so walks to none."""
+		walk  = self._walk(struct)
+		found = (parts_after(struct, walk[1], placement, parts)
+		         if walk is not None else None)
+		if walk is None or found is None:
+			return None
+		index, rest = found
+		if index == 0 and not any(
+				length is not None
+				and self._beside(struct, index, length) != length
+				for length in (self._length_expression(struct, other,
+				                                       running="at")
+				               for other in rest
+				               if not isinstance(other, int)
+				               and self._alignment(struct, other) is None)):
+			return None
+		start = self._offset_expression(struct, walk[1][index])
+		return (start, index, rest) if start is not None else None
+
+	def _beside(self, struct: ResolvedStruct, index: int, length: str) -> str:
+		"""`length` with its read of the noted field made at `noted`, where
+		each read walked to the field again."""
+		moved = self._reading_marks(struct, length)
+		if set(re.findall(r"marks\[(\d+)\]", moved)) != {str(index)} \
+				or "_marked(" in moved:
+			return length
+		return moved.replace(f"marks[{index}]", "noted")
+
 	def _chain_body(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str] | None:
 		"""The offset accessor's body, accumulating rather than summing.
@@ -11876,9 +11910,17 @@ class Emitter:
 			return None
 
 		lines = ["\t\tat = 0"]
-		for other in parts:
+		noted = self._from_noted(struct, placement, parts)
+		if noted is not None:
+			lines = [f"\t\tat = noted = {noted[0]}"]
+			parts = noted[2]
+		for place, other in enumerate(parts):
 			if isinstance(other, int):
-				if other:
+				# The last stops at the frame's end, as the other three do;
+				# a term in front of another is clamped by that one.
+				if other and place == len(parts) - 1:
+					lines.append(f"\t\tat = min(at + {other}, self._len)")
+				elif other:
 					lines.append(f"\t\tat += {other}")
 				continue
 			unit = self._alignment(struct, other)
@@ -11888,6 +11930,8 @@ class Emitter:
 			length = self._length_expression(struct, other, running="at")
 			if length is None:
 				return None
+			if noted is not None:
+				length = self._beside(struct, noted[1], length)
 			# Saturating, like the expression form: the four have to place a
 			# member at the same offset for the same bytes, hostile ones
 			# included.

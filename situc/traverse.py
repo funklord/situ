@@ -7162,6 +7162,30 @@ def read_behind_a_length(structs: dict[str, "ResolvedStruct"],
 	                for source in sources)]
 
 
+def parts_after(struct: "ResolvedStruct", noted: list[Placement],
+		placement: Placement, parts: list[int | Placement]
+		) -> tuple[int, list[int | Placement]] | None:
+	"""The last of `noted` ahead of `placement`, and what lies between them.
+
+	A member's offset summed every length ahead of it, each of which reads a
+	field the struct's pass finds by walking them all: fifteen walks for the
+	last string of fifteen, and the sum spelled out in each member. From the
+	field noted nearest, one walk and what is left (26.1977).
+	"""
+	for index in range(len(noted) - 1, -1, -1):
+		ahead = preceding_parts(struct, noted[index])
+		if noted[index].path == placement.path or noted[index].skip \
+				or ahead is None:
+			continue
+		*same, last = ahead
+		if len(parts) <= len(same) or parts[:len(same)] != same:
+			continue
+		here = parts[len(same)]
+		if isinstance(here, int) and isinstance(last, int) and here > last:
+			return index, [here - last, *parts[len(ahead):]]
+	return None
+
+
 def offset_walk(structs: dict[str, "ResolvedStruct"],
 		struct: "ResolvedStruct") -> tuple[list[CursorStep],
 		                                   list[Placement]] | None:

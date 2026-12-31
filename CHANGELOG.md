@@ -10,6 +10,15 @@ of each section. Why each was done is in `project.md`, under the number.
 generated file names it whole, so each numbered `situc` changes the first line
 of every file: regenerate when you take one.
 
+## Since 1.25
+
+- **A member behind several lengths is found by one walk**, in C, C++, Rust and
+  Python, and its `_offset` names only what stands after the last length before
+  it. A struct of many length-prefixed strings is smaller and faster to read:
+  fuzznet's `music_row` in a third of the instructions. In Python, an
+  `_offset` past the end of a cut-short message is the end, as in the other
+  three; it could be a few bytes more. (26.1977)
+
 ## Since 1.24
 
 - **A named value reads what a size reads**: `let u64 length = short.len +

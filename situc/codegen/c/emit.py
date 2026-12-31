@@ -153,6 +153,7 @@ from situc.traverse import (a_struct_behind_the_gate, a_variant_chosen_inside,
 	pinned_runs,
 	preceding_parts,
 	offset_walk,
+	parts_after,
 	read_behind_recursion,
 	readable_by_name,
 	readable_names,
@@ -8595,6 +8596,15 @@ class Emitter:
 			              f"{helper}_marked({held}, {marks}", text)
 		return text
 
+	def _from_noted(self, struct: ResolvedStruct, index: int, term: str) -> str:
+		"""`term` with a read of the noted field made where the caller has
+		it, which is what kept each from walking to it again."""
+		moved = self._reading_marks(struct, term)
+		if set(re.findall(r"marks\[(\d+)\]", moved)) != {str(index)} \
+				or "_marked(" in moved:
+			return term
+		return moved.replace(f"marks[{index}]", "noted")
+
 	def _delimited_from(self, struct: ResolvedStruct, placement: Placement,
 			scan: str, span: str, ended: str, sym: str, width: int,
 			tail: str) -> list[str]:
@@ -12602,13 +12612,27 @@ class Emitter:
 		# It needed a trailing fixed member after a variable one to show,
 		# which is a shape the composed space had no cell for until the
 		# versioning axis appended one.
+		walk  = self._walk(struct)
+		noted = (parts_after(struct, walk[1], placement, parts)
+		         if walk is not None else None)
+		if noted is not None and noted[0] == 0 and not any(
+				length is not None
+				and self._from_noted(struct, 0, length) != length
+				for length in (self._length_expression(struct, other,
+				                                       running="offset")
+				               for other in noted[1]
+				               if not isinstance(other, int)
+				               and self._alignment(struct, other) is None)):
+			noted = None	# it reads no noted field, so walked nothing
 		leading  = 0
-		for part in parts:
+		for part in parts if noted is None else ():
 			if not isinstance(part, int):
 				break
 			leading += part
 
 		constant = leading
+		if noted is not None:
+			parts = noted[1]
 		terms: list[str | tuple[str, str]] = []
 		seen     = 0
 
@@ -12654,6 +12678,14 @@ class Emitter:
 			"{",
 			f"\tuint32_t offset = {constant}u;",
 		]
+		if noted is not None:
+			name = ident(self.prefix, struct.name, "walked")
+			lines[-1:] = [f"\tconst uint32_t noted = {name}(view, {noted[0]}u"
+			              f"{self._argument_args(struct)});",
+			              "\tuint32_t offset = noted;", ""]
+			terms = [term if isinstance(term, tuple)
+			         else self._from_noted(struct, noted[0], term)
+			         for term in terms]
 		# Saturating, because a term is a length the message chose: `hdr.length
 		# = 0xffff` put `example/packet`'s tag 65581 bytes into a 62-byte view
 		# and the accessor handed that pointer back, which an address sanitizer

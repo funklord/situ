@@ -10922,6 +10922,30 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1977 A member behind many lengths is found by one walk
+
+Status:  settled 2026-12-31
+
+Since 26.918 one pass, `_walked`, says where each field stands that a length reads. A member no length
+reads still summed every length ahead of it, each term reading its field by that pass: k walks for the
+member behind k lengths, and k terms in the text of its offset. The offset starts from the field noted
+nearest now (`traverse.parts_after`), a read of that field is made where the caller has it, and what is
+left is the member or two between. Where the sum read no noted field it walked to none, and is as it was.
+
+It came from fuzznet's size question (netcfgd's binary grew 158 KB, *the headers' inline accessors are
+where to look next*): every inline function of its headers compiled out of line and ranked, and
+`music_row_name_offset` was 1127 bytes. Reading the 18 strings of a `music_row`:
+
+| | before | after |
+|---|---|---|
+| C -Os, instructions | 2218M | 673M |
+| C -O2, instructions | 1933M | 688M |
+| C -Os, a program doing it | 46535 bytes | 30645 |
+| Python, calls | 6.12M | 1.78M |
+
+Python's last constant passed the end of a cut-short message, `name_offset` 162 of 158, where the other
+three stop at the end; it stops there too.
+
 ### 26.1976 A run is what its elements are, and a variant its arms
 
 Status:  settled 2026-12-31

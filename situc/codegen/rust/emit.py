@@ -139,6 +139,7 @@ from situc.traverse import (arm_remaining_strides, chain_link, invalidating_memb
 	cursor_walk,
 	offset_plan,
 	offset_walk,
+	parts_after,
 	read_behind_recursion,
 	own_entries,
 	own_members,
@@ -12781,6 +12782,39 @@ class Emitter:
 			"\t\tat",
 		]
 
+	def _from_noted(self, struct: ResolvedStruct, placement: Placement,
+			parts: list[int | Placement]
+			) -> tuple[str, int, list[int | Placement]] | None:
+		"""The nearest field the pass notes ahead of `placement`: where it
+		is, its index, and what lies between (`traverse.parts_after`). None
+		where the sum reads no such field, and so walks to none."""
+		walk  = self._walk(struct)
+		found = (parts_after(struct, walk[1], placement, parts)
+		         if walk is not None else None)
+		if walk is None or found is None:
+			return None
+		index, rest = found
+		if index == 0 and not any(
+				length is not None
+				and self._beside(struct, index, length) != length
+				for length in (self._length_expression(struct, other,
+				                                       running="at")
+				               for other in rest
+				               if not isinstance(other, int)
+				               and self._alignment(struct, other) is None)):
+			return None
+		start = self._offset_expression(struct, walk[1][index])
+		return (start, index, rest) if start is not None else None
+
+	def _beside(self, struct: ResolvedStruct, index: int, length: str) -> str:
+		"""`length` with its read of the noted field made at `noted`, where
+		each read walked to the field again."""
+		moved = self._reading_marks(struct, length)
+		if set(re.findall(r"marks\[(\d+)\]", moved)) != {str(index)} \
+				or "_marked(" in moved:
+			return length
+		return moved.replace(f"marks[{index}]", "noted")
+
 	def _chain_body(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str] | None:
 		"""The offset accessor's body, accumulating rather than summing.
@@ -12808,6 +12842,10 @@ class Emitter:
 			return None
 
 		lines = ["\t\tlet mut at = 0usize;"]
+		noted = self._from_noted(struct, placement, parts)
+		if noted is not None:
+			lines = [f"\t\tlet noted = {noted[0]};", "\t\tlet mut at = noted;"]
+			parts = noted[2]
 		for other in parts:
 			if isinstance(other, int):
 				# And the constant term was left plain when the dynamic one
@@ -12827,6 +12865,8 @@ class Emitter:
 			length = self._length_expression(struct, other, running="at")
 			if length is None:
 				return None
+			if noted is not None:
+				length = self._beside(struct, noted[1], length)
 			# Saturating, like the expression form. This one was left plain
 			# when that was fixed, so `example/message` with a hostile
 			# `rec_count` resolved `trailer` a quarter of a megabyte into a

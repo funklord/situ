@@ -60,10 +60,10 @@ def test_python(broken: bool, tmp_path: Path) -> None:
 	if broken:
 		module = (tmp_path / "sb.py").read_text(encoding="ascii")
 		head, tail = module.split("def more_offset", 1)
-		assert "at += 2\n\t\treturn at" in tail
+		assert "at = min(at + 2, self._len)" in tail
 		(tmp_path / "sb.py").write_text(
 			head + "def more_offset"
-			+ tail.replace("at += 2\n\t\treturn at", "at += 3\n\t\treturn at", 1),
+			+ tail.replace("at = min(at + 2, self._len)", "at = min(at + 3, self._len)", 1),
 			encoding="ascii")
 	shutil.copy(ROOT / "runtime" / "python" / "situ_runtime.py", tmp_path)
 	ran = subprocess.run([sys.executable, "sb_checks.py", "-v"], cwd=tmp_path,
