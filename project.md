@@ -10915,6 +10915,18 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1967 `import-ksy` puts a trailer at the end of its struct
+
+Status:  settled 2026-12-31
+
+`pos: _io.size - 128`, the tag of an MP3 and the footer of a TGA, was left out: situ has no place
+counted from a file's end. It has a run up to what follows it, so a file's one such member, no longer
+than the distance it states, is `u8 before_tag[remaining]; tag tag;`, and bytes behind it where it is
+shorter. An MP3 tagged by ffmpeg and a TGA of Pillow's read whole; Fallout 2's archives and InfluxDB's
+TSM come through as well. What it cannot say is said: Kaitai reads the trailer of a file too short for
+both over what stands before it, and situ refuses the file. Left out as before are one with an `if`,
+one of two, and one in a file whose members run to its end, where the two overlap.
+
 ### 26.1966 A switch computes with a comparison, and an import names its values
 
 Status:  settled 2026-12-31

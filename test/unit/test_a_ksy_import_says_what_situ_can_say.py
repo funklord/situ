@@ -789,3 +789,52 @@ def test_a_named_value_is_a_let() -> None:
 	schema, _ = translate(spec, "one.ksy")
 	assert "let u64 len_ = " in schema and "computed" not in schema, schema
 	assert " z;" in schema, schema
+
+
+TRAILER = ("types:\n  tail:\n    seq: [{id: a, type: u1}, {id: b, type: u2}]\n"
+           "    instances: {more: {value: a + 1}}\n")
+
+
+def test_a_trailer_is_the_end_of_the_struct(tmp_path: Path) -> None:
+	"""One found from the file's end was left out, `_io`: the tag of an MP3,
+	the footer of a TGA (26.1967)."""
+	schema, lossy = translate(HEAD + (
+		"  - {id: k, type: u1}\ninstances:\n"
+		"  foot: {pos: _io.size - 4, type: tail}\n" + TRAILER), "one.ksy")
+	assert len(lossy) == 1 and "from the file's end" in lossy[0], lossy
+	assert "before_foot[remaining];\n\ttail foot;\n\tu8 foot_rest[1];" in schema
+	(tmp_path / "one.situ").write_text(schema, encoding="utf-8")
+	built = _run(sys.executable, "-m", "situc", "build", "--target",
+	             "python", "--single-file", "--out", str(tmp_path),
+	             str(tmp_path / "one.situ"))
+	assert built.returncode == 0, schema + built.stderr
+	probe = tmp_path / "probe.py"
+	probe.write_text(
+		"import one\nraw = bytearray.fromhex('01aabb0203000c')\n"
+		"view = one.top.at(one.Message(raw), 0, len(raw))\n"
+		"print(view.foot.a, view.foot.b, view.foot.more)\n",
+		encoding="ascii")
+	read = _run(sys.executable, str(probe))
+	assert read.stdout.split() == ["2", "3", "3"], read.stdout + read.stderr
+
+
+@pytest.mark.parametrize("spec", [
+	# Bytes that already run to the end, where the two overlap.
+	"  - {id: k, type: u1}\n  - {id: rest, size-eos: true}\ninstances:\n"
+	"  foot: {pos: _io.size - 3, type: tail}\n",
+	"  - {id: ks, type: u1, repeat: eos}\ninstances:\n"
+	"  foot: {pos: _io.size - 3, type: tail}\n",
+	# Two, of which neither is behind the other.
+	"  - {id: k, type: u1}\ninstances:\n"
+	"  foot: {pos: _io.size - 3, type: tail}\n"
+	"  low: {pos: _io.size - 9, type: u1}\n",
+	# Past the end, and only sometimes there.
+	"  - {id: k, type: u1}\ninstances:\n"
+	"  foot: {pos: _io.size - 2, type: tail}\n",
+	"  - {id: k, type: u1}\ninstances:\n"
+	"  foot: {pos: _io.size - 3, type: tail, if: k == 1}\n",
+])
+def test_a_trailer_that_is_not_the_end_alone_is_said(spec: str) -> None:
+	schema, lossy = translate(HEAD + spec + TRAILER, "one.ksy")
+	assert " foot;" not in schema, schema
+	assert any("foot" in one for one in lossy), lossy

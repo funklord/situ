@@ -54,6 +54,8 @@ of every file: regenerate when you take one.
   `RewriteRequired`, or `InPlaceSlack` where the codec is systematic or seekable
   and its extent fixed. Such a `require` may now be refused; a `.situ.map` moves,
   and no generated code. (26.1960)
+- **`import-ksy` reads a trailer**, `pos: _io.size - 128`, as the last member
+  of its struct: ID3v1, TGA, Fallout 2's DAT and TSM. (26.1967)
 - **A `switch` computes with a comparison**, `switch ((a > 1) * 2 + (b > 1))`,
   and so takes a `let` that does, as a size has. (26.1966)
 - **`import-ksy` writes a `value` instance as a `let`** where it reads a nested

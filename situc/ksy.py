@@ -967,6 +967,7 @@ _IGNORED = frozenset({
 	"id", "doc", "doc-ref", "-orig-id", "-webide-representation",
 	"-webide-parse-mode", "-affected-by", "encoding", "pad-right",
 	"consume", "include", "-situ-outlined", "-situ-tried", ksy_text.MARK,
+	ksy_width.TRAILED,
 })
 
 #: Words situ reads where a member starts, beyond those `import-svd` keeps
@@ -1444,6 +1445,7 @@ class _Importer:
 		self.global_names = set(self.taken)
 		self.root = self.types[()]
 		self.by_name = {kind.name: kind for kind in self.types.values()}
+		ksy_width.trail(self.root, self._fixed_width, self._type_or_none)
 		ksy_width.unframe(self.types.values(), self._fixed_width,
 		                  self._type_or_none)
 		self.wants = self._wants()
@@ -2306,6 +2308,11 @@ class _Importer:
 				raise _Loss(f"`size: {attr['size']}`, not the bytes the "
 				            "members after it take")
 			self._trimmed(attr, scope)
+			if ksy_width.TRAILED in attr:
+				self.state.notes.append(
+					f"what is ahead of `{attr[ksy_width.TRAILED]}`, which "
+					"Kaitai reads from the file's end, over what stands "
+					"before it where the file is short")
 			return f"u8 {name}[remaining]{tail};"
 		if "size" in attr:
 			size = self._size(attr["size"], scope)
@@ -2950,6 +2957,18 @@ class _Importer:
 			return fields.pop(), op, [one.group(2) for one in found if one]
 		return None
 
+	def _known_width(self, attr: dict[str, Any], kind: _Type) -> int | None:
+		"""A member's bytes where they are fixed, a struct's among them."""
+		taken = self._fixed_width(attr)
+		if taken is None and isinstance(attr.get("type"), str) \
+				and not {"if", "repeat", "size", "size-eos",
+				         "process"} & set(attr):
+			target = self._type_or_none(attr["type"], kind)
+			if target is not None and target.name not in self.incomplete:
+				taken = ksy_width.width(target, self._fixed_width,
+				                        self._type_or_none)
+		return taken
+
 	@staticmethod
 	def _fixed_width(attr: dict[str, Any]) -> int | None:
 		"""A member's bytes where they are fixed: a number, a magic, or
@@ -3323,7 +3342,7 @@ class _Importer:
 		groups = 0
 		cut_at: str | None = None
 		unread = 0
-		widths = [self._fixed_width(attr) for origin, attr in members
+		widths = [self._known_width(attr, kind) for origin, attr in members
 		          if origin == "seq"]
 		for index, (origin, attr) in enumerate(members):
 			raw = str(attr.get("id") or f"_unnamed{index}")

@@ -6,6 +6,8 @@ out of an arm, so an iNES file whose trainer is there `if:
 header.f6.trainer` was cut short at it. Where `header` takes 16 bytes
 whatever it holds, the stream says nothing the struct does not, and the
 member is the struct. Where it takes fewer, the rest are bytes behind it.
+
+And of one it finds from the file's end by a size, `pos: _io.size - 128`.
 """
 
 from __future__ import annotations
@@ -58,8 +60,7 @@ def _reaches_out(kind: Any, resolve: Resolve, seen: set[int]) -> bool:
 def width(kind: Any, fixed: Width, resolve: Resolve,
           within: tuple[int, ...] = ()) -> int | None:
 	"""The bytes a type takes whatever it holds, or None."""
-	if id(kind) in within or not within and _reaches_out(kind, resolve,
-	                                                     set()):
+	if id(kind) in within:
 		return None
 	total, bits, order = 0, 0, None
 	for attr in kind.spec.get("seq") or []:
@@ -114,6 +115,7 @@ def unframe(kinds: Iterable[Any], fixed: Width, resolve: Resolve) -> None:
 				continue
 			target = resolve(text, kind)
 			taken  = None if target is None \
+				or _reaches_out(target, resolve, set()) \
 				else width(target, fixed, resolve)
 			if taken is None or taken > size:
 				continue
@@ -128,3 +130,66 @@ def unframe(kinds: Iterable[Any], fixed: Width, resolve: Resolve) -> None:
 			members.insert(at + 1, rest)
 		if wider:
 			kind.spec["seq"] = members
+
+
+#: The mark of the bytes ahead of a member that stood at the file's end.
+TRAILED = "-situ-trailed"
+
+_FROM_END = re.compile(r"\s*_io\.size\s*-\s*(0[xX][0-9a-fA-F]+|[0-9]+)\s*")
+
+
+def _runs_on(attr: Any, kind: Any, resolve: Resolve, seen: set[int]) -> bool:
+	"""Whether a member may take what its stream has left."""
+	if not isinstance(attr, dict) or attr.get("size-eos") \
+			or attr.get("repeat") == "eos" \
+			or re.search(r"\b_io\b", repr(attr)):
+		return True
+	held = attr.get("type")
+	if "size" in attr:
+		return False
+	for one in (list((held.get("cases") or {}).values())
+	            if isinstance(held, dict) else [held]):
+		target = resolve(str(one), kind)
+		if target is None or id(target) in seen:
+			continue
+		seen.add(id(target))
+		if any(_runs_on(part, target, resolve, seen)
+		       for part in target.spec.get("seq") or []):
+			return True
+	return False
+
+
+def trail(top: Any, fixed: Width, resolve: Resolve) -> None:
+	"""Put the one member a file has `pos: _io.size - N` for, a trailer, at
+	the end of its struct, behind bytes up to there: situ's `u8 x[remaining];
+	trailer t;` (26.1967)."""
+	placed = [(name, one, found) for name, one
+	          in (top.spec.get("instances") or {}).items()
+	          if isinstance(one, dict) and "value" not in one
+	          and (found := _FROM_END.fullmatch(str(one.get("pos", ""))))]
+	if len(placed) != 1:
+		return
+	name, attr, found = placed[0]
+	seq  = list(top.spec.get("seq") or [])
+	text = attr.get("type")
+	if {"if", "io", "repeat", "process", "terminator", "size-eos"} & set(attr) \
+			or isinstance(text, dict) \
+			or any(_runs_on(one, top, resolve, set()) for one in seq):
+		return
+	length = int(found.group(1), 0)
+	taken  = fixed(attr)
+	if taken is None:
+		target = resolve(str(text), top)
+		size   = attr.get("size")
+		taken  = (size if type(size) is int else None if target is None
+		          else width(target, fixed, resolve))
+	if taken is None or taken > length:
+		return
+	del top.spec["instances"][name]
+	seq += [{"id": f"before_{name}", TRAILED: name,
+	         "size": f"_io.size - _io.pos - {length}"},
+	        {"id": name, **{key: value for key, value in attr.items()
+	                        if key != "pos"}}]
+	if taken < length:
+		seq.append({"id": f"{name}_rest", "size": length - taken})
+	top.spec["seq"] = seq
