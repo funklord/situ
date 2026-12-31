@@ -1094,7 +1094,8 @@ def test_the_readme_example_prints_what_it_says(tmp_path: Path) -> None:
 	"""README's *PicoLisp*: the schema, the program and its output, run."""
 	section = (ROOT / "README.md").read_text(encoding="ascii") \
 		.split("\n### PicoLisp\n")[1].split("\n## ")[0]
-	schema, program, output = re.findall(r"```\n(.*?)```", section, re.S)
+	# What follows them shows calls, and prints nothing.
+	schema, program, output = re.findall(r"```\n(.*?)```", section, re.S)[:3]
 	(tmp_path / "reading.situ").write_text(schema, encoding="ascii")
 	(tmp_path / "use.l").write_text(program, encoding="ascii")
 	subprocess.run([sys.executable, str(ROOT / "bin" / "situc"), "build",

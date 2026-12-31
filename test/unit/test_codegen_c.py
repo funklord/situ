@@ -4721,7 +4721,9 @@ def test_the_decoded_parts_are_named_by_the_schema() -> None:
 
 	assert "uint32_t    field;" in header
 	assert "uint32_t    wire;" in header
-	assert "out->field = (uint32_t)(tag >> 3);" in header
+	# A number past 32 bits is held at the last one, and is no other field.
+	assert ("out->field = (tag >> 3) > UINT32_MAX ? UINT32_MAX "
+	        ": (uint32_t)(tag >> 3);") in header
 	assert "out->wire  = (uint32_t)(tag & 0x7);" in header
 
 
