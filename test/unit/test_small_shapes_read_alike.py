@@ -789,6 +789,13 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" struct s3 [version = v] { u8 v; s1 m0; u64 late [since = 2]; }"
 		" struct s { u8 a; s3 rest[remaining]; }",
 		"s", "00" "01" "01" "0105" "0106", ("rest count=1", "validate 0")),
+	# C handed the number the place of `s` too, and did not compile
+	# (26.1951).
+	"a number handed its width beside a place counted from its holder": (
+		"struct one { parameter u8 k [stream]; decimal u16 m[k]; u8 r;"
+		" u8 p[r] at k from s; }"
+		" struct s { one(k = 1) h; u8 z[1]; }",
+		"s", "35" "01" "0a", ("h ok=1 extent=2", "validate 0")),
 }
 
 

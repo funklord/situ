@@ -132,7 +132,8 @@ def plumb(files: dict[str, str], resolved: ResolvedSchema,
 	and a call within the struct that leaves out its callee's is completed,
 	where the callee takes them -- nothing, in a header that compiled. One the
 	callee takes none of goes: a member read from a place already known does
-	not ask what it lies behind.
+	not ask what it lies behind. Of what a holder hands down, every argument
+	of the struct, those the callee does not take go too (26.1951).
 	"""
 	argued = {ident(prefix, name) + "_": {
 		traverse.argument_name(held): Typed._ctype(held)
@@ -160,9 +161,16 @@ def plumb(files: dict[str, str], resolved: ResolvedSchema,
 	#: knew what the varint's own definition was about to be given (26.1873).
 	sites: list[tuple[str, list[int], str, str, set[str],
 	                  dict[str, tuple[int, int]]]] = []
+	#: From another struct: the file, where the call's parts end, its callee.
+	down: list[tuple[str, list[int], str]] = []
 	for one, found in held.items():
 		for function in found:
 			own = argued.get(lead(function.name), {})
+			down += [(one, ends, name) for name, ends in _calls(
+				         codes[one], function.body or (0, 0))
+			         if name in known and lead(name) != lead(function.name)
+			         and len(ends) == len(known[name].params)
+			         - len(known[name].given) + len(argued[lead(name)])]
 			if not own or function.body is None:
 				continue
 			body = codes[one][slice(*function.body)]
@@ -189,7 +197,8 @@ def plumb(files: dict[str, str], resolved: ResolvedSchema,
 			if not want <= lacks[caller]:
 				lacks[caller] |= want
 				again = True
-	if not any(lacks.values()) and not any(one[4] or one[5] for one in sites):
+	if not any(lacks.values()) and not down \
+			and not any(one[4] or one[5] for one in sites):
 		return files
 
 	#: Where text goes in, and up to where what stands there goes.
@@ -214,6 +223,16 @@ def plumb(files: dict[str, str], resolved: ResolvedSchema,
 		edits[one].append((ends[-1], ends[-1], "".join(
 			f", {name}" for name in own
 			if name in lacks[callee_name] - set(past))))
+	for one, ends, callee_name in down:
+		own   = argued[lead(callee_name)]
+		taken = lacks[callee_name] | set(known[callee_name].given)
+		for name, start, end in zip(own, ends[-len(own) - 1:],
+		                            ends[-len(own):]):
+			if name not in taken:
+				# And with it what was to be put into a call inside it.
+				edits[one] = [held for held in edits[one]
+				              if not start < held[0] < end]
+				edits[one].append((start, end, ""))
 	out = {}
 	for one, text in files.items():
 		# From the end, and what is inserted at one place in its own order.

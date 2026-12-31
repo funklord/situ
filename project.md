@@ -10897,6 +10897,17 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1951 C hands a member what it takes and no more
+
+Status:  settled 2026-12-31
+
+Which of a struct's arguments an accessor takes is known when the emitter is through
+(`typed.plumb`, 26.1535), and a holder that reads a text number of a nested struct had to say
+before that. It handed over every argument of the struct, and one whose member counts from the
+holder, `at k from s4`, has the holder's own place among them: `too many arguments to function`.
+The pass that completes a short call drops the surplus of a full one now. Found by a drawn schema,
+4808.
+
 ### 26.1950 A later version's member stands behind what takes the rest of the frame
 
 Status:  settled 2026-12-31
