@@ -1557,7 +1557,7 @@ def test_cpp_compares_a_text_number_through_its_out_parameter(
 	text = (tmp_path / "unit_vectors.cpp").read_text(encoding="ascii")
 
 	# The out-parameter, named by the backend's own type rule.
-	assert "std::uint32_t got = 0;" in text
+	assert "std::uint32_t got{};" in text
 	assert "view.count(got) != ::situ::rt::err::ok" in text
 	assert "count does not parse" in text
 	assert "2 field expectation(s) are compared" in text

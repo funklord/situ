@@ -185,6 +185,10 @@ UNLISTED = {
 	# Behind two delimiters and digits, which no random message here has:
 	# the walker gives it wherever `dated` is whole.
 	("dated_in", "after"),
+	# Behind runs a table of random lengths says the lengths of, which no
+	# random message holds: the walker gives it wherever `laced_page` is
+	# whole, `0005` the shortest.
+	("laced_page", "after_laced"),
 	# A field behind a table of lengths, whose sum the image has no form for.
 	("length_table", "after_chunks"),
 	# A five-byte span of bits, counted in bytes here and not there.

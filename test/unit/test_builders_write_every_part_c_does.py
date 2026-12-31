@@ -135,8 +135,11 @@ def test_no_part_is_c_s_alone(language: str) -> None:
 	for schema in sorted((ROOT / "example").glob("*/*.situ")):
 		parsed   = load_schema(schema)
 		resolved = resolve(parsed, solve(parsed))
+		shape    = plain_build.shape(parsed, resolved)
+		alone    = [name for name, why
+		            in plain_build.declined(resolved, shape, "C")
+		            if "does not write yet" in why]
 		found += [(schema.stem, name, why) for name, why in
-		          plain_build.declined(resolved, plain_build.shape(
-		              parsed, resolved), language)
-		          if "does not write yet" in why]
+		          plain_build.declined(resolved, shape, language)
+		          if "does not write yet" in why and name not in alone]
 	assert found == []

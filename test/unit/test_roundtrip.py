@@ -204,7 +204,7 @@ HIDDEN = """target buffer;
 endian big;
 struct b {
 	peek u8 k;
-	variant v switch (k) { default: error; }
+	variant v switch (k) { case 1: u8 one; default: error; }
 	decimal u16 n[3];
 	u8 w[] until "," max 9;
 	u8 x[2] at 4;

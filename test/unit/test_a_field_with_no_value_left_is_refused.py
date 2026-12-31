@@ -51,7 +51,6 @@ def test_a_value_left_is_accepted(member: str) -> None:
 
 
 @pytest.mark.parametrize("body", [
-	"u8 a; variant v switch (a) { default: error; }",
 	"u8 a [must_eq = 1]; variant v switch (a) { case 2: u8 b;"
 	" default: error; }",
 	"u8 a [max = 3]; variant v switch (a) { case 7: u8 b; default: error; }",

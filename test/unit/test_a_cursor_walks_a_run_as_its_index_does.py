@@ -96,8 +96,9 @@ CURSORS = {
 	"example/tls/tls.situ": 2, "example/wasm/wasm.situ": 7,
 	# And the ZIP64 directory's entries beside the classic one's (2026-12-14).
 	"example/zip/zip.situ": 2,
-	# The last two runs of versioned structs (26.1792, 26.1793).
-	"test/schema/edges.situ": 24,
+	# The last two runs whose elements are handed what their index decides
+	# (26.1897).
+	"test/schema/edges.situ": 26,
 }
 
 #: The differential's schemas: json's `while` runs, cbor's record runs

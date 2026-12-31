@@ -55,19 +55,18 @@ DEFINED = re.compile(r"static inline \w+[\s*]+(situ_\w+_set)\(")
 #: And the dirty bit's query, which a covered write is asked beside.
 DIRTY = re.compile(r"static inline int (situ_\w+_is_dirty)\(")
 
-#: A tag nothing can place: `case 5` is a run of structs in an arm, which no
-#: backend walks, so the variant has no length and `crc` after it has no
-#: accessor in any of the four -- `_is_dirty` included. The setters of the
-#: members it covers are there and mark the bit all the same (26.1715).
+#: A tag nothing can place: how long `z` is only its codec knows, so `crc`
+#: after it has no accessor in any of the four -- `_is_dirty` included. The
+#: setters of the members it covers are there and mark the bit all the same
+#: (26.1715).
 UNPLACED_TAG = """target buffer;
 endian big;
 codec crc8_smbus {
 	kernel = polynomial(width = 8, poly = 0x07);
 }
 impl crc8_smbus derived;
-struct inner {
-	u8 m;
-	u8 d[m];
+codec squash {
+	expansion = unbounded;
 }
 struct s {
 	authenticated body {
@@ -76,9 +75,9 @@ struct s {
 		u8 p;
 		variant v switch (k) {
 			case 3: u32 four;
-			case 5: inner items[n];
 			default: u8 b[n];
 		}
+		coded z(squash) { u8 r[2]; }
 	}
 	checksum u8 crc[1] covers(body) is crc8_smbus;
 }

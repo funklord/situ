@@ -15,6 +15,7 @@ read as PyYAML reads it, and the schemas compile or say why not.
 
 from __future__ import annotations
 
+import importlib.util
 import shutil
 import subprocess
 import sys
@@ -428,11 +429,11 @@ def test_an_expression_keeps_kaitai_s_grouping(kaitai: str, situ: str) -> None:
 	as C does, the other way round: `val_1 & mask == 1` was read as
 	`val_1 & (mask == 1)`. Each operation is written in its own
 	parentheses, so the grouping is Kaitai's whichever way situ binds."""
-	from situc.ksy import _Expr, _Scope
+	from situc.ksy import _Expr, _Importer, _Scope
 
 	class Names(_Scope):
 		def __init__(self) -> None:
-			pass
+			self.importer = _Importer({"meta": {"id": "names"}}, "names.ksy")
 
 		def head(self, raw: str) -> str:
 			return raw
@@ -442,6 +443,9 @@ def test_an_expression_keeps_kaitai_s_grouping(kaitai: str, situ: str) -> None:
 
 		def width_of(self, raw: str) -> int:
 			return 0
+
+		def is_number(self, raw: str) -> bool:
+			return True
 
 	assert _Expr(kaitai, Names()).text() == situ
 
@@ -620,18 +624,31 @@ enums:
 """
 
 
-def test_an_unused_enum_label_and_a_zero_byte_check(tmp_path: Path) -> None:
-	"""A label of an enum nothing declares is its number, and a zero-byte
-	member goes with its check reported (26.1353)."""
+def test_an_unused_enum_label_and_a_zero_byte_check(
+		tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+	"""A label of an enum nothing declares is its number (26.1353), and a
+	zero-byte member goes while its check stays, as a rule."""
 	schema, lossy = translate(UNUSED_ENUM, "unused_enum.ksy")
 	assert "table(which = 1) first;" in schema, schema
 	assert "[0]" not in schema, schema
-	assert any("zero-byte" in one for one in lossy), lossy
+	assert "when !(guard.major >= 45)" in schema and lossy == [], lossy
 	source = tmp_path / "unused_enum.situ"
 	source.write_text(schema, encoding="utf-8")
 	built = _situc("build", str(source), "--target", "python", "--out",
 	               str(tmp_path))
 	assert built.returncode == 0, built.stderr
+	shutil.copy(ROOT / "runtime" / "python" / "situ_runtime.py", tmp_path)
+	monkeypatch.syspath_prepend(tmp_path)
+	spec = importlib.util.spec_from_file_location(
+		"unused_enum", tmp_path / "unused_enum.py")
+	assert spec is not None and spec.loader is not None
+	module = importlib.util.module_from_spec(spec)
+	spec.loader.exec_module(module)
+	module.unused_enum.at(
+			module.Message(bytearray(b"\x2d\0\1"))).validate()
+	with pytest.raises(module.ConstraintError):
+		module.unused_enum.at(
+			module.Message(bytearray(b"\x2c\0\1"))).validate()
 
 
 #: Kaitai's count beside its run, named as a backend names the run's count.
