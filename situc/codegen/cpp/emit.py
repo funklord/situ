@@ -53,7 +53,7 @@ from situc.layout import (
 )
 from situc.names import (
 	constants_written,
-	element_value, filled, with_elements, with_index, with_sums, UnknownName, c_spelling, cpp_spelling, expand_calls, grouped, over_fields, render_delimiter,
+	element_value, filled, with_elements, with_index, with_sums, sheltered, UnknownName, c_spelling, cpp_spelling, expand_calls, grouped, over_fields, render_delimiter,
 	wide_shifts,
 )
 from situc.propagate import Resolved
@@ -5728,7 +5728,8 @@ class Emitter:
 
 		return filled(wide_shifts(expand_calls(
 			over_fields([*by_name, *consts, *(extra or {}), *signs], source,
-			            read),
+			            sheltered(read, ("::situ::rt::leaf_u(",
+			                             "::situ::rt::leaf_i("), signs)),
 			cpp_spelling), "std::int64_t{{{}}}",
 			"static_cast<std::int64_t>({})"), signs)
 

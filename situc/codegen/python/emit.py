@@ -48,7 +48,7 @@ from situc.layout import (
 from situc.names import (
 	constants_written,
 	UnknownName, element_value, expand_calls, filled, is_truth, over_fields, parsed,
-	python_spelling, with_elements, with_index, with_sums,
+	python_spelling, with_elements, with_index, with_sums, sheltered,
 	render_delimiter, translate_operators,
 )
 from situc.propagate import Resolved
@@ -7874,7 +7874,7 @@ class Emitter:
 
 		return filled(expand_calls(
 			_pythonic(over_fields([*by_local, *consts, *(extra or {})],
-			                      source, read)),
+			                      source, sheltered(read, ("leaf(",), signs))),
 			python_spelling), signs)
 
 	def _element_condition(self, element: ResolvedStruct,

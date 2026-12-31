@@ -46,7 +46,7 @@ from situc.layout import (
 )
 from situc.names import (
 	constants_written,
-	EACH_TOKEN, element_value, filled, is_truth, parsed, with_elements, with_index, with_sums, UnknownName, expand_calls, guard_divisions, over_fields,
+	EACH_TOKEN, element_value, filled, is_truth, parsed, with_elements, with_index, with_sums, sheltered, UnknownName, expand_calls, guard_divisions, over_fields,
 	render_delimiter, rust_spelling, unwrap_parens,
 )
 from situc.propagate import Resolved
@@ -7775,6 +7775,11 @@ class Emitter:
 						rest, "one", cast, bounded)
 					if held != "self":
 						one = re.sub(r"\bself\.", f"{held}.", one)
+					# One leaf, and it stands around the view it reads through.
+					lifted = re.match(r"situ_rt::leaf_[ui]\(", value)
+					if lifted is not None and value.endswith(")"):
+						return (f"{lifted[0]}{{ let one = {one};"
+						        f" {value[lifted.end():-1]} }})")
 					return f"{{ let one = {one}; {value} }}"
 				return leaf(one if held == "self"
 				            else re.sub(r"\bself\.", f"{held}.", one),
@@ -7879,7 +7884,9 @@ class Emitter:
 		if marked != source:
 			marked = _mark_comparisons(guard_divisions(source))
 		rendered = expand_calls(
-			over_fields([*by_path, *consts, *(extra or {}), *signs], marked, read),
+			over_fields([*by_path, *consts, *(extra or {}), *signs], marked,
+			            sheltered(read, ("situ_rt::leaf_u(", "situ_rt::leaf_i("),
+			                      signs)),
 			rust_spelling)
 		# A size is a number throughout, and a comparison in one is 0 or 1,
 		# as it is in C, C++, Python and a `let` here -- but Rust's `>` is a

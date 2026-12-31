@@ -258,6 +258,37 @@ def filled(text: str, signs: "dict[str, tuple[str, bool]]") -> str:
 		if signs else text
 
 
+def sheltered(read: Callable[[str], str], leaves: tuple[str, ...],
+		signs: "dict[str, tuple[str, bool]]") -> Callable[[str], str]:
+	"""`read`, with a token `filled` puts back for what a read is written of.
+
+	Spelling an expression rewrites its leaves and its builtin calls, and
+	it is textual. A read of a number behind another struct's variable part
+	holds the arithmetic that finds it, whose own sizes were rewritten with
+	the leaves of the expression around it, and whose `min(a, b)` was taken
+	for one of the schema's (26.1949)."""
+	def shelter(text: str) -> str:
+		bare = unwrap_parens(text)
+		if bare != text:
+			return f"({shelter(bare)})"
+		if not any(leaf in text for leaf in leaves) \
+				and _A_CALL.search(text) is None:
+			return text
+		token = f"{ELEMENT_TOKEN}{len(signs)}"
+		signs[token] = (text, False)
+		return token
+
+	def one(name: str) -> str:
+		text = read(name)
+		for leaf in leaves:
+			if text.startswith(leaf) \
+					and _arguments(text, len(leaf))[1] == len(text):
+				return f"{leaf}{shelter(text[len(leaf):-1])})"
+		return shelter(text)
+
+	return one
+
+
 def element_value(load: str, shift: int, bits: int, signed: bool,
 		width: int, literal: str = "{}", cast: str = "{}") -> str:
 	"""What an element holds, from the unsigned 64 bits a runtime's helper
@@ -281,6 +312,8 @@ def element_value(load: str, shift: int, bits: int, signed: bool,
 CALL_ARITY = {"min": 2, "max": 2, "align_up": 2, "popcount": 1,
               "situ_div0": 2, "situ_mod0": 2, "situ_shl0": 2, "situ_shr0": 2,
               "situ_bits": 1}
+
+_A_CALL = re.compile(rf"(?<![.>:\w])(?:{'|'.join(CALL_ARITY)})\s*\(")
 
 #: What a bitwise subexpression may hold and still be read whole: its reads,
 #: constants, and the operators that cannot pass the widest of them (26.1652).

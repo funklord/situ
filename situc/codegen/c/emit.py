@@ -54,6 +54,7 @@ from situc.layout import (
 from situc.names import (UnknownName, constants_written, c_spelling, element_value,
                          expand_calls, filled,
                          with_elements, with_index, with_sums, grouped,
+                         sheltered,
                          over_fields, render_delimiter, wide_shifts)
 from situc.propagate import Resolved
 from situc.invariant import derived as derived_by
@@ -10671,7 +10672,8 @@ class Emitter:
 
 		return filled(wide_shifts(expand_calls(
 			over_fields([*by_local, *consts, *(extra or {}), *signs], source,
-			            read),
+			            sheltered(read, ("situ_leaf_u64(", "situ_leaf_i64("),
+			                      signs)),
 			c_spelling), "INT64_C({})", "((int64_t){})"), signs)
 
 	def _record_prologue(self, base: str, delims: tuple[bytes, ...],

@@ -756,6 +756,22 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" case 1: kids k; default: opaque; } }"
 		" struct kids [depth = 6] { s e[remaining]; }",
 		"s", "0106" "0104" "0102" "0200", ("n 6", "validate 0")),
+	# Rust did not compile: the sizes that place `t.b` were taken for part
+	# of the mask over it (26.1949).
+	"a masked number behind the variable part of a nested struct": (
+		"struct two { u8 a; u8 b; }"
+		" struct one { u8 n; u16 m[n + 1]; two t; }"
+		" struct s { one h; u8 d[(h.t.a & 1) + 1]; u8 z; }",
+		"s", "01" "01020304" "0500" "0a0b" "55",
+		("h ok=1 extent=7", "d len=2 first=10", "z 85", "validate 0")),
+	"a masked choice behind a masked size": (
+		"struct row { u8 off; i16 low; }"
+		" struct one { parameter u8 k [stream]; u8 v; u8 m; u24 w[k]; }"
+		" struct s { u16 r[2]; u8 a[r[1] & 3]; one(k = 1) h;"
+		" variant v switch (h.m & 3) { case 0: row b; default: row c; }"
+		" u8 z; }",
+		"s", "0000" "0001" "aa" "0905010203" "0a000b" "55",
+		("a len=1 first=170", "h ok=1 extent=5", "z 85", "validate 0")),
 }
 
 

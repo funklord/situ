@@ -10897,6 +10897,21 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1949 What finds a number is no part of the expression around it
+
+Status:  settled 2026-12-31
+
+`u8 a[(m.t.kind & 1) + 1]`, with `t` behind a variable part of `m`: a mask reads its numbers whole
+and holds what comes out (26.1652), and `min`, `popcount` and the shifts are spelled anew in each
+language. Both rewrites are textual, and ran over text into which the reads had been written
+already. The read of `m.t.kind` contains the arithmetic that places it, with held sizes and perhaps
+a `min(a, b)` of its own, and those were rewritten too: Rust did not compile, `expected i64, found
+u64`, `situc` ended in a Python traceback on a `min` of three, and in the others a size past 2^31
+in front of the masked number was no longer held. `names.sheltered` lets the expression around a
+read see its outermost leaf and a token, and what it is written of goes in last, as an element's
+does (26.1895). Generated Python loses some parentheses. Found by drawn schemas, 4012, 6212 and
+6282.
+
 ### 26.1948 A named value reads what a size reads
 
 Status:  settled 2026-12-31
