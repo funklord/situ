@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import random
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -31,6 +32,7 @@ from test_drawn_schemas_are_read_alike import HEAD, _read_alike	# noqa: E402
 from test_the_picolisp_reader_agrees_with_python import (	# noqa: E402
 	PIL, _python, _verdicts_as_python)
 
+ROOT   = Path(__file__).resolve().parents[2]
 PACKET = "struct packet { u8 n; u8 body[n]; }\n"
 
 #: The pool of a class file, less its kinds: tag 5 is two slots.
@@ -231,3 +233,22 @@ def test_framing_costs_what_the_run_does(tmp_path: Path) -> None:
 
 	small, large = calls(50), calls(200)
 	assert large < 5 * small, (small, large)
+
+
+@pytest.mark.parametrize("target", ["c", "cpp", "rust", "python"])
+def test_a_member_behind_it_is_checked_in_the_one_pass(target: str,
+		tmp_path: Path) -> None:
+	"""A class file has twelve members behind its pool, and its check measured
+	the pool for each while the one-pass check declined it (26.1980)."""
+	schema = tmp_path / "unit.situ"
+	schema.write_text(HEAD + POOL.replace(
+		"u8 late;", "u8 late; u8 size; u8 name[size]; u8 last [max = 9];"),
+		encoding="ascii")
+	subprocess.run([sys.executable, str(ROOT / "bin" / "situc"), "build",
+	                "--target", target, str(schema), "--out", str(tmp_path)],
+	               check=True, capture_output=True, timeout=300)
+	text = "".join(one.read_text() for one in tmp_path.glob("unit.*")
+	               if one.suffix != ".situ")
+	assert {"c": "situ_pool_all_check_fast(", "cpp": "all_check_fast(",
+	        "rust": "all_check_fast(", "python": "so_far < total"}[target] \
+		in text

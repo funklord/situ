@@ -658,14 +658,17 @@ class OnePass:
 		loop = next(at for at, line in enumerate(walk)
 		            if line.startswith("\twhile ("))
 		end = walk.index("\t}", loop)
-		counted = re.fullmatch(r"\twhile \(n < (.+) && at < raw_\.limit\) \{",
+		counted = re.fullmatch(r"\twhile \((n|sum) < (.+) && at < raw_\.limit\) \{",
 		                       walk[loop])
 		framed = counted is None \
 			and walk[loop] == "\twhile (at < raw_.limit) {" \
 			and _method(self.module, owner, f"{name}_ended") is None \
 			and _method(self.module, owner, f"{name}_fits") is not None
 		if counted is not None:
-			walk[end + 1:end + 1] = [f"\tif (n != {counted.group(1)}) {{",
+			# Or a sum it has to reach (26.1980).
+			asked = "!=" if counted.group(1) == "n" else "<"
+			walk[end + 1:end + 1] = [f"\tif ({counted.group(1)} {asked} "
+			                         f"{counted.group(2)}) {{",
 			                         "\t\treturn ::situ::rt::err::constraint;",
 			                         "\t}"]
 		elif framed:

@@ -564,13 +564,16 @@ class OnePass:
 		            if line.startswith("\twhile "))
 		end = walk.index("\t}", loop)
 		counted = re.fullmatch(
-			r"\twhile n < (.+) && at < self\.bytes\.len\(\) \{", walk[loop])
+			r"\twhile (n|sum) < (.+) && at < self\.bytes\.len\(\) \{", walk[loop])
 		framed = counted is None \
 			and walk[loop] == "\twhile at < self.bytes.len() {" \
 			and _method(self.module, owner, f"{name}_ended") is None \
 			and _method(self.module, owner, f"{name}_fits") is not None
 		if counted is not None:
-			walk[end + 1:end + 1] = [f"\tif n != {counted.group(1)} {{",
+			# Or a sum it has to reach (26.1980).
+			asked = "!=" if counted.group(1) == "n" else "<"
+			walk[end + 1:end + 1] = [f"\tif {counted.group(1)} {asked} "
+			                         f"{counted.group(2)} {{",
 			                         "\t\treturn false;", "\t}"]
 		elif framed:
 			# A `[remaining]` run ends where the frame does, which is what

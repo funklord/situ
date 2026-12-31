@@ -7465,10 +7465,18 @@ class Emitter:
 		# each time (26.1218).
 		stop = "" if count is None else "n < total and "
 		total = count
-		if placement.tally_each is not None and count is not None:
-			# Counted from where the walk is told the run starts (26.1979).
-			begin = self._offset_expression(struct, placement)
-			total = count.replace(f"_tally({begin},", "_tally(start,", 1)
+		# A run that ends at a sum adds as it steps, in place of counting by
+		# a walk of its own and then taking it again (26.1980).
+		adding: list[str] = []
+		if placement.tally_each is not None:
+			held    = tallies.parts(placement.size_expr or "")
+			element = self.resolved.structs.get(placement.type_name or "")
+			assert held is not None and element is not None
+			total  = self._tally_goal(struct, held[1])
+			stop   = "so_far < total and "
+			adds   = self._over_fields(element, placement.tally_each,
+			                           "_element", bounded=True)
+			adding = [f"			so_far += nonneg({adds})"]
 		cap  = traverse.cap_count(self.resolved.structs, placement)
 		each = traverse.hands_its_index(placement)
 		more, none = self._steps(placement, "at", "self._len", "size", "n")
@@ -7485,6 +7493,7 @@ class Emitter:
 			"		self._check()",
 			"		at = start",
 			"		n  = 0",
+			*(["		so_far = 0"] if adding else []),
 			*([] if count is None else [f"		total = {total}"]),
 			"",
 			f"		while {stop}{more}:",
@@ -7497,6 +7506,7 @@ class Emitter:
 			"				break",
 			"			at += size",
 			"			n  += 1",
+			*adding,
 			"",
 			"		return n if count_only else at - start",
 		]

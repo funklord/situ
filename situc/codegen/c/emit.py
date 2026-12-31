@@ -14976,16 +14976,6 @@ class Emitter:
 		# 637019603630 gave 1364443822 and nothing looked wrong.
 		return f"situ_nonneg_u32({counted})"
 
-	def _total_from(self, struct: ResolvedStruct, placement: Placement,
-			count: str) -> str:
-		"""A run's count for a walk handed where it starts, which a run that
-		ends at a sum is counted from as well (26.1979)."""
-		if placement.tally_each is None:
-			return count
-		return self._count_expression(struct, placement).replace(
-			f"(view, {self._base_expression(struct, placement)},",
-			"(view, start,", 1)
-
 	def _count_read(self, struct: ResolvedStruct, placement: Placement,
 			held: str = "view", leaf_bounded: bool = True) -> tuple[str, bool]:
 		"""The count itself, and whether a message supplied it.
@@ -15677,6 +15667,13 @@ class Emitter:
 				" * instead, so the four disagreed about the schema as well"
 				" (26.46). */",
 			])
+			# A run that ends at a sum adds as it steps, in place of counting
+			# by a walk of its own and then taking it again (26.1980).
+			adding = None
+			if placement.tally_each is not None:
+				held = tallies.parts(placement.size_expr or "")
+				assert held is not None
+				adding = self._tally_goal(struct, held[1])
 			spanning = [
 				f"static inline uint32_t "
 				f"{ident(self.prefix, struct.name, local, 'span')}_from"
@@ -15697,15 +15694,16 @@ class Emitter:
 				# The count once: asked in the loop's condition it was read
 				# for every element, and bitcoin's outputs' count, behind the
 				# inputs, walked them each time (26.1218).
-				*([] if walked else [
-					f"\tconst uint32_t total = {self._total_from(struct, placement, count)};"]),
+				*(["\tuint64_t sum = 0u;",
+				   f"\tconst uint32_t total = {adding};"] if adding else
+				  [] if walked else [f"\tconst uint32_t total = {count};"]),
 				"",
 				# A run the frame ends is counted by this same walk, so asking
 				# its `_count` in the loop's condition walked the run again
 				# for every element: a Matroska document's 547 bytes cost
 				# 92,971 instructions (26.1217). The walk ends it alone.
 				("\twhile (at < view.limit) {" if walked else
-				 f"\twhile (n < total && {more}) {{"),
+				 f"\twhile ({'sum' if adding else 'n'} < total && {more}) {{"),
 				"\t\tsitu_view_t element;",
 				"\t\tuint32_t    size;",
 				"",
@@ -15724,6 +15722,8 @@ class Emitter:
 				"\t\t}",
 				"\t\tat = at + size;",
 				"\t\tn  = n + 1u;",
+				*([f"\t\tsum = sum + {self._tally_adds(struct, placement, inner_struct)};"]
+				  if adding and inner_struct is not None else []),
 				"\t}",
 				"\treturn at - start;",
 				"}",

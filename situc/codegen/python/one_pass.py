@@ -638,7 +638,7 @@ class OnePass:
 		loop = next(at for at, line in enumerate(walk)
 		            if line.startswith("\twhile "))
 		end = _blocks(walk, loop)
-		counted = re.fullmatch(r"\twhile n < (.+) and at < self\._len:",
+		counted = re.fullmatch(r"\twhile (n|so_far) < (.+) and at < self\._len:",
 		                       walk[loop])
 		exits = [at for at in range(loop, end) if walk[at].strip() == "break"]
 		if counted is not None:
@@ -646,7 +646,10 @@ class OnePass:
 			             if walk[at].strip() == "break"] \
 					or walk[-1].strip() != "return n if count_only else at - start":
 				raise Refused(f"{name}_span_from_at is not a counted walk")
-			walk[end:end] = [f"\tif n != {counted.group(1)}:", "\t\treturn -1"]
+			# Or a sum it has to reach (26.1980).
+			asked = "!=" if counted.group(1) == "n" else "<"
+			walk[end:end] = [f"\tif {counted.group(1)} {asked}"
+			                 f" {counted.group(2)}:", "\t\treturn -1"]
 			walk[-1] = "\treturn at - start"
 			return self._helper(struct, name, walk, built, ended=False)
 		if walk[loop] == "\twhile at < self._len:" \

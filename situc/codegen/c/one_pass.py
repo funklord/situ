@@ -677,7 +677,7 @@ class OnePass:
 		loop = next(at for at, line in enumerate(walk)
 		            if line.startswith("\twhile ("))
 		end = walk.index("\t}", loop)
-		counted = re.fullmatch(r"\twhile \(n < (.+) && at < view\.limit\) \{",
+		counted = re.fullmatch(r"\twhile \((n|sum) < (.+) && at < view\.limit\) \{",
 		                       walk[loop])
 		framed = counted is None \
 			and walk[loop] == "\twhile (at < view.limit) {" \
@@ -691,8 +691,10 @@ class OnePass:
 			and bool(member.delimiters) and not member.delimiter_consumed \
 			and walk[loop] == "\twhile (at < view.limit) {"
 		if counted is not None:
-			total = counted.group(1)
-			walk[end + 1:end + 1] = [f"\tif (n != {total}) {{",
+			# Or a sum it has to reach (26.1980).
+			asked = "!=" if counted.group(1) == "n" else "<"
+			walk[end + 1:end + 1] = [f"\tif ({counted.group(1)} {asked} "
+			                         f"{counted.group(2)}) {{",
 			                         "\t\treturn SITU_ERR_CONSTRAINT;", "\t}"]
 		elif open_ended:
 			# Every exit is the run's end, so a break must be one the slow

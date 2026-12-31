@@ -7805,8 +7805,16 @@ class Emitter:
 		# frame rather than calling it. A stopping rule that walks would make
 		# every step of a walk a walk of its own.
 		lines += self._tally_walk(struct, placement)
-		total = f"{name}_count()" if placement.tally_each is None \
-			else str(count).replace(f"_tally({start},", "_tally(start,", 1)
+		total = f"{name}_count()"
+		# A run that ends at a sum adds as it steps, in place of counting by
+		# a walk of its own and then taking it again (26.1980).
+		so_far, adding = "n", []
+		if placement.tally_each is not None:
+			held = tallies.parts(placement.size_expr or "")
+			assert held is not None
+			total, so_far = self._tally_goal(struct, held[1]), "sum"
+			adding = ["\t\t\tsum += ::situ::rt::nonneg("
+			          f"{self._element_cond(nested, placement, adds=True)});"]
 		bound = "" if count is None else f"n < {name}_count() && "
 		cap   = traverse.cap_count(self.resolved.structs, placement)
 		each  = traverse.hands_its_index(placement)
@@ -7831,11 +7839,12 @@ class Emitter:
 			# every element, and bitcoin's outputs' count, behind the
 			# inputs, walked them each time (26.1218). `n` only beside
 			# it: unread, clang called it set but not used (26.1235).
-			*([ "\t\tstd::uint32_t n  = 0;",
+			*([*(["\t\tstd::uint64_t sum = 0;"] if adding else []),
+			   *(["\t\tstd::uint32_t n  = 0;"] if each or not adding else []),
 			   f"\t\tconst std::uint32_t total = {total};"]
 			  if bound else ["\t\tstd::uint32_t n  = 0;"] if each else []),
 			"",
-			f"\t\twhile ({'n < total && ' if bound else ''}{more}) {{",
+			f"\t\twhile ({f'{so_far} < total && ' if bound else ''}{more}) {{",
 			"\t\t\tsitu_view_t raw;",
 			"",
 			"\t\t\tif (situ_view_sub(::situ::rt::view::raw(), at, situ_remaining_u32(raw_.limit, at), &raw)",
@@ -7853,7 +7862,8 @@ class Emitter:
 			"\t\t\t\tbreak;",
 			"\t\t\t}",
 			"\t\t\tat += size;",
-			*(["\t\t\tn  += 1;"] if bound or each else []),
+			*(["\t\t\tn  += 1;"] if each or bound and not adding else []),
+			*adding,
 			"\t\t}",
 			"\t\treturn at - start;",
 			"\t}",

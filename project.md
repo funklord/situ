@@ -10950,6 +10950,17 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1980 A run that ends at a sum is checked in one pass
+
+Status:  settled 2026-12-31
+
+26.1979's count is a walk, and the span that places what follows took it and then walked the run again.
+Worse, the one-pass check (26.1206) declines a struct whose check still asks a walk, so a class file was
+checked by measuring its pool for every member behind it, 23 times. The span keeps the sum as it steps now,
+and the fast check asks that the sum was reached where a counted run asks for its count. A class of 62 kB is
+validated in 104 thousand instructions of C, from 929 thousand, and one of 400 constants in Python in 22 ms,
+from 130. Nothing else in the corpus moves.
+
 ### 26.1979 A run ends where a sum does
 
 Status:  settled 2026-12-31

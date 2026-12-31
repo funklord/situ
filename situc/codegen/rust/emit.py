@@ -13628,10 +13628,17 @@ class Emitter:
 		# every step of a walk a walk of its own.
 		lines += self._tally_walk(struct, placement)
 		total = f"self.{_composed(base + '_count')}()"
+		# A run that ends at a sum adds as it steps, in place of counting by
+		# a walk of its own and then taking it again (26.1980).
+		so_far, adding = "n", []
 		if placement.tally_each is not None:
-			# Counted from where the span is told the run starts (26.1979).
-			begin = self._unparen(self._offset_expression(struct, placement) or "")
-			total = str(count).replace(f"_tally({begin},", "_tally(start,", 1)
+			held = tallies.parts(placement.size_expr or "")
+			assert held is not None
+			total, so_far = self._tally_goal(struct, held[1]), "sum"
+			adds   = self._over_fields(nested, placement.tally_each,
+			                           "element", cast="i64", bounded=True)
+			adding = ["\t\t\tsum = sum.saturating_add(situ_rt::nonneg("
+			          f"{self._unparen(adds)}));"]
 		bound = "" if count is None else f"n < self.{_composed(base + '_count')}() && "
 		cap   = traverse.cap_count(self.resolved.structs, placement)
 		each  = traverse.hands_its_index(placement)
@@ -13761,13 +13768,15 @@ class Emitter:
 				# a warning -- which `-D warnings` makes an error, and which
 				# invariant 23 says not to teach a reader to ignore.
 				*((["\t\tlet mut n  = 0usize;"] if each else [])
-				  if not bound else ["\t\tlet mut n  = 0usize;",
+				  if not bound else [
+				  *(["\t\tlet mut sum = 0usize;"] if adding else []),
+				  *(["\t\tlet mut n  = 0usize;"] if each or not adding else []),
 				  # The count once: asked in the loop's condition it was read
 				  # for every element, and bitcoin's outputs' count, behind
 				  # the inputs, walked them each time (26.1218).
 				  f"\t\tlet total = {total};"]),
 				"",
-				f"\t\twhile {'n < total && ' if bound else ''}{more} {{",
+				f"\t\twhile {f'{so_far} < total && ' if bound else ''}{more} {{",
 				f"\t\t\tlet element = {inner} {{ bytes: &self.bytes[at..]{self._child_fields(struct, placement, index='n')} }};",
 				("\t\t\tlet size    = element.extent();"
 				 if not descends(self.resolved.structs, struct, placement.type_name or "") else
@@ -13777,7 +13786,8 @@ class Emitter:
 				"\t\t\t\tbreak;",
 				"\t\t\t}",
 				"\t\t\tat += size;",
-				*([] if not bound and not each else ["\t\t\tn  += 1;"]),
+				*(["\t\t\tn  += 1;"] if each or bound and not adding else []),
+				*adding,
 				"\t\t}",
 				"\t\tat - start",
 				"\t}",
