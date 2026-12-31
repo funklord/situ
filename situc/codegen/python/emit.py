@@ -9712,6 +9712,20 @@ class Emitter:
 		        "\tdef _extent(self) -> int:",
 		        "\t\treturn self._extent_at(0)"]
 
+	def _probe_room(self, struct: ResolvedStruct, placement: Placement,
+			start: str) -> str | None:
+		"""How far an arm of a variant that states its size goes on, or None
+		where only the view ends it. The probe gave such an arm all that is
+		left, so what followed the variant was counted as nested in it: a
+		node of seven children was refused as nesting too deep, and a tree
+		cost the square of its bytes at every level (26.1945)."""
+		variant = traverse.framing_variant(struct, placement)
+		if variant is None or traverse.a_variant_chosen_inside(
+				struct, variant):
+			return None
+		return self._framed(struct, placement,
+		                    f"max(0, self._len - {start})")
+
 	def _nesting_probe(self, struct: ResolvedStruct) -> list[str]:
 		"""The depth counter `validate` reads.
 
@@ -9795,8 +9809,10 @@ class Emitter:
 				continue
 
 			if classify(struct, placement, self.structs) is Member.NESTED:
-				reach = ("start < self._len" if guard is None
-				         else f"start < self._len and ({guard})")
+				room  = self._probe_room(struct, placement, "start")
+				limit = "self._len" if room is None else "end"
+				reach = (f"start < {limit}" if guard is None
+				         else f"start < {limit} and ({guard})")
 				# One local per member, not one per function. Python has no
 				# block scope, so two arms descending into two different
 				# structs would be two assignments to one name -- and mypy
@@ -9806,9 +9822,10 @@ class Emitter:
 				held = f"_element_{name}"
 				lines.extend([
 					f"\t\tstart = {start}",
+					*([] if room is None else [f"\t\tend = start + {room}"]),
 					f"\t\tif {reach}:",
 					f"\t\t\t{held} = {made}(self._msg, self._at + start,",
-					f"\t\t\t\tself._len - start{handed})",
+					f"\t\t\t\t{limit} - start{handed})",
 					f"\t\t\tfound = {held}.nesting_at(depth + 1)",
 					"\t\t\tif found > deepest:",
 					"\t\t\t\tdeepest = found",

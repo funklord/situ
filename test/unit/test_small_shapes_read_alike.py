@@ -668,6 +668,18 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" u8 d[2] at m.w[c - 1]; u8 z; }",
 		"s", "01aa" "020102" "0003" "0002" "07a1a2" "55",
 		("d len=2 first=1", "z 85", "validate 0")),
+	# What follows an arm was counted as nested in it (26.1945).
+	"children behind each other in a sized arm": (
+		"struct s [depth = 6] { u8 t; u8 n; variant b[n] switch (t) {"
+		" case 1: kids k; default: opaque; } }"
+		" struct kids [depth = 6] { s e[remaining]; }",
+		"s", "010c" "0100" "0100" "0100" "0100" "0100" "0100",
+		("n 12", "validate 0")),
+	"a nesting that is there in a sized arm": (
+		"struct s [depth = 6] { u8 t; u8 n; variant b[n] switch (t) {"
+		" case 1: kids k; default: opaque; } }"
+		" struct kids [depth = 6] { s e[remaining]; }",
+		"s", "0106" "0104" "0102" "0200", ("n 6", "validate 0")),
 }
 
 

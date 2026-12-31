@@ -15274,6 +15274,21 @@ class Emitter:
 			lines.extend(["\t\t\t_ => None,", "\t\t}", "\t}"])
 		return lines
 
+	def _probe_room(self, struct: ResolvedStruct, placement: Placement,
+			start: str) -> str | None:
+		"""How far an arm of a variant that states its size goes on, or None
+		where only the view ends it. The probe gave such an arm all that is
+		left, so what followed the variant was counted as nested in it: a
+		node of seven children was refused as nesting too deep, and a tree
+		cost the square of its bytes at every level (26.1945)."""
+		variant = traverse.framing_variant(struct, placement)
+		if variant is None or traverse.a_variant_chosen_inside(
+				struct, variant):
+			return None
+		return self._framed(
+			struct, placement,
+			f"situ_rt::remaining(self.bytes.len(), {start})")
+
 	def _nesting_probe(self, struct: ResolvedStruct) -> list[str]:
 		"""The depth counter `validate` reads. The extent cannot answer it:
 		at its cap it returns zero, which is also what an absent run
@@ -15360,12 +15375,17 @@ class Emitter:
 				continue
 
 			if classify(struct, placement, self.structs) is Member.NESTED:
-				reach = ("at < self.bytes.len()" if guard is None
-				         else f"at < self.bytes.len() && ({guard})")
+				room  = self._probe_room(struct, placement, "at")
+				limit = "self.bytes.len()" if room is None else "end"
+				upto  = "" if room is None else "end"
+				reach = (f"at < {limit}" if guard is None
+				         else f"at < {limit} && ({guard})")
 				lines.extend([
 					f"\t\tlet at = {at};",
+					*([] if room is None else [f"\t\tlet end = at + {room};"]),
 					f"\t\tif {reach} {{",
-					f"\t\t\tlet element = {inner} {{ bytes: &self.bytes[at..]"
+					f"\t\t\tlet element = {inner} {{ bytes:"
+					f" &self.bytes[at..{upto}]"
 					f"{self._child_fields(struct, placement)} }};",
 					f"\t\t\tlet found = element.{descend(target)};",
 					"\t\t\tif found > deepest {",

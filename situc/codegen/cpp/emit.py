@@ -13385,6 +13385,20 @@ class Emitter:
 
 	# -- validation ----------------------------------------------------
 
+	def _probe_room(self, struct: ResolvedStruct, placement: Placement,
+			start: str) -> str | None:
+		"""How far an arm of a variant that states its size goes on, or None
+		where only the view ends it. The probe gave such an arm all that is
+		left, so what followed the variant was counted as nested in it: a
+		node of seven children was refused as nesting too deep, and a tree
+		cost the square of its bytes at every level (26.1945)."""
+		variant = traverse.framing_variant(struct, placement)
+		if variant is None or traverse.a_variant_chosen_inside(
+				struct, variant):
+			return None
+		return self._framed(struct, placement,
+		                    f"situ_remaining_u32(raw_.limit, {start})")
+
 	def _nesting_probe(self, struct: ResolvedStruct) -> list[str]:
 		"""The depth counter `validate` reads. See the C backend for why the
 		extent cannot answer this."""
@@ -13476,15 +13490,20 @@ class Emitter:
 				continue
 
 			if classify(struct, placement, self.structs) is Member.NESTED:
-				reach = ("at < raw_.limit" if guard is None
-				         else f"at < raw_.limit && ({guard})")
+				room  = self._probe_room(struct, placement, "at")
+				limit = "raw_.limit" if room is None else "end"
+				reach = (f"at < {limit}" if guard is None
+				         else f"at < {limit} && ({guard})")
 				lines.extend([
 					"\t\t{",
 					f"\t\t\tconst std::uint32_t at = {start};",
+					*([] if room is None else
+					  [f"\t\t\tconst std::uint32_t end = at + {room};"]),
 					"",
 					f"\t\t\tif ({reach}) {{",
 					f"\t\t\t\tconst {inner} element(situ_view_t{{",
-					"\t\t\t\t\tsitu_base(raw_) + at, situ_remaining_u32(raw_.limit, at),",
+					"\t\t\t\t\tsitu_base(raw_) + at,"
+					f" situ_remaining_u32({limit}, at),",
 					"\t\t\t\t\traw().generation, raw().owner }"
 					f"{self._child_args(struct, placement)});",
 					"\t\t\t\tconst std::uint32_t found ="

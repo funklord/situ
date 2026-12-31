@@ -10897,6 +10897,23 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1945 What follows a sized arm was counted as nested in it
+
+Status:  settled 2026-12-31
+
+`struct node { u8 t; u8 n; variant b[n] switch (t) { case 1: kids k; default: opaque; } }` and
+`struct kids { node e[remaining]; }`, which is every tag, length and value: a node of six empty
+children was refused as nesting too deep, by C, C++, Rust and Python, where both walkers took it.
+`validate` counts the depth by frames rather than extents, since an extent stops at the bound that
+is being asked about, and the frame it gave an arm was all that is left of the view. So each child
+held its younger siblings, and the depth was the number of them; and as every level looked at the
+rest again, a certificate of 2 kB took the generated Python 103 s.
+
+The arm's frame ends where the variant says, which is in the message and depends on no extent. A
+run in such an arm is refused inside a cycle already. Found by reading certificates with Kaitai's
+`asn1_der`, as `import-ksy` writes it since 26.1944: 149 of them, 7402 nodes, have the places,
+headers and lengths `openssl asn1parse` prints. In `test_small_shapes_read_alike.py`.
+
 ### 26.1943 A size the image does not carry places nothing
 
 Status:  settled 2026-12-31

@@ -7033,9 +7033,12 @@ class Emitter:
 				# Inside the frame, as the other three ask: a member at its
 				# very end is an empty view `situ_view_sub` hands back, and
 				# counting it read as a level nobody sent (26.904).
-				reach = (f"{base} < view.limit && situ_view_sub(view, {base},"
-				         f" situ_remaining_u32(view.limit, {base}), &element)"
-				         " == SITU_OK")
+				room   = self._probe_room(struct, placement, base)
+				inside = (f"{base} < view.limit" if room is None
+				          else f"{room} > 0u")
+				room   = room or f"situ_remaining_u32(view.limit, {base})"
+				reach  = (f"{inside} && situ_view_sub(view, {base},"
+				          f" {room}, &element) == SITU_OK")
 				lines.extend([
 					"\t{",
 					"\t\tsitu_view_t element;",
@@ -7197,6 +7200,20 @@ class Emitter:
 			"\treturn 0;",
 			"}",
 		]
+
+	def _probe_room(self, struct: ResolvedStruct, placement: Placement,
+			start: str) -> str | None:
+		"""How far an arm of a variant that states its size goes on, or None
+		where only the view ends it. The probe gave such an arm all that is
+		left, so what followed the variant was counted as nested in it: a
+		node of seven children was refused as nesting too deep, and a tree
+		cost the square of its bytes at every level (26.1945)."""
+		variant = traverse.framing_variant(struct, placement)
+		if variant is None or traverse.a_variant_chosen_inside(
+				struct, variant):
+			return None
+		return self._framed(struct, placement, "view",
+		                    f"situ_remaining_u32(view.limit, {start})")
 
 	def _recursive_members(self, struct: ResolvedStruct,
 			cycle: set[str]) -> list[tuple[Placement, str | None]]:

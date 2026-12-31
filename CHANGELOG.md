@@ -12,6 +12,12 @@ of every file: regenerate when you take one.
 
 ## Since 1.23
 
+- **Children behind each other in a sized arm are no nesting**: with `struct
+  node { u8 t; u8 n; variant b[n] switch (t) { case 1: kids k; default: opaque;
+  } }` and `struct kids { node e[remaining]; }`, any tag, length and value,
+  `validate` refused a node of many children as nested too deep, and took a time
+  that grew with the square of the message or worse. In C, C++, Rust and Python.
+  (26.1945)
 - **A size, a count, a placement or an argument reads an element or an arm of a
   struct the message holds**: `u8 b[header.table[k].len]`,
   `u8 d[header.opt.len]`, one struct down or several. An image with such a read
@@ -60,9 +66,6 @@ of every file: regenerate when you take one.
 - **`validate` refuses a counted run of records its variant has no room for**:
   `case 1: rec two[2]` in a variant that states the bytes of one `rec` was
   taken, in every language but PicoLisp. (26.1916)
-- **The Wireshark dissector reads an `indexed` region**: each element where the
-  offset table says. It read them out of the table itself, and placed what
-  follows wrong. (26.1915)
 - A size, a count, a placement or an argument reads one element of a run by its
   index: `u8 a[lens[k]]`, `u8 b[n] at table[k].offset`. It is 0 where there is
   no element `k`. An image that has one needs a walker of this build; no other
@@ -114,9 +117,8 @@ of every file: regenerate when you take one.
   `w % 10` was wrong past 2^63, and `w >> 62` took the rest of the frame.
   (26.1935)
 - `align_up` around a shift or a mask is measured. (26.1936)
-- **An `indexed` region is read**: each element where the
-  offset table says. It read them out of the table itself, and placed what
-  follows wrong. (26.1915)
+- **An `indexed` region is read**: each element where the offset table says. It
+  read them out of the table itself, and placed what follows wrong. (26.1915)
 - **A rule that asks a number as a truth is shown only where it holds**: `when
   s.flags & 1 && s.n == 2` was shown wherever `n` was 2, and `any(..) && ..`
   alike. A run `while (more)` over a plain number ends. (26.1909)
