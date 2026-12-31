@@ -7948,10 +7948,12 @@ class Emitter:
 			# only the cursor knows: it has no expression, and `0` here left
 			# the padding out of the sum `at` had just moved past.
 			if step.kind == "pad":
-				body.extend([f"\tterm = situ_pad_to_u32(at, {step.size}u);",
+				# Held to the frame, as every measure holds it (26.1640,
+				# 26.1902): `required` asks for the whole of it.
+				body.extend([f"\tterm = situ_align_up_u32(at, {step.size}u,"
+				             " view.limit) - at;",
 				             "\textent = situ_add_sat_u32(extent, term);",
-				             f"\tat = situ_align_up_u32(at, {step.size}u,"
-				             " view.limit);"])
+				             "\tat += term;"])
 				continue
 			length = self._reading_marks(struct, self._length_expression(
 				struct, member, running="at", depth="depth"))

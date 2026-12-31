@@ -9887,9 +9887,11 @@ class Emitter:
 			# only the cursor knows: it has no expression, and `0` here left
 			# the padding out of the sum `at` had just moved past.
 			if step.kind == "pad":
-				body.extend([f"\t\textent += situ_rt::pad_to(at, {step.size});",
+				# Held to the frame, as C's says (26.1902).
+				body.extend(["\t\tlet reached = at;",
 				             f"\t\tat = situ_rt::align_up(at, {step.size},"
-				             " self.bytes.len());"])
+				             " self.bytes.len());",
+				             "\t\textent += at - reached;"])
 				continue
 			rendered = self._length_expression(struct, member, "at",
 			                                   depth="depth")

@@ -11145,6 +11145,23 @@ two device trees QEMU ships, read by the imported schema: 138 and 448 nodes,
 each at the offset a reader written by hand finds it. Padding to a computed
 boundary (`page_size - _io.pos`) and a position kept as a number are not
 sayable still.
+### 26.1902 A pad is held to the frame however it is measured
+
+Status:  settled 2026-12-31
+
+A pad the frame ends inside is as many bytes as are there (26.578, 26.928),
+and only `required` asks for the whole of it (26.730). The four languages
+measure a struct as a sum of its lengths or, where a member's place depends on
+the lengths ahead of it, by walking it member by member (26.909). The sum
+held a pad to the frame and the walk did not: it moved its place to the frame's
+end and added the whole pad. So a struct with `pad_to(4)` last and those bytes
+dropped measured past the frame, and the struct holding it said it was not
+there, `validate` BOUNDS, where both walkers read it and went on to what is
+wrong inside. The walk adds what is left of the frame now, in all four.
+
+Held by `test_a_measured_pad_is_held_to_the_frame`, ten messages worked out
+by hand, in six readers.
+
 ### 26.1901 Nothing nests in a frame too short for it
 
 Status:  settled 2026-12-31

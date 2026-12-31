@@ -47,6 +47,10 @@ of every file: regenerate when you take one.
   `validate` took a message whose `tail` runs past its end. (26.1877)
 - C and C++: a `when` that asks a number as a truth, `!(a * b)` or
   `max(a, 3) && b`, compiles under `-Wall -Werror`. (26.1907)
+- A nested struct that ends in `pad_to(n)` and whose last pad bytes were
+  dropped is there, and its extent ends with the frame, also where a member's
+  place depends on the lengths before it: `validate` refused it as BOUNDS and
+  its view with it. (26.1902)
 - Rust and Python: a struct that holds itself, cut short inside a message, is
   BOUNDS, as in C and C++. Where its first bytes read as a count, `validate`
   could answer CONSTRAINT, nested too deep, for bytes that hold no struct.

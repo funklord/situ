@@ -5023,10 +5023,11 @@ class Emitter:
 			# only the cursor knows: it has no expression, and `0` here left
 			# the padding out of the sum `at` had just moved past.
 			if step.kind == "pad":
-				body.extend([f"\t\tterm = situ_pad_to_u32(at, {step.size}u);",
+				# Held to the frame, as C's says (26.1902).
+				body.extend([f"\t\tterm = situ_align_up_u32(at, {step.size}u,"
+				             " raw_.limit) - at;",
 				             "\t\textent = situ_add_sat_u32(extent, term);",
-				             f"\t\tat = situ_align_up_u32(at, {step.size}u,"
-				             " raw_.limit);"])
+				             "\t\tat += term;"])
 				continue
 			rendered = self._length_expression(struct, member, "at",
 			                                   depth="depth")
