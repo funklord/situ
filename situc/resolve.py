@@ -206,6 +206,12 @@ def resolve(schema: ast.Schema, layout: SchemaLayout) -> ResolvedSchema:
 		if isinstance(little, int) and isinstance(big, int):
 			result.markers[marker.name] = (little, big)
 
+	# Only `situc identify` reads what an `identify` states, and a field it
+	# misspelt went unsaid by every other command (26.1932).
+	if schema.identifies():
+		from situc import identify
+		identify.recognisers(schema, result)
+
 	return result
 
 

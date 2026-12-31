@@ -10893,6 +10893,15 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1932 What an `identify` states is checked by every command
+
+Status:  settled 2026-12-31
+
+`build`, `map`, `verify` and the rest took an `identify` that names no field of its struct,
+evidence at no fixed offset, or a schema that is no `target file`, and only `situc identify`
+refused it: the author of the schema found out when somebody used it on a file. It is refused
+where the schema's other errors are.
+
 ### 26.1931 The C walker hands an argument past 2^63 on whole
 
 Status:  settled 2026-12-31

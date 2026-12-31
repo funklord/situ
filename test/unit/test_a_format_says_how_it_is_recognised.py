@@ -16,6 +16,7 @@ import pytest
 
 from every_schema import ROOT
 from situc import identify
+from situc.cli import main
 from situc.diagnostics import SituError
 from situc.layout import solve
 from situc.parser import parse_text
@@ -222,6 +223,19 @@ identify png(f: head) { sufficient f.signature; }
 """
 	with pytest.raises(SituError, match="not `target file`"):
 		_formats(source)
+
+
+@pytest.mark.parametrize("command", ["map", "build", "verify"])
+def test_every_command_refuses_a_misspelt_field(command: str, tmp_path: Path,
+		capsys: pytest.CaptureFixture[str]) -> None:
+	"""It was said by `situc identify` alone (26.1932)."""
+	schema = tmp_path / "png.situ"
+	schema.write_text(HEAD + "identify png(f: head) { sufficient f.wrong; }\n")
+	(tmp_path / "png.vectors").write_text("head one 00\n")
+	more = {"map": [], "build": ["--out", str(tmp_path / "out")],
+	        "verify": [str(tmp_path / "png.vectors")]}[command]
+	assert main([command, str(schema), *more]) != 0
+	assert "`f.wrong` names no field of `head`" in capsys.readouterr().err
 
 
 def test_the_png_example_is_recognised(tmp_path: Path) -> None:

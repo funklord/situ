@@ -101,6 +101,8 @@ of every file: regenerate when you take one.
 
 ### The compiler's own tools
 
+- An `identify` with evidence nothing can test, a misspelt field among it, is
+  refused by every command and not by `situc identify` alone. (26.1932)
 - `import-ksy` reads a member called `length`, `size` or another of Kaitai's
   methods as the member it is: DNS packets come through whole. (26.1910)
 - `import-ksy` keeps a member that is placed or sized under a condition, `body:
