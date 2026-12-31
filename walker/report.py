@@ -3334,12 +3334,16 @@ def _arm_varint(image: Image, view: View, chosen: int) -> int:
 
 
 def _past_its_window(view: View, chosen: int, wide: int) -> bool:
-	"""Whether an arm that is no struct takes more than the size its variant
-	states (26.1573): a number, or a run of them however it is counted. One
-	that runs to the frame's end takes what there is."""
+	"""Whether an arm takes more than the size its variant states (26.1573):
+	a number, or a run of them however it is counted, or a counted run of
+	records of one size (26.1916). One that runs to the frame's end takes what
+	there is, and records that vary are walked for it."""
 	image = view.image
 	arm   = image.placements[chosen]
-	if arm.type_struct != NONE or arm.repeat_code != NONE \
+	counted = arm.size_code != NONE or arm.array_count != NONE
+	if arm.type_struct != NONE \
+			and not (counted and arm.element_bits != NONE) \
+			or arm.repeat_code != NONE \
 			or chosen in image.delimiters or chosen in image.varints \
 			or arm.located_code != NONE or arm.since \
 			or arm.kind not in (FIELD, RESERVED) \

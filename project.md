@@ -10889,6 +10889,26 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1916 A run of records in an arm is all there or is refused
+
+Status:  settled 2026-12-31
+
+`variant v[n] switch (k) { case 1: rec two[2]; .. }` in the bytes of one `rec`,
+or of none: the four backends walked the run until the variant ended, found a
+whole record there, and `validate` said OK. Both walkers took it with a part of
+one too, where the backends refuse. 26.1573 names a run of structs as held to
+its window already, by 26.1040, which holds each record and never asked their
+number; 26.1839 wrote the dissector to match. A counted run of records of one
+size stands in `traverse.arms_in_a_window` now, beside numbers and runs of them,
+so a message that states two records and holds one is BOUNDS in every reader,
+and malformed in Wireshark. Records that vary were held already, as was
+PicoLisp, which cuts the message at the window.
+
+No schema of this tree or of a consumer has such an arm, so nothing in use moves.
+Found by comparing which check each reader refuses by, over 1080 drawn schemas:
+asked only yes or no, the drawn message's second fault had hidden it. Held by
+`test_an_arm_is_inside_the_size_its_variant_states` and among the small shapes.
+
 ### 26.1915 A dissector follows an offset table
 
 Status:  settled 2026-12-31
@@ -11868,7 +11888,8 @@ otherwise.
 A variant that states its size is a window. The arm was shown over all of it, so
 a `u16` in five bytes was one Wireshark could not read, and its encoding was asked of
 bytes that are not its own. An arm is its own bytes now, one longer than the window is
-`<variant>_fits_frame`, and records of a stated size are as many as it has room for.
+`<variant>_fits_frame`. Records of one size were shown as many as it has room for,
+which the readers took until 26.1916.
 
 Not raised in an arm, as the walkers pass what generated Python refuses: a run of an
 enum, of packed decimal or of reserved bytes, and a packed number's digits.

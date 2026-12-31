@@ -5,6 +5,9 @@ handed out `wide` from that byte and the three behind the variant, in every
 reader, and `validate` had nothing to say: a struct arm was held to the window
 (26.1466), a number or a run only to the frame. Found by PicoLisp, whose arm is
 read in a message cut at the window and so had nothing there to read.
+
+A counted run of records of one size was walked to the window's end and no
+further, so one of two was taken (26.1916).
 """
 from __future__ import annotations
 
@@ -37,6 +40,8 @@ struct file {
 		case 8:  f32  real;
 		case 9:  reserved u16 [must_be_zero];
 		case 10: u16  pairs[remaining];
+		case 11: pair both[2];
+		case 14: pair some[kind & 3];
 		default: error;
 	}
 	u8 tail[remaining];
@@ -44,7 +49,7 @@ struct file {
 """
 
 #: kind -> how many bytes that arm takes, None where it takes what there is.
-TAKES = {1: 4, 2: 6, 3: 4, 4: 2, 5: 5, 6: None, 7: 2, 8: 4, 9: 2}
+TAKES = {1: 4, 2: 6, 3: 4, 4: 2, 5: 5, 6: None, 7: 2, 8: 4, 9: 2, 11: 4, 14: 4}
 
 
 def _cases() -> "list[tuple[bytes, str]]":

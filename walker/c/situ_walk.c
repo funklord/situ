@@ -8071,15 +8071,20 @@ static situ_walk_err arm_holds(const situ_walk_image *image,
 		return SITU_WALK_OK;
 	}
 
-	/* And an arm that is no struct takes no more than the size its variant
-	 * states (26.1573): a number, or a run of them however it is counted.
-	 * One that runs to the frame's end takes what there is. */
+	/* And an arm takes no more than the size its variant states (26.1573):
+	 * a number, or a run of them however it is counted, or a counted run of
+	 * records of one size (26.1916). One that runs to the frame's end takes
+	 * what there is, and records that vary are walked for it. */
 	{
 		situ_walk_placement variant;
 
 		if (situ_walk_placement_at(image, index, &variant) == SITU_WALK_OK
 		    && variant.size_code != SITU_WALK_NONE
-		    && arm_type == SITU_WALK_NONE && arm.kind <= 1u
+		    && (arm_type == SITU_WALK_NONE
+		        || (arm.element_bits != SITU_WALK_NONE
+		            && (arm.size_code != SITU_WALK_NONE
+		                || arm.array_count != SITU_WALK_NONE)))
+		    && arm.kind <= 1u
 		    && arm.repeat_code == SITU_WALK_NONE
 		    && arm.located_code == SITU_WALK_NONE
 		    && member_since(image, chosen) == 0u

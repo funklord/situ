@@ -443,6 +443,11 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" variant v switch (hd.c) { case 1: h o; default: nil no; }"
 		" h rest[v.o.a]; } struct s { u8 c; inr many[c]; u8 z; }",
 		"s", "02" "0011" "0123" "aabb" "0002" "07", ("z 7", "validate 0")),
+	"records longer than the variant they are an arm of": (
+		"struct r { u8 q; u16 w [max = 9]; }"
+		" struct s { u8 k; u8 n; variant v[n] switch (k) { case 1: r two[2];"
+		" case 2: r some[n / 2]; default: r rest[remaining]; } u8 z; }",
+		"s", "0106" "010002" "030004" "07", ("z 7", "validate 0")),
 	"a place by a nested struct's value": (
 		"struct a { u8 k; let u8 m = k & 3; }"
 		" struct s { a h; u8 p[3]; u8 x at h.m; }",

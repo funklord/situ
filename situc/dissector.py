@@ -8386,9 +8386,6 @@ def _arm_run(resolved: ResolvedSchema, struct: ResolvedStruct,
 	call = (f"Dissector.get(\"{member.type_name}\"):call("
 	        "tvb(at, size):tvb(), pinfo, subtree)")
 	head: list[str] = []
-	# Records of one size in a variant that states its own are as many as
-	# it has room for, to every reader (26.1839).
-	whole = placement.size_expr is not None and element.layout.is_fixed_size
 	if member.repeat_while is not None:
 		if not _run_span(resolved, struct, member):
 			return None
@@ -8418,12 +8415,13 @@ def _arm_run(resolved: ResolvedSchema, struct: ResolvedStruct,
 			*(["\t\tk = k + 1"] if count is not None else []),
 			"\tend",
 			*([f"\tif k < count then{cut} end"]
-			  if count is not None and cut and not whole else []),
+			  if count is not None and cut else []),
 		]
 	# What the frame lacks of a stated size, or of a fixed run's; a counted
-	# run says so itself, by the records it did not reach.
+	# run says so itself, by the records it did not reach (26.1916).
 	short = ([f"\t\tif tvb:len() < at + n then{cut} end"]
-	         if cut and (whole or not head) else [])
+	         if cut and (traverse.states_its_size(placement) or not head)
+	         else [])
 	return [
 		*short,
 		*(f"\t{line}" for line in head),

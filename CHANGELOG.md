@@ -22,6 +22,12 @@ of every file: regenerate when you take one.
   image that has one needs a walker of this build; nothing else moves.
   `import-ksy` reads a member under `if:` so, where it left the reader out.
   (26.1896)
+- **`validate` refuses a counted run of records its variant has no room for**:
+  `case 1: rec two[2]` in a variant that states the bytes of one `rec` was
+  taken, in every language but PicoLisp. (26.1916)
+- **The Wireshark dissector reads an `indexed` region**: each element where the
+  offset table says. It read them out of the table itself, and placed what
+  follows wrong. (26.1915)
 - A size, a count, a placement or an argument reads one element of a run by its
   index: `u8 a[lens[k]]`, `u8 b[n] at table[k].offset`. It is 0 where there is
   no element `k`. An image that has one needs a walker of this build; no other

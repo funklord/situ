@@ -5384,13 +5384,22 @@ def arms_in_a_window(structs: dict[str, ResolvedStruct],
 	The variant's size is the arm's window, and a struct arm was held to it
 	(26.1466) where a number or a run was held only to the frame: `body[1]`
 	under a `u32` arm read three bytes of what follows the variant, in every
-	reader, and `validate` had nothing to say."""
+	reader, and `validate` had nothing to say. So is a counted run of records
+	of one size: its walk stopped where the variant did, and `rec two[2]` in
+	the bytes of one was taken (26.1916)."""
 	if variant.kind != "variant" or not states_its_size(variant):
 		return []
 	found: list[tuple[Arm, Placement, int | None]] = []
 	for arm, member in arm_members(struct, variant):
-		if member is None or member.type_name in structs \
-				or member.since is not None or member.pad_to is not None \
+		element = None if member is None \
+			else structs.get(member.type_name or "")
+		if member is None or member.since is not None \
+				or element is not None and not (
+					element.layout.is_fixed_size
+					and element.layout.is_byte_sized
+					and (member.array_count is not None
+					     or data_sized(member))) \
+				or member.pad_to is not None \
 				or member.located is not None or member.delimiters \
 				or member.repeat_while is not None \
 				or member.varint is not None or member.codec is not None \
@@ -5398,7 +5407,8 @@ def arms_in_a_window(structs: dict[str, ResolvedStruct],
 				or member.kind not in ("field", "reserved"):
 			continue
 		if member.sized_by is not None or member.size_expr is not None:
-			if member.scalar is not None and member.kind == "field":
+			if member.kind == "field" and (member.scalar is not None
+			                               or element is not None):
 				found.append((arm, member, None))
 		elif member.size_bits and member.size_max_bits == member.size_bits \
 				and member.size_bits % BITS_PER_BYTE == 0:
