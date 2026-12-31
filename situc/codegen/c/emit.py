@@ -18959,6 +18959,10 @@ class Emitter:
 			if self._gate_type(struct, placement) is not None \
 					and self._opening is None:
 				return []
+			# Where it ends is said inside a region, whose own struct asks
+			# all of this (26.1930).
+			if traverse.framed_inside(struct, placement):
+				return []
 			attributed = [
 				*(self._nul_check(struct, placement, scalar)
 				  if _has_attr(placement.attrs, "nul_terminated")

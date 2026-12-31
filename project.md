@@ -10893,6 +10893,16 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1930 C generates for text that ends with a variant sized inside a region
+
+Status:  settled 2026-12-31
+
+`variant v[g] switch (a) { .. default: u8 f[remaining] [encoding = ascii]; }` in a sealed
+region stopped `situc` with an assertion in C: where `f` ends is said by `g`, inside the
+region, and the check of its encoding was still written over the struct that holds the
+region. What `inside()` hands out asks it, as it asks everything else of such an arm
+(26.1840), and as the other three languages did.
+
 ### 26.1929 A counted arm longer than its variant is refused by its accessor
 
 Status:  settled 2026-12-31

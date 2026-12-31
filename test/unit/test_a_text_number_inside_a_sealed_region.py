@@ -48,6 +48,15 @@ INSIDE = {
 	"digits in an arm":	("u8 a; u8 g; variant v[g] switch (a)"
 				 ' { case 1: u8 e; default: decimal u8 f until ";"; }'
 				 " u8 z;", b"\x02\x022;\x07", b"\x02\x012;\x07"),
+	# C did not compile the encoding of one (26.1930).
+	"text in an arm":	("u8 a; u8 g; variant v[g] switch (a)"
+				 " { case 1: u8 e; default: u8 f[remaining]"
+				 " [encoding = ascii]; } u8 z;",
+				 b"\x02\x02AB\x07", b"\x02\x02A\xff\x07"),
+	"wide text in an arm":	("u8 a; u8 g; variant v[g] switch (a)"
+				 " { case 1: u8 e; default: u16 f[remaining]"
+				 " [encoding = utf16le]; } u8 z;",
+				 b"\x02\x02A\x00\x07", b"\x02\x02\x00\xdc\x07"),
 	"records in an arm":	("u8 a; u8 g; variant v[g] switch (a)"
 				 ' { case 1: u8 e; default: pair f[] until ";"; } u8 z;',
 				 b"\x02\x03AB;\x07", b"\x02\x02AB;\x07"),
