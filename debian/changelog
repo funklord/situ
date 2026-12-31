@@ -1,3 +1,44 @@
+situ (1.25) unstable; urgency=medium
+
+  * A named value reads what a size reads: an element of a run, a number
+    of a variant's arm, a member of a nested struct. A packed image with
+    such a value needs a walker of 1.24 or later. A switch computes with a
+    comparison, and so takes such a value.
+  * import-proto reads whole .proto files, with what they import, maps,
+    packed fields and the editions. Names of nested types move.
+  * A known value of a tlv region is read and written as its type in C,
+    C++, Rust and Python; a message in a message is validated, and one
+    that holds itself followed as deep as it says. The dissector shows
+    what such a value holds, and PicoLisp reads and writes the region.
+  * C and C++ no longer take a tlv tag's part past 32 bits for its low 32.
+  * A builder for a variant whose size is arithmetic over one field.
+  * A field inside a compressed, stuffed or parity-coded region is not
+    mapped as written in place, so a require in_place over one is refused.
+  * A while, a switch and a when name an enum's member, of bytes too: a
+    PNG's chunks end at IEND. A packed image with one needs this walker.
+  * require max_size of a whole struct compares its most, not its least: a
+    buffer written by hand to such a size may be too small.
+    absolute_static, static, frame_static, uncovered and
+    no_tag_invalidation of a whole struct ask its members, and no_alloc
+    what it holds: one that held falsely now fails. deterministic is
+    decided.
+  * The map gives a run the capabilities of its elements and a variant
+    those of its arms; most committed
+    maps move, no layout does.
+  * A run of varying structs that ends at a delimiter is mapped as
+    sequential, which it is.
+  * A when that no message can meet, two cases for one value and a case
+    past its field's type are refused.
+  * Names a language already uses compile: class, value, unix, NULL. A
+    name that ended in _ may now end otherwise.
+  * import-ksy reads switches over strings, bytes compared with bytes
+    written out, trailers, LEB128 numbers and places counted from a struct
+    further up: PNG's chunks, OpenSSH keys and MessagePack among them.
+  * C refused a struct with a member of a later version behind a run to
+    the frame's end, and C++, Rust and Python took one with no room for it.
+
+ -- situ maintainers <noreply@example.invalid>  Thu, 31 Dec 2026 17:39:28 +0100
+
 situ (1.24) unstable; urgency=medium
 
   * A size, a count, a placement or an argument reads an element of a run
