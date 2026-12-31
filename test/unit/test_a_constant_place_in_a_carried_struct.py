@@ -45,3 +45,12 @@ def test_where_the_message_begins_with_it_nothing_is(tmp_path: Path) -> None:
 	assert "start of the message" not in said(
 		tmp_path, "struct first { ip head; u8 rest[remaining]; }\n")
 	assert "start of the message" not in said(tmp_path, "")
+
+
+def test_of_a_struct_of_no_bytes_nothing_is(tmp_path: Path) -> None:
+	"""Which is how `import-ksy` writes a value it computes (26.1944)."""
+	assert "warning" not in said(tmp_path, """
+struct sum { parameter u8 of [stream]; let u8 value = of + 1; }
+struct inner { u8 n; sum(of = n) total at 0; }
+struct outer { u8 lead; inner held; }
+""")

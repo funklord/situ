@@ -873,13 +873,16 @@ class _Expr:
 			struct = self.scope.type_of(token)
 			width = self.scope.width_of(token)
 		numeric = self.scope.is_number(token)
+		#: The struct of an element of a run of `struct`'s, just named.
+		run: tuple[_Type | None] | None = None
 		while self._peek() in (".", "["):
 			if numeric and self._number_wanted():
 				continue
 			if self._take()[1] == "[":
-				if len(parts) != 1 or self.until \
-						or token not in self.scope.runs():
+				if self.until or run is None and (
+						len(parts) != 1 or token not in self.scope.runs()):
 					raise _Loss("an index into a run")
+				parts = [".".join(parts)]
 				# One element of a run of this struct (26.1895), which
 				# situ refuses by name where it cannot multiply to it.
 				which = _unwrapped(self._binary(0))
@@ -889,7 +892,8 @@ class _Expr:
 				        "there is none, where Kaitai fails")
 				if said not in self.scope.importer.state.notes:
 					self.scope.importer.state.notes.append(said)
-				struct = self.scope.runs()[token]
+				struct = run[0] if run else self.scope.runs()[token]
+				run    = None
 				if struct is None and parts[0] in self.scope.signed():
 					self.scope.signed().add(f"{parts[0]}[{which}]")
 				parts, width = [f"{parts[0]}[{which}]"], 0
@@ -909,7 +913,21 @@ class _Expr:
 				raise _Loss(f"the method `.{attribute}`")
 			if struct is None:
 				raise _Loss(f"`.{attribute}` of something not a struct")
-			inline = self.scope.importer.inline_value(struct, attribute, parts)
+			if self.scope.elements:
+				# What an arm of that struct holds, or a run of it, as one
+				# of this struct's own is read (26.1944).
+				arm = self.scope.importer.arm_of(struct, attribute, parts)
+				if arm is not None:
+					parts, struct = [arm[0]], arm[1]
+					numeric, width = struct is None, 0
+					continue
+				named = self.scope.importer.run_of(struct, attribute, parts)
+				if named is not None and self._peek() == "[":
+					parts, run = [named[0]], (named[1],)
+					numeric = False
+					continue
+			inline = self.scope.importer.inline_value(
+				struct, attribute, parts, elements=self.scope.elements)
 			if inline is not None:
 				self._number_wanted()
 				if self._peek() in (".", "["):
@@ -1227,8 +1245,8 @@ class _Within(_Scope):
 	here by `prefix`: that struct's own fields, spelled through it."""
 
 	def __init__(self, importer: "_Importer", kind: _Type,
-	             prefix: list[str], depth: int) -> None:
-		super().__init__(importer, kind)
+	             prefix: list[str], depth: int, elements: bool) -> None:
+		super().__init__(importer, kind, elements=elements)
 		self.prefix = prefix
 		self.depth = depth
 
@@ -1236,14 +1254,30 @@ class _Within(_Scope):
 		raise _Loss("a value of another struct reading up the tree")
 
 	def head(self, raw: str) -> str:
+		if self.elements:
+			held = self.importer.arm_of(self.kind, raw, self.prefix) \
+				or self.importer.run_of(self.kind, raw, self.prefix)
+			if held is not None:
+				return held[0]
 		inline = self.importer.inline_value(self.kind, raw, self.prefix,
-		                                    self.depth + 1)
+		                                    self.depth + 1, self.elements)
 		if inline is not None:
 			return inline
 		self.field_of(self.kind, raw)
 		return ".".join([*self.prefix, self.importer.spell(self.kind, raw)])
 
+	def runs(self) -> "Mapping[str, _Type | None]":
+		told = self.importer.placing.told.get(self.kind.name)
+		if told is None or not self.elements:
+			return {}
+		return {raw: self.importer.types.get(key) if key is not None else None
+		        for raw, (_, key) in told.runs.items()}
+
 	def type_of(self, raw: str) -> "_Type | None":
+		held = self.importer.arm_of(self.kind, raw, self.prefix) \
+			if self.elements else None
+		if held is not None:
+			return held[1]
 		try:
 			return self.field_of(self.kind, raw)[0]
 		except _Loss:
@@ -1259,11 +1293,23 @@ class _Within(_Scope):
 			return 0
 
 
+@dataclass(frozen=True)
+class _Told:
+	"""What a struct that holds one may read of it beside its members: each
+	member in an arm, by the situ text that reads it, the arms that names and
+	the type, None of a number; each counted run; and which are signed."""
+	arms: dict[str, tuple[str, tuple[str, ...], "tuple[str, ...] | None"]]
+	runs: dict[str, tuple[str, "tuple[str, ...] | None"]]
+	signed: frozenset[str]
+
+
 @dataclass
 class _Placing:
-	"""Where each struct's stream starts, as Kaitai has it (26.1781)."""
+	"""Where each struct's stream starts, as Kaitai has it (26.1781), and
+	what each tells its holder: from the pass before."""
 	framed: frozenset[str]
 	plain: dict[str, set[str]]
+	told: dict[str, _Told] = field(default_factory=dict)
 	_within: set[str] | None = None
 
 	def of(self, name: str, root: str) -> str:
@@ -1383,6 +1429,7 @@ class _Importer:
 		self.framed: set[str] = set()
 		self.plain: dict[str, set[str]] = {}
 		self.placing = placing or _Placing(frozenset(), {})
+		self.told: dict[str, _Told] = {}
 		#: What situ refused of a member, asked of the schema before this
 		#: one (`_refusal`), and each member's lines in this one.
 		self.refused = refused or {}
@@ -1650,8 +1697,72 @@ class _Importer:
 		                or bool(_BITS.match(str(one.get("type")))))
 		           for one in held)
 
+	def _told_by(self, kind: _Type, prefix: list[str]) -> _Told | None:
+		"""What `kind` tells of itself where `prefix` reaches it: by members
+		that are structs, and not through an arm or an element."""
+		told = self.placing.told.get(kind.name)
+		path = ".".join(prefix)
+		if told is None or not re.fullmatch(r"\w+(\.\w+)*", path) or any(
+				path == arm or path.startswith(f"{arm}.")
+				for arm in self.state.arm_paths):
+			return None
+		return told
+
+	def arm_of(self, kind: _Type, raw: str, prefix: list[str]
+	           ) -> "tuple[str, _Type | None] | None":
+		"""A member in an arm of a struct held, as situ text over `prefix`
+		and the struct it is, None of a number (26.1944)."""
+		told = self._told_by(kind, prefix)
+		if told is None or raw not in told.arms:
+			return None
+		text, arms, key = told.arms[raw]
+		path  = ".".join(prefix)
+		held  = self.types.get(key) if key is not None else None
+		if key is not None and held is None:
+			return None
+		text = re.sub("|".join(rf"\b{re.escape(arm)}\b" for arm in sorted(
+			arms, key=len, reverse=True)), lambda one: f"{path}.{one[0]}", text)
+		for arm in arms:
+			self.state.arm_paths[f"{path}.{arm}"] = held
+			if arm in told.signed:
+				self.state.signed.add(f"{path}.{arm}")
+		note = (f"reads `{raw}` of `{path}`, 0 where the message has none, "
+		        "where Kaitai fails")
+		if note not in self.state.notes:
+			self.state.notes.append(note)
+		return text, held
+
+	def run_of(self, kind: _Type, raw: str, prefix: list[str]
+	           ) -> "tuple[str, _Type | None] | None":
+		"""A counted run of a struct held, by its path, and the struct it is
+		of, None of numbers (26.1944)."""
+		told = self._told_by(kind, prefix)
+		if told is None or raw not in told.runs:
+			return None
+		name, key = told.runs[raw]
+		path = f"{'.'.join(prefix)}.{name}"
+		if name in told.signed:
+			self.state.signed.add(path)
+		return path, self.types.get(key) if key is not None else None
+
+	def _tell(self, kind: _Type) -> None:
+		"""Keep, for the pass after this, what `kind` tells its holders."""
+		state = self.state
+		arms = {}
+		for raw, text in state.arms.items():
+			named = tuple(arm for arm in state.arm_paths if re.search(
+				rf"\b{re.escape(arm)}\b", text))
+			held = state.arm_paths.get(text)
+			arms[raw] = (text, named, held.key if held is not None else None)
+		if arms or state.runs:
+			self.told[kind.name] = _Told(
+				arms, {raw: (self.spell(kind, raw),
+				             held.key if held is not None else None)
+				       for raw, held in state.runs.items()},
+				frozenset(state.signed))
+
 	def inline_value(self, kind: _Type, raw: str, prefix: list[str],
-	                 depth: int = 0) -> str | None:
+	                 depth: int = 0, elements: bool = False) -> str | None:
 		"""A value instance of another struct, which situ has no path to,
 		as its expression over that struct's fields reached through
 		`prefix`: Kaitai's `hdr.body_size` where `body_size` is
@@ -1662,8 +1773,8 @@ class _Importer:
 			return None
 		if depth > 8:
 			raise _Loss(f"`{raw}`, a value defined in terms of itself")
-		text = _Expr(attr["value"], _Within(self, kind, list(prefix),
-		                                    depth)).text()
+		text = _Expr(attr["value"], _Within(self, kind, list(prefix), depth,
+		                                    elements)).text()
 		return f"({text})"
 
 	# -- parameters: `_parent`, `_root` and `params` (0068) ----------------
@@ -2738,7 +2849,7 @@ class _Importer:
 
 	def _switched(self, condition: str, scope: _Type, name: str) -> str | None:
 		"""`condition` where situ switches on it as it is (26.1882) and a
-		later member asks for this one, which a struct handed the condition
+		later member, or a holder, asks for this one, which a struct handed the condition
 		would put out of its reach. Elsewhere that struct is written, as it
 		was before situ could."""
 		spec  = scope.spec
@@ -2746,9 +2857,14 @@ class _Importer:
 		at    = next((index for index, one in enumerate(later)
 		              if self.spell(scope, str(one.get("id"))) == name),
 		             len(later))
-		if at == len(later) or not re.search(
-				rf"\b{re.escape(str(later[at].get('id')))}\b",
-				repr([later[at + 1:], spec.get("instances")])):
+		if at == len(later):
+			return None
+		raw = re.escape(str(later[at].get("id")))
+		if not re.search(rf"\b{raw}\b",
+		                 repr([later[at + 1:], spec.get("instances")])) \
+				and not any(re.search(rf"\.{raw}\b", text)
+				            for kind in self.types.values()
+				            for text in self._reads(kind.spec)[0]):
 			return None
 		number = r"(?:0|[1-9][0-9]{0,8})"
 		path   = r"[a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*)*"
@@ -2827,7 +2943,7 @@ class _Importer:
 		"""Whether situ text names a number read before here, which a
 		variant may switch on: one of this struct's, or a field of a member
 		struct read whatever the message holds (`flags.has_extra`)."""
-		if path in self.state.scalars \
+		if path in self.state.scalars or path in self.state.lets \
 				or self.state.arm_paths.get(path, scope) is None:
 			return True
 		attr = self._path_field(path, scope)
@@ -3300,6 +3416,7 @@ class _Importer:
 		if state.straddle:
 			self.attrs.setdefault(kind.name, []).append("allow_straddle")
 		extra += state.extra
+		self._tell(kind)
 		return lines + ([""] + extra[:-1] if extra else [])
 
 	def _as_bytes(self, attr: dict[str, Any], kind: _Type, name: str
@@ -3927,6 +4044,8 @@ def translate(text: str, source: str, resolve: Resolver | None = None,
 	incomplete: set[str] = set()
 	placing = _Placing(frozenset(), {})
 	refused: dict[_Member, list[str]] = {}
+	#: What any struct has told, so that each thing starts one pass afresh.
+	heard: set[tuple[str, str]] = set()
 	for _ in range(PASSES):
 		importer = _Importer(spec, source, incomplete, placing, refused)
 		schema = importer.schema()
@@ -3937,7 +4056,8 @@ def translate(text: str, source: str, resolve: Resolver | None = None,
 			continue
 		if importer.incomplete == incomplete \
 				and importer.framed == placing.framed \
-				and importer.plain == placing.plain:
+				and importer.plain == placing.plain \
+				and importer.told == placing.told:
 			refusal = _refusal(schema)
 			member = importer.origins.get(refusal[0]) if refusal else None
 			if refusal is None or member is None \
@@ -3945,6 +4065,12 @@ def translate(text: str, source: str, resolve: Resolver | None = None,
 				break
 			refused.setdefault(member, []).append(refusal[1])
 			continue
-		incomplete = importer.incomplete
-		placing = _Placing(frozenset(importer.framed), importer.plain)
+		# A struct that could not read what it now is told of was cut short,
+		# and so was all that holds one: asked again from nothing (26.1944).
+		new = {(name, raw) for name, told in importer.told.items()
+		       for raw in (*told.arms, *told.runs)} - heard
+		heard |= new
+		incomplete = set() if new else importer.incomplete
+		placing = _Placing(frozenset(importer.framed), importer.plain,
+		                   importer.told)
 	return schema, importer.lossy

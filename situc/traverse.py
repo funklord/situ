@@ -4702,11 +4702,16 @@ def placed_from_the_message(structs: dict[str, ResolvedStruct]
 	the message's start: the place, its bytes, the member holding it and at
 	what offset (None where that is not one number). `at` counts from the
 	MESSAGE (9.8), so behind a 14-byte link header IPv4's `tos at 1` reads
-	the link header's byte (26.1599)."""
+	the link header's byte (26.1599). One of no bytes reads nobody's, which is
+	how an import writes a value it computes (26.1944)."""
 	found: list[tuple[str, int, str, int | None]] = []
 	for inner in structs.values():
 		placed = [one for one in own_members(inner)
-		          if one.located is not None and one.located_bytes is not None]
+		          if one.located is not None and one.located_bytes is not None
+		          and not ((held := structs.get(one.type_name)) is not None
+		                   and one.array_count is None
+		                   and held.layout.is_fixed_size
+		                   and held.layout.size_bits == 0)]
 		if not placed:
 			continue
 		for outer in structs.values():

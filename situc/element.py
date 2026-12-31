@@ -297,7 +297,9 @@ def _through(refuse: "Refusal", struct: str, steps: list[str], call: ast.Call,
 	if holder.since is not None:
 		refuse(f"a run of {name}, which only some versions of the message have",
 		       "a versioned member")
-	if any(held.parameter for held in inner.placements):
+	# Its own: what a struct in it is handed, it hands.
+	if any(held.parameter and held.path.count(".") == 1
+	       for held in inner.placements):
 		refuse(f"a run of {name}, whose struct is handed arguments",
 		       f"`{inner.name}` takes a `parameter`")
 	if inner.size_bits % BITS_PER_BYTE:
@@ -317,9 +319,12 @@ def _member(refuse: "Refusal", what: str, run: "Placement",
 	"""A number `path` below what starts as an `inner` does, `what` saying
 	what that is."""
 	# An arm's own struct is handed its arguments where the arm is, which every
-	# reader finds; one in a run, or held further in, is not (26.1937).
-	if any(held.parameter and (run.kind != "variant"
-	                           or held.path.count(".") > 1)
+	# reader finds; one in a run, or one on the way further in, is not
+	# (26.1937). A struct the read does not go through hands its own on.
+	if any(held.parameter and (
+			run.kind != "variant" if held.path.count(".") == 1
+			else f"{inner.name}.{path}".startswith(
+				f"{held.path.rpartition('.')[0]}."))
 	       for held in inner.placements):
 		refuse(f"{what}, which is handed arguments",
 		       f"`{inner.name}` takes a `parameter`")

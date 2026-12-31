@@ -10940,6 +10940,21 @@ run in such an arm is refused inside a cycle already. Found by reading certifica
 `asn1_der`, as `import-ksy` writes it since 26.1944: 149 of them, 7402 nodes, have the places,
 headers and lengths `openssl asn1parse` prints. In `test_small_shapes_read_alike.py`.
 
+### 26.1944 A Kaitai import reads the arms and the elements of what a struct holds
+
+Status:  settled 2026-12-31
+
+`size: len.value` where `value` is an `if:` over arms, `size: header.table[i].len`, a `switch-on`
+of a computed value: 26.1939 can say them, and the importer cut the struct short or read bytes. A
+pass over the types now tells the next what each struct has to read: the arm a condition became,
+the runs, and which numbers are signed. Told something new, the passes start again from no struct
+being cut short, as one that was may be whole now. A member a holder reads is written as the
+variant itself rather than as a struct of its own, so that it can be named.
+
+Over Kaitai's 195 formats what is left out, cut short or read as bytes fell from 969 to 935, in no
+format more; `asn1_der`, whose length is one of three members, is whole. `element.py` refused a
+struct with a parameter anywhere below it, and takes one the read does not go through.
+
 ### 26.1943 A size the image does not carry places nothing
 
 Status:  settled 2026-12-31

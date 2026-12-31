@@ -269,6 +269,53 @@ CASES: list[tuple[str, str, str, tuple[str, ...]]] = [
 	 "  - {id: c, type: u1, if: 'b == 2'}\n  - {id: z, type: u1}\n",
 	 "top  one  01 02 03 07\n\tz = 7\ntop  none  00 07\n\tz = 7\n",
 	 ("reads `b`, 0 where the message has none",)),
+	# -- the same of a struct held (26.1944) --------------------------------
+	("a length that is a value of what is under a condition", HEAD
+	 + "  - {id: len, type: der}\n  - {id: x, size: len.result}\n"
+	 "  - {id: z, type: u1}\n"
+	 "types:\n  der:\n    seq:\n      - {id: b1, type: u1}\n"
+	 "      - {id: two, type: u2be, if: 'b1 == 0x82'}\n"
+	 "      - {id: one, type: u1, if: 'b1 == 0x81'}\n"
+	 "    instances:\n      result: {value: "
+	 "'(b1 == 0x81) ? one : ((b1 == 0x82) ? two : b1)'}\n",
+	 "top  short  01 aa 07\n\tx = aa\n\tz = 7\n"
+	 "top  one  81 02 aa bb 07\n\tx = aabb\n\tz = 7\n"
+	 "top  two  82 00 03 aa bb cc 07\n\tx = aabbcc\n\tz = 7\n",
+	 ("top.x: reads `one` of `len_`, 0 where the message has none",
+	  "top.x: reads `two` of `len_`, 0 where the message has none",
+	  "der.result: reads `one`, 0 where the message has none",
+	  "der.result: reads `two`, 0 where the message has none")),
+	("a field of a struct held under a condition", HEAD
+	 + "  - {id: h, type: head}\n  - {id: x, size: h.more.len}\n"
+	 "  - {id: z, type: u1}\n"
+	 "types:\n  head:\n    seq:\n      - {id: f, type: u1}\n"
+	 "      - {id: more, type: row, if: 'f != 0'}\n"
+	 "  row: {seq: [{id: ofs, type: u2}, {id: len, type: u1}]}\n",
+	 "top  one  01 09 00 02 aa bb 07\n\tx = aabb\n\tz = 7\n"
+	 "top  none  00 07\n\tz = 7\n",
+	 ("reads `more` of `h`, 0 where the message has none",)),
+	("an element of a table a struct holds", HEAD
+	 + "  - {id: h, type: head}\n  - {id: x, size: 'h.rows[h.k].len'}\n"
+	 "  - {id: y, size: 'h.lens[1]'}\n  - {id: z, type: u1}\n"
+	 "types:\n  head:\n    seq:\n      - {id: k, type: u1}\n"
+	 "      - {id: rows, type: row, repeat: expr, repeat-expr: 2}\n"
+	 "      - {id: lens, type: u1, repeat: expr, repeat-expr: 2}\n"
+	 "  row: {seq: [{id: ofs, type: u2}, {id: len, type: u1}]}\n",
+	 "top  one  01 00 00 05 00 00 02 09 01 aa bb cc 07\n"
+	 "\tx = aabb\n\ty = cc\n\tz = 7\n",
+	 ("reads element `h.k` of `h.rows`, 0 where there is none",
+	  "reads element `1` of `h.lens`, 0 where there is none")),
+	("a condition on a value, and its member read by the holder", HEAD
+	 + "  - {id: h, type: head}\n  - {id: x, size: h.len}\n"
+	 "  - {id: z, type: u1}\n"
+	 "types:\n  head:\n    seq:\n      - {id: w, type: u2}\n"
+	 "      - {id: big, type: u4, if: small == 0x3f}\n"
+	 "    instances:\n      small: {value: 'w & 0x3f'}\n"
+	 "      len: {value: 'small == 0x3f ? big : small'}\n",
+	 "top  one  7f 00 02 00 00 00 aa bb 07\n\tx = aabb\n\tz = 7\n"
+	 "top  none  41 00 aa 07\n\tx = aa\n\tz = 7\n",
+	 ("top.x: reads `big` of `h`, 0 where the message has none",
+	  "head.len: reads `big`, 0 where the message has none")),
 	# -- one element of a run (26.1895) -------------------------------------
 	("a size that is an element", HEAD + "  - {id: k, type: u1}\n"
 	 "  - {id: lens, type: u2, repeat: expr, repeat-expr: 2}\n"

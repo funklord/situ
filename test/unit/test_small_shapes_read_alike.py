@@ -668,6 +668,24 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" u8 d[2] at m.w[c - 1]; u8 z; }",
 		"s", "01aa" "020102" "0003" "0002" "07a1a2" "55",
 		("d ok=1 len=2 first=1", "z 85", "validate 0")),
+	# Refused for an argument the read does not go through (26.1944).
+	"a table beside what is handed an argument": (
+		"struct nil { } struct lace { parameter u8 k [stream]; u8 b[k]; }"
+		" struct dt { u8 n; lace(k = n) p; u8 l[2];"
+		" variant i switch (n) { case 1: u8 one; default: nil no; } }"
+		" struct s { u8 c; u8 pad[c]; dt m; u8 a[m.l[m.n]]; u8 b[m.i.one];"
+		" u8 z; }",
+		"s", "00" "01aa000201" "a1a2" "b1" "55",
+		("a len=2 first=161", "b len=1 first=177", "z 85", "validate 0")),
+	"an arm of a struct whose own member is handed one": (
+		"struct nil { } struct lace { parameter u8 k [stream]; u8 b[k]; }"
+		" struct e { u8 n; u8 len; }"
+		" struct g { u8 n; u8 len; lace(k = n) d; }"
+		" struct h { u8 k; variant o switch (k) { case 1: g y;"
+		" default: nil no; } e t[2]; }"
+		" struct s { u8 c; h m; u8 b[m.o.y.len]; u8 d[m.t[m.k].len]; u8 z; }",
+		"s", "07" "01" "0201aabb" "0903" "0402" "b1" "d1d2" "55",
+		("b len=1 first=177", "d len=2 first=209", "z 85", "validate 0")),
 	# Three languages and C asked room for a first element (26.1947).
 	"a place out of an empty table at the frame's end": (
 		"struct nil { } struct s { u8 c; u8 pad[c]; u8 n; u16 w[n];"

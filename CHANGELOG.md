@@ -132,6 +132,9 @@ of every file: regenerate when you take one.
   variants leaves out. (26.1933)
 - An `identify` with evidence nothing can test, a misspelt field among it, is
   refused by every command and not by `situc identify` alone. (26.1932)
+- `import-ksy` carries a size, a condition or a switch over that reads an
+  element or a member under `if:` of what a type's member holds,
+  `header.table[i].len`: DER comes through whole. (26.1944)
 - `import-ksy` reads a member called `length`, `size` or another of Kaitai's
   methods as the member it is: DNS packets come through whole. (26.1910)
 - `import-ksy` keeps a member that is placed or sized under a condition, `body:
