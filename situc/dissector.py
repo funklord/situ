@@ -47,7 +47,8 @@ from situc.types import ScalarKind
 from situc.tlv_read import TypedRead, typed_reads
 from situc.relation import conversation_key
 from situc.names import (
-	UnknownName, compared, expand_calls, is_truth, lua_spelling, over_fields, parsed,
+	UnknownName, compared, counts_a_truth, expand_calls, is_truth,
+	lua_spelling, over_fields, parsed,
 	EACH_TOKEN, render_delimiter, elements_named, with_elements, with_index,
 	with_sums,
 	translate_operators,
@@ -7532,7 +7533,7 @@ def _over_fields(struct: ResolvedStruct, source: str, base: str,
 		and re.search(rf"\b{re.escape(name)}\b", source)
 		for name, read in reads.items())
 	if _UNSPELLABLE.search(source) or wide \
-			or (tree is not None and _counts_a_truth(tree)):
+			or (tree is not None and counts_a_truth(tree)):
 		# The tree, where the caller has it: shifts by constants, masks of
 		# contiguous bits and `|` over disjoint bits are arithmetic, and
 		# anything else is still declined (26.940).
@@ -7552,26 +7553,6 @@ def _over_fields(struct: ResolvedStruct, source: str, base: str,
 			lua_spelling)
 	except KeyError:
 		return None		# names something this cannot read
-
-
-def _counts_a_truth(node: "ast.Expr") -> bool:
-	"""Whether a comparison, `&&`, `||` or `!` in `node` is an operand of
-	arithmetic or of a comparison, where it means 1 or 0 and Lua's text
-	would hand on its boolean."""
-	children: list[ast.Expr] = []
-	if isinstance(node, ast.Binary):
-		children = [node.left, node.right]
-		if node.op not in ("&&", "||") and any(map(_is_truth, children)):
-			return True
-	elif isinstance(node, ast.Unary):
-		children = [node.operand]
-		if node.op != "!" and _is_truth(node.operand):
-			return True
-	elif isinstance(node, ast.Call) and node.name in ("min", "max"):
-		children = list(node.args)
-		if any(map(_is_truth, children)):
-			return True
-	return any(map(_counts_a_truth, children))
 
 
 def _sums_named(tree: "ast.Expr", count: int) -> "ast.Expr | None":

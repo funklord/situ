@@ -2635,7 +2635,7 @@ class _Importer:
 		tokens: list[str] = re.findall(
 			r"[a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*)*", size)
 		for token in tokens:
-			if token in self.state.scalars:
+			if token in self.state.scalars or token in self.state.lets:
 				return token
 			head, _, rest = token.partition(".")
 			if rest and "." not in rest and head in {
@@ -3137,9 +3137,9 @@ class _Importer:
 				if refused:
 					raise _Loss("a value no `let` holds")
 				value = _Expr(attr["value"],
-				              _Scope(self, kind, numbers=True,
-				                     in_let=True)).text()
-				self._let_reads(value)
+				              _Scope(self, kind, numbers=True, in_let=True,
+				                     elements=True)).text()
+				self._let_reads(value, kind)
 			except _Loss:
 				self.state.notes.clear()
 				value = _Expr(attr["value"], _Scope(self, kind, numbers=True,
@@ -3159,15 +3159,17 @@ class _Importer:
 		self.state.fields.add(name)
 		self.state.lets.add(name)
 
-	def _let_reads(self, value: str) -> None:
-		"""Whether a `let` can hold `value`: its own struct's integers read
-		before it, parameters, constants and literals, through arithmetic
-		and comparisons -- not a path into a member, an enum, or a call."""
+	def _let_reads(self, value: str, scope: _Type) -> None:
+		"""Whether a `let` can hold `value`: numbers read before it, its own
+		struct's, a member's, an arm's or an element's (26.1948), through
+		arithmetic and comparisons -- not an enum, a call, or what is
+		placed by `at`."""
 		state = self.state
-		names = set(re.findall(r"[a-z_][a-z0-9_]*", value))
-		held = (set(state.scalars) - state.enum_fields) | state.lets
-		if re.search(r"[a-z0-9_]\.[a-z_]|\w\(", value) or names - held:
-			raise _Loss("a value reading more than its own struct's numbers")
+		bare  = set(re.findall(r"(?<![\w.])[a-z_]\w*", value))
+		if re.search(r"\w\(", value) or bare & (state.enum_fields
+		                                        | state.located):
+			raise _Loss("a value no `let` holds")
+		self._numbers(value, scope)
 
 	def _numbers(self, value: str, scope: _Type) -> None:
 		"""Refuse `value` where it reads something that is not an integer:

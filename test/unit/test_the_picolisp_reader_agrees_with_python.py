@@ -748,6 +748,36 @@ struct alone { u8 f; value(f = f) values[2]; }
 
 
 @pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_a_switch_computes_with_a_comparison(tmp_path: Path) -> None:
+	"""A comparison in a sum is 1 or 0, where it is T or NIL (26.1966)."""
+	schema = tmp_path / "unit.situ"
+	schema.write_text("""target buffer;
+endian big;
+struct none { }
+struct t {
+	u8 a;
+	u8 b;
+	let u64 one = a == 1;
+	let u64 either = (one != 0) + ((b & 3) == 3) != 0;
+	variant v switch (either) { case 0: none n; default: u16 x; }
+	variant w switch ((a > 1) * 2 + (b > 1)) {
+		case 0: none m;
+		case 1: u8 c;
+		case 2: u16 d;
+		default: u8 e[3];
+	}
+	u8 z;
+}
+""", encoding="ascii")
+	rng = random.Random(5)
+	schema.with_suffix(".vectors").write_text("".join(
+		f"t case{at} " + " ".join(f"{rng.choice([0, 1, 1, 2, 3, 7]):02x}"
+		for _ in range(rng.randrange(2, 9))) + "\n" for at in range(80)),
+		encoding="ascii")
+	_reads_as_python(schema, tmp_path)
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
 def test_a_kind_peeked_behind_whitespace_is_read(tmp_path: Path) -> None:
 	"""A `skip` member was one PicoLisp could not place, so JSON's value
 	and an s-expression, which peek their kind behind whitespace, had no

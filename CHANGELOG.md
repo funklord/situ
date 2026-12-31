@@ -54,6 +54,11 @@ of every file: regenerate when you take one.
   `RewriteRequired`, or `InPlaceSlack` where the codec is systematic or seekable
   and its extent fixed. Such a `require` may now be refused; a `.situ.map` moves,
   and no generated code. (26.1960)
+- **A `switch` computes with a comparison**, `switch ((a > 1) * 2 + (b > 1))`,
+  and so takes a `let` that does, as a size has. (26.1966)
+- **`import-ksy` writes a `value` instance as a `let`** where it reads a nested
+  number, an arm or an element, not as a struct of no bytes: MessagePack comes
+  through whole. Its accessor is `more`, was `more_view.value`. (26.1966)
 - **`import-ksy` places what counts from a struct further up**, as `at E from
   s`: a Mach-O file in a fat binary, a code signature's blobs. A member whose
   start may be one of several is left out, and said to be. (26.1965)

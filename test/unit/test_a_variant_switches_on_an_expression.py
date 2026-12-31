@@ -30,15 +30,17 @@ struct chosen {
 	variant bits switch ((a >> 2) & 3) { case 1: u8 one; default: u16 rest; }
 	variant named switch (low) { case 2: u8 two; default: u16 other; }
 	variant told switch (a + 1 > b) { case 1: u8 more; default: u16 less; }
+	variant both switch ((a > 1) * 2 + (b > 1)) { case 1: u8 p; default: u16 q; }
 	u8 z;
 }
 """
 
 #: Each message, and what stands in it.
 MESSAGES = {
-	"06 01 11 22 33 07": {"one": "17", "two": "34", "more": "51", "z": "7"},
-	"01 09 1112 2122 3132 07": {"rest": "4370", "other": "8482",
-	                            "less": "12594", "z": "7"},
+	"06 01 11 22 33 4142 07": {"one": "17", "two": "34", "more": "51",
+	                           "q": "16706", "z": "7"},
+	"01 09 1112 2122 3132 41 07": {"rest": "4370", "other": "8482",
+	                               "less": "12594", "p": "65", "z": "7"},
 }
 
 

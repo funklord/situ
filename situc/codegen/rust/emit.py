@@ -47,7 +47,7 @@ from situc.layout import (
 )
 from situc.names import (
 	constants_written,
-	EACH_TOKEN, element_value, filled, is_truth, parsed, with_elements, with_index, with_sums, sheltered, UnknownName, expand_calls, guard_divisions, over_fields,
+	EACH_TOKEN, counts_a_truth, element_value, filled, is_truth, parsed, with_elements, with_index, with_sums, sheltered, UnknownName, expand_calls, guard_divisions, over_fields,
 	render_delimiter, rust_spelling, unwrap_parens,
 )
 from situc.propagate import Resolved
@@ -7412,9 +7412,13 @@ class Emitter:
 			assert start is not None, variant.path
 			extra = {**(extra or {}), "remaining":
 			         f"situ_rt::remaining(self.bytes.len(), {start})"}
-		text = self._rule_text(struct, source, extra)
-		if is_truth(parsed(source)):
-			text = f"u32::from({text})"
+		if source and counts_a_truth(parsed(source)):
+			# A comparison computed with is a number, as in a size.
+			text = f"({self._rule_text(struct, source, extra, 'i64')})"
+		else:
+			text = self._rule_text(struct, source, extra)
+			if is_truth(parsed(source)):
+				text = f"u32::from({text})"
 		# A struct literal ends an `if`'s condition at its brace.
 		return re.sub(r"(\w+ \{ bytes: .*?unwrap_or\(&\[\]\) \})(?=\.)",
 		              r"(\1)", text)
@@ -7857,7 +7861,8 @@ class Emitter:
 			same)
 
 	def _rule_text(self, struct: ResolvedStruct, local: str,
-			extra: dict[str, str] | None = None) -> str:
+			extra: dict[str, str] | None = None,
+			cast: str | None = None) -> str:
 		"""A `when` over a struct's fields, as a Rust condition.
 
 		`usize` is a length's type, and a rule over a signed field is not one:
@@ -7877,7 +7882,7 @@ class Emitter:
 		        if re.search(rf"\b{re.escape(let.name)}\b", local)]
 		signed = signed or any(let.type_ref.scalar is not None
 		                       and let.type_ref.scalar.signed for let in lets)
-		cast = "i128" if signed else "usize"
+		cast = cast or ("i128" if signed else "usize")
 		extra = {**(extra or {}),
 		         **{let.name: f"self.{_ident(c_name(let.name))}()"
 		            for let in lets}}

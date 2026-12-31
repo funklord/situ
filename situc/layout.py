@@ -28,7 +28,7 @@ from situc.expr import (Env, Interval, Relations, build_env, element_key, evalua
                         relational_floor,
                         scalar_interval)
 from situc.invariant import paths_in
-from situc.names import is_truth
+from situc.names import counts_a_truth, is_truth
 from situc.types import (BITS_PER_DIGIT, literal_bytes, NUMERIC_BOUNDS, ScalarKind,
                          ScalarType, lookup)
 
@@ -3028,7 +3028,10 @@ class Solver:
 			unread        = unread,
 			arm_sizes     = tuple(arm_sizes),
 			arm_minimums  = tuple(arm_minimums),
-			discriminant  = expr_to_source(variant.discriminant),
+			# `a >= 3 != 0` is a chain to Python and no Rust (26.1966).
+			discriminant  = expr_to_source(
+				variant.discriminant,
+				explicit=counts_a_truth(variant.discriminant)),
 			# `default` last wherever it was written: it is every value no
 			# case names, and each reader asks the arms in this order, so
 			# one written first took the cases after it (26.1771).
@@ -3252,20 +3255,12 @@ class Solver:
 		env = self.result.env.with_layout(
 			self.result.lookup, self.result.explain).with_fields(state.fields)
 
-		def held(expr: ast.Expr, truth: bool = False) -> None:
-			below = is_truth(expr) and (isinstance(expr, ast.Unary)
-			                            or expr.op in ("&&", "||"))	# type: ignore[attr-defined]
-			if is_truth(expr) and not truth:
-				raise error(
-					f"variant `{variant.name}` cannot switch on this",
-					expr.span,
-					label = "a comparison is no number to compute with",
-					notes = ["`switch (a > b)` is 1 or 0 by itself"])
+		def held(expr: ast.Expr) -> None:
 			if isinstance(expr, ast.Binary):
-				held(expr.left, below)
-				held(expr.right, below)
+				held(expr.left)
+				held(expr.right)
 			elif isinstance(expr, ast.Unary):
-				held(expr.operand, below)
+				held(expr.operand)
 			elif not isinstance(expr, (ast.NameRef, ast.Access,
 			                           ast.IntLiteral)):
 				raise error(
@@ -3289,7 +3284,7 @@ class Solver:
 				         "read, `(flags >> 28) & 7`: past there the languages "
 				         "compute otherwise (26.1882)"])
 
-		held(variant.discriminant, truth = True)
+		held(variant.discriminant)
 		reach = interval_of(variant.discriminant, env)
 		mask  = None
 		if isinstance(variant.discriminant, ast.Binary) \

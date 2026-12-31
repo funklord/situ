@@ -352,6 +352,26 @@ def is_truth(expr: ast.Expr) -> bool:
 		or isinstance(expr, ast.Unary) and expr.op == "!"
 
 
+def counts_a_truth(node: ast.Expr) -> bool:
+	"""Whether a comparison, `&&`, `||` or `!` in `node` is an operand of
+	arithmetic or of a comparison, where it means 1 or 0 and Lua's text, or
+	Rust's, would hand on its boolean."""
+	children: list[ast.Expr] = []
+	if isinstance(node, ast.Binary):
+		children = [node.left, node.right]
+		if node.op not in ("&&", "||") and any(map(is_truth, children)):
+			return True
+	elif isinstance(node, ast.Unary):
+		children = [node.operand]
+		if node.op != "!" and is_truth(node.operand):
+			return True
+	elif isinstance(node, ast.Call) and node.name in ("min", "max"):
+		children = list(node.args)
+		if any(map(is_truth, children)):
+			return True
+	return any(map(counts_a_truth, children))
+
+
 def compared(expr: ast.Expr, asked: bool = False) -> ast.Expr:
 	"""`expr` with each number asked as a truth -- what `&&`, `||` and `!`
 	take, and with `asked` the whole of it -- compared with zero.

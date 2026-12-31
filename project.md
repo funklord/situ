@@ -10915,6 +10915,25 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1966 A switch computes with a comparison, and an import names its values
+
+Status:  settled 2026-12-31
+
+`let u64 either = (one != 0) + (two != 0) != 0; variant v switch (either)` was refused, "a comparison
+is no number to compute with", pointing into the `let`: a switch puts the `let`'s expression in its
+place. A size has computed with comparisons since 26.1367, each spelled as a number, and Rust's
+switch is now spelled as its sizes are where one is computed with. Lua's was already. Six readers,
+Wireshark and PicoLisp agree on it. An element of a run and a number of an arm stay refused in a
+switch: a size reads one by a load each reader plans for (26.1895), and a switch plans none. The
+text of such a switch has every parenthesis written, `(a >= 3) != 0`, which without them is a chain
+to Python and does not compile as Rust.
+
+**`import-ksy` puts a `value` instance as a `let` wherever situ takes one.** It wrote one that read a
+nested number, an arm or an element as `computed(is = ...) name at 0`, a struct of no bytes, since a
+`let` read none of these before 26.1948; no condition could name it. 89 of them in Kaitai's library
+are 30. MessagePack was cut short at the string whose length is one of four; it is whole now, and
+reads 1500 drawn messages as the `msgpack` library does. `view.more_view.value` is `view.more`.
+
 ### 26.1965 A place counted from a struct further up is imported
 
 Status:  settled 2026-12-31
@@ -12346,7 +12365,7 @@ every step stays in 0..2^31-1, and a comparison, or some joined, as the whole
 of it. Rust computes in `usize`, Python without a width and C in 32 bits or
 64, so a step outside that range is where they would part; `&`, `|`, `^` and
 `>>` over fields of any width stay inside their operands. A comparison inside
-arithmetic is refused: it is a `bool` in Rust and in Lua. At the end of one,
+arithmetic was refused, a `bool` in Rust and in Lua, until 26.1966. At the end of one,
 C read `a << 1 | b & 1 == 1` by its own precedence, so C and C++ group the
 expression; Python read `a > b == 1` as a chain and Rust would not compile it, so both make
 a number of it first.

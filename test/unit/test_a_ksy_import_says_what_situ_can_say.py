@@ -412,7 +412,7 @@ READ: list[tuple[str, str, str, dict[str, object]]] = [
 	("a value read through a member", HEAD + "  - {id: h, type: h}\n"
 	 "instances:\n  more: {value: h.n + 1}\n"
 	 "types:\n  h: {seq: [{id: n, type: u1}]}\n",
-	 "04", {"view.more_view.value": 5}),
+	 "04", {"view.more": 5}),
 ]
 
 
@@ -771,3 +771,21 @@ def test_a_place_in_more_than_one_stream_is_said(held: str, said: str) -> None:
 		"  row:\n    seq: [{id: ofs, type: u1}]\n"
 		"    instances: {name: {pos: ofs, type: u1}}\n"), "one.ksy")
 	assert said in "\n".join(lossy) and " name at" not in schema, schema
+
+
+def test_a_named_value_is_a_let() -> None:
+	"""One that read an arm or a nested number was a struct of no bytes
+	handed it, which no condition could name: msgpack's length of a string,
+	in one of three members, cut the format short at the string."""
+	spec = HEAD + (
+		"  - {id: k, type: u1}\n"
+		"  - {id: short, type: u1, if: is_short}\n"
+		"  - {id: long, type: u2, if: k == 9}\n"
+		"  - {id: text, size: len, if: is_short or k == 9}\n"
+		"  - {id: z, type: u1}\n"
+		"instances:\n"
+		"  is_short: {value: k == 8 or k == 7}\n"
+		"  len: {value: 'is_short ? short : long'}\n")
+	schema, _ = translate(spec, "one.ksy")
+	assert "let u64 len_ = " in schema and "computed" not in schema, schema
+	assert " z;" in schema, schema

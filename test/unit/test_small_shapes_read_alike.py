@@ -796,6 +796,30 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" u8 p[r] at k from s; }"
 		" struct s { one(k = 1) h; u8 z[1]; }",
 		"s", "35" "01" "0a", ("h ok=1 extent=2", "validate 0")),
+	# A switch refused a comparison it had to compute with, and so a `let`
+	# that joins some, where a size took both (26.1966).
+	"a switch computing with a comparison": (
+		"struct none { } struct s { u8 a; u8 b;"
+		" let u64 one = a == 1; let u64 two = (b & 3) == 3;"
+		" let u64 either = (one != 0) + (two != 0) != 0;"
+		" variant v switch (either) { case 0: none n; default: u16 x; }"
+		" variant w switch ((a > 1) * 2 + (b > 1)) { case 0: none m;"
+		" case 1: u8 c; case 2: u16 d; default: u8 e[3]; }"
+		" variant y switch ((a + (b == 2)) == 3) { case 0: none o;"
+		" default: u8 f; } u8 z; }",
+		"s", "0202" "0a0b0c" "0d" "0e", ("w_e ok=1 len=3", "z 14")),
+	"a switch computing with a wide field's bits": (
+		"struct none { } struct s { u64 a; u8 b;"
+		" variant v switch ((a & 3) * 2 + (b == 1)) { case 0: none n;"
+		" case 3: u16 x; default: u8 y; } u8 z; }",
+		"s", "ffffffffffffff01" "01" "0a0b" "0c", ("v_x ok=1 value=2571", "z 12")),
+	"a switch comparing a comparison": (
+		"struct none { } struct s { u8 a; u8 b;"
+		" variant v switch ((a >= 2 != 0) + (b == 1 == 0)) { case 0: none n;"
+		" case 1: u16 x; default: u8 y; }"
+		" variant w switch (a > 1 == b > 1) { case 0: none m; default: u8 f; }"
+		" u8 z; }",
+		"s", "02" "03" "0a" "0b" "0c", ("v_y ok=1 value=10", "z 12")),
 }
 
 
