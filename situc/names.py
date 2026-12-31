@@ -11,6 +11,7 @@ from __future__ import annotations
 import functools
 import re
 from collections.abc import Callable
+from dataclasses import replace
 from typing import TypeVar
 
 from situc import ast
@@ -299,6 +300,32 @@ def is_truth(expr: ast.Expr) -> bool:
 	in Rust a `bool` (26.1882)."""
 	return isinstance(expr, ast.Binary) and expr.op in TRUTH \
 		or isinstance(expr, ast.Unary) and expr.op == "!"
+
+
+def compared(expr: ast.Expr, asked: bool = False) -> ast.Expr:
+	"""`expr` with each number asked as a truth -- what `&&`, `||` and `!`
+	take, and with `asked` the whole of it -- compared with zero.
+
+	For Lua, where 0 is true: `s.flags & 1 && s.n == 2` held whenever `n`
+	was 2 (26.1909). `expr` itself where nothing in it is such a number."""
+	joins = isinstance(expr, ast.Binary) and expr.op in ("&&", "||")
+	if isinstance(expr, ast.Binary):
+		left  = compared(expr.left, joins)
+		right = compared(expr.right, joins)
+		if left is not expr.left or right is not expr.right:
+			expr = replace(expr, left=left, right=right)
+	elif isinstance(expr, ast.Unary):
+		operand = compared(expr.operand, expr.op == "!")
+		if operand is not expr.operand:
+			expr = replace(expr, operand=operand)
+	elif isinstance(expr, ast.Call) and expr.name in ("min", "max"):
+		args = tuple(compared(arg) for arg in expr.args)
+		if any(one is not arg for one, arg in zip(args, expr.args)):
+			expr = replace(expr, args=args)
+	if asked and not is_truth(expr):
+		return ast.Binary(expr.span, "!=", expr,
+		                  ast.IntLiteral(expr.span, 0, "0"))
+	return expr
 
 
 def guard_divisions(source: str) -> str:

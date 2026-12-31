@@ -144,7 +144,7 @@ class Exact:
 
 	def condition(self, expr: ast.Expr) -> str:
 		"""`expr` as an `if`'s condition, its outer parentheses off."""
-		text = self._truth(self.value(expr))
+		text = self._truth(self.value(expr), expr)
 		return text[1:-1] if wrapped(text) else text
 
 	def unsigned(self, expr: ast.Expr) -> str:
@@ -175,9 +175,15 @@ class Exact:
 			return self._call(expr)
 		return self._leaf(expr)
 
-	def _truth(self, held: Value) -> str:
+	def _truth(self, held: Value, expr: ast.Expr) -> str:
 		if held.kind == "wide":
 			return f"(situ_int128_cmp({held.text}, situ_int128_i64(0)) != 0)"
+		if isinstance(expr, ast.Binary) and expr.op in ("*", "<<") \
+				or isinstance(expr, ast.Call) \
+				and expr.name in ("align_up", "min", "max"):
+			# A number asked as a truth, which gcc takes for a mistyped
+			# `&&`, `==` or `<` and refuses under `-Wall -Werror` (26.1907).
+			return f"({held.text} != 0)"
 		return held.text
 
 	def _as(self, held: Value, kind: str) -> str:
@@ -228,8 +234,8 @@ class Exact:
 		op = expr.op
 		left, right = self.value(expr.left), self.value(expr.right)
 		if op in LOGICAL:
-			return Value(f"({self._truth(left)} {op} {self._truth(right)})",
-			             "int", 0, 1)
+			return Value(f"({self._truth(left, expr.left)} {op} "
+			             f"{self._truth(right, expr.right)})", "int", 0, 1)
 		if op in COMPARISONS:
 			return self._compared(op, left, right)
 		if op in ("<<", ">>"):
@@ -293,7 +299,7 @@ class Exact:
 	def _unary(self, expr: ast.Unary) -> Value:
 		held = self.value(expr.operand)
 		if expr.op == "!":
-			return Value(f"(!{self._truth(held)})", "int", 0, 1)
+			return Value(f"(!{self._truth(held, expr.operand)})", "int", 0, 1)
 		span = ((-held.high, -held.low) if expr.op == "-"
 		        else (-held.high - 1, -held.low - 1))
 		one = Value("0" if expr.op == "-" else "-1", "int",

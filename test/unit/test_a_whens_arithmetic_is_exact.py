@@ -57,6 +57,11 @@ OPS = {"+": operator.add, "-": operator.sub, "*": operator.mul,
 TESTS = {"==": operator.eq, "!=": operator.ne, "<": operator.lt,
          "<=": operator.le, ">": operator.gt, ">=": operator.ge}
 
+#: And a number asked as a truth, which gcc took for a mistyped `&&`
+#: where it is a product or a shift (26.1907).
+JOINS = {"&&": lambda left, right: bool(left) and bool(right),
+         "||": lambda left, right: bool(left) or bool(right)}
+
 # A term is a field's name, a number, or (operator, term, term).
 Term = object
 
@@ -136,6 +141,13 @@ def _rules(count: int) -> list[tuple[str, Term, Term]]:
 		two = _drawn(rng, rng.choice([0, 0, 1]))
 		op  = rng.choice([*TESTS])
 		if "s." in _text(one) + _text(two) \
+				and _accepted(f"{_text(one)} {op} {_text(two)}"):
+			found.append((op, one, two))
+	while len(found) < count + 40:
+		one, two = _drawn(rng, 1), _drawn(rng, rng.choice([1, 2]))
+		op = rng.choice([*JOINS])
+		if isinstance(one, tuple) and isinstance(two, tuple) \
+				and "s." in _text(one) and "s." in _text(two) \
 				and _accepted(f"{_text(one)} {op} {_text(two)}"):
 			found.append((op, one, two))
 	return found
@@ -249,7 +261,7 @@ def drawn(tmp_path_factory: pytest.TempPathFactory
 def _wanted(rules: list[tuple[str, Term, Term]],
 		held: dict[str, int]) -> list[int]:
 	return [at for at, (op, one, two) in enumerate(rules)
-	        if TESTS[op](_exact(one, held), _exact(two, held))]
+	        if (TESTS | JOINS)[op](_exact(one, held), _exact(two, held))]
 
 
 def _compare(rules: list[tuple[str, Term, Term]], got: list[list[int]],

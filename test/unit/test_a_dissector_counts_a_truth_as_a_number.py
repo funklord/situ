@@ -5,6 +5,10 @@ ext4's `first_data_block != (log_block_size == 0)` came out as Lua's `x ~=
 tshark called both of `ext4.vectors`' file systems malformed where every
 reader accepts them. Each rule here is asked over every value of its two
 fields, and what the dissector says is held to the walker's `messages`.
+
+And the other way about, a number is a truth where it is not 0 (26.1909): in
+Lua 0 is true, so `s.a && s.b == 1` held whatever `a` was, and a run `while
+(more)` never ended.
 """
 
 from __future__ import annotations
@@ -34,6 +38,54 @@ when s.a * !s.b > 1 refuse scaled "a, where b is 0, above 1";
 when -(s.a == 3) == -1 refuse negated "a negated truth";
 when max(s.a > 1, s.b) == 1 refuse most "the larger of a truth and b";
 """
+
+
+NUMBERS = """target buffer;
+endian big;
+bit_order msb_first;
+struct one { u8 v; }
+struct link { u8 more; }
+struct s { u8 a; u8 b; one ones[2]; link links[] while (more); u8 z; }
+when s.a && s.b == 1 refuse joined "a not 0, and b 1";
+when !(s.a * s.b) refuse product "one of the two is 0";
+when s.a - s.b || s.b > 2 refuse either "they differ, or b is above 2";
+when any(o in s.ones: o.v == 1) && s.b == 2 refuse some "a tally joined";
+when any(o in s.ones: o.v && o.v < 3) refuse inside "in a run's rule";
+when s.z == 9 refuse behind "what follows the run `while (more)`";
+"""
+
+
+def _wanted(a: int, b: int, ones: tuple[int, int], links: bytes) -> set[str]:
+	"""Which of `NUMBERS`' rules hold, by hand; `links` ends behind `z`."""
+	return {name for name, holds in {
+		"joined":  a != 0 and b == 1,
+		"product": a * b == 0,
+		"either":  a != b or b > 2,
+		"some":    1 in ones and b == 2,
+		"inside":  1 in ones or 2 in ones,
+		"behind":  links[links.index(0) + 1] == 9}.items() if holds}
+
+
+@pytest.mark.skipif(LUA is None, reason="no Lua interpreter")
+def test_a_number_is_true_where_it_is_not_zero(tmp_path: Path) -> None:
+	schema = tmp_path / "numbers.situ"
+	schema.write_text(NUMBERS, encoding="ascii")
+	source, resolved, _ = analyse(schema)
+	lua = tmp_path / "numbers.lua"
+	lua.write_text(generate(parse(source), resolved, "numbers"),
+	               encoding="ascii")
+	seen: set[str] = set()
+	for a, b, ones, links in (
+			(0, 1, (0, 0), b"\0\x09"), (3, 1, (0, 3), b"\x01\0\x09"),
+			(2, 2, (1, 0), b"\0\x05"), (2, 2, (0, 5), b"\x07\x09\0\x05"),
+			(1, 1, (2, 0), b"\0\x05"), (0, 2, (3, 0), b"\x01\x01\0\x09"),
+			(3, 3, (0, 0), b"\0\x05")):
+		wanted = _wanted(a, b, ones, links)
+		said   = {abbrev.removeprefix("s.") for abbrev, _, _ in
+		          read_back_experts(lua, "s", bytes([a, b, *ones]) + links)}
+		assert said == wanted, f"{a} {b} {ones} {links.hex()}"
+		seen |= wanted
+	assert len(seen) == 6
 
 
 def _differ(schema: Path, where: Path) -> tuple[int, list[str]]:

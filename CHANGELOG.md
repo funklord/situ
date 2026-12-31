@@ -20,8 +20,16 @@ of every file: regenerate when you take one.
 - **A member behind a variant with a run of records in an arm has its
   accessors**, `u8 tail[m]` behind `case 1: r x[n]`: no language placed one.
   `validate` took a message whose `tail` runs past its end. (26.1877)
+- C and C++: a `when` that asks a number as a truth, `!(a * b)` or
+  `max(a, 3) && b`, compiles under `-Wall -Werror`. (26.1907)
 - Rust: a length or an argument that divides or shifts a field of a nested
   struct with a `parameter` compiles. (26.1888)
+
+### The dissector
+
+- **A rule that asks a number as a truth is shown only where it holds**: `when
+  s.flags & 1 && s.n == 2` was shown wherever `n` was 2, and `any(..) && ..`
+  alike. A run `while (more)` over a plain number ends. (26.1909)
 
 ### The compiler's own tools
 

@@ -10880,6 +10880,30 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1909 A number is a truth in the dissector where it is not zero
+
+Status:  settled 2026-12-31
+
+`when s.a && s.b == 1` was shown by Wireshark of every message with a `b` of
+1, whatever `a` was, and a run `while (more)` over a plain number never ended:
+in Lua 0 is true. The spelling by tree has compared such a number with zero
+since 26.1615, but the text is asked first and handed it on; so was the answer
+of a rule over a run, `any(..) && s.b == 2`, which is spelled 1 or 0. Each is
+compared before either is asked. The compiled languages, Python, the walkers
+and PicoLisp, whose 0 is true as well, were right. Found by the bare
+numbers of 26.1907.
+
+### 26.1907 A number asked as a truth compiles
+
+Status:  settled 2026-12-31
+
+`when !(s.a * s.b)` was that product as a C truth, which gcc refuses under
+`-Wall -Werror` as a mistyped `&&`; so were a shift, `align_up`, `min` and
+`max`. C and C++ compare each with zero now. Building every Kaitai import
+found the product, in rpm; the drawn rules of
+`test_a_whens_arithmetic_is_exact.py`, which had only ever compared, ask bare
+numbers too now and found the other three.
+
 ### 26.1904 import-ksy reads Kaitai's variable-length number as one
 
 Status:  settled 2026-12-31

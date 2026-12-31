@@ -45,7 +45,7 @@ from situc.layout import BITS_PER_BYTE, Placement, ValueRule
 from situc.timespec import TimeSpec
 from situc.relation import conversation_key
 from situc.names import (
-	UnknownName, expand_calls, is_truth, lua_spelling, over_fields, parsed,
+	UnknownName, compared, expand_calls, is_truth, lua_spelling, over_fields, parsed,
 	render_delimiter, elements_named, with_elements, with_sums,
 	translate_operators,
 )
@@ -4198,7 +4198,8 @@ def _rule_tallies(resolved: ResolvedSchema, struct: ResolvedStruct,
 			continue
 		named.update({f"{traverse.PRIOR}{k}": name
 		              for k, (name, _) in enumerate(kept)})
-		read_as = [_over_fields(element, expr_to_source(stage, explicit=True),
+		read_as = [_over_fields(element, expr_to_source(compared(stage),
+		                                                explicit=True),
 		                        "at", extra = named)
 		           for stage in rule.stages()]
 		if None in read_as or not _plain(element, rule.body, None, rule,
@@ -4801,6 +4802,7 @@ def _message_calls(struct: ResolvedStruct, lost: bool = False) -> list[str]:
 	for when in held:
 		expr, same = traverse.run_equalities(when.expr, struct, _STRUCTS,
 		                                     when.name)
+		expr   = compared(expr)
 		source = expr_to_source(expr, explicit=True)
 		local  = re.sub(rf"\b{re.escape(struct.name)}\.", "", source)
 		lengths = _same_reads(same, struct)
@@ -8673,8 +8675,12 @@ def _condition_reads(element: ResolvedStruct) -> dict[str, str]:
 def _run_condition(resolved: ResolvedSchema, struct: ResolvedStruct,
 		placement: Placement) -> str:
 	element = resolved.structs[placement.type_name or ""]
-	source  = _over_fields(element, placement.repeat_while or "", "last",
-	                       _condition_reads(element))
+	said    = placement.repeat_while or ""
+	tree    = parsed(said)
+	asked   = compared(tree, asked=True)
+	if asked is not tree:
+		said = expr_to_source(asked, explicit=True)
+	source  = _over_fields(element, said, "last", _condition_reads(element))
 	assert source is not None, "_run_span checks this first"
 	return translate_operators(source, conj=" and ", disj=" or ",
 	                           ne=" ~= ", neg="not ")
