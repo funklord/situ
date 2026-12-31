@@ -11385,6 +11385,21 @@ class Emitter:
 		          "\t\t\t}"]
 		         if spelling_check(placement) else [])
 
+		read  = (f"situ_rt::{_uint_parser(placement)}(",
+		         f"\t\t\t\t\t&self.bytes[{name}_at..{name}_at + {width}],"
+		         f" {placement.radix}, {limit})")
+		# A value no rule asks is one `rustc -D warnings` calls unused.
+		parse = ([f"\t\t\tlet {name}_parsed = match {read[0]}",
+		          f"{read[1]} {{",
+		          "\t\t\t\tSome(value) => value,",
+		          "\t\t\t\tNone => return Err(Error::Constraint),",
+		          "\t\t\t};"]
+		         if any(f"{name}_parsed" in one for one in inner) else
+		         [f"\t\t\tif {read[0]}",
+		          f"{read[1]}.is_none() {{",
+		          "\t\t\t\treturn Err(Error::Constraint);",
+		          "\t\t\t}"])
+
 		return [
 			f"\t\t// {placement.path}: checked where the discriminant",
 			"\t\t// selects this arm, and nothing to check where it does",
@@ -11398,12 +11413,7 @@ class Emitter:
 			"\t\t\t\treturn Err(Error::Bounds);",
 			"\t\t\t}",
 			*spell,
-			f"\t\t\tlet {name}_parsed = match situ_rt::{_uint_parser(placement)}(",
-			f"\t\t\t\t\t&self.bytes[{name}_at..{name}_at + {width}],"
-			f" {placement.radix}, {limit}) {{",
-			"\t\t\t\tSome(value) => value,",
-			"\t\t\t\tNone => return Err(Error::Constraint),",
-			"\t\t\t};",
+			*parse,
 			*[f"\t{one}" for one in inner],
 			"\t\t}",
 		]
