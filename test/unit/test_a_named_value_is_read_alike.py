@@ -70,6 +70,26 @@ def test_what_a_named_value_may_not_say(bad: str, why: str) -> None:
 		           + bad + " u8 later; }\n", path="s.situ")
 
 
+@pytest.mark.parametrize("bad, why", [
+	("u8 l[2]; let u8 x = l[2];", "has no element `2`"),
+	("let u8 x = h[1];", "`h`, which is not a run"),
+	("let u8 x = later[1];", "which is not a run declared before it"),
+	("let u8 x = h.l;", "not one number every reader finds"),
+	("let u8 x = h.none;", "not one number every reader finds"),
+	("let u8 x = h.n < h.w;", "orders a value"),
+	("let u8 x = h.d[0] < h.w;", "orders a value"),
+])
+def test_what_it_may_not_read_of_a_run_or_a_nested_struct(
+		bad: str, why: str) -> None:
+	"""The solver's to say, which knows what is where (26.1948)."""
+	schema = parse_text("target buffer;\nendian big;\n"
+	                    "struct inner { u8 l[2]; i8 d[2]; i8 n; u64 w; }\n"
+	                    "struct s { inner h; " + bad + " u8 later[2]; }\n",
+	                    path="s.situ")
+	with pytest.raises(SituError, match=why):
+		solve(schema)
+
+
 @pytest.mark.parametrize("rest, why", [
 	("struct s { t hs[] while (m != 0); u8 z; }", "names with `let`"),
 	("struct s { t h; } when s.h.m > 2 refuse big \"big\";",

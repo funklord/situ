@@ -99,6 +99,18 @@ def calls_in(expr: ast.Expr | None, name: str = ast.ELEMENT) -> list[ast.Call]:
 	return []
 
 
+def paths_in(expr: ast.Expr) -> list[ast.Access]:
+	"""Every dotted path an expression reads as a number, those of an element
+	read being the read's."""
+	if isinstance(expr, ast.Access):
+		return [expr]
+	if isinstance(expr, ast.Binary):
+		return paths_in(expr.left) + paths_in(expr.right)
+	if isinstance(expr, ast.Unary):
+		return paths_in(expr.operand)
+	return []
+
+
 def outermost(expr: ast.Expr) -> list[ast.Call]:
 	"""The element reads of an expression that no other's index holds, as its
 	text has them, left to right."""
@@ -486,17 +498,18 @@ def of_text(source: str, struct: str, resolved: Mapping[str, HasLayout]
 
 def reads_through(struct: str, holder: "Placement",
 		resolved: Mapping[str, HasLayout]) -> list[ElementRead]:
-	"""What the members of `struct` read of a run or an arm in the struct
-	`holder` is, each once (26.1939)."""
+	"""What the members of `struct`, and its named values (26.1948), read of
+	a run or an arm in the struct `holder` is, each once (26.1939)."""
 	found: dict[tuple[str, ...], ElementRead] = {}
-	for held in _own(struct, resolved):
-		for source in (held.size_expr, held.located,
-		               *(value for _, value in held.arguments)):
-			for text in _texts(source or ""):
-				if not text.startswith(f"{holder.name}."):
-					continue
-				read = of_text(text, struct, resolved)
-				found.setdefault(spelled(read), read)
+	for source in (*(text for held in _own(struct, resolved)
+	                 for text in (held.size_expr, held.located,
+	                              *(value for _, value in held.arguments))),
+	               *resolved[struct].layout.let_sources):
+		for text in _texts(source or ""):
+			if not text.startswith(f"{holder.name}."):
+				continue
+			read = of_text(text, struct, resolved)
+			found.setdefault(spelled(read), read)
 	return list(found.values())
 
 

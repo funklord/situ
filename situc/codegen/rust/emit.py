@@ -40,7 +40,7 @@ from situc.codegen.varint import (varint_limits, varint_measure,
                                   varint_put_tail, varint_stem)
 from situc import tlv_write
 from situc.diagnostics import Diagnostic, error
-from situc.expr import evaluate, let_field_intervals
+from situc.expr import evaluate
 from situc.layout import (
 	BITS_PER_BYTE, Arm, IndexTable, Placement, TagPart, TlvGrammar, ValueRule,
 )
@@ -59,7 +59,7 @@ from situc.unparse import expr_to_source
 from situc.traverse import (arm_remaining_strides, chain_link, invalidating_members,
 	LetSpelling,
 	let_source, skipped_lead,
-	let_split, read_lets,
+	let_ranges, let_split, read_lets,
 	let_tokens,
 	located_value, summed_width, version_readable_from,
 	offset_unresolvable, unplaced, behind_a_length, behind_a_sized_pad, plain_steps, read_through_its_struct,
@@ -2523,6 +2523,11 @@ class Emitter:
 		          for member in decl.members}
 
 		def read(name: str) -> str:
+			if "." in name:		# a nested struct's, as a size reads it
+				got = self._over_fields(struct, name, "self")
+				return (f"((({got}) as i64) as u64)"
+				        if traverse.reads_signed(struct, name)
+				        else f"(({got}) as u64)")
 			held = fields[name]
 			assert isinstance(held, ast.Field) \
 				and held.type_ref.scalar is not None
@@ -2574,6 +2579,10 @@ class Emitter:
 			return (f"(({_module(set_name)}::which(self.{_ident(c_name(name))}())"
 			        f" == {index}) as u64)")
 
+		def element(source: str, index: str) -> str:
+			text, signed = self._element(struct, source, index, "self")
+			return f"(({text}) as u64)" if signed else f"({text})"
+
 		spell = LetSpelling(
 			read = read,
 			literal = lambda value: f"{value}u64",
@@ -2583,8 +2592,9 @@ class Emitter:
 			compare = lambda op, left, right: f"(({left} {op} {right}) as u64)",
 			compare_signed = lambda op, left, right:
 				f"(((({left}) as i64) {op} (({right}) as i64)) as u64)",
-			token = token)
-		orderable = let_field_intervals(decl.members)
+			token = token,
+			element = element)
+		orderable = let_ranges(struct, decl)
 		consts = dict(self.resolved.layout.env.consts)
 		lines: list[str] = []
 		for let in read_lets(self.resolved.structs, struct, decl):

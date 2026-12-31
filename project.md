@@ -10897,6 +10897,28 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1948 A named value reads what a size reads
+
+Status:  settled 2026-12-31
+
+`let u64 length = short.len + long.len;`, of whichever arm the message chose, is what a WebSocket
+or a TLV header is read for, and it was refused: a `let` read the fields of its own struct and
+nothing else, though a size has read an element of a run since 26.1895, an arm since 26.1896 and
+both below a nested struct since 26.1939. It reads each of these now, and a plain number of a
+nested struct, `hdr.len`, and a value that struct names. Each reader spells the read with what it
+spells a size's by, unbounded, and widens it to 64 bits as it widens a field.
+
+What may be negative decides how a value is ordered and divided (26.1431), and the parser and the
+wellformed pass do not know an element's type. The solver does, which asks the same question again
+with the ranges it found, `StructLayout.let_elements`, and every reader takes them from there
+(`traverse.let_ranges`). Refused, as in a size: an index past a fixed run, a run that is walked, a
+member inside a sealed region. An image needs no opcode for it that a size did not.
+
+The dissector noted where a nested struct behind variable bytes starts, and did not look there for
+an element or an arm of it: `u8 b[m.opt.len]` behind such an `m` took the rest of the frame. It
+declines a value of a struct two levels down behind variable bytes, as it does a size of one.
+Shapes in `test_small_shapes_read_alike.py`, read alike by six.
+
 ### 26.1947 A place read from a table asked room for its first element
 
 Status:  settled 2026-12-31

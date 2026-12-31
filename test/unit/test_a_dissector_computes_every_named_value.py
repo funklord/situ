@@ -231,3 +231,47 @@ def test_a_named_value_behind_a_run_brings_its_arithmetic(
 	         for field, _, _, value in rows if field.startswith("behind.")}
 	assert shown.get("n") == "14", rows
 	assert consumed == len(BEHIND_PACKET)
+
+
+#: What a size may read, a named value may (26.1948): `t[1]` is `02 a7 0002
+#: ff..fe`, and 119 is the one-byte arm's.
+ELEMENTS = """target buffer;
+endian big;
+bit_order msb_first;
+
+struct none { }
+struct rec { u8 a; u3 hi; u5 lo; i16 d; u64 w; }
+struct s {
+	u8  k;
+	u8  pad[k];
+	u8  n;
+	rec t[n];
+	variant v switch (k) { case 1: u8 one; case 2: i16 two; default: none no; }
+	rec last;
+	let u16 x    = t[k].lo;
+	let i32 d    = t[k].d * 2 + t[0].d;
+	let u64 w    = t[n - 1].w + 1;
+	let u8  e    = t[k].hi == 5;
+	let i32 len  = v.one + v.two;
+	let i32 sum  = last.d - last.a;
+}
+"""
+ELEMENTS_PACKET = bytes.fromhex(
+	"01 aa 02" "01 a0 ffff 8000000000000001" "02 a7 0002 fffffffffffffffe"
+	"77" "05 00 fffe 0000000000000000")
+ELEMENTS_WANT = {"x": "7", "d": "3", "w": str((1 << 64) - 1), "e": "1",
+                 "len": "119", "sum": "-7"}
+
+
+@pytest.mark.skipif(LUA is None, reason="no Lua interpreter")
+def test_a_named_value_of_an_element_and_an_arm_is_shown(
+		tmp_path: Path) -> None:
+	schema = tmp_path / "s.situ"
+	schema.write_text(ELEMENTS, encoding="ascii")
+	source, resolved, _ = analyse(schema)
+	lua = tmp_path / "s.lua"
+	lua.write_text(generate(parse(source), resolved, "s"), encoding="ascii")
+	_, rows = read_back(lua, "s", ELEMENTS_PACKET)
+	shown = {row[0].rpartition(".")[2]: row[3] for row in rows
+	         if row[0].startswith("s.")}
+	assert {name: shown.get(name) for name in ELEMENTS_WANT} == ELEMENTS_WANT

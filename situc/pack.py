@@ -38,7 +38,7 @@ from situc import ast, chars, interior, traverse
 from situc.grammar import Flat as GrammarFlat, flat as grammar_flat, of as grammar_of
 from situc.capability import DOMAINS, Axis
 from situc.diagnostics import SituError
-from situc.expr import evaluate, let_field_intervals, ordered_unsigned
+from situc.expr import evaluate, ordered_unsigned
 from situc.invariant import paths_in
 from situc.layout import (BITS_PER_BYTE, Placement, TlvGrammar, ValueRule,
                           expansion_is_closed_form)
@@ -2535,7 +2535,9 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 			try:
 				program.compile(
 					ordered_unsigned(let.expr,
-					                 let_field_intervals(let_owner.members),
+					                 traverse.let_ranges(
+						                 resolved.structs[let_owner.name],
+						                 let_owner),
 					                 consts),
 					in_owner,
 					consts, enum_members, spellings)

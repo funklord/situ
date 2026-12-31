@@ -10,6 +10,13 @@ of each section. Why each was done is in `project.md`, under the number.
 generated file names it whole, so each numbered `situc` changes the first line
 of every file: regenerate when you take one.
 
+## Since 1.24
+
+- **A named value reads what a size reads**: `let u64 length = short.len +
+  long.len;` of a variant's arms, `let u32 at = table[k].off;` of a run and
+  `let u16 body = hdr.len - 4;` of a nested struct, 0 where there is none. An
+  image with such a value needs a walker of 1.24 or later. (26.1948)
+
 ## Since 1.23
 
 - **Children behind each other in a sized arm are no nesting**: with `struct

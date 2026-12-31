@@ -20,7 +20,7 @@ import re
 
 from situc import ast, element as elements
 from situc.diagnostics import Diagnostic, Label, Severity, SituError, Span, error
-from situc.expr import (Interval, build_env, comparison_order, evaluate,
+from situc.expr import (Interval, build_env, comparison_order, evaluate, path_text,
                         let_field_intervals, signed_operation)
 from situc.invariant import BUILTINS, paths_in
 from situc.traverse import ARGUMENT_PREFIX, beside_a_total
@@ -8535,8 +8535,6 @@ def _check_one_variant(variant: ast.Variant, struct: ast.StructDecl,
 def _discriminant_enum(variant: ast.Variant, struct: ast.StructDecl,
 		enums: dict[str, ast.EnumDecl]) -> ast.EnumDecl | None:
 	"""The enum the discriminant field is typed as, if it is one."""
-	from situc.expr import path_text
-
 	path = path_text(variant.discriminant)
 	if path is None:
 		return None
@@ -8802,8 +8800,9 @@ def _check_let_expr(let: ast.Let, expr: ast.Expr,
 		return error(f"`let {let.name}` {why}", span,  # type: ignore[arg-type]
 		             label = "not something every reader computes alike",
 		             notes = ["a named value reads integer fields, parameters "
-		                      "and text numbers declared before it, constants "
-		                      "and literals, through "
+		                      "and text numbers declared before it, an element "
+		                      "of a run and a number of a variant's arm as a "
+		                      "size does, constants and literals, through "
 		                      + " ".join(LET_BINARY) + ", unary - ~, and "
 		                      + " ".join(LET_COMPARE) + " as 1 or 0; a "
 		                      "token member only against one of its own "
@@ -8878,6 +8877,13 @@ def _check_let_expr(let: ast.Let, expr: ast.Expr,
 			raise refuse(f"reads `{expr.name}`, which is not one integer "
 			             "in the frame", expr.span)
 		return
+	if isinstance(expr, ast.Call) and expr.name == ast.ELEMENT:
+		return		# the solver's to judge, which knows what is there (26.1948)
+	if isinstance(expr, ast.Access) and any(
+			isinstance(member := ahead.get(root), ast.Field)
+			and member.type_ref.scalar is None
+			for root in [(path_text(expr) or "").split(".")[0]]):
+		return		# a nested struct's number, or a refusal by the same
 	raise refuse("is not integer arithmetic over its fields", expr.span)
 
 

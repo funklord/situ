@@ -24,7 +24,9 @@ from typing import TypeVar
 from situc import ast, element as elements, unparse
 from situc.diagnostics import SituError, Span, error
 from situc.expr import (Env, Interval, Relations, build_env, element_key, evaluate,
-                        interval_of, relational_floor, scalar_interval)
+                        interval_of, let_field_intervals, path_text,
+                        relational_floor,
+                        scalar_interval)
 from situc.invariant import paths_in
 from situc.names import is_truth
 from situc.types import (BITS_PER_DIGIT, literal_bytes, NUMERIC_BOUNDS, ScalarKind,
@@ -865,6 +867,11 @@ class StructLayout:
 	#: expression inside the struct would use. The `when` rules read the
 	#: same fields and are checked against these (26.956).
 	value_ranges: dict[str, Interval] = field(default_factory=dict)
+	#: What the struct's named values read of its runs' elements and its
+	#: variants' arms (26.1948): the range of each, by `element_key`, and the
+	#: definitions that do, as text.
+	let_elements: dict[str, Interval] = field(default_factory=dict)
+	let_sources: list[str] = field(default_factory=list)
 	#: Where a `[remaining]` run at this struct's own level carries it to
 	#: the end of whatever frame holds it, so that a member of this type
 	#: closes its parent's frame as the run would in place (26.1455).
@@ -1599,6 +1606,8 @@ class Solver:
 		variant -- which a `[remaining]` run swallows (26.782).
 		"""
 		for index, member in enumerate(members):
+			if members is decl.members:
+				self.admit_lets(decl, index, layout, state)
 			self.admit_elements(decl, member, layout, state)
 			if isinstance(member, ast.PositionalBlock):
 				# A positional block is a staticness assertion, not a frame: its
@@ -1639,6 +1648,51 @@ class Solver:
 			elif isinstance(member, (ast.Field, ast.Reserved)):
 				last = last_in_frame and index == len(members) - 1
 				self.place_one(decl, member, scope, layout, prefix, state, last)
+		if members is decl.members:
+			self.admit_lets(decl, len(members), layout, state)
+
+	def admit_lets(self, decl: ast.StructDecl, after: int,
+			layout: StructLayout, state: Walk) -> None:
+		"""What the named values declared here read of a run's element or an
+		arm (26.1948), as a size there would, and the order asked of one that
+		may be negative: the wellformed pass, which asks it of the fields
+		(26.1431), does not know an element's range."""
+		from situc.unparse import expr_to_source
+		from situc.wellformed import _check_let_order
+
+		for let in decl.lets:
+			if let.after != after:
+				continue
+			calls = elements.calls_in(let.expr)
+			paths = [one for one in elements.paths_in(let.expr)
+			         if not self._names_a_token(one)]
+			for one in paths:
+				path = path_text(one) or ""
+				held = state.fields.get(path)
+				if held is None:
+					raise error(
+						f"`let {let.name}` reads `{path}`, which is "
+						"not one number every reader finds", one.span,
+						label = "not a number of a struct declared before it",
+						notes = ["a named value reads what a size could: a "
+						         "number of a nested struct, `hdr.len`, an "
+						         "element of a run and a number of an arm "
+						         "(26.1948)"])
+				layout.let_elements[path] = held
+			for call in calls:
+				layout.let_elements[element_key(call)] = \
+					self._element_admitted(decl, call, layout, state).interval
+			if calls:
+				layout.let_sources.append(
+					expr_to_source(let.expr, explicit=True))
+			if calls or paths:
+				_check_let_order(let, let.expr, {
+					**let_field_intervals(decl.members[:after]),
+					**layout.let_elements})
+
+	def _names_a_token(self, path: ast.Access) -> bool:
+		return isinstance(path.base, ast.NameRef) \
+			and path.base.name in self.tokens
 
 	def admit_elements(self, decl: ast.StructDecl, member: ast.Member,
 			layout: StructLayout, state: Walk) -> None:
@@ -1666,25 +1720,33 @@ class Solver:
 		         *(arg.value for arg in given)]
 		for expr in asked:
 			for call in elements.calls_in(expr):
-				index = ast.element_parts(call)[1]
-				# Asked of every index, so that one naming nothing in scope
-				# or dividing by zero is refused as in a size.
-				which = interval_of(index, self.result.env.with_layout(
-					self.result.lookup, self.result.explain
-				).with_fields(state.fields))
-				read = elements.read_of(call, decl.name, layout.placements,
-				                        self.result.structs, state.fields)
-				count = read.run.array_count
-				if which.hi is not None and which.hi < 0 \
-						or count is not None and which.lo >= count:
-					raise error(
-						f"`{read.run.name}` has no element"
-						f" `{expr_to_source(index)}`", index.span,
-						label = f"range is {which.render()}",
-						notes = ["the first is 0, and the last is "
-						         + (f"{count - 1}" if count is not None else
-						            "one below its count")])
-				state.fields[element_key(call)] = read.interval
+				self._element_admitted(decl, call, layout, state)
+
+	def _element_admitted(self, decl: ast.StructDecl, call: ast.Call,
+			layout: StructLayout, state: Walk) -> elements.ElementRead:
+		"""What `call` reads, with its range kept in `state`."""
+		from situc.unparse import expr_to_source
+
+		index = ast.element_parts(call)[1]
+		# Asked of every index, so that one naming nothing in scope or
+		# dividing by zero is refused as in a size.
+		which = interval_of(index, self.result.env.with_layout(
+			self.result.lookup, self.result.explain
+		).with_fields(state.fields))
+		read = elements.read_of(call, decl.name, layout.placements,
+		                        self.result.structs, state.fields)
+		count = read.run.array_count
+		if which.hi is not None and which.hi < 0 \
+				or count is not None and which.lo >= count:
+			raise error(
+				f"`{read.run.name}` has no element"
+				f" `{expr_to_source(index)}`", index.span,
+				label = f"range is {which.render()}",
+				notes = ["the first is 0, and the last is "
+				         + (f"{count - 1}" if count is not None else
+				            "one below its count")])
+		state.fields[element_key(call)] = read.interval
+		return read
 
 	def place_opaque(self, member: ast.Opaque, scope: Scope,
 			layout: StructLayout, prefix: str, state: Walk,
@@ -3079,8 +3141,6 @@ class Solver:
 		transform output, the compiler would have to run the transform to answer
 		a capability question, and it never does.
 		"""
-		from situc.expr import path_text
-
 		path = path_text(expr)
 		if path is None:
 			return
@@ -3109,8 +3169,6 @@ class Solver:
 		"""A variant whose discriminant can hold no case, and whose default
 		is `error`, refuses every message: `u8 k [max = 3]; variant v switch
 		(k) { case 7: ...; default: error; }` was accepted (26.1457)."""
-		from situc.expr import path_text
-
 		path = path_text(variant.discriminant)
 		held = state.fields.get(path) if path is not None else None
 		default = variant.default_arm
@@ -3151,8 +3209,6 @@ class Solver:
 		"""The arms of the byte-run enum a variant switches on, if it does.
 
 		Keyed by member name, as `env.byte_enums` holds them."""
-		from situc.expr import path_text
-
 		path = path_text(variant.discriminant)
 		held_by = state.byte_runs.get(path) if path is not None else None
 		return (None if held_by is None
@@ -3255,8 +3311,6 @@ class Solver:
 		Section 9.6 makes a forward reference an error: the selector has to be
 		readable before the thing it selects, or nothing can be parsed at all.
 		"""
-		from situc.expr import path_text
-
 		self.check_not_behind_codec(variant.discriminant, state)
 
 		path = path_text(variant.discriminant)
@@ -4237,7 +4291,6 @@ class Solver:
 			return None
 		if isinstance(member.array.size, ast.Remaining):
 			return "remaining"
-		from situc.expr import path_text
 		return path_text(member.array.size)
 
 	def arguments_of(self, decl: ast.StructDecl,
@@ -5275,7 +5328,6 @@ class Solver:
 
 
 def _path_of(expr: ast.Expr) -> str | None:
-	from situc.expr import path_text
 	return path_text(expr)
 
 

@@ -32,8 +32,8 @@ from situc.types import (ScalarKind, ScalarType, literal_bytes, lookup,
                          pinned_shown)
 from math import lcm
 
-from situc.expr import (Env, Interval, comparison_order, signed_formula,
-                        signed_operation)
+from situc.expr import (Env, Interval, comparison_order, let_field_intervals,
+                        path_text, signed_formula, signed_operation)
 from situc.names import EACH_TOKEN, elements_named, with_elements
 from situc.layout import (BITS_PER_BYTE, Arm, Placement,
                           expansion_is_closed_form, regions_covered_by,
@@ -5370,8 +5370,9 @@ def walks_to_the_frame_end(placement: Placement) -> bool:
 
 def reads_an_element(resolved: ResolvedSchema) -> bool:
 	"""Whether anything here is sized, placed or handed by one element of a
-	run (26.1895)."""
-	return any("[" in source for struct in resolved.structs.values()
+	run (26.1895), or a named value reads one (26.1948)."""
+	return any(struct.layout.let_sources
+	           for struct in resolved.structs.values()) or any("[" in source for struct in resolved.structs.values()
 	           for one in struct.layout.placements
 	           for source in sources_read(one))
 
@@ -8557,6 +8558,9 @@ class LetSpelling:
 	#: (member, arm index): 1 where the token member spells that arm, else
 	#: 0 -- an unknown spelling is no arm (26.1079).
 	token: "Callable[[str, int], str] | None" = None
+	#: (the read, its index) as `with_elements` hands them: an element of a
+	#: run or a number of an arm, widened as `read` widens (26.1948).
+	element: "Callable[[str, str], str] | None" = None
 
 
 LET_COMPARE = ("==", "!=", "<", "<=", ">", ">=")
@@ -8586,6 +8590,20 @@ def read_lets(structs: dict[str, "ResolvedStruct"], struct: "ResolvedStruct",
 	        if not any(offset_unresolvable(structs, struct, named)
 	                   for named in fields_named(struct,
 	                                             expr_to_source(let.expr)))]
+
+
+def let_ranges(struct: "ResolvedStruct",
+		decl: "ast.StructDecl") -> "dict[str, Interval]":
+	"""What each number a named value reads may be, which decides how it is
+	ordered (26.1431): a field's by its type, and an element's or an arm's as
+	the solver found it (26.1948)."""
+	return {**let_field_intervals(decl.members), **struct.layout.let_elements}
+
+
+def reads_signed(struct: "ResolvedStruct", name: str) -> bool:
+	"""Whether the number `name`, a path a size could read, may be negative."""
+	held = readable_by_name(struct)[name]
+	return held.varint_signed or held.scalar is not None and held.scalar.signed
 
 
 def let_split(decl: "ast.StructDecl", let: "ast.Let",
@@ -8686,7 +8704,7 @@ def let_source(expr: "ast.Expr", spell: LetSpelling,
 		fields: "dict[str, Interval] | None" = None) -> str:
 	"""A named value's definition in one language (26.1056); `check_lets`
 	has held it to what this can spell. `tokens` is `let_tokens`; `fields`
-	is `let_field_intervals` of the struct, which decides how an ordering
+	is `let_ranges` of the struct, which decides how an ordering
 	comparison orders (26.1431) -- None orders unsigned."""
 	tokens = tokens or {}
 	if isinstance(expr, ast.Binary) and expr.op in ("==", "!="):
@@ -8729,6 +8747,15 @@ def let_source(expr: "ast.Expr", spell: LetSpelling,
 				lambda value: spell.literal(value))
 			return str(built)
 		return spell.binary(expr.op, left, right)
+	if isinstance(expr, ast.Call) and expr.name == ast.ELEMENT:
+		from situc.unparse import expr_to_source
+		if spell.element is None:
+			raise ValueError(f"no element in a named value here: {expr!r}")
+		return spell.element(
+			expr_to_source(expr, explicit=True),
+			expr_to_source(ast.element_parts(expr)[1], explicit=True))
+	if isinstance(expr, ast.Access):
+		return spell.read(path_text(expr) or "")		# `hdr.len` (26.1948)
 	raise ValueError(f"not a named value's arithmetic: {expr!r}")
 
 

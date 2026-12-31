@@ -30,7 +30,7 @@ from situc import ast, chars, element as elements, grammar, traverse
 from situc.diagnostics import Diagnostic, SituError
 from situc.unparse import expr_to_source
 from situc.names import is_truth, parsed, read_whole
-from situc.expr import SIGNED_LIMIT, evaluate, let_field_intervals
+from situc.expr import SIGNED_LIMIT, evaluate
 from situc.invariant import paths_in
 from situc.layout import BITS_PER_BYTE, Placement
 from situc.resolve import ResolvedSchema, ResolvedStruct
@@ -45,7 +45,8 @@ from situc.traverse import (arguments, arm_members, declared_depth, depth_limit,
                             data_sized, own_members, reserved_constraint, size_floor,
                             marker_argument, marker_literals, run_word,
                             join_of, Joined, element_lead, follow_of,
-                            region_extent, LetSpelling, let_source, read_lets,
+                            region_extent, LetSpelling, let_ranges, let_source,
+                            read_lets,
                             must_be_terminated, spelling_check,
                             cap_bytes, cap_count, remaining_stride)
 from situc.codegen import record_open, record_simple
@@ -3683,7 +3684,7 @@ def _rule(prefix: str, schema: ast.Schema, rule: ast.When,
 	             None)
 	for let in read_lets(structs, struct, decl) if decl is not None else []:
 		assert decl is not None
-		spelled = _let(decl, let, read, constants)
+		spelled = _let(prefix, struct, decl, let, read, constants)
 		if spelled is not None:
 			known[f"{struct.name}.{let.name}"] = spelled
 			below |= let.type_ref.scalar is not None \
@@ -3695,7 +3696,8 @@ class _Unread(Exception):
 	"""A named value over a member this file does not read as a number."""
 
 
-def _let(decl: ast.StructDecl, let: ast.Let, read: Mapping[str, str],
+def _let(prefix: str, struct: ResolvedStruct, decl: ast.StructDecl,
+		let: ast.Let, read: Mapping[str, str],
 		constants: Mapping[str, int]) -> str | None:
 	"""A named value's arithmetic as PicoLisp, or None where it reads what
 	this does not: modulo 2^64 and then held to its width, a zero divisor
@@ -3705,7 +3707,7 @@ def _let(decl: ast.StructDecl, let: ast.Let, read: Mapping[str, str],
 	if scalar is None:
 		return None
 	mask, over = (1 << 64) - 1, 1 << 64
-	ranges     = let_field_intervals(decl.members)
+	ranges     = let_ranges(struct, decl)
 
 	def held(name: str) -> str:
 		if name not in read:
@@ -3732,8 +3734,16 @@ def _let(decl: ast.StructDecl, let: ast.Let, read: Mapping[str, str],
 	def compare(op: str, left: str, right: str) -> str:
 		return f"(if ({COMPARED[op]} {left} {right}) 1 0)"
 
+	def element(source: str, index: str) -> str:
+		call  = ast.with_elements(parsed(source))
+		value = _element(prefix, struct, call, read, dict(constants)) \
+			if isinstance(call, ast.Call) else None
+		if value is None:
+			raise _Unread(source)
+		return f"(% (+ {value} {over}) {over})"
+
 	spell = LetSpelling(
-		read = held, literal = str, binary = binary,
+		read = held, literal = str, binary = binary, element = element,
 		negate = lambda inner: f"(% (- {over} {inner}) {over})",
 		invert = lambda inner: f"(- {mask} {inner})",
 		compare = compare,

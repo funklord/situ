@@ -46,7 +46,7 @@ from situc.codegen.varint import (varint_limits, varint_measure,
                                   varint_put_tail, varint_stem)
 from situc import tlv_write
 from situc.diagnostics import Diagnostic, SituError
-from situc.expr import Env, let_field_intervals
+from situc.expr import Env
 from situc.layout import (
 	Arm, BITS_PER_BYTE, IndexTable, Placement, TagPart, TlvGrammar, ValueRule,
 	expansion_is_closed_form,
@@ -64,7 +64,7 @@ from situc.traverse import (a_struct_behind_the_gate, a_variant_chosen_inside,
 	arm_remaining_strides, chain_link,
 	LetSpelling,
 	let_source, skipped_lead,
-	let_split, read_lets,
+	let_ranges, let_split, read_lets,
 	let_tokens,
 	located_value, summed_width, version_readable_from,
 	behind_a_length, plain_steps, read_through_its_struct,
@@ -1278,6 +1278,11 @@ class Emitter:
 		texts: list[str] = []		# text numbers a let reads (26.1079)
 
 		def read(name: str) -> str:
+			if "." in name:		# a nested struct's, as a size reads it
+				got = self._over_fields(struct, name, "view")
+				return (f"(uint64_t)(int64_t){got}"
+				        if traverse.reads_signed(struct, name)
+				        else f"(uint64_t){got}")
 			held = fields[name]
 			assert isinstance(held, ast.Field) \
 				and held.type_ref.scalar is not None
@@ -1350,9 +1355,11 @@ class Emitter:
 			compare = compare,
 			compare_signed = lambda op, left, right:
 				f"(uint64_t)((int64_t){left} {op} (int64_t){right})",
-			token = token)
+			token = token,
+			element = lambda source, index:
+				f"(uint64_t){self._element(struct, source, index, 'view')[0]}")
 		consts = dict(self.resolved.layout.env.consts)
-		orderable = let_field_intervals(decl.members)
+		orderable = let_ranges(struct, decl)
 		bodies = [(let, let_source(let.expr, spell, consts, held_tokens,
 		                           orderable))
 		          for let in read_lets(self.resolved.structs, struct, decl)]

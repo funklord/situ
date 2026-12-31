@@ -582,9 +582,21 @@ def _member_values(schema: ast.Schema) -> None:
 				and any(one.type_ref.name in holding
 				        for one in fields[decl.name].values()):
 			members = read(decl.members, decl.name)
-			if members is not decl.members:
+			lets    = _lets_read(decl, read)
+			if members is not decl.members or lets is not decl.lets:
 				schema.decls[at] = replace(
-					decl, members=cast("tuple[ast.Member, ...]", members))
+					decl, members=cast("tuple[ast.Member, ...]", members),
+					lets=lets)
+
+
+def _lets_read(decl: ast.StructDecl,
+		read: Callable[[object, str], object]) -> tuple[ast.Let, ...]:
+	"""The named values of `decl` with their definitions read, or the very
+	tuple where nothing in them is."""
+	held = tuple(replace(let, expr=cast(ast.Expr, read(let.expr, decl.name)))
+	             for let in decl.lets)
+	return held if any(new.expr is not old.expr
+	                   for new, old in zip(held, decl.lets)) else decl.lets
 
 
 #: Where a member's size, place and arguments stand in it: what reads an
@@ -654,10 +666,12 @@ def _arms_below(schema: ast.Schema) -> None:
 
 	for at, decl in enumerate(schema.decls):
 		if isinstance(decl, ast.StructDecl):
-			new = member_read(decl.members, decl.name)
-			if new is not decl.members:
+			new  = member_read(decl.members, decl.name)
+			lets = _lets_read(decl, read)
+			if new is not decl.members or lets is not decl.lets:
 				schema.decls[at] = replace(
-					decl, members=cast("tuple[ast.Member, ...]", new))
+					decl, members=cast("tuple[ast.Member, ...]", new),
+					lets=lets)
 
 
 def _lower_alignment(member: ast.Member) -> tuple[ast.Member, ...]:
@@ -2329,7 +2343,7 @@ class Parser:
 		name = self.expect_ident("the value's name")
 		attrs = self.parse_attrs()
 		self.expect_symbol("=", "before the value's definition")
-		expr = self.parse_expr()
+		expr = ast.with_elements(self.parse_expr(), self._arms)
 		self.expect_symbol(";", "after the value's definition")
 		if type_ref.scalar is None or type_ref.scalar.kind.name not in (
 				"UINT", "SINT"):

@@ -40,7 +40,7 @@ from situc import __version__
 import re
 
 from situc import ast, element as elements, exact
-from situc.expr import Interval, let_field_intervals
+from situc.expr import Interval
 from situc.layout import BITS_PER_BYTE, Placement, ValueRule
 from situc.timespec import TimeSpec
 from situc.relation import conversation_key
@@ -253,8 +253,10 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema,
 	_LETS.update({decl.name: list(decl.lets) for decl in schema.structs()
 	              if decl.lets})
 	_ORDERABLE.clear()
-	_ORDERABLE.update({decl.name: let_field_intervals(decl.members)
-	                   for decl in schema.structs() if decl.lets})
+	_ORDERABLE.update({decl.name: traverse.let_ranges(
+		                   resolved.structs[decl.name], decl)
+	                   for decl in schema.structs()
+	                   if decl.lets and decl.name in resolved.structs})
 
 	lines = _preamble(basename)
 
@@ -6483,8 +6485,10 @@ def _sized_by_rule(struct: ResolvedStruct,
 	sized, summed = asked("size"), asked("sum")
 	# A run a `sum` reads where only the walk knows its start (26.1629).
 	# And one an element is read of (26.1895).
-	summed |= {run for entry in struct.entries
-	           for source in traverse.sources_read(entry.placement)
+	summed |= {run for source in (
+		           *(text for entry in struct.entries
+		             for text in traverse.sources_read(entry.placement)),
+		           *struct.layout.let_sources)
 	           for run, _ in elements_named(source)}
 	return {held.path for held in members
 	        if (held.name in sized
@@ -6508,7 +6512,9 @@ def _fields_named(struct: ResolvedStruct, member: str) -> bool:
 		*(source for entry in struct.entries
 		  for _, source in entry.placement.arguments),
 		*(expr_to_source(when.expr)
-		  for when in _MESSAGES.get(struct.name, []))])
+		  for when in _MESSAGES.get(struct.name, [])),
+		# And what a named value reads (26.1948).
+		*struct.layout.let_sources, *struct.layout.let_elements])
 	return re.search(rf"\b{re.escape(member)}\.", said) is not None
 
 
@@ -6982,12 +6988,16 @@ def _let_wide(struct: ResolvedStruct, let: "ast.Let",
 	for entry in struct.entries:
 		placement = entry.placement
 		local = placement.path[len(struct.name) + 1:]
-		if placement.scalar is None or "." in local \
-				or placement.radix is not None \
-				or placement.array_count is not None:
+		if placement.scalar is None or placement.radix is not None \
+				or placement.array_count is not None \
+				or "." in local and (
+					"[" in local or local not in struct.layout.let_elements):
 			continue
 		if placement.size_bits > 32:
-			whole = _read_u64(placement, "0")
+			# A nested struct's from where that one starts (26.1948).
+			start = _base_of(struct, placement) if "." in local else "0"
+			whole = None if start is None or start == "0" and nest_of(
+				struct, local) is not None else _read_u64(placement, start)
 			if whole is not None:
 				wide[local] = whole
 			continue
@@ -7034,11 +7044,26 @@ def _let_wide(struct: ResolvedStruct, let: "ast.Let",
 		sign = "UInt64(0, 2147483648)"
 		return compare(op, f"({left}):bxor({sign})", f"({right}):bxor({sign})")
 
+	def element(source: str, index: str) -> str:
+		which = ast.with_elements(parsed(index))
+		try:
+			return _element_read(struct, source, index, "0", which, whole=True)
+		except UnknownName:
+			pass
+		try:
+			held = _element_read(struct, source, index, "0", which)
+		except UnknownName:
+			raise Declined(source) from None
+		if "situ_wide(" in held:
+			raise Declined(source)		# past what a Lua number holds
+		return f"situ_w64({held})"
+
 	spell = traverse.LetSpelling(
 		read = read, literal = literal, binary = binary,
 		negate = lambda inner: f"(situ_zero64 - {inner})",
 		invert = lambda inner: f"({inner}):bnot()",
-		compare = compare, compare_signed = compare_signed)
+		compare = compare, compare_signed = compare_signed,
+		element = element)
 	try:
 		value = traverse.let_source(let.expr, spell, dict(_CONSTS),
 		                            fields=_ORDERABLE.get(struct.name, {}))
@@ -7424,7 +7449,8 @@ def _element_read(struct: ResolvedStruct, source: str, index: str,
 		start = (_at(base, holder.offset_bits // BITS_PER_BYTE)
 		         if holder.offset_bits is not None else
 		         f"{_measured[holder.name]}_from"
-		         if base == "0" and holder.name in _measured else None)
+		         if base == "0" and holder.name in _measured else
+		         _starts.get(holder.path) if base == "0" else None)
 		if start is None:
 			raise UnknownName(source)
 		base  = f"({start})"		# never "0": `_measured` is this body's

@@ -668,6 +668,47 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" u8 d[2] at m.w[c - 1]; u8 z; }",
 		"s", "01aa" "020102" "0003" "0002" "07a1a2" "55",
 		("d ok=1 len=2 first=1", "z 85", "validate 0")),
+	# Named values of what sizes read (26.1948).
+	"a named value of an element and of an arm": (
+		"struct nil { } struct rec { u8 a; u3 hi; u5 lo; u8 fill; i16 d; u64 w;"
+		" } struct s { u8 k; u8 pad[k]; u8 n; rec t[n]; let u16 x = t[k].lo; let"
+		" i32 d = t[k].d * 2 + t[0].d; let u64 w = t[n - 1].w + 1; let u8 e ="
+		" t[k].hi == 5; let u8 f = x + 1; u8 q[x & 3]; variant v switch (k) {"
+		" case 1: u8 one; case 2: i16 two; default: nil no; } let i32 len ="
+		" v.one + v.two; let u16 half = v.one / 2; let u8 r = t[k].lo > 100; }",
+		"s", "01aa02" "01a00500018000000000000001"
+		"02a0650002fffffffffffffffe" "77",
+		("x 0", "d 5", "w 18446744073709551615", "e 1", "f 1", "len 119",
+		 "half 59", "r 0", "validate 0")),
+	"a named value of a signed element, ordered and divided": (
+		"struct nil { } struct rec { i8 a; u8 b; } struct s { u8 k; rec t[k];"
+		" u8 l[2]; variant v switch (k) { case 1: i8 one; case 2: i16 two;"
+		" default: nil no; } let u8 neg = v.two < 3; let i32 q = t[1].a / 2; let"
+		" i16 r = v.one >> 1; let u8 z = t[0].a > t[1].a; let i32 m = v.two % 7;"
+		" }",
+		"s", "02" "f901" "fa02" "0000" "fff0",
+		("neg 1", "q -3", "r 0", "z 0", "m -2", "validate 0")),
+	"a named value of what a nested struct holds": (
+		"struct nil { } struct h { u8 k; u8 l[3]; variant v switch (k) { case"
+		" 1: u8 one; case 2: u16 two; default: nil no; } let u16 len = v.one +"
+		" v.two; let u8 at = l[k]; } struct s { u8 c; u8 pad[c]; h m; u8 b[m.len"
+		" & 7]; u8 e[m.at]; let u16 twice = m.l[c] * 2 + m.v.two + m.k; let"
+		" u16 again = m.len + 1; u8 z; }"
+		" when h.len > 3 refuse long_one \"long\";",
+		"s", "00" "02040102" "0002" "b1b2" "e1e2" "55",
+		("b len=2 first=177", "e len=2 first=225", "z 85", "twice 12",
+		 "again 3", "validate 0")),
+	"a named value of every number a nested struct has": (
+		"varint_type uvar { encoding = leb128; max_bits = 32; } struct in2 { u3"
+		" hi; u5 lo; u8 n; u8 pad[n]; i16 far; u64 wide; } struct mid { uvar v;"
+		" in2 d; decimal u16 dec[3]; i8 neg; } struct s { mid m; let i32 a ="
+		" m.d.far - 1; let u64 b = m.d.wide / 3; let u32 c = m.v * 2; let u16 d"
+		" = m.d.hi * 256 + m.d.lo; let u16 e = m.dec + 1; let u8 f = m.neg < 0;"
+		" let i16 g = m.neg / 2; let u8 h = m.d.n; u8 z; }",
+		"s", "05a702aabb" "fff0" "fffffffffffffff0"
+		"303132" "fb" "55",
+		("a -17", "b 6148914691236517200", "c 10", "d 1287", "e 13", "f 1",
+		 "g -2", "h 2", "validate 0")),
 	# Refused for an argument the read does not go through (26.1944).
 	"a table beside what is handed an argument": (
 		"struct nil { } struct lace { parameter u8 k [stream]; u8 b[k]; }"

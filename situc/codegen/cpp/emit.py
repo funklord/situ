@@ -47,7 +47,7 @@ from situc.codegen.varint import (varint_limits, varint_measure,
                                   varint_put_tail, varint_stem)
 from situc import tlv_write
 from situc.diagnostics import Diagnostic, error
-from situc.expr import evaluate, let_field_intervals
+from situc.expr import evaluate
 from situc.layout import (
 	BITS_PER_BYTE, Arm, IndexTable, Placement, TagPart, TlvGrammar, ValueRule,
 )
@@ -66,7 +66,7 @@ from situc.unparse import expr_to_source
 from situc.traverse import (arm_remaining_strides, chain_link,
 	LetSpelling,
 	let_source, skipped_lead,
-	let_split, read_lets,
+	let_ranges, let_split, read_lets,
 	let_tokens,
 	located_value, summed_width, version_readable_from,
 	offset_unresolvable, unplaced, behind_a_length, behind_a_sized_pad, plain_steps, read_through_its_struct,
@@ -13060,6 +13060,11 @@ class Emitter:
 		wide = "std::uint64_t"
 
 		def read(name: str) -> str:
+			if "." in name:		# a nested struct's, as a size reads it
+				got = self._over_fields(struct, name)
+				return (f"static_cast<{wide}>(static_cast<std::int64_t>({got}))"
+				        if traverse.reads_signed(struct, name)
+				        else f"static_cast<{wide}>({got})")
 			held = fields[name]
 			assert isinstance(held, ast.Field) \
 				and held.type_ref.scalar is not None
@@ -13119,8 +13124,10 @@ class Emitter:
 			compare_signed = lambda op, left, right:
 				f"static_cast<{wide}>(static_cast<std::int64_t>({left})"
 				f" {op} static_cast<std::int64_t>({right}))",
-			token = token)
-		orderable = let_field_intervals(decl.members)
+			token = token,
+			element = lambda source, index:
+				f"static_cast<{wide}>({self._element(struct, source, index)[0]})")
+		orderable = let_ranges(struct, decl)
 		consts = dict(self.resolved.layout.env.consts)
 		lines: list[str] = []
 		for let in read_lets(self.resolved.structs, struct, decl):
