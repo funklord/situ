@@ -102,7 +102,7 @@ struct id3_tag size=10.. access=Sequential mutate=Shifting address=Unstable repr
   id3_tag.extended.present.<reserved5>   offset=AbsoluteStatic(0x0F:4) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
   id3_tag.extended.present.data          offset=AbsoluteStatic(0x10) size=Bounded(0, 9) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
   id3_tag.extended.absent                offset=AbsoluteStatic(0x0A) size=Fixed(0) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic
-  id3_tag.frames                         offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnRead
+  id3_tag.frames                         offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
   id3_tag.frames[]                       offset=FrameStatic(0x00) size=Bounded(10, 268435465) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
   id3_tag.frames[].identifier_0          offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
   id3_tag.frames[].identifier_1          offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=FrameStable

@@ -487,7 +487,12 @@ def _has_dynamic_elements(context: Context) -> bool:
 	if placement.kind != "field":
 		return False
 
-	return _is_array(placement) and placement.element_bits is None
+	# A run of structs that ends at its delimiter is walked as a counted one
+	# is; the scan for the delimiter is another matter, and another row's
+	# (26.1975).
+	run = _is_array(placement) or (bool(placement.delimiters)
+	                               and placement.radix is None)
+	return run and placement.element_bits is None
 
 
 def _is_varint(context: Context) -> bool:

@@ -10922,6 +10922,20 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1975 A run that ends at a delimiter is walked
+
+Status:  settled 2026-12-31
+
+`form items[] until ")"`, whose forms vary in length, had `access = Random`, where the same run counted,
+to the frame's end or under a `while` has `Sequential`: the row for an array of varying elements asked
+for a count. Element N is found by reading the ones before it whatever ends the run. `require
+random_access(list.items)` held, and `example/sexpr` asserts it under "each of these FAILS". A run of
+elements of one size keeps `Random`: its scan is the `effect` axis's. No generated code reads this; the
+maps of cbor, id3, matroska and sexpr say it.
+
+It was found by printing every `assert` of the corpus beside the comment over it and its outcome, which
+is how 26.1972 showed in `example/message` too.
+
 ### 26.1974 A `when` asks what a message can answer both ways
 
 Status:  settled 2026-12-31

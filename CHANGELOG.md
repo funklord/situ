@@ -62,6 +62,9 @@ of every file: regenerate when you take one.
   and `no_tag_invalidation(S)` of a whole struct** ask its members. They held
   of every struct, or of one no single tag covered whole. `aligned(S, n)`, which
   held for any `n`, is an error: ask a member. (26.1971)
+- **A run of varying structs that ends at a delimiter**, `form items[] until
+  ")"`, is `access = Sequential`, was `Random`: a `require random_access` of one
+  may now fail, a `.situ.map` moves, and no generated code. (26.1975)
 - **A `when` that no message, or every message, answers is refused**: `s.version
   == 0x300` of a `u8`, `s.len < 0` of an unsigned number. (26.1974)
 - **Two cases of a variant for one value are refused**, the second was never

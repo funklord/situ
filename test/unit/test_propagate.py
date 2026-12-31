@@ -464,6 +464,23 @@ def test_non_canonicity_reaches_the_containing_field() -> None:
 	assert axis_of(body, "S.i", Axis.CANONICAL) == Value("NonCanonical")
 
 
+@pytest.mark.parametrize("run, access", [
+	("v xs[a];", "Sequential"), ("v xs[2];", "Sequential"),
+	("v xs[remaining];", "Sequential"), ("v xs[] while (n != 0);", "Sequential"),
+	('v xs[] until ";";', "Sequential"),
+	('v xs[] until ";" | end;', "Sequential"),
+	("w xs[a];", "Random"), ('w xs[] until ";";', "Random"),
+	('u16 xs[] until ";";', "Random"), ('decimal u16 xs until ";";', "Random"),
+])
+def test_a_run_of_varying_structs_is_walked_however_it_ends(run: str,
+		access: str) -> None:
+	"""The one that ends at a delimiter had `Random`, for want of a count
+	(26.1975)."""
+	body = ("struct v { u8 n; u8 d[n]; } struct w { u8 q; u8 r; } "
+	        f"struct S {{ u8 a; {run} }}")
+	assert axis_of(body, "S.xs", Axis.ACCESS) == Value(access)
+
+
 def test_a_remaining_run_of_varints_has_no_maximum() -> None:
 	"""The `varint` row stated `Bounded` flat, and one spelling has no top.
 
