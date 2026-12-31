@@ -51,7 +51,7 @@ from situc.layout import (
 	Arm, BITS_PER_BYTE, IndexTable, Placement, TagPart, TlvGrammar, ValueRule,
 	expansion_is_closed_form,
 )
-from situc.names import (UnknownName, c_spelling, element_value, expand_calls, filled,
+from situc.names import (constants_written, UnknownName, c_spelling, element_value, expand_calls, filled,
                          with_elements, with_sums, grouped,
                          over_fields, render_delimiter, wide_shifts)
 from situc.propagate import Resolved
@@ -10462,6 +10462,9 @@ class Emitter:
 		consts = {name: value for name, value
 		          in self.resolved.layout.env.named_constants.items()
 		          if name not in by_local}
+		source = constants_written(source, {
+			name: value for name, value in consts.items()
+			if name not in (extra or {})})
 
 		def read(local: str) -> str:
 			if local in signs:

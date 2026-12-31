@@ -12,6 +12,9 @@ of every file: regenerate when you take one.
 
 ## Since 1.23
 
+- **A size divided or masked by a named constant** read a member past 2^31 as
+  2^31 - 1: `w % FIVE` and `w % 5` differed, in C, C++, Rust and Python.
+  (26.1918)
 - **`indexed(.., base = message)` around a struct builds, and reaches the
   message**: C, C++ and Rust did not compile, and Python refused an element
   outside the struct the table stands in. A table with nothing behind it in a

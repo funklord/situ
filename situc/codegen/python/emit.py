@@ -45,6 +45,7 @@ from situc.layout import (
 	BITS_PER_BYTE, Arm, IndexTable, Placement, TagPart, TlvGrammar, ValueRule,
 )
 from situc.names import (
+	constants_written,
 	UnknownName, element_value, expand_calls, filled, is_truth, over_fields, parsed,
 	python_spelling, with_elements, with_sums,
 	render_delimiter, translate_operators,
@@ -7704,6 +7705,9 @@ class Emitter:
 		consts = {name: value for name, value
 		          in self.resolved.layout.env.named_constants.items()
 		          if name not in by_local}
+		source = constants_written(source, {
+			name: value for name, value in consts.items()
+			if name not in (extra or {})})
 
 		def read(local: str) -> str:
 			if extra is not None and local in extra:

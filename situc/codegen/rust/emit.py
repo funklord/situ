@@ -45,6 +45,7 @@ from situc.layout import (
 	BITS_PER_BYTE, Arm, IndexTable, Placement, TagPart, TlvGrammar, ValueRule,
 )
 from situc.names import (
+	constants_written,
 	element_value, filled, is_truth, parsed, with_elements, with_sums, UnknownName, expand_calls, guard_divisions, over_fields,
 	render_delimiter, rust_spelling, unwrap_parens,
 )
@@ -7672,6 +7673,9 @@ class Emitter:
 		consts = {name: value for name, value
 		          in self.resolved.layout.env.named_constants.items()
 		          if name not in by_path}
+		source = constants_written(source, {
+			name: value for name, value in consts.items()
+			if name not in (extra or {})})
 
 		def read(name: str) -> str:
 			if name in signs:

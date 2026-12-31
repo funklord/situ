@@ -10889,6 +10889,21 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1918 A named constant divides and masks as its number does
+
+Status:  settled 2026-12-31
+
+`u8 a[w % FIVE]` with `const FIVE = 5` was three bytes long at 0x8B8E7A4E in C,
+C++, Rust and Python, and one in both walkers and with a 5 written there.
+`guard_divisions` reads a member whole beside a divisor that is a number
+(26.1875), and took a name for a member: `w` was held to 2^31 - 1 first, and
+the remainder guarded against a zero `FIVE` cannot be. An enum's value was the
+same. Each backend writes a constant as its number before it asks,
+`names.constants_written`. Found by 26.1913's test against Python, where
+PicoLisp was right.
+
+Held by "a size by named constants" among the small shapes.
+
 ### 26.1917 A table whose offsets count from the message
 
 Status:  settled 2026-12-31
@@ -10968,7 +10983,6 @@ first: `0201aa`, a `while` run cut short with `after` past the frame, was BOUNDS
 there and CONSTRAINT in the four. Every reader refused it; the reason differed.
 `test_a_sized_variant_holds_its_tail_after_its_arm` failed since, and the test
 runs beside 26.1877 did not include it.
-
 ### 26.1912 Two arms the walkers did not find
 
 Status:  settled 2026-12-31

@@ -443,6 +443,14 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" variant v switch (hd.c) { case 1: h o; default: nil no; }"
 		" h rest[v.o.a]; } struct s { u8 c; inr many[c]; u8 z; }",
 		"s", "02" "0011" "0123" "aabb" "0002" "07", ("z 7", "validate 0")),
+	# A constant is its number, not a member held to 2^31 - 1 (26.1918).
+	"a size by named constants": (
+		"const TOP = 0xC0000000; const SH = 30; const FIVE = 5;"
+		" enum by : u8 { three = 3, } struct s { u32 w; u8 a[(w & TOP) >> SH];"
+		" u8 b[w / TOP]; u8 c[w % by.three]; u8 d[w % FIVE]; u8 z; }",
+		"s", "c0000001" "010203040506070809",
+		("a len=3 first=1", "b len=1 first=4", "c len=1 first=5",
+		 "d len=3 first=6", "z 9", "validate 0")),
 	"records longer than the variant they are an arm of": (
 		"struct r { u8 q; u16 w [max = 9]; }"
 		" struct s { u8 k; u8 n; variant v[n] switch (k) { case 1: r two[2];"

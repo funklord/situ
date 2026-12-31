@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import functools
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from typing import TypeVar
 
@@ -326,6 +326,25 @@ def compared(expr: ast.Expr, asked: bool = False) -> ast.Expr:
 		return ast.Binary(expr.span, "!=", expr,
 		                  ast.IntLiteral(expr.span, 0, "0"))
 	return expr
+
+
+def constants_written(source: str, constants: Mapping[str, int]) -> str:
+	"""`source` with each constant it names beside a division, a shift or a
+	mask written as its number, which is how `guard_divisions` knows one from
+	a member (26.1918).
+
+	`w % FIVE` was a remainder by a member: `w` was held to `LEAF_MAX` before
+	it was divided, where `w % 5` divides what `w` is, so 0x8B8E7A4E left 2
+	and not 1. An expression with no such operator is returned as it came."""
+	if not any(op in source for op in ("/", "%", "<<", ">>", "&", "|", "^")):
+		return source
+	held = tuple(name for name in constants if name in source)
+	if not held:
+		return source
+	return re.sub(rf"(?<![\w.:])(?:{_any_of(held).pattern})(?![\w.:])",
+	              lambda hit: str(constants[hit.group(0)])
+	              if constants[hit.group(0)] >= 0
+	              else f"({constants[hit.group(0)]})", source)
 
 
 def guard_divisions(source: str) -> str:
