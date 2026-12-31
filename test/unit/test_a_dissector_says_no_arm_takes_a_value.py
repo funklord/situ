@@ -8,9 +8,9 @@ on, and a value it does not name is the enum's own refusal first.) The dissector
 Wireshark's UNDECODED group at WARN -- not MALFORMED, which stays the
 rule breaks' -- over the discriminant's bytes where the struct places
 them. A byte-run enum is compared as its word, as the readers compare
-it; a `case` that selects nothing still takes its value; a permissive
-default takes every value; and a discriminant the frame does not hold is
-BOUNDS, not this.
+it; a permissive default takes every value; and a discriminant the frame does not hold is
+BOUNDS, not this. A `case` that is `error` refuses its value as the default
+does (26.1911).
 """
 from __future__ import annotations
 
@@ -78,7 +78,7 @@ struct open {
 CASES: list[tuple[str, str, object, str | None]] = [
 	("picked", "01 05", report.CLEAN, None),
 	("picked", "02 0005", report.CLEAN, None),
-	("picked", "03 05", report.CLEAN, None),
+	("picked", "03 05", ("held", "arm_selected"), "held"),
 	("picked", "04 05", ("held", "arm_selected"), "held"),
 	("picked", "00 05", ("held", "arm_selected"), "held"),
 	("worded", "4141 05", report.CLEAN, None),

@@ -1226,14 +1226,15 @@ def test_an_indexed_region_is_not_held_to_its_own_reach(
 
 
 @pytest.mark.skipif(COMPILER is None, reason="no C compiler")
-def test_the_tail_after_a_variant_is_asked_before_its_arm(
+def test_the_tail_after_a_variant_with_a_measured_run_is_asked_after_its_arm(
 		tmp_path: Path) -> None:
 	"""`edges.hands_on_arms`: arm 1's `negotiated` ends on an inner
 	`default: error`, and `after` lies past the frame. The four backends
-	hold the fixed members after an unmeasurable variant to the frame
-	before validating a nested arm (26.779) and answer BOUNDS; both walkers
-	answered VERSION (26.1163, found by `make fuzz-walker-c-differ`). With
-	`after` present all six say VERSION."""
+	held the fixed members after the variant to the frame before validating a
+	nested arm (26.779) while its other arm, a run of records, was one they
+	did not measure, and answered BOUNDS where both walkers said VERSION
+	(26.1163). They walk that run now (26.1877), so the arm's own checks come
+	first and all six say VERSION, `after` there or not."""
 	from situc.cli import analyse
 	from situc.parser import parse
 
@@ -1243,7 +1244,7 @@ def test_the_tail_after_a_variant_is_asked_before_its_arm(
 	shape = next(index for index in range(len(named.structs))
 	             if named.struct_name(index) == "hands_on_arms")
 	drive = _build_driver(tmp_path, blob, VERDICT)
-	for message, want in (("0101010000a6010000", "1"),
+	for message, want in (("0101010000a6010000", "3"),
 	                      ("0101010000a601000000", "3"),
 	                      ("0101010000a6010101", "1")):
 		data = bytes.fromhex(message)
