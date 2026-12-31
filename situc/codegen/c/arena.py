@@ -64,19 +64,39 @@ class Forms:
 			prefix: str) -> None:
 		self.resolved = resolved
 		self.view = view
+		#: Where each function's name stands before a bracket. Asked of the
+		#: whole text by a search apiece, the forms of a view of 60000
+		#: lines took three times as long as the view.
+		self.named: dict[str, list[int]] = {}
+		for one in re.finditer(r"\b(\w+)\(", view):
+			self.named.setdefault(one.group(1), []).append(one.start())
 		self.prefix = prefix
 		self.found: dict[str, list[Member] | str] = {}
 		self.order: list[str] = []
 
-	def has(self, signature: str) -> bool:
-		return re.search(signature, self.view, re.M) is not None
+	def find(self, name: str, after: str,
+			before: str = r"\b") -> "re.Match[str] | None":
+		"""The first place `name` stands between the two patterns, which
+		reach no further than its line's start and the end of the line its
+		first closing bracket is on."""
+		pattern = re.compile(before + name + after, re.M)
+		for at in self.named.get(name, ()):
+			start = self.view.rfind("\n", 0, at) + 1
+			end   = self.view.find("\n", self.view.find(")", at))
+			found = pattern.search(self.view, start,
+			                       len(self.view) if end < 0 else end)
+			if found is not None:
+				return found
+		return None
+
+	def has(self, name: str, after: str) -> bool:
+		return self.find(name, after) is not None
 
 	def arguments(self, name: str) -> str:
 		"""The struct's arguments as C parameters, `, uint16_t arg_count`,
 		as its `_validate` takes them (0050); empty where it takes none."""
-		found = re.search(
-			rf"\b{re.escape(ident(self.prefix, name, 'validate'))}"
-			r"\(situ_view_t view((?:, [^)]*)?)\)", self.view)
+		found = self.find(ident(self.prefix, name, "validate"),
+		                  r"\(situ_view_t view((?:, [^)]*)?)\)")
 		return found.group(1) if found else ""
 
 	def only_arguments(self, extra: str | None, struct: str) -> bool:
@@ -93,8 +113,7 @@ class Forms:
 		if not params:
 			return f"{function}({first})"
 		ours = {one.split()[-1] for one in params.split(", ") if one}
-		declared = re.search(rf"\b{re.escape(function)}\(([^)]*)\)",
-		                     self.view)
+		declared = self.find(function, r"\(([^)]*)\)")
 		taken = [one.split()[-1] for one in
 		         (declared.group(1).split(", ") if declared else [])
 		         if one.split()[-1] in ours]
@@ -126,21 +145,21 @@ class Forms:
 					return "it takes arguments that are not numbers"
 				continue	# handed in, as the view's accessors take it
 			local = c_name(local_name(struct, placement))
-			name  = re.escape(ident(self.prefix, struct.name, local))
-			getter = re.search(
-				rf"^static inline (\w+) {name}_get\(situ_view_t view(?:, ([^)]*))?\)$",
-				self.view, re.M)
+			name  = ident(self.prefix, struct.name, local)
+			taken = r"\(situ_view_t view(?:, ([^)]*))?\)$"
+			getter = self.find(f"{name}_get", taken,
+			                   r"^static inline (\w+) ")
 			if getter is not None and self.only_arguments(getter.group(2),
 			                                              struct.name):
 				found.append(Member(local, "scalar", getter.group(1)))
 				continue
 			held = placement.type_name or ""
 			if held in self.resolved.structs:
-				if self.has(rf"\b{name}_view\(situ_view_t view, "
+				if self.has(f"{name}_view", r"\(situ_view_t view, "
 				            r"situ_view_t \*out[,)]"):
 					shape = "nested"
-				elif self.has(rf"\b{name}_count\(situ_view_t view[,)]") \
-						and self.has(rf"\b{name}_at\(situ_view_t view, "
+				elif self.has(f"{name}_count", r"\(situ_view_t view[,)]") \
+						and self.has(f"{name}_at", r"\(situ_view_t view, "
 						             r"uint32_t index, situ_view_t \*out[,)]"):
 					shape = "run"
 				else:
@@ -153,10 +172,8 @@ class Forms:
 					return f"`{placement.name}`'s `{held}` has none: {inner}"
 				found.append(Member(local, shape, held=held))
 				continue
-			pointer = re.search(rf"\b{name}_ptr\(situ_view_t view(?:, ([^)]*))?\)$",
-			                    self.view, re.M)
-			length = re.search(rf"\b{name}_len\(situ_view_t view(?:, ([^)]*))?\)$",
-			                   self.view, re.M)
+			pointer = self.find(f"{name}_ptr", taken)
+			length  = self.find(f"{name}_len", taken)
 			if pointer and length \
 					and self.only_arguments(pointer.group(1), struct.name) \
 					and self.only_arguments(length.group(1), struct.name):
@@ -209,7 +226,7 @@ def _fill(struct: str, members: list[Member], forms: Forms,
 			]
 		else:
 			element = ident(prefix, member.held, "arena_t")
-			cursor  = forms.has(rf"\b{re.escape(name)}_next\(situ_view_t view, "
+			cursor  = forms.has(f"{name}_next", r"\(situ_view_t view, "
 			                    r"situ_cursor_t \*cursor")
 			body += [
 				"\t{",
@@ -260,10 +277,10 @@ def _decoded(struct: str, forms: Forms, prefix: str) -> list[str]:
 	           if placement.path.count(".") == 1 and "[" not in placement.path}
 	for member in sorted(members):
 		decode = ident(prefix, struct, member, "decode")
-		found = re.search(
-			rf"^static inline situ_err_t {re.escape(decode)}\(situ_view_t view,"
+		found = forms.find(
+			decode, r"\(situ_view_t view,"
 			r" uint8_t \*out, uint32_t cap, uint32_t \*len((?:, [^)]*)?)\)$",
-			forms.view, re.M)
+			r"^static inline situ_err_t ")
 		if found is None:
 			continue
 		params = found.group(1)
@@ -367,9 +384,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 				f"}} {ident(prefix, name, 'arena_run_t')};",
 				"",
 			]
-		sized = re.search(
-			rf"{re.escape(ident(prefix, name, 'view'))}\(const situ_msg_t"
-			r" \*msg, uint32_t offset, uint32_t length", view) is not None
+		sized = forms.has(ident(prefix, name, "view"), r"\(const situ_msg_t"
+		                  r" \*msg, uint32_t offset, uint32_t length")
 		lines += [
 			f"/** `view`, already validated, copied out into `*out`: SITU_OK,"
 			" or SITU_ERR_BOUNDS",
