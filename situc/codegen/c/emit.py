@@ -15773,6 +15773,37 @@ class Emitter:
 			" stride, out);",
 			"}",
 		])
+		if placement.tally_each is not None:
+			# Its count is a walk, and `_at` holds an index to it (26.1984).
+			lines.extend([
+				"",
+				"/** The element after the one `cursor` last handed out, or the",
+				" * first for a zeroed cursor: SITU_OK with *out set,"
+				" SITU_ERR_BOUNDS",
+				" * once the run is over. `_at` counts the run on every call, and",
+				" * this once, so a pass over the whole run is linear. */",
+				f"static inline situ_err_t "
+				f"{ident(self.prefix, struct.name, local, 'next')}"
+				f"(situ_view_t view, situ_cursor_t *cursor, situ_view_t *out"
+				f"{self._member_tail(struct, placement)})",
+				"{",
+				f"\tconst uint32_t stride = {macro(self.prefix, nested, 'SIZE_FIXED')};",
+				"\tconst uint32_t index  = cursor->n;",
+				f"\tconst uint32_t at     = index == 0u ? {base}"
+				" : cursor->at + stride;",
+				"",
+				"\tif (index == 0u) {",
+				f"\t\tcursor->total = {count};",
+				"\t}",
+				"\tif (index >= cursor->total",
+				"\t    || situ_view_sub(view, at, stride, out) != SITU_OK) {",
+				"\t\treturn SITU_ERR_BOUNDS;",
+				"\t}",
+				"\tcursor->at = at;",
+				"\tcursor->n  = index + 1u;",
+				"\treturn SITU_OK;",
+				"}",
+			])
 		return lines
 
 	def _named(self) -> set[str]:

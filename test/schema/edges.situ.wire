@@ -433,6 +433,10 @@ struct framed_tail size=6..10
   ~         3         beacon     head  big
   ~         2         u16        tail  big
 
+struct glyph_range size=2
+  @0x0000   1         u8         first
+  @0x0001   1         u8         left
+
 struct hands_on size=12..1034
   @0x0000   1         u8         block  max=16
   @0x0001   5..516    negotiated carried  args block=block big
@@ -1038,6 +1042,10 @@ struct signed_whole size=16
   piece.part_sig covers: piece.a piece.b piece.part_body
   whole_sig covers: piece piece.a piece.b piece.part_body piece.part_sig stamp version whole_body
 
+struct sized_item size=1..4
+  @0x0000   1         u8         size
+  @0x0001   0..3      u8         body  sized-by=size&3
+
 struct sized_number size=3..
   @0x0000   1         u8         width  max=4
   @0x0001   0..4      u32        offset  sized-by=width number=big
@@ -1118,6 +1126,14 @@ struct tagged_options size=1..
   options tlv size default: computed length
   options tlv duplicates: error
   options tlv unknown: error
+
+struct tallied size=3..
+  @0x0000   1         u8         glyphs
+  @0x0001   0..       glyph_range ranges  sized-by=sum((left&7)+1)>=glyphs&15
+  ~         1         u8         want
+  ~         0..       sized_item items  sized-by=sum(1+(size>2))==want&7
+  ~         1         u8         after
+  tallied refuses: tallied_items_past_its_sum when sum(each in tallied.items: 1 + (each.size > 2)) != (tallied.want & 7)
 
 struct text_driver size=6..14
   @0x0000   4         u32        n  big radix=10 max=4

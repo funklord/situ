@@ -8814,7 +8814,7 @@ def _no_arm_taken(struct: ResolvedStruct,
 		over   = f"tvb({start}, {length})"
 		held   = f"tvb:len() >= {start + length} and {test}"
 	said = (f"`{local}`: no arm takes this value of"
-	        f" `{placement.discriminant}`, a message this dissector"
+	        f" `{placement.chosen_by}`, a message this dissector"
 	        " cannot read")
 	return [f"\tif {held} then",
 	        f"\t\t{_raise(struct, local, 'arm_selected', said, _UNDECODED, over)}",
@@ -8860,7 +8860,7 @@ def _variant(resolved: ResolvedSchema, struct: ResolvedStruct,
 		                     _unreadable(struct, placement.discriminant))
 
 	lines = [f"\t-- {placement.path}: whichever arm"
-	         f" `{placement.discriminant}` selects", *seek,
+	         f" `{placement.chosen_by}` selects", *seek,
 	         f"\tlocal arm = {held}",
 	         *_no_arm_taken(struct, placement)]
 	last = own_members(struct)[-1] is placement

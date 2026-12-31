@@ -1190,7 +1190,7 @@ def _held_to_the_reader(struct: ResolvedStruct,
 		if part.verify:
 			# C's: a span its expression sizes is as long as the reader
 			# says, once the message is whole (26.1016).
-			name = py_name(traverse.local_name(struct, part.placement))
+			name = py_name(plain_build.span_of(struct, part))
 			found.extend([
 				f"\tif len(situ_view.{name}) != len({py_name(part.local)}):",
 				f'\t\traise ConstraintError("{part.placement.path}: not as '

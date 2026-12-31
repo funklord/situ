@@ -578,6 +578,10 @@ READS_LATE: dict[tuple[str, str], str] = {
 	("edges.situ", "situ_picked_table_required"): "length from an element",
 	# And what an arm says, the same (26.1896).
 	("edges.situ", "situ_flagged_lengths_required"): "length from an arm",
+	# A run that ends when its elements add up: one can say eight at most, so
+	# a goal of fifteen takes two whatever the first says, and the second is
+	# owed once the first has said it (26.1979).
+	("edges.situ", "situ_tallied_required"): "the most an element can say",
 	# ISO-BMFF's 64-bit size: seven bytes of 0xFF already put it past any
 	# frame, so the eighth tells `required` nothing it uses, and it asks for
 	# eight before answering. The same shape as a partial discriminant whose

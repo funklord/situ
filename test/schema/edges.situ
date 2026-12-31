@@ -2988,6 +2988,28 @@ struct counted_digits {
 	u8           rest[remaining];
 }
 
+// Runs that end where a number of theirs adds up to enough (26.1979): one of
+// a single size, whose count is a walk although its elements stand at a
+// stride (26.1984), and one that is walked for both. A charset's ranges, and
+// a class file's constants.
+struct glyph_range {
+	u8  first;
+	u8  left;
+}
+
+struct tallied {
+	u8           glyphs;
+	glyph_range  ranges[] until sum((left & 7) + 1) >= glyphs & 15;
+	u8           want;
+	sized_item   items[] until sum(1 + (size > 2)) == want & 7;
+	u8           after;
+}
+
+struct sized_item {
+	u8  size;
+	u8  body[size & 3];
+}
+
 // One integer in as many bytes as a field says (26.1983): CFF's offsets of
 // `offSize` bytes, and DER's INTEGER, whose length is its value's. The value
 // sizes what follows, a signed one is as wide as its struct is told, and one

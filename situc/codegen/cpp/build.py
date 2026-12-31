@@ -1483,7 +1483,7 @@ def _held_to_the_reader(struct: ResolvedStruct,
 			              "\t}"])
 		if part.verify:
 			# C's: as long as the reader says, once whole (26.1016).
-			name = traverse.local_name(struct, part.placement)
+			name = plain_build.span_of(struct, part)
 			found.extend([
 				"\tif (situ_e == ::situ::rt::err::ok",
 				f"\t    && situ_view.{name}().size() != {part.local}_len) {{",

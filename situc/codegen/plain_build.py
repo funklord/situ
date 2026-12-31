@@ -21,7 +21,7 @@ from situc.resolve import ResolvedSchema, ResolvedStruct
 
 __all__ = ["SERVED", "MEASURED", "Unit", "parts", "shape", "units", "plain",
            "declined", "takes_value", "stated_ones", "walked_at_size",
-           "counts_elements", "tag_order"]
+           "counts_elements", "tag_order", "span_of"]
 
 
 #: The roles in C's plan these builders write. A part outside them is a
@@ -144,6 +144,13 @@ def counts_elements(part: Part, parts: list[Part]) -> bool:
 	"""Whether the walk over this run has to keep a count."""
 	return part.digits > 0 or part.value == 1 or bool(part.counted_by) \
 		or walked_at_size(part, parts)
+
+
+def span_of(struct: ResolvedStruct, part: Part) -> str:
+	"""The accessor of a member's bytes: a text number's own is its value,
+	which has no length to hold what was written to (26.1984)."""
+	name = traverse.local_name(struct, part.placement)
+	return name if part.placement.radix is None else f"{name}_digits"
 
 
 def shape(schema: ast.Schema, resolved: ResolvedSchema) -> Shape:

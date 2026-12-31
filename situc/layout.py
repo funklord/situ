@@ -410,6 +410,8 @@ class Placement:
 	#: the discriminant picked, and the picking has to be in the generated
 	#: code rather than in the compiler.
 	discriminant: str | None		= None
+	#: The `let` it was written as, for whoever is shown it (26.1984).
+	discriminant_name: str | None	= None
 	arm_cases: tuple[Arm, ...]		= ()
 	# For a tlv region: the policies that decide whether it can be canonical.
 	tlv_unknown: str | None		= None
@@ -716,6 +718,11 @@ class Placement:
 				self.located_ast):
 			return self.located
 		return unparse.expr_to_source(self.located_ast)
+
+	@property
+	def chosen_by(self) -> str:
+		"""What chooses a variant's arm, as its schema says it."""
+		return self.discriminant_name or self.discriminant or ""
 
 	@property
 	def is_bytes(self) -> bool:
@@ -3057,6 +3064,7 @@ class Solver:
 			discriminant  = expr_to_source(
 				variant.discriminant,
 				explicit=counts_a_truth(variant.discriminant)),
+			discriminant_name = variant.named,
 			# `default` last wherever it was written: it is every value no
 			# case names, and each reader asks the arms in this order, so
 			# one written first took the cases after it (26.1771).

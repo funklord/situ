@@ -44,6 +44,12 @@ of every file: regenerate when you take one.
   (26.1983)
 - **The dissector counts by a number whose digits a field counts**, `decimal
   u32 v[n]; u8 body[v];`, where it read 0. (26.1983)
+- **A run of one-size elements that ends at a sum has `_next`**, which counts it
+  once where the index counts it on every call. `example/cff` is the Compact
+  Font Format. (26.1984)
+- **Builders in C++, Rust and Python take a number whose digits an expression
+  counts**, `decimal u32 v[n - 1]`; in Rust and C++ it did not compile, and in
+  Python the build raised. (26.1984)
 - **A variant needs no `default` where its cases are every value there is**: 0
   and 1 of a `u1`, or of `k & 1`. (26.1985)
 

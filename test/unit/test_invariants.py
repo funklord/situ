@@ -283,11 +283,13 @@ def test_an_opaque_arm_is_declined_by_all_four() -> None:
 #: that are one number, six pairs of indices with a method handle, and the
 #: string, which says its own length.
 #: And 196 with `edges.sized_number` (26.1983), a number of as many bytes as
-#: its struct says and a byte.
+#: its struct says and a byte; and 203, 262 and 284 with `example/cff`
+#: (26.1984): seven that are a number or a run of them, three that are
+#: `nothing` and a run of ranges, and seven that something else sizes.
 ARM_SHAPES = {
-	("scalar", "not-struct", ""):                196,
-	("no-scalar", "struct", "fixed"):            258,
-	("no-scalar", "struct", "unmeasurable"):     277,
+	("scalar", "not-struct", ""):                203,
+	("no-scalar", "struct", "fixed"):            262,
+	("no-scalar", "struct", "unmeasurable"):     284,
 	("no-scalar", "not-struct", ""):              2,
 }
 

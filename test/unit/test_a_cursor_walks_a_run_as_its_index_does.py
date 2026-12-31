@@ -97,8 +97,11 @@ CURSORS = {
 	# And the ZIP64 directory's entries beside the classic one's (2026-12-14).
 	"example/zip/zip.situ": 2,
 	# The last two runs whose elements are handed what their index decides
-	# (26.1897).
-	"test/schema/edges.situ": 26,
+	# (26.1897), and the two that end at a sum, of which the first stands at a
+	# stride (26.1984); CFF's charsets have two such, and a class file five
+	# tables of what is no one size.
+	"test/schema/edges.situ": 28, "example/cff/cff.situ": 5,
+	"example/classfile/classfile.situ": 5,
 }
 
 #: The differential's schemas: json's `while` runs, cbor's record runs
@@ -168,8 +171,8 @@ def test_every_backend_gives_each_walked_run_a_cursor(path: str) -> None:
 
 def test_a_fixed_stride_run_gets_no_cursor() -> None:
 	"""The control for the counts above: a counted run of one-size elements
-	is indexed by stride in constant time, and its accessor has none of the
-	walk's lines -- while the same run of variable elements has them."""
+	is indexed by stride in constant time, unless it ends at a sum, and its
+	accessor has none of the walk's lines -- while the same run of variable elements has them."""
 	fixed = parse_text("target buffer;\nendian big;\n"
 	                   "struct pt { u8 x; u8 y; }\n"
 	                   "struct s { u8 n; pt pts[n]; }\n")
@@ -638,7 +641,14 @@ def test_python_next_answers_as_at_does(path: str, tmp_path: Path) -> None:
 				                   rt.SituError)
 				answered = _answer(lambda: getattr(view, base + "_next")(cursor),
 				                   rt.SituError)
-				assert expected == answered, (kind.__name__, name, bytes(data), index)
+				# A cursor stands where it was refused, so past the first
+				# refusal the two are asked for different elements: one the
+				# frame cuts off, and one past the count.
+				if got == index:
+					assert expected == answered, (
+						kind.__name__, name, bytes(data), index)
+				assert (expected[0] is None) == (answered[0] is None), (
+					kind.__name__, name, bytes(data), index)
 				got += expected[0] is None
 			multi += got >= 2
 	assert pairs and walks > 0, f"{path}: no cursor was asked anything"

@@ -661,7 +661,7 @@ def _variant_lines(variant: ast.Variant, depth: int) -> list[str]:
 	sized  = ("" if variant.size is None
 	          else f"[{expr_to_source(variant.size)}]")
 	lines  = [f"{indent}variant {variant.name}{sized} switch "
-	          f"({expr_to_source(variant.discriminant)})"
+	          f"({variant.named or expr_to_source(variant.discriminant)})"
 	          f"{_attrs_to_source(variant.attrs)} {{"]
 
 	for arm in variant.arms:

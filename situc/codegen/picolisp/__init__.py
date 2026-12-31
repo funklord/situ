@@ -2688,7 +2688,7 @@ def _arms(prefix: str, struct: ResolvedStruct, variant: Placement,
 		return [f"# No arms for {variant.path}: a sized variant's arm is"
 		        " its window, which this slice does not measure."]
 	named = [arm.value for arm in variant.arm_cases if arm.value is not None]
-	lines = [f"# {variant.path}: which arm `{variant.discriminant}` selects."]
+	lines = [f"# {variant.path}: which arm `{variant.chosen_by}` selects."]
 	for arm, member in arm_members(struct, variant):
 		if member is None or member.type_name not in structs:
 			continue
@@ -3307,7 +3307,7 @@ def _variant(prefix: str, struct: ResolvedStruct, variant: Placement,
 	named = [str(arm.value) for arm in variant.arm_cases
 	         if arm.value is not None]
 	texts, sizes, checks = [f"# {variant.path} at {at}: which arm"
-	                        f" `{variant.discriminant}` selects."], [], []
+	                        f" `{variant.chosen_by}` selects."], [], []
 	# Arms of one width are that width where none is chosen too: what follows
 	# stands at one place for every reader (26.1885).
 	last, refused = str(variant.size_bits // BITS_PER_BYTE

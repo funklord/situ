@@ -1,0 +1,203 @@
+// CFF: the Compact Font Format, Adobe Technical Note 5176, version 1.0.
+// Section numbers below are its own. An OpenType font has one as its `CFF `
+// table, and a PDF embeds one as it is.
+//
+// What it demonstrates: a number in as many bytes as another field says, the
+// offsets of an INDEX; ranges of a byte's values told apart by a named value,
+// a DICT's operands; and runs that end where they have named every glyph.
+//
+// What it does not describe:
+//   - What a DICT's operators mean, which is one table each of defaults and
+//     operand counts. `items` is operands and then the operator they are for.
+//   - The places a Top DICT names. An offset there is an operand, a number
+//     in one of five spellings a few items before its operator, so a caller
+//     reads it and gives `index`, `charset`, `encoding`, `fd_select` or
+//     `dict` the bytes from there.
+//   - Charstrings, a program for each glyph, and the standard strings and
+//     charsets of the note's appendices.
+
+target buffer;
+endian big;
+bit_order msb_first;
+
+struct cff {
+	u8     major        [must_eq = 1];
+	u8     minor;
+	u8     header_size  [min = 4];
+	u8     offset_size  [min = 1, max = 4];
+	u8     more[header_size - 4];
+	index  names;
+	index  tops;                      // a `dict` to each font
+	index  strings;                   // the string 391 is its first
+	index  subroutines;
+	u8     data[remaining];
+}
+
+// ---- 5: INDEX -------------------------------------------------------------
+
+// One object after another, and before them where each starts: `end` is the
+// last offset, one past the objects. Offsets count from the byte before
+// `objects`, so the first is 1. Object `i` is what lies from `starts[i]` to
+// the next, and nothing says that they rise.
+struct index {
+	u16  count;
+	variant held switch (count) {
+	case 0:  nothing              none;
+	default: objects(count = count) some;
+	}
+}
+
+struct nothing { }
+
+struct objects {
+	parameter u16        count  [stream];
+	u8                   offset_size  [min = 1, max = 4];
+	offset(size = offset_size)  starts[count];
+	number u32           end[offset_size]  [min = 1];
+	u8                   objects[end - 1];
+}
+
+struct offset {
+	parameter u8  size  [stream];
+	number u32    value[size]  [min = 1];
+}
+
+// ---- 4: DICT --------------------------------------------------------------
+
+struct dict {
+	item  items[remaining];
+}
+
+// An operand, or below 22 an operator.
+struct item {
+	u8  first;
+	// How many of these `first` has reached: 1 is 22 to 27, which is
+	// reserved as 31 and 255 are.
+	let u8 kind = (first >= 22) + (first >= 28) + (first >= 29)
+	            + (first >= 30) + (first >= 31) + (first >= 32)
+	            + (first >= 247) + (first >= 251) + (first >= 255);
+	variant held switch (kind) {
+	case 0:  operator(first = first)  operator;
+	case 2:  i16      short;
+	case 3:  i32      long;
+	case 4:  real     real;
+	case 6:  nothing  small;          // first - 139
+	case 7:  u8       above;          // (first - 247) * 256 + above + 108
+	case 8:  u8       below;          // -(first - 251) * 256 - below - 108
+	default: error;
+	}
+}
+
+// 12 is followed by one of another table.
+struct operator {
+	parameter u8  first  [stream];
+	u8            second[first == 12];
+}
+
+// Two characters to a byte: 0 to 9, `.` 10, `E` 11, `E-` 12, `-` 14, and 15
+// that ends them.
+struct real {
+	characters  pairs[] while (high != 15 && low != 15);
+}
+
+struct characters {
+	u4  high;
+	u4  low;
+}
+
+// ---- 12 to 13, 19: what glyph is which ------------------------------------
+
+// A name to each glyph after `.notdef`, or in a CID font a number.
+struct charset {
+	// The count of the CharStrings INDEX, which `.notdef` is one of.
+	parameter u16  glyphs  [stream, min = 1];
+	u8             format  [max = 2];
+	variant held switch (format) {
+	case 0:  u16  names[glyphs - 1];
+	case 1:  charset_ranges(others = glyphs - 1)       ranges;
+	case 2:  charset_long_ranges(others = glyphs - 1)  long_ranges;
+	default: error;
+	}
+}
+
+struct charset_ranges {
+	parameter u16  others  [stream];
+	charset_range  runs[] until sum(left + 1) == others;
+}
+
+struct charset_range {
+	u16  first;
+	u8   left;                        // how many follow it
+}
+
+struct charset_long_ranges {
+	parameter u16       others  [stream];
+	charset_long_range  runs[] until sum(left + 1) == others;
+}
+
+struct charset_long_range {
+	u16  first;
+	u16  left;
+}
+
+// The code of each glyph after `.notdef`, and what more codes some have.
+struct encoding {
+	u1  supplemented;
+	u7  format  [max = 1];
+	u8  count;
+	variant held switch (format) {
+	case 0:  u8              codes[count];
+	case 1:  encoding_range  ranges[count];
+	default: error;
+	}
+	variant more switch (supplemented) {
+	case 1:  supplements  supplements;
+	case 0:  nothing      none;
+	}
+}
+
+struct encoding_range {
+	u8  first;
+	u8  left;
+}
+
+struct supplements {
+	u8          count;
+	supplement  each[count];
+}
+
+struct supplement {
+	u8   code;
+	u16  name;
+}
+
+// Which of a CID font's Private DICTs a glyph uses.
+struct fd_select {
+	parameter u16  glyphs  [stream];
+	u8             format;
+	variant held switch (format) {
+	case 0:  u8          fonts[glyphs];
+	case 3:  fd_ranges(glyphs = glyphs)  ranges;
+	default: error;
+	}
+}
+
+struct fd_ranges {
+	parameter u16  glyphs  [stream];
+	u16            count  [min = 1];
+	fd_range       each[count];
+	u16            sentinel;
+}
+when fd_ranges.sentinel != fd_ranges.glyphs
+	refuse fd_ranges_end "the ranges do not end at the last glyph";
+
+struct fd_range {
+	u16  first;
+	u8   font;
+}
+
+// What says how the rest of each is read, before anything is walked.
+require absolute_static(cff.header_size);
+require absolute_static(index.count);
+require absolute_static(charset.format);
+require absolute_static(encoding.format);

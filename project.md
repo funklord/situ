@@ -10989,6 +10989,26 @@ arithmetic now, `flags & 3`, `k >> 6` or a named value.
   comparisons: `let u8 kind = (first >= 32) + (first >= 247);` counts the thresholds passed, 0, 1 or 2, in
   every reader there is. Sugar for that would be a second way to say it.
 
+### 26.1984 What a format of thresholds found: CFF
+
+Status:  settled 2026-12-31
+
+`example/cff` is the Compact Font Format, taken up as the hardest user of 26.1983 and 26.1979 in one. Its
+fonts, 168 installed ones, read as fontTools reads them. Describing it found:
+
+- **A run of one-size elements that ends at a sum had no cursor.** Its elements stand at a stride, so it was
+  left with the index alone, but the index asks the count, which is a walk: reading a charset was quadratic.
+  `_next` counts once and steps. It answers as the index does up to the first refusal, and stays there.
+- **A `switch` over a named value was shown as the value's definition**, nine comparisons in a CFF operand,
+  in each reader's comments, the documents and Wireshark's expert notes. It is shown by its name; and Python's
+  size check worked it out again for each arm.
+- **The builders held a counted number by its value.** In C++, Rust and Python a number whose digits an
+  expression counts, `number u32 v[n]` or `decimal u32 v[n - 1]`, was measured by an accessor that has no
+  length, which did not compile, and in Python raised at the first build.
+- **A struct named `offset` that takes an argument failed a type check of the Python**, whose `at` has an
+  `offset` of its own: `view: "offset"` read as the integer. As a call of such a class does, it goes by an
+  alias (26.992).
+
 ### 26.1983 A number whose width is another field's
 
 Status:  settled 2026-12-31

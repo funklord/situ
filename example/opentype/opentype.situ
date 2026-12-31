@@ -16,7 +16,7 @@
 //   - A simple glyph's points. Its flags run until they have named as many
 //     points as the last contour ends at, a flag repeating by a count: a
 //     parse, and the bytes are left as they are.
-//   - `CFF `, which is a format of its own, and hinting programs.
+//   - `CFF `, a format of its own: `example/cff`. And hinting programs.
 
 target buffer;
 endian big;

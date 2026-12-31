@@ -734,6 +734,9 @@ class Variant(Member):
 	#: Not one the author wrote: `versions.carry` put a `[since]` member
 	#: that is no single scalar in it (26.1792).
 	carried: bool = False
+	#: The `let` that `discriminant` was written as, whose definition stands
+	#: there now: what a reader is told the arms are chosen by (26.1984).
+	named: str | None = None
 
 	def members_of(self) -> list[Member]:
 		"""The members the arms declare, skipping the policy-only arms."""

@@ -13765,6 +13765,37 @@ class Emitter:
 			]),
 			*self._cursor_of(_composed(base + "_next"), inner, counted_body),
 		])
+		if placement.tally_each is not None and nested.layout.is_fixed_size:
+			# Its count is a walk, and the indexed accessor holds an index to
+			# it (26.1984).
+			lines.extend([
+				"",
+				"\t/// The element after the one `cursor` last handed out, or the",
+				"\t/// first for a default cursor; `Error::Bounds` once the run is",
+				"\t/// over. The indexed accessor counts the run on every call,",
+				"\t/// and this once, so a pass over the whole run is linear.",
+				f"\tpub fn {_composed(base + '_next')}(&self, cursor: &mut"
+				f" situ_rt::Cursor) -> Result<{inner}<'_>> {{",
+				"\t\tlet index = cursor.n;",
+				"\t\tif index == 0 {",
+				f"\t\t\tcursor.total = self.{_composed(base + '_count')}();",
+				"\t\t}",
+				"\t\tif index >= cursor.total {",
+				"\t\t\treturn Err(Error::Bounds);",
+				"\t\t}",
+				"\t\tlet at = if index == 0 {",
+				f"\t\t\tself.{_composed(base + '_offset')}()",
+				"\t\t} else {",
+				f"\t\t\tcursor.at + {inner}::SIZE",
+				"\t\t};",
+				f"\t\tlet held = {inner}::new(self.bytes.get(at..)"
+				".ok_or(Error::Bounds)?"
+				f"{self._child_args(struct, placement, index='index')})?;",
+				"\t\tcursor.at = at;",
+				"\t\tcursor.n  = index + 1;",
+				"\t\tOk(held)",
+				"\t}",
+			])
 
 		if not nested.layout.is_fixed_size:
 			lines.extend([

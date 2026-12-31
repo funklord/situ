@@ -8133,6 +8133,40 @@ class Emitter:
 			"\t\treturn static_cast<::situ::rt::err>(e);",
 			"\t}",
 		])
+		if placement.tally_each is not None:
+			# Its count is a walk, and `_at` holds an index to it (26.1984).
+			lines.extend([
+				"",
+				"\t/* The element after the one `cursor` last handed out, or the",
+				"\t * first for a value-initialised cursor; `bounds` once the"
+				" run is",
+				"\t * over. `_at` counts the run on every call, and this once, so"
+				" a",
+				"\t * pass over the whole run is linear. */",
+				f"\t[[nodiscard]] ::situ::rt::err {name}_next("
+				"::situ::rt::cursor &cursor,",
+				f"\t\t\t{inner} &out) const noexcept",
+				"\t{",
+				"\t\tconst std::uint32_t index = cursor.n;",
+				"\t\tconst std::uint32_t at = index == 0u"
+				f" ? {name}_offset()",
+				f"\t\t\t: cursor.at + {inner}::size_bytes;",
+				"\t\tsitu_view_t raw;",
+				"",
+				"\t\tif (index == 0u) {",
+				f"\t\t\tcursor.total = {name}_count();",
+				"\t\t}",
+				"\t\tif (index >= cursor.total",
+				"\t\t    || situ_view_sub(::situ::rt::view::raw(), at,",
+				f"\t\t\t\t{inner}::size_bytes, &raw) != SITU_OK) {{",
+				"\t\t\treturn ::situ::rt::err::bounds;",
+				"\t\t}",
+				"\t\tcursor.at = at;",
+				"\t\tcursor.n  = index + 1u;",
+				f"\t\tout = {inner}(raw{self._child_args(struct, placement, index='index')});",
+				"\t\treturn ::situ::rt::err::ok;",
+				"\t}",
+			])
 		return lines
 
 	def _codec_prototypes(self) -> list[str]:

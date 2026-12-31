@@ -1030,9 +1030,9 @@ class Emitter:
 		chose, so the class keeps its name and `_situ_start` reaches it.
 
 		Asked of the module itself with `ast`, which knows exactly which
-		names each function binds; only a CALL of such a name and a read of
-		a class-only attribute are rewritten, since a local is never called
-		and never has those.
+		names each function binds; only a CALL of such a name, a read of
+		a class-only attribute and a local's annotation are rewritten, since
+		a local is never called and never has those.
 		"""
 		import ast as pyast
 
@@ -1062,6 +1062,14 @@ class Emitter:
 						and target.end_col_offset is not None:
 					spans[(target.lineno, target.col_offset)] = (
 						target.end_col_offset, target.id)
+				# `view: "offset"`, inside the quotes: a checker reads a
+				# local's annotation in the function's own scope.
+				said = node.annotation if isinstance(node, pyast.AnnAssign) \
+					else None
+				if isinstance(said, pyast.Constant) and said.value in clash \
+						and said.end_col_offset is not None:
+					spans[(said.lineno, said.col_offset + 1)] = (
+						said.end_col_offset - 1, str(said.value))
 		if not spans:
 			return text
 
@@ -7349,6 +7357,36 @@ class Emitter:
 
 		head = f"\tdef {name}(self, index: int) -> {inner}:"
 		lines.extend(self._cursor_of(name, inner, lines[lines.index(head):]))
+		if placement.tally_each is not None and nested.layout.is_fixed_size:
+			# Its count is a walk, and `x(i)` holds an index to it (26.1984).
+			self._next_emitted = True
+			lines.extend([
+				"",
+				f"\tdef {name}_next(self, cursor: _situ_cursor) -> {inner}:",
+				'\t\t"""The element after the one `cursor` last handed out, or'
+				' the',
+				"\t\tfirst for a new `Cursor()`; IndexError once the run is"
+				" over.",
+				"\t\tThe indexed accessor counts the run on every call, and"
+				" this",
+				'\t\tonce, so a pass over the whole run is linear."""',
+				"\t\tindex = cursor.n",
+				"\t\tif index == 0 or cursor.total is None:",
+				f"\t\t\tcursor.total = self.{name}_count",
+				"\t\tif not 0 <= index < cursor.total:",
+				f"\t\t\traise IndexError(f\"{placement.path}[{{index}}]\")",
+				f"\t\tat = (self.{name}_offset if index == 0",
+				f"\t\t\telse cursor.at + {inner}.SIZE_BYTES)",
+				f"\t\tif self._len - at < {inner}.SIZE_BYTES:",
+				f'\t\t\traise BoundsError(f"{placement.path}[{{index}}] runs'
+				' past the frame")',
+				"\t\tcursor.at = at",
+				"\t\tcursor.n  = index + 1",
+				f"\t\treturn {self._made(struct, placement, inner, 'index')}"
+				"self._msg,",
+				"\t\t\tself._at + at,",
+				f"\t\t\t{inner}.SIZE_BYTES)",
+			])
 		lines.extend(self._table(name, placement, nested))
 
 		if not nested.layout.is_fixed_size and count is not None:
@@ -9390,6 +9428,10 @@ class Emitter:
 			"\t\t# variant arm, whose extent shrank (26.684).",
 			*guard,
 		]
+		# Worked out once, and not again for every arm it is not (26.1984).
+		if " " in disc and len(plan) > 1:
+			lines.append(f"\t\tarm_ = {disc}")
+			disc = "arm_"
 		opened = False
 		for case, call, size, handed in plan:
 			value = getattr(case, "value", None)
@@ -11837,7 +11879,7 @@ class Emitter:
 			f"\t\t# {placement.path}: {said}",
 			f"\t\tif {test}:",
 			f'\t\t\traise VersionError("{placement.path}: no arm for'
-			f' this {placement.discriminant}")',
+			f' this {placement.chosen_by}")',
 		]
 
 	def _stated_size(self, struct: ResolvedStruct, source: str) -> str:

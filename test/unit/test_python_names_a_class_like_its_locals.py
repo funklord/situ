@@ -15,6 +15,8 @@ backends as well as checked by `verify`, which reads through Python.
 
 from __future__ import annotations
 
+import importlib.util
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -102,3 +104,32 @@ def test_both_walkers_read_them(tmp_path: Path) -> None:
 		assert python_verdict(image, data, shape) == "0", label
 		if COMPILER is not None:
 			assert c_verdict(tmp_path, image, data, shape) == "0", label
+
+
+#: A struct named as an argument of the method that makes one, which a class
+#: that takes an argument of its own annotates its view with.
+HANDED = """target buffer;
+endian big;
+struct offset { parameter u8 size [stream]; u8 v[size]; }
+struct length { parameter u8 size [stream]; u8 n; u8 v[n + size]; }
+struct holder { u8 size; offset(size = size) each[2]; length(size = size) l; }
+"""
+
+
+@pytest.mark.skipif(importlib.util.find_spec("mypy") is None,
+                    reason = "no mypy")
+def test_a_class_named_as_an_argument_type_checks(tmp_path: Path) -> None:
+	"""CFF's `offset`, whose `at` takes an `offset`: `view: "offset"` was read
+	by mypy as the integer (26.1984)."""
+	(tmp_path / "h.situ").write_text(HANDED, encoding = "ascii")
+	subprocess.run([sys.executable, "-m", "situc", "build",
+	                str(tmp_path / "h.situ"), "--target", "python", "--out",
+	                str(tmp_path / "out")], check = True, cwd = ROOT,
+	               capture_output = True)
+	shutil.copy(ROOT / "runtime" / "python" / "situ_runtime.py",
+	            tmp_path / "out")
+	ran = subprocess.run([sys.executable, "-m", "mypy", "--strict",
+	                      "--cache-dir", str(tmp_path / "cache"), "h.py"],
+	                     capture_output = True, text = True,
+	                     cwd = tmp_path / "out")
+	assert ran.returncode == 0, ran.stdout

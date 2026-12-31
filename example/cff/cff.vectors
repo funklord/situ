@@ -1,0 +1,61 @@
+# Read back by fontTools, which reads each number and name below as it stands
+# here.
+
+# The note's own example, its appendix D: Times-Roman cut to a space, with a
+# charset that is a standard one and so is not in the file. The CharStrings
+# INDEX is the first eight bytes of `data` and the Private DICT is the rest.
+cff times_roman 01 00 04 01 00 01 01 01 13 41 42 43 44 45 46 2B 54 69 6D 65 73 2D 52 6F 6D 61 6E 00 01 01 01 1F F8 1B 00 F8 1C 02 F8 1D 03 F8 19 04 1C 6F 00 0D FB 3C FB 6E FA 7C FA 16 05 E9 11 B8 F1 12 00 03 01 01 08 13 18 30 30 31 2E 30 30 37 54 69 6D 65 73 20 52 6F 6D 61 6E 54 69 6D 65 73 00 00 00 02 01 01 02 03 0E 0E 7D 99 F9 2A 99 FB 76 95 F7 73 8B 06 F7 9A 93 FC 7C 8C 07 7D 99 F8 56 95 F7 5E 99 08 FB 6E 8C F8 73 93 F7 10 8B 09 A7 0A DF 0B F7 8E 14
+	header_size      = 4
+	names.count      = 1
+	names.held.some.end = 0x13
+	names.held.some.objects = 41 42 43 44 45 46 2B 54 69 6D 65 73 2D 52 6F 6D 61 6E
+	tops.held.some.end  = 0x1F
+	strings.count    = 3
+	strings.held.some.offset_size = 1
+	strings.held.some.end = 0x18
+	strings.held.some.objects = 30 30 31 2E 30 30 37 54 69 6D 65 73 20 52 6F 6D 61 6E 54 69 6D 65 73
+	subroutines.count = 0
+
+index charstrings 00 02 01 01 02 03 0E 0E
+	count               = 2
+	held.some.end       = 3
+	held.some.objects   = 0E 0E
+
+# Two objects with offsets of three bytes, which only a long INDEX has.
+index long_offsets 00 02 03 00 00 01 00 00 03 00 00 04 41 42 43
+	held.some.offset_size = 3
+	held.some.end         = 4
+	held.some.objects     = 41 42 43
+
+# An operand of each spelling, and the operators 5, FontBBox, and 12 7,
+# FontMatrix.
+item small EF
+	first = 0xEF
+item above FA 7C
+	held.above = 0x7C
+item below FE 98
+	held.below = 0x98
+item short 1C D8 F0
+	held.short = -10000
+item long 1D FF FE 79 60
+	held.long = -100000
+item operator 05
+	first = 5
+item escaped 0C 07
+	held.operator.second = 07
+# 0.140541E-3, the note's own.
+item real 1E 0A 14 05 41 C3 FF
+	first = 30
+
+dict font_matrix 1E 0A 00 1F 8B 8B 1E 0A 00 1F 8B 8B 0C 07
+
+# Three codes, and the space's second at 160.
+encoding supplemented 80 03 41 42 43 01 A0 00 01
+	supplemented = 1
+	format       = 0
+	held.codes   = 41 42 43
+	more.supplements.count = 1
+
+encoding ranges 01 02 20 5E A1 5D
+	supplemented = 0
+	format       = 1

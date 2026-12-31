@@ -217,6 +217,8 @@ RUST_CENSUS = {
 	"tzif.situ": 7,
 	# Read 2026-12-31 (26.1979): `len() - at` behind `len() < at`, an arm of a pair or a handle each.
 	"classfile.situ": 7,
+	# And (26.1984): the four INDEXes `cff` holds, each asked twice.
+	"cff.situ": 8,
 	"keystore.situ": 2,
 	"message.situ": 2,
 	"modbus.situ": 22,

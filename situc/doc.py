@@ -347,7 +347,7 @@ def _arms(struct: ResolvedStruct, variant: Placement, fmt: str) -> list[str]:
 		else:
 			rows.append((case, "-", "refused", "-"))
 	name = local_name(struct, variant)
-	return [f"Arms of `{name}`, by `{variant.discriminant}`:", "",
+	return [f"Arms of `{name}`, by `{variant.chosen_by}`:", "",
 	        *_grid(("Case", "Member", "Type", "Size"), rows, fmt)]
 
 
@@ -969,7 +969,7 @@ def _size_without_lead(placement: Placement) -> str:
 		# diagram saying "(variable)", in a column where every other variable
 		# member says how its length is decided. A true number answering a
 		# question nobody asked, which is the `array_count` lesson again.
-		return f"by {placement.discriminant}"
+		return f"by {placement.chosen_by}"
 	if placement.repeat_while is not None:
 		return f"while {placement.repeat_shown or placement.repeat_while}"
 	if placement.size_bits % BITS_PER_BYTE:

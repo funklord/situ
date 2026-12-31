@@ -364,7 +364,12 @@ def _substitute(node: object, names: dict[str, "ast.Expr"]) -> object:
 	a value is untouched."""
 	if isinstance(node, ast.NameRef):
 		return names.get(node.name, node)
-	return _rebuilt(node, lambda one: _substitute(one, names))
+	put = _rebuilt(node, lambda one: _substitute(one, names))
+	if isinstance(node, ast.Variant) and isinstance(put, ast.Variant) \
+			and isinstance(node.discriminant, ast.NameRef) \
+			and node.discriminant.name in names:
+		return dataclasses.replace(put, named = node.discriminant.name)
+	return put
 
 
 def _rebuilt(node: object, change: Callable[[object], object]) -> object:

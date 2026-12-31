@@ -1,0 +1,174 @@
+# situ wire signature v4
+# schema: cff.situ
+#
+# What the bytes mean, and nothing about what they cost. Committed and
+# checked so that a change here is a change somebody reviews.
+#
+# One line per member: where it starts, how wide it is, and every
+# constraint a sender has to satisfy or a receiver may rely on.
+# Positions are byte offsets, or byte:bit off a boundary; `~` marks one
+# the data decides rather than the schema.
+#
+# A construct whose contract is a list rather than an extent -- a
+# variant's arms, a tlv region's grammar, an indexed region's offset
+# table, the bytes a tag covers -- states it on `name what: value`
+# lines below the members, one line per entry so that a diff names the
+# entry that moved.
+
+bit_order msb_first
+endian big
+target buffer
+
+struct cff size=12..
+  @0x0000   1         u8         major  must_eq=1
+  @0x0001   1         u8         minor
+  @0x0002   1         u8         header_size  min=4
+  @0x0003   1         u8         offset_size  min=1 max=4
+  @0x0004   0..251    u8         more  sized-by=header_size-4
+  ~         2..4311678726 index      names  big
+  ~         2..4311678726 index      tops  big
+  ~         2..4311678726 index      strings  big
+  ~         2..4311678726 index      subroutines  big
+  ~         0..       u8         data  sized-by=remaining
+  names.held switch: count
+  names.held case 0: none nothing -
+  names.held case default: some objects -  args count=count
+  tops.held switch: count
+  tops.held case 0: none nothing -
+  tops.held case default: some objects -  args count=count
+  strings.held switch: count
+  strings.held case 0: none nothing -
+  strings.held case default: some objects -  args count=count
+  subroutines.held switch: count
+  subroutines.held case 0: none nothing -
+  subroutines.held case default: some objects -  args count=count
+
+struct characters size=1
+  @0x0000   4bit      u4         high  msb_first
+  @0x0000:4 4bit      u4         low  msb_first
+
+struct charset size=1..
+  parameter -         u16        glyphs [stream]
+  @0x0000   1         u8         format  max=2
+  @0x0001   0..       variant    held
+  held switch: format
+  held case 0: names u16 0..131068  sized-by=glyphs-1
+  held case 1: ranges charset_ranges -  args others=glyphs-1
+  held case 2: long_ranges charset_long_ranges -  args others=glyphs-1
+  held case default: error
+
+struct charset_long_range size=4
+  @0x0000   2         u16        first  big
+  @0x0002   2         u16        left  big
+
+struct charset_long_ranges size=0..
+  parameter -         u16        others [stream]
+  @0x0000   0..       charset_long_range runs  sized-by=sum(left+1)==others
+  charset_long_ranges refuses: charset_long_ranges_runs_past_its_sum when sum(each in charset_long_ranges.runs: each.left + 1) != charset_long_ranges.others
+
+struct charset_range size=3
+  @0x0000   2         u16        first  big
+  @0x0002   1         u8         left
+
+struct charset_ranges size=0..
+  parameter -         u16        others [stream]
+  @0x0000   0..       charset_range runs  sized-by=sum(left+1)==others
+  charset_ranges refuses: charset_ranges_runs_past_its_sum when sum(each in charset_ranges.runs: each.left + 1) != charset_ranges.others
+
+struct dict size=0..
+  @0x0000   0..       item       items  sized-by=remaining
+  items[].held switch: ((((((((first >= 22) + (first >= 28)) + (first >= 29)) + (first >= 30)) + (first >= 31)) + (first >= 32)) + (first >= 247)) + (first >= 251)) + (first >= 255)
+  items[].held case 0: operator operator -  args first=first
+  items[].held case 2: short i16 2  big
+  items[].held case 3: long i32 4  big
+  items[].held case 4: real real -
+  items[].held case 6: small nothing -
+  items[].held case 7: above u8 1
+  items[].held case 8: below u8 1
+  items[].held case default: error
+
+struct encoding size=2..1278
+  @0x0000   1bit      u1         supplemented  msb_first
+  @0x0000:1 7bit      u7         format  msb_first max=1
+  @0x0001   1         u8         count
+  @0x0002   0..510    variant    held
+  ~         0..766    variant    more
+  held switch: format
+  held case 0: codes u8 0..255  sized-by=count
+  held case 1: ranges encoding_range -  sized-by=count
+  held case default: error
+  more switch: supplemented
+  more case 0: none nothing -
+  more case 1: supplements supplements -
+
+struct encoding_range size=2
+  @0x0000   1         u8         first
+  @0x0001   1         u8         left
+
+struct fd_range size=3
+  @0x0000   2         u16        first  big
+  @0x0002   1         u8         font
+
+struct fd_ranges size=7..196609
+  parameter -         u16        glyphs [stream]
+  @0x0000   2         u16        count  big min=1
+  @0x0002   3..196605 fd_range   each  big sized-by=count
+  ~         2         u16        sentinel  big
+  fd_ranges refuses: fd_ranges_end when fd_ranges.sentinel != fd_ranges.glyphs
+
+struct fd_select size=1..196610
+  parameter -         u16        glyphs [stream]
+  @0x0000   1         u8         format
+  @0x0001   0..196609 variant    held
+  held switch: format
+  held case 0: fonts u8 0..65535  sized-by=glyphs
+  held case 3: ranges fd_ranges -  args glyphs=glyphs
+  held case default: error
+
+struct index size=2..4311678726
+  @0x0000   2         u16        count  big
+  @0x0002   0..4311678724 variant    held
+  held switch: count
+  held case 0: none nothing -
+  held case default: some objects -  args count=count
+
+struct item size=1..
+  @0x0000   1         u8         first
+  @0x0001   0..       variant    held
+  held switch: ((((((((first >= 22) + (first >= 28)) + (first >= 29)) + (first >= 30)) + (first >= 31)) + (first >= 32)) + (first >= 247)) + (first >= 251)) + (first >= 255)
+  held case 0: operator operator -  args first=first
+  held case 2: short i16 2  big
+  held case 3: long i32 4  big
+  held case 4: real real -
+  held case 6: small nothing -
+  held case 7: above u8 1
+  held case 8: below u8 1
+  held case default: error
+
+struct nothing size=0
+
+struct objects size=2..4311678724
+  parameter -         u16        count [stream]
+  @0x0000   1         u8         offset_size  min=1 max=4
+  @0x0001   0..16711425 offset     starts  args size=offset_size sized-by=count
+  ~         1..4      u32        end  sized-by=offset_size number=big min=1
+  ~         0..4294967294 u8         objects  sized-by=end-1
+
+struct offset size=0..255
+  parameter -         u8         size [stream]
+  @0x0000   0..255    u32        value  sized-by=size number=big min=1
+
+struct operator size=0..1
+  parameter -         u8         first [stream]
+  @0x0000   0..1      u8         second  sized-by=first==12
+
+struct real size=1..
+  @0x0000   1..       characters pairs  while=high!=15&&low!=15
+
+struct supplement size=3
+  @0x0000   1         u8         code
+  @0x0001   2         u16        name  big
+
+struct supplements size=1..766
+  @0x0000   1         u8         count
+  @0x0001   0..765    supplement each  sized-by=count

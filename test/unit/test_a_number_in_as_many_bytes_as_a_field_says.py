@@ -25,6 +25,8 @@ from situc.unparse import unparse				# noqa: E402
 from situc.parser import parse_text				# noqa: E402
 from test_dissector import LUA, compare			# noqa: E402
 from test_drawn_schemas_are_read_alike import _read_alike	# noqa: E402
+from test_the_four_builders_agree import (			# noqa: E402
+	test_four_builders_write_one_message as build_alike)
 from test_the_picolisp_reader_agrees_with_python import (	# noqa: E402
 	PIL, _verdicts_as_python)
 
@@ -157,6 +159,17 @@ def test_picolisp_reads_it(kind: str, attrs: str, tmp_path: Path) -> None:
 	# And a `t` that is all there: few of the drawn are.
 	_verdicts_as_python(schema, tmp_path, dict.fromkeys(
 		("s", "j", "t"), [*_messages(120), bytes([0, 1, 5, 0, 0, 0, 0, 0])]))
+
+
+@pytest.mark.skipif(not fourway.COMPLETE, reason="needs all four toolchains")
+def test_four_builders_take_its_bytes(tmp_path: Path) -> None:
+	"""And hold a width no field states outright to what the reader says: by
+	its digits, where C++, Rust and Python asked its value for a length."""
+	schema = tmp_path / "unit.situ"
+	schema.write_text(HEAD + "struct s { u8 k; number i16 v[2 - (k & 1)];\n"
+	                  "\tu8 l; number u64 w[l]; u8 last; }\n",
+	                  encoding="ascii")
+	build_alike(schema, tmp_path)
 
 
 @pytest.mark.parametrize("member,said", (
