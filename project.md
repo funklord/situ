@@ -10884,6 +10884,18 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1914 The walkers know that an arm's run is measured
+
+Status:  settled 2026-12-31
+
+Since 26.1877 a variant whose arm is a run of records has a length in all four
+languages, so what follows it is asked after the arm, like any member. Both
+walkers still took such a variant for one nobody measures and held the tail
+first: `0201aa`, a `while` run cut short with `after` past the frame, was BOUNDS
+there and CONSTRAINT in the four. Every reader refused it; the reason differed.
+`test_a_sized_variant_holds_its_tail_after_its_arm` failed since, and the test
+runs beside 26.1877 did not include it.
+
 ### 26.1910 A member called `length` is a member
 
 Status:  settled 2026-12-31

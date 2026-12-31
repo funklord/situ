@@ -75,8 +75,12 @@ CASES = [
 	# The run ended, and `after` past the frame.
 	("book", "020301aa00", "1", ("after", "bounds")),
 	("book", "020301aa0007", "0", report.CLEAN),
-	# No size stated: the tail first, as before.
-	("unsized", "0201aa", "1", ("body", "bounds")),
+	# No size stated, and the arms' runs walked for one (26.1877, 26.1914):
+	# the arm first here too.
+	("unsized", "0201aa", "2", ("words", "terminated")),
+	# A refusal in an arm's run names the variant.
+	("unsized", "0401aa", "2", ("body", "bounds")),
+	("unsized", "0401aa00", "1", ("after", "bounds")),
 	("unsized", "0201aa0007", "0", report.CLEAN),
 ]
 

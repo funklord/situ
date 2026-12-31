@@ -7546,8 +7546,8 @@ static situ_walk_err past_max(const situ_walk_image *image,
  * not in the struct's member chain -- asking for an arm's offset refuses.
  */
 /* Whether no backend measures this variant as one length: an arm holding a
- * run of records with no closed-form length, or a struct with no extent of
- * its own. Only for such a variant do the four hold what follows it to the
+ * run of records that say no length, or a struct with no extent of its own;
+ * a run of records that do is walked for the variant's (26.1877, 26.1914). Only for such a variant do the four hold what follows it to the
  * frame before the arm's own checks (26.779, `_arm_tails`); asked of every
  * variant here, pcapng's `block` cut a byte short with a nonzero pad in its
  * packet was BOUNDS where the four say CONSTRAINT (26.1236).
@@ -7584,7 +7584,8 @@ static int variant_unmeasured(const situ_walk_image *image, uint32_t index)
 		    || held.size_code != SITU_WALK_NONE
 		    || held.repeat_code != SITU_WALK_NONE
 		    || delimiter_rules(image, arm.chosen) != NULL) {
-			if (u32_at(element + 8) == SITU_WALK_NONE) {
+			if (u32_at(element + 8) == SITU_WALK_NONE
+			    && (u32_at(element + 12) & STRUCT_MEASURABLE) == 0u) {
 				return 1;
 			}
 		} else if ((u32_at(element + 12) & STRUCT_MEASURABLE) == 0u) {

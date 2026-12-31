@@ -3005,8 +3005,9 @@ def _variant_unmeasured(image: Image, index: int) -> bool:
 
 	The four hold what follows a variant to the frame arm by arm, before
 	the arm's own checks, only where they cannot measure the variant: where
-	an arm holds a run of records with no closed-form length, or a struct
-	with no extent of its own (26.779, `_arm_tails`). Where they can -- every
+	an arm holds a run of records that say no length, or a struct with no
+	extent of its own (26.779, `_arm_tails`); a run of records that do is
+	walked for the variant's (26.1877, 26.1914). Where they can -- every
 	other variant in the corpus -- the arm is validated first and what
 	follows is reached after it, like any member. Asked of every variant
 	here, the tail came first in both walkers, and pcapng's `block` cut a
@@ -3029,7 +3030,7 @@ def _variant_unmeasured(image: Image, index: int) -> bool:
 		element = image.structs[arm.type_struct]
 		if arm.array_count != NONE or arm.size_code != NONE \
 				or arm.repeat_code != NONE or selected in image.delimiters:
-			if element.size_bits == NONE:
+			if element.size_bits == NONE and not element.measurable:
 				return True
 		elif not element.measurable:
 			return True
