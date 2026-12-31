@@ -10893,6 +10893,18 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1941 C completed a call and never cut one short
+
+Status:  settled 2026-12-31
+
+Since 26.1877 the size of a variant with a run of records in an arm is worked out for what
+follows it, and in a struct handed an argument, where a varint behind an argued run chooses the
+arm, C did not compile: `too many arguments to function`. The last pass over the text gives each
+function the arguments its body names, and completes the calls (26.1535). The copy of the
+varint's reader that starts from a place already known names none, as it does not ask what the
+varint lies behind, and the call to it passed one. The pass drops what the callee does not take.
+Found by drawn schemas; a shape in `test_small_shapes_read_alike.py`.
+
 ### 26.1940 Python looked for an argument by the pass that steps over its run
 
 Status:  settled 2026-12-31

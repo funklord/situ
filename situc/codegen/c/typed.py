@@ -130,7 +130,9 @@ def plumb(files: dict[str, str], resolved: ResolvedSchema,
 	there had three accessors, each written without, and the header did not
 	compile. So what a body names and was not given it is given, trailing,
 	and a call within the struct that leaves out its callee's is completed,
-	where the callee takes them -- nothing, in a header that compiled.
+	where the callee takes them -- nothing, in a header that compiled. One the
+	callee takes none of goes: a member read from a place already known does
+	not ask what it lies behind.
 	"""
 	argued = {ident(prefix, name) + "_": {
 		traverse.argument_name(held): Typed._ctype(held)
@@ -154,9 +156,10 @@ def plumb(files: dict[str, str], resolved: ResolvedSchema,
 	lacks: dict[str, set[str]] = {name: set() for name in known}
 	#: Within a struct: the file, where the call's parts end, its function,
 	#: its callee, the callee's own arguments where it leaves them out, and
-	#: what it passes past the parameters: a bound over a varint knew what
-	#: the varint's own definition was about to be given (26.1873).
-	sites: list[tuple[str, list[int], str, str, set[str], set[str]]] = []
+	#: what it passes past the parameters, and where: a bound over a varint
+	#: knew what the varint's own definition was about to be given (26.1873).
+	sites: list[tuple[str, list[int], str, str, set[str],
+	                  dict[str, tuple[int, int]]]] = []
 	for one, found in held.items():
 		for function in found:
 			own = argued.get(lead(function.name), {})
@@ -172,8 +175,8 @@ def plumb(files: dict[str, str], resolved: ResolvedSchema,
 						or lead(name) != lead(function.name):
 					continue
 				short = len(ends) == len(callee.params) - len(callee.given)
-				past = {codes[one][start + 1:end].strip() for start, end
-				        in zip(ends[len(callee.params) - 1:],
+				past = {codes[one][start + 1:end].strip(): (start, end)
+				        for start, end in zip(ends[len(callee.params) - 1:],
 				               ends[len(callee.params):])}
 				sites.append((one, ends, function.name, name,
 				              set(callee.given) if short else set(), past))
@@ -186,14 +189,15 @@ def plumb(files: dict[str, str], resolved: ResolvedSchema,
 			if not want <= lacks[caller]:
 				lacks[caller] |= want
 				again = True
-	if not any(lacks.values()) and not any(one[4] for one in sites):
+	if not any(lacks.values()) and not any(one[4] or one[5] for one in sites):
 		return files
 
-	edits: dict[str, list[tuple[int, str]]] = {one: [] for one in files}
+	#: Where text goes in, and up to where what stands there goes.
+	edits: dict[str, list[tuple[int, int, str]]] = {one: [] for one in files}
 	for one, found in held.items():
 		for function in found:
 			own = argued.get(lead(function.name), {})
-			edits[one].append((function.close, "".join(
+			edits[one].append((function.close, function.close, "".join(
 				f", {kind} {name}" for name, kind in own.items()
 				if name in lacks.get(function.name, ()))))
 	for one, ends, _, callee_name, short_of, past in sites:
@@ -201,17 +205,21 @@ def plumb(files: dict[str, str], resolved: ResolvedSchema,
 		plain = -1		# the last part of the call before each argument
 		for param in known[callee_name].params if short_of else ():
 			if param in short_of:
-				edits[one].append((ends[max(plain, 0)], f", {param}"))
+				put = ends[max(plain, 0)]
+				edits[one].append((put, put, f", {param}"))
 			else:
 				plain += 1
-		edits[one].append((ends[-1], "".join(
+		edits[one].extend((*where, "") for name, where in past.items()
+		                  if name in own and name not in lacks[callee_name])
+		edits[one].append((ends[-1], ends[-1], "".join(
 			f", {name}" for name in own
-			if name in lacks[callee_name] - past)))
+			if name in lacks[callee_name] - set(past))))
 	out = {}
 	for one, text in files.items():
 		# From the end, and what is inserted at one place in its own order.
-		for at, more in reversed(sorted(edits[one], key=lambda held: held[0])):
-			text = text[:at] + more + text[at:]
+		for at, to, more in reversed(sorted(edits[one],
+		                                    key=lambda held: held[0])):
+			text = text[:at] + more + text[to:]
 		out[one] = text
 	return out
 

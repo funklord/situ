@@ -578,6 +578,17 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" u8 e[c.n]; u8 z; u8 y[z]; }",
 		"s", "00" "00010002" "b1" "b3b4" "00" "01" "77",
 		("c ok=1 extent=1", "z 1", "y len=1 first=119", "validate 0")),
+	# C handed the read from a place already known the argument it lies
+	# behind, which that takes none of (26.1941).
+	"a varint behind an argued run chooses an arm of records": (
+		"varint_type uvar { encoding = leb128; max_bits = 32; }"
+		" struct b { u8 v; } struct lace { parameter u8 k [stream]; u8 b[k]; }"
+		" struct p { parameter u8 k [stream]; lace(k = k) m[k]; uvar w;"
+		' variant o switch (w) { case 1: b many[] until ";"; default: u8 x; }'
+		' u8 n; u8 t[n]; u8 y[] until ";"; }'
+		" struct s { p(k = 1) one; u8 z; }",
+		"s", "aa" "01" "01023b" "01" "77" "61623b" "55",
+		("one ok=1 extent=10", "z 85", "validate 0")),
 }
 
 
