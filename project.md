@@ -10977,7 +10977,9 @@ argument to its fixed members alone (26.1595). The Python walker looked for that
 through the members and not through a variant's arms, and asked a nested member for the
 plain minimum. So over a format no arm of `cmap_subtable` has, it said there was no subtable
 where the four readers hand out its two bytes and refuse the format. Verdicts agreed
-throughout; this is `situ-walk`'s listing of a message that is refused.
+throughout; this is `situ-walk`'s listing of a message that is refused. The walker's sum of
+the fixed members took in those a version brings, so a message older than one was listed as
+holding no struct at all; `traverse.size_floor` leaves them out, and so does it.
 
 ### 26.1927 A walker holds a computed count to 32 bits, not to a leaf's 31
 
@@ -26695,7 +26697,8 @@ the variant fit the frame (`_fixed_tail_bits`, `fixed_tail_bits`, the
 image's twin of `traverse.fixed_tail_bytes`); a run in an arm keeps its
 own order, elements first. Both differentials on `edges` ran clean for
 two minutes each after it. Held in `test_walker_c.py`
-(`test_the_tail_after_a_variant_is_asked_before_its_arm`).
+(`test_the_tail_after_a_variant_with_a_measured_run_is_asked_after_its_arm`:
+since 26.1877 that variant is one the backends measure).
 
 ### 26.1162 An indexed region is not held to its own reach in the C walker
 

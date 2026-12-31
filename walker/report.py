@@ -1115,7 +1115,8 @@ def _takes_parameters_below(image: Image, struct_index: int) -> bool:
 def _floor_bits(image: Image, struct_index: int) -> int:
 	"""`traverse.size_floor`, asked of the image: a struct's minimum, or its
 	fixed members alone where something below takes an argument, whose value
-	the minimum was not told (26.1595)."""
+	the minimum was not told (26.1595), and none a version brings, which an
+	older message ends before."""
 	shape = image.structs[struct_index]
 	if shape.size_bits != NONE:
 		return shape.size_bits
@@ -1124,7 +1125,8 @@ def _floor_bits(image: Image, struct_index: int) -> int:
 	return sum(held.size_bits for held in (
 		image.placements[one] for one in image.members(shape))
 		if held.fixed and held.size_bits != NONE
-		and held.located_code == NONE and not held.parameter)
+		and held.located_code == NONE and not held.parameter
+		and not held.since)
 
 
 def _reaches_itself(image: Image, struct_index: int) -> bool:
