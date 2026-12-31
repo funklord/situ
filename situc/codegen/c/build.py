@@ -2996,6 +2996,8 @@ def refusals(resolved: ResolvedSchema,
 			parts, why = plan(struct, shape)
 			if not parts and why:
 				found.append((name, why))
+			elif parts:
+				found.extend(_left_to_the_caller(struct))
 			continue
 		# A variant is reported per arm, because the useful answer is which
 		# arms can be written rather than whether the struct can.
@@ -3005,7 +3007,27 @@ def refusals(resolved: ResolvedSchema,
 				found.append((f"{name}.{arm_name(case)}".rstrip("."), why))
 			found.extend((f"{name}.{arm}", reason) for part in parts
 			             for arm, reason in part.declined)
+			if parts and isinstance(case, Each):
+				found.extend(_left_to_the_caller(struct))
 	return found
+
+
+def _left_to_the_caller(struct: ResolvedStruct) -> list[tuple[str, str]]:
+	"""The arms placed by `at` that a builder of several variants leaves out
+	(`_choosing`), where they are in this struct's own message: the offsets
+	are written and the bytes they name are not, which nothing said
+	(26.1933). One counted from a holder is in the holder's bytes."""
+	variants = [held for held in traverse.own_members(struct)
+	            if held.kind == "variant"]
+	kept     = _choosing(variants)
+	return [(f"{struct.name}.{arm_name(case)}",
+	         f"`{traverse.local_name(struct, member)}` is an arm placed by `at`,"
+	         " beside other variants: the builder writes where it is and not"
+	         " its bytes")
+	        for held in variants if held not in kept
+	        for case, member in traverse.arm_members(struct, held)
+	        if member is not None and member.located is not None
+	        and member.located_handed is None]
 
 
 def _arguments(struct: ResolvedStruct, parts: list[Part], prefix: str,

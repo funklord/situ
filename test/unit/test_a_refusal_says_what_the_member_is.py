@@ -106,6 +106,8 @@ CLAIMS: tuple[tuple[str, Claim], ...] = (
 	# Placed from a struct that holds this one, whose start is outside the
 	# bytes a builder of this one writes (26.1606).
 	("is counted from `", lambda pl, res: pl.located_handed is not None),
+	("is an arm placed by `at`, beside other variants",
+	 lambda pl, res: pl.located is not None and pl.located_handed is None),
 	("is an index table", lambda pl, res: pl.index_table is not None),
 	# A capped run of BYTES is built as a span since 26.1119; the refusal
 	# is left to runs of wider elements.
@@ -457,3 +459,22 @@ def test_a_composed_schema_gets_a_plan_or_a_claim(case: object) -> None:
 		assert claim(held, resolved), \
 			f"{name}: claims `{fragment}` and the member is not " \
 			f"that: {why}"
+
+
+def test_arms_a_builder_leaves_to_its_caller_are_named(tmp_path: Path) -> None:
+	"""Several variants placed by `at` had a builder that wrote the offsets
+	and never said it wrote nothing at them (26.1933)."""
+	schema = tmp_path / "unit.situ"
+	schema.write_text("""target buffer;
+endian big;
+struct sub  { u16 q; }
+struct none { }
+struct two  {
+	u8 k; u8 o; u8 p;
+	variant a switch (k) { case 1: sub s at o; default: none n; }
+	variant b switch (k) { case 1: sub t at p; default: none m; }
+}
+struct one { u8 k; u8 o; variant a switch (k) { case 1: sub s at o; default: none n; } }
+""")
+	assert [name for name, _ in _refusals(schema)[1] if "." in name] \
+		== ["two.s", "two.t"]

@@ -101,6 +101,8 @@ of every file: regenerate when you take one.
 
 ### The compiler's own tools
 
+- `build --layer edit` names each arm placed by `at` that a builder of several
+  variants leaves out. (26.1933)
 - An `identify` with evidence nothing can test, a misspelt field among it, is
   refused by every command and not by `situc identify` alone. (26.1932)
 - `import-ksy` reads a member called `length`, `size` or another of Kaitai's
