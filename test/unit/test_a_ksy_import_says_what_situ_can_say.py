@@ -441,19 +441,16 @@ def test_the_reader_gives_it(spec: str, message: str,
 		schema + read.stdout + read.stderr
 
 
-def test_a_place_counted_from_an_outer_type_is_said() -> None:
-	"""`at` counts from the message or from the struct's own start; a type
-	held unsized in a sized one counts from neither. It was read from the
-	message, and nothing said so."""
+def test_a_place_in_a_type_held_unsized_counts_from_its_holder() -> None:
+	"""It was read from the message, and nothing said so; then left out
+	(26.1781), until the importer said `from` (26.1965)."""
 	spec = HEAD + (
 		"  - {id: k, type: u1}\n  - {id: outer, type: outer, size: 8}\n"
 		"types:\n  outer: {seq: [{id: s, type: u1}, {id: held, type: held}]}\n"
 		"  held:\n    seq: [{id: ofs, type: u1}]\n    instances:\n"
 		"      here: {pos: ofs, type: u2}\n")
 	schema, lossy = translate(spec, "one.ksy")
-	assert " here at" not in schema, schema
-	assert any("held.here: `pos` counted from a struct further up" in one
-	           for one in lossy), lossy
+	assert " here_ at ofs from outer" in schema and not lossy, schema
 
 
 @pytest.mark.parametrize("use", [
@@ -715,3 +712,62 @@ def test_a_shorter_sum_is_another_number() -> None:
 	"""One of four bytes is not refused at the fifth: it is left as it is."""
 	_, lossy = translate(WRITTEN_OUT + _by_the_byte(4), "one.ksy")
 	assert not any("one number" in one for one in lossy), lossy
+
+
+#: A file held in another, whose places all count from where it begins: a
+#: command of it, of its own size, places a table by the file, and what the
+#: table holds is read in the file's stream and not the command's.
+CARRIED = HEAD + (
+	"  - {id: skip, type: u2}\n"
+	"  - {id: inner, size: 14, type: inner}\n"
+	"types:\n"
+	"  inner:\n"
+	"    seq:\n"
+	"      - {id: magic, type: u1}\n"
+	"      - {id: command, size: 3, type: command}\n"
+	"  command:\n"
+	"    seq:\n"
+	"      - {id: at, type: u1}\n"
+	"      - {id: num, type: u1}\n"
+	"      - {id: own, type: u1}\n"
+	"    instances:\n"
+	"      mine: {pos: 2, type: u1}\n"
+	"      table: {io: _parent._io, pos: at, type: row, repeat: expr,\n"
+	"              repeat-expr: num}\n"
+	"  row:\n"
+	"    seq: [{id: ofs, type: u1}, {id: b, type: u1}]\n"
+	"    instances:\n"
+	"      name: {pos: ofs, type: name}\n"
+	"  name:\n"
+	"    seq: [{id: c, type: u1}]\n")
+
+
+def test_a_place_counts_from_a_struct_further_up(tmp_path: Path) -> None:
+	"""`at E from s`, `s` one the member is carried in (26.1601)."""
+	schema, lossy = translate(CARRIED, "one.ksy")
+	assert " mine at 2 from command;" in schema, schema
+	assert " table at at_ from inner;" in schema \
+		or " table at at from inner;" in schema, schema
+	assert " name at ofs from inner;" in schema, schema
+	test_the_reader_gives_it(
+		CARRIED, "eeee" "51" "050233" "00" "0a010b02" "0071720000", {
+			"bytes(view.inner_frame_inner.command_frame_command.mine)": b"3",
+			"[view.inner_frame_inner.command_frame_command.table_view"
+			".items(at).name_view.c for at in (0, 1)]":
+				[0x71, 0x72]}, tmp_path)
+
+
+@pytest.mark.parametrize("held, said", [
+	# The struct is held by the message and by a frame: two streams.
+	("  - {id: one, type: row}\n  - {id: two, size: 4, type: box}\n"
+	 "types:\n  box: {seq: [{id: r, type: row}]}\n", "one of several"),
+	# A frame's struct holding itself, the second of which starts further in.
+	("  - {id: two, size: 4, type: box}\n"
+	 "types:\n  box:\n    seq: [{id: n, type: u1}, {id: r, type: row},\n"
+	 "          {id: more, type: box, if: n == 1}]\n", "one of several"),
+])
+def test_a_place_in_more_than_one_stream_is_said(held: str, said: str) -> None:
+	schema, lossy = translate(HEAD + held + (
+		"  row:\n    seq: [{id: ofs, type: u1}]\n"
+		"    instances: {name: {pos: ofs, type: u1}}\n"), "one.ksy")
+	assert said in "\n".join(lossy) and " name at" not in schema, schema

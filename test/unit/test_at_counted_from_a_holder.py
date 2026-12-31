@@ -46,8 +46,36 @@ CASES = [
 ]
 
 
+#: A list in a list, each counting its entries from its own start (26.1965):
+#: `blob` leads to `entry` by another `list` alone, which hands it its own,
+#: so that `one` may hold a `blob` though it is in no `list`.
+NESTED = """target buffer;
+endian big;
+struct val   { u8 v [max = 9]; }
+struct blob [depth = 16] {
+	u8 kind;
+	variant body switch (kind) { case 1: list list; default: val leaf; }
+}
+struct list  [depth = 16] { u8 n; entry e[n]; }
+struct entry [depth = 16] { u8 off; blob far at off from list; }
+struct one   { u8 pad; blob first; }
+"""
+
+NESTED_CASES = [
+	("one", bytes([0x50, 1, 1, 2, 0, 5]), "0"),
+	("one", bytes([0x50, 1, 1, 2, 0, 0x0A]), "2"),
+	("one", bytes([0x50, 1, 1, 2, 1, 1, 2, 0, 5]), "0"),
+	("one", bytes([0x50, 1, 1, 2, 1, 1, 2, 0, 0x0A]), "2"),
+	("one", bytes([0x50, 0, 5]), "0"),
+]
+
+
 @pytest.mark.skipif(not fourway.COMPLETE, reason="needs gcc, g++ and rustc")
-def test_six_readers_count_from_the_holder(tmp_path: Path) -> None:
+@pytest.mark.parametrize(("SCHEMA", "CASES"), [
+	(SCHEMA, CASES), (NESTED, NESTED_CASES)], ids=["held", "nested"])
+def test_six_readers_count_from_the_holder(
+		SCHEMA: str, CASES: list[tuple[str, bytes, str]],
+		tmp_path: Path) -> None:
 	schema = tmp_path / "held.situ"
 	schema.write_text(SCHEMA)
 	parsed = parse_text(SCHEMA)

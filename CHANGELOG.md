@@ -54,6 +54,11 @@ of every file: regenerate when you take one.
   `RewriteRequired`, or `InPlaceSlack` where the codec is systematic or seekable
   and its extent fixed. Such a `require` may now be refused; a `.situ.map` moves,
   and no generated code. (26.1960)
+- **`import-ksy` places what counts from a struct further up**, as `at E from
+  s`: a Mach-O file in a fat binary, a code signature's blobs. A member whose
+  start may be one of several is left out, and said to be. (26.1965)
+- **`at E from s` is taken where `s` nests**: a struct that comes to the member
+  only through another `s` may be held outside one, which was refused. (26.1965)
 - **`import-ksy` reads a LEB128 number written out byte by byte**, `b1` to
   `b10` each on a condition, as one `varint_type`: most of what was cut short
   in Mach-O. (26.1964)

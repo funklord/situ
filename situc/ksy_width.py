@@ -35,10 +35,31 @@ def _asks_outside(spec: dict[str, Any]) -> bool:
 	                           repr(own)) is not None
 
 
+def _reaches_out(kind: Any, resolve: Resolve, seen: set[int]) -> bool:
+	"""Whether a type, or one it holds at any depth, asks outside itself: a
+	file held in another is a stream for the sake of a table in a command
+	in it, whose places count from where it begins."""
+	if id(kind) in seen:
+		return False
+	seen.add(id(kind))
+	if _asks_outside(kind.spec):
+		return True
+	for attr in [*(kind.spec.get("seq") or []),
+	             *(kind.spec.get("instances") or {}).values()]:
+		held = attr.get("type") if isinstance(attr, dict) else None
+		for one in (list((held.get("cases") or {}).values())
+		            if isinstance(held, dict) else [held]):
+			target = resolve(str(one), kind)
+			if target is not None and _reaches_out(target, resolve, seen):
+				return True
+	return False
+
+
 def width(kind: Any, fixed: Width, resolve: Resolve,
           within: tuple[int, ...] = ()) -> int | None:
 	"""The bytes a type takes whatever it holds, or None."""
-	if id(kind) in within or _asks_outside(kind.spec):
+	if id(kind) in within or not within and _reaches_out(kind, resolve,
+	                                                     set()):
 		return None
 	total, bits, order = 0, 0, None
 	for attr in kind.spec.get("seq") or []:

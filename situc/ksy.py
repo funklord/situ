@@ -1332,6 +1332,28 @@ class _Placing:
 			return ""
 		return "itself"
 
+	def starting(self, name: str, message: str) -> set[str]:
+		"""The structs whose start may be that of the stream `name` is read
+		in: itself or one it is held by, and the one called `message`,
+		which is the whole file (26.1965); an empty name for a start that
+		is no struct's."""
+		found: set[str] = set()
+		seen  = {name}
+		stack = [name]
+		while stack:
+			one     = stack.pop()
+			holders = {up for up, held in self.plain.items() if one in held}
+			if one in self.framed or one == message or not holders:
+				found.add(one if one in self.framed and one != message
+				          else message)
+				if one in self.framed and (one == message or holders):
+					# In another's stream as well: it does not always
+					# start where its own does.
+					found.add("")
+			stack.extend(holders - seen)
+			seen |= holders
+		return found
+
 
 @dataclass
 class _State:
@@ -1440,6 +1462,9 @@ class _Importer:
 		self.tagged: list[_Member] = []
 		#: Whether the struct being used is placed where its holder starts.
 		self.based = False
+		#: The structs whose stream a member's `io` puts what it holds in,
+		#: where that is not its own struct's.
+		self.stream_of: set[str] = set()
 		#: Members to be put in a struct of their own (`_outline`).
 		self.outlines: list[tuple[_Member, str]] = []
 		#: Structs cut short, whose extent is then not known: a member of
@@ -1673,12 +1698,12 @@ class _Importer:
 	def is_member(self, name: str, inner: str) -> bool:
 		"""Whether `inner`, a word Kaitai has a method by, is a member of
 		what `name` names up the tree: SOME/IP's `_parent.header.length`
-		(26.1910). It is where every member called `name` is a struct
-		holding one."""
+		(26.1910). It is where every member called `name` is a struct, a
+		struct having no methods, and one of them holds it."""
 		found = [self._member_type(kind, name) for kind in self.types.values()
 		         if name in _held(kind)]
-		return bool(found) and all(one is not None and inner in _held(one)
-		                           for one in found)
+		return all(one is not None for one in found) and any(
+			one is not None and inner in _held(one) for one in found)
 
 	def _member_type(self, kind: _Type, name: str) -> _Type | None:
 		"""The struct one member of `kind` is, or None."""
@@ -2077,7 +2102,8 @@ class _Importer:
 		if framed or self.based:
 			self.framed.add(target.name)
 		else:
-			self.plain.setdefault(scope.name, set()).add(target.name)
+			for holder in self.stream_of or {scope.name}:
+				self.plain.setdefault(holder, set()).add(target.name)
 		return target, (f"{target.name}({', '.join(args)})" if args
 		                else target.name)
 
@@ -3446,30 +3472,60 @@ class _Importer:
 		message, ` from <kind>` for the struct's own start. Kaitai counts
 		from the start of a stream, which is the message's unless a `size`
 		frames the struct, and then its own (26.1781)."""
-		top = self.types[kind.root].name
-		io = str(attr.get("io", "_io")).replace(" ", "")
-		if io == "_io":
-			where = self.placing.of(kind.name, top)
-		elif io == "_root._io":
-			where = self.placing.of(top, top)
-			if kind.name != top and where != "message":
-				where = ""
-		elif io == "_parent._io":
-			holders = self._holders(kind, set())
-			where = ("message" if holders and all(
-				self.placing.of(one, top) == "message" for one in holders)
-				else "")
-		else:
-			raise _Loss(f"`io: {attr['io']}`")
-		if not where:
-			raise _Loss("`pos` counted from a struct further up, where situ's "
-			            "`at` counts from the message or from its own")
-		if where == "message":
+		read_in = self._read_in(attr, kind)
+		message = self.root.name
+		starts  = {start for one in read_in
+		           for start in self.placing.starting(one, message)}
+		if len(starts) != 1 or "" in starts:
+			# What it holds is in this stream though it is left out: were
+			# that forgotten, the next pass would take it, and find the
+			# stream to be two again.
+			held = attr.get("type")
+			for text in (list((held.get("cases") or {}).values())
+			             if isinstance(held, dict) else [held]):
+				target = self._type_or_none(str(text), kind)
+				if target is None or "size" in attr:
+					continue
+				for holder in read_in:
+					self.plain.setdefault(holder, set()).add(target.name)
+			raise _Loss("`pos` counted from a stream that starts at one of "
+			            "several structs")
+		where = starts.pop()
+		if where == message:
 			return ""
+		if not self._always_in(kind.name, where):
+			raise _Loss(f"`pos` counted from `{where}`, which does not "
+			            "always hold this")
 		if self._open(attr, kind, set()):
 			raise _Loss("`pos` in a sized struct, of what runs to that "
 			            "struct's end")
-		return f" from {kind.name}"
+		return f" from {where}"
+
+	def _read_in(self, attr: dict[str, Any], kind: _Type) -> set[str]:
+		"""The structs whose stream a member's `io` names."""
+		io = str(attr.get("io", "_io")).replace(" ", "")
+		if io == "_io":
+			return {kind.name}
+		if io == "_root._io":
+			return {self.types[kind.root].name}
+		if io == "_parent._io":
+			return self._holders(kind, set())
+		raise _Loss(f"`io: {attr['io']}`")
+
+	def _always_in(self, name: str, holder: str) -> bool:
+		"""Whether every struct that comes to hold `name` is in `holder`,
+		which `at ... from` one further up asks (26.1601)."""
+		seen, stack = {name}, [name]
+		while stack:
+			one = stack.pop()
+			if one == holder:
+				continue
+			users = set(self.users.get(one, ()))
+			if not users or one == self.root.name:
+				return False
+			stack.extend(users - seen)
+			seen |= users
+		return True
 
 	def _holders(self, kind: _Type, seen: set[str]) -> set[str]:
 		"""The structs Kaitai calls `kind`'s parents: past those
@@ -3530,6 +3586,15 @@ class _Importer:
 		if "if" in attr and "condition" not in attr.get("-situ-tried", ()):
 			raise _Loss("`pos` under a condition", "condition")
 		origin = self._origin(attr, kind)
+		self.stream_of = self._read_in(attr, kind)
+		try:
+			return self._placed_at(attr, kind, name, origin)
+		finally:
+			self.stream_of = set()
+
+	def _placed_at(self, attr: dict[str, Any], kind: _Type, name: str,
+	               origin: str) -> tuple[list[str], int]:
+		"""The member itself, where the stream it counts from is known."""
 		attr = {key: value for key, value in attr.items() if key != "io"}
 		at = _Expr(attr["pos"], _Scope(self, kind, elements=True)).text()
 		self._numbers(at, kind)

@@ -10915,6 +10915,29 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1965 A place counted from a struct further up is imported
+
+Status:  settled 2026-12-31
+
+`import-ksy` put Kaitai's `pos` as `at E` or `at E from s`, `s` the member's own struct, and left out
+one counted from a struct further up: "situ's `at` counts from the message or from its own". It has
+counted from any struct the member is carried in since 26.1601. The Mach-O files in a fat binary, a
+code signature's blobs and lvm2's metadata were lost to it.
+
+The importer follows each struct to the ones whose stream it is read in, by what holds it without a
+size of its own. What `io: _root._io` places is read in the root's stream and so is what that
+holds, whichever struct placed it: Mach-O's symbol names count from the file, not from the command
+that has the table. Where there is more than one such start, or a struct is both framed and held
+by itself, the member is left out and the loss says so.
+
+**What it is left out for stays on record.** Refusing the member took away the edge it was refused
+for, the next pass took it again, and Mach-O ran through all 256 passes.
+
+**`at E from s` in a struct that nests asked too much.** A blob holds a list whose entries place
+blobs from the list. `holders._between` went on through the second list and called the blob a struct
+between, so a file holding a blob outside any list was refused. What gets there by another `s` is
+handed that one's start, and no longer counts.
+
 ### 26.1964 A LEB128 number with a member to each byte
 
 Status:  settled 2026-12-31

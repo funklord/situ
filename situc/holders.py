@@ -66,7 +66,8 @@ def hand_down(schema: ast.Schema) -> None:
 def _between(structs: dict[str, ast.StructDecl], holder: str,
 		inner: str) -> set[str]:
 	"""Every struct `holder` leads to that leads to `inner`, `inner` among
-	them and `holder` not."""
+	them and `holder` not. What gets there by another `holder` is not one:
+	that one hands its own start (26.1965)."""
 	def leads(start: str) -> set[str]:
 		seen: set[str] = set()
 		todo = [start]
@@ -74,7 +75,7 @@ def _between(structs: dict[str, ast.StructDecl], holder: str,
 			name = todo.pop()
 			for member in _members(structs[name].members):
 				held = _type_of(member)
-				if held in structs and held not in seen:
+				if held in structs and held not in seen and held != holder:
 					seen.add(held)
 					todo.append(held)
 		return seen
