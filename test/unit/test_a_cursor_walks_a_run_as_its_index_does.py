@@ -192,10 +192,15 @@ MEMBERS = b'"a":1,"bc":[]}'
 
 
 def _json_python(tmp_path: Path) -> ModuleType:
-	schema, resolved = _resolved("example/json/json.situ")
-	module = tmp_path / "json_cursor.py"
-	module.write_text(py_generate(schema, resolved, "json").module)
-	spec = importlib.util.spec_from_file_location("json_cursor", module)
+	return _loaded(tmp_path, "json",
+	               *_resolved("example/json/json.situ"))
+
+
+def _loaded(tmp_path: Path, name: str, schema: ast.Schema,
+		resolved: ResolvedSchema) -> ModuleType:
+	module = tmp_path / f"{name}_cursor.py"
+	module.write_text(py_generate(schema, resolved, name).module)
+	spec = importlib.util.spec_from_file_location(f"{name}_cursor", module)
 	assert spec is not None and spec.loader is not None
 	loaded = importlib.util.module_from_spec(spec)
 	spec.loader.exec_module(loaded)
@@ -215,6 +220,23 @@ def test_python_walks_json_members_by_hand(tmp_path: Path) -> None:
 	with pytest.raises(IndexError):
 		view.entries_next(cursor)
 	assert cursor.n == 2, "the end must not move the cursor"
+
+
+def test_python_ends_the_last_record_before_its_terminator(
+		tmp_path: Path) -> None:
+	"""The walk ends past the terminator, and the last element's `bytes` went
+	with it (26.1934)."""
+	schema = parse_text("target buffer;\nendian big;\n"
+	                    "struct w { u8 a; u8 b; }\n"
+	                    'struct q { w ws[] until ";"; u8 z; }\n')
+	loaded = _loaded(tmp_path, "ended", schema, resolve(schema, solve(schema)))
+	rt   = _runtime_of(loaded)
+	view = loaded.q(rt.Message(bytearray(b"\x01\x02\x03\x04;\x07")), 0, 6)
+	cursor = rt.Cursor()
+	assert [bytes(view.ws(at).bytes) for at in range(2)] \
+		== [bytes(view.ws_next(cursor).bytes) for _ in range(2)] \
+		== [b"\x01\x02", b"\x03\x04"]
+	assert view.z == 7
 
 
 @pytest.mark.skipif(HOST_CC is None, reason="no host C compiler")

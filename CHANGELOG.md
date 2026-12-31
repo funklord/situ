@@ -89,6 +89,8 @@ of every file: regenerate when you take one.
   2^63 - 1 and refused messages the readers accept. (26.1931)
 - C: `u8 f[remaining] [encoding = ascii]` in an arm of a variant that a
   sealed region sizes generates; it stopped `situc`. (26.1930)
+- Python: the last element of a run `until` a terminator ends before it; its
+  `bytes` held the terminator. (26.1934)
 
 ### The dissector
 

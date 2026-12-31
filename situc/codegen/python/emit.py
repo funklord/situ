@@ -8343,8 +8343,15 @@ class Emitter:
 				f"\t\tstarts = self._{name}_walk()",
 				"\t\tif not 0 <= index < len(starts) - 1:",
 				f'\t\t\traise IndexError(f"{placement.path}[{{index}}]")',
-				f"\t\treturn {self._made(struct, placement, inner, 'index')}self._msg, self._at + starts[index],",
-				"\t\t\tstarts[index + 1] - starts[index])",
+				"\t\tsize = starts[index + 1] - starts[index]",
+				# The walk ends past the terminator, which is no byte of the
+				# last element (26.1934).
+				*(["\t\tif index == len(starts) - 2:",
+				   f"\t\t\tsize = {self._made(struct, placement, inner, 'index')}"
+				   "self._msg, self._at + starts[index], size)._extent"]
+				  if placement.delimiter_consumed else []),
+				f"\t\treturn {self._made(struct, placement, inner, 'index')}self._msg, self._at + starts[index],"
+				" size)",
 			]),
 			*self._cursor_of(name, inner, record_body),
 		]

@@ -10893,6 +10893,14 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1934 Python ends the last record before its terminator
+
+Status:  settled 2026-12-31
+
+In `item xs[] until ";"` the last element's view held the `;` too, so its `bytes` were one longer
+than in C, C++ and Rust. The walk's last entry is where the run ends, its terminator and lead
+included, and the accessor took the distance to it. The last element is asked for its own extent.
+
 ### 26.1933 The arms a builder leaves out are named
 
 Status:  settled 2026-12-31
@@ -10902,7 +10910,6 @@ offsets and not what stands at them (26.1606), and nothing said so: OpenType's `
 got one taking three offsets, whose message is refused until somebody puts the tables there.
 Each such arm is named beside the other things not built. An arm counted from a holder is not
 one: it stands in the holder's bytes, which that builder writes.
-
 ### 26.1932 What an `identify` states is checked by every command
 
 Status:  settled 2026-12-31
