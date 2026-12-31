@@ -1978,7 +1978,7 @@ static situ_walk_err eval_parts(const situ_walk_image *image, uint32_t at,
                                 walk_remaining_fn remaining_of,
                                 void *remaining_ctx, int have_tag,
                                 uint64_t tag, const int64_t *parts,
-                                uint32_t part_count, int64_t *out);
+                                uint32_t part_count, int64_t *out, int *past);
 
 /* Whether a run's size program states BYTES rather than a count of
  * elements. Defined with the other run predicates below; declared here
@@ -4064,12 +4064,20 @@ static int argument_rows(const situ_walk_image *image, uint32_t index)
  * that breaks one arrives here out of range. Every reader holds it there: the
  * child is empty and `validate` refuses the message for the broken rule. */
 static situ_walk_err held_to_parameter(const situ_walk_image *image,
-                                       uint32_t parameter, int64_t *value)
+                                       uint32_t parameter, int64_t *value,
+                                       int past)
 {
 	situ_walk_placement member;
 	const situ_walk_err err = situ_walk_placement_at(image, parameter, &member);
 	if (err != SITU_WALK_OK) {
 		return err;
+	}
+	/* Past INT64_MAX, a value stays itself only in the 64 unsigned bits that
+	 * hold it: `argument_of` hands those out and `loaded_big` knows them
+	 * (26.1931). Anywhere else it is past the most there is. */
+	if (past && !(member.size_bits == 64u
+	              && (member.flags & SITU_WALK_SIGNED) == 0u)) {
+		*value = INT64_MAX;
 	}
 	if (member.size_bits >= 64u || member.size_bits == 0u) {
 		return SITU_WALK_OK;
@@ -4138,13 +4146,15 @@ static situ_walk_err bind_child(const situ_walk_image *image,
 
 		element_ctx ctx    = {{image, message, len, shape, depth}, nth};
 		walk_from   anchor = {image, message, len, shape, index, depth};
-		err = eval_lazy(image, u32_at(row + 8), element_load, &ctx,
-		                remaining_from_member, &anchor, 0, 0,
-		                &values[ordinal]);
+		int         past   = 0;
+		err = eval_parts(image, u32_at(row + 8), element_load, &ctx,
+		                 remaining_from_member, &anchor, 0, 0, NULL, 0u,
+		                 &values[ordinal], &past);
 		if (err != SITU_WALK_OK) {
 			return err;
 		}
-		err = held_to_parameter(image, u32_at(row + 4), &values[ordinal]);
+		err = held_to_parameter(image, u32_at(row + 4), &values[ordinal],
+		                        past);
 		if (err != SITU_WALK_OK) {
 			return err;
 		}
@@ -11823,7 +11833,7 @@ static situ_walk_err eval_parted(const situ_walk_image *image, uint32_t at,
 	int64_t held = remaining;
 
 	return eval_parts(image, at, load, ctx, remaining_held, &held, 1, tag,
-	                  parts, part_count, out);
+	                  parts, part_count, out, NULL);
 }
 
 
@@ -12056,7 +12066,7 @@ static situ_walk_err eval_lazy(const situ_walk_image *image, uint32_t at,
                                uint64_t tag, int64_t *out)
 {
 	return eval_parts(image, at, load, ctx, remaining_of, remaining_ctx,
-	                  have_tag, tag, NULL, 0u, out);
+	                  have_tag, tag, NULL, 0u, out, NULL);
 }
 
 static situ_walk_err eval_parts(const situ_walk_image *image, uint32_t at,
@@ -12064,7 +12074,7 @@ static situ_walk_err eval_parts(const situ_walk_image *image, uint32_t at,
                                 walk_remaining_fn remaining_of,
                                 void *remaining_ctx, int have_tag,
                                 uint64_t tag, const int64_t *parts,
-                                uint32_t part_count, int64_t *out)
+                                uint32_t part_count, int64_t *out, int *past)
 {
 	int64_t  stack[STACK_DEPTH];
 	/* Which slots hold an UNSIGNED value past INT64_MAX, whose bits read
@@ -12094,7 +12104,9 @@ static situ_walk_err eval_parts(const situ_walk_image *image, uint32_t at,
 			 * 1 wrapped to exactly zero (26.1156); `max(largesize, 16) -
 			 * 16` came back small (26.1179). A named value's wrapping
 			 * arithmetic keeps its bits, which are what it means. */
-			if (big[0] && !wrapping) {
+			if (past != NULL) {
+				*past = big[0];
+			} else if (big[0] && !wrapping) {
 				*out = INT64_MAX;
 			}
 			return SITU_WALK_OK;

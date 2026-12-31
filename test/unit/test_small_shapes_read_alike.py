@@ -462,6 +462,19 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" { case 0: u8 c[n]; case 1: u16 r[n]; default: u8 z[2]; } u8 e; }",
 		"s", "0101" "0022" "ff99",
 		("b_c ok=0 len=0", "b_r ok=1 count=1 [0]=34", "e 255", "validate 0")),
+	# The C walker handed 2^63 - 1 on for any argument past it (26.1931).
+	"an argument past 2^63, compared in a run": (
+		"struct e { u64 v; } struct seg { parameter u64 n; u8 c; e es[c]; }"
+		" struct s { u64 k; seg(n = k) g; u8 z; }"
+		' when any(e in seg.es: e.v > seg.n) refuse one "past the bound";',
+		"s", "fffffffffffffff1" "01" "fffffffffffffff1" "07",
+		("z 7", "validate 0")),
+	"an argument past 2^63, exceeded in a run": (
+		"struct e { u64 v; } struct seg { parameter u64 n; u8 c; e es[c]; }"
+		" struct s { u64 k; seg(n = k) g; u8 z; }"
+		' when any(e in seg.es: e.v > seg.n) refuse one "past the bound";',
+		"s", "fffffffffffffff1" "01" "fffffffffffffff2" "07",
+		("z 7", "validate 2")),
 	"records longer than the variant they are an arm of": (
 		"struct r { u8 q; u16 w [max = 9]; }"
 		" struct s { u8 k; u8 n; variant v[n] switch (k) { case 1: r two[2];"

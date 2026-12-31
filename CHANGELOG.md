@@ -85,6 +85,8 @@ of every file: regenerate when you take one.
   takes more, and a run of records in it without its delimiter. (26.1900)
 - Rust: a length or an argument that divides or shifts a field of a nested
   struct with a `parameter` compiles. (26.1888)
+- The C walker compares an argument past 2^63 as what it is; it took any for
+  2^63 - 1 and refused messages the readers accept. (26.1931)
 - C: `u8 f[remaining] [encoding = ascii]` in an arm of a variant that a
   sealed region sizes generates; it stopped `situc`. (26.1930)
 

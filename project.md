@@ -10893,6 +10893,16 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1931 The C walker hands an argument past 2^63 on whole
+
+Status:  settled 2026-12-31
+
+A length past 2^63 is past any frame, so the C walker's evaluation ends by holding one to
+2^63 - 1 (26.1148). An argument went the same way, and a `parameter u64` handed
+0xfffffffffffffff1 was 2^63 - 1 to every rule that compared it: `any(e in seg.es: e.v >
+seg.n)` refused a message the four languages and the Python walker accept. The bits go to a
+parameter of 64 unsigned bits as they are; to any other they are past its most, as before.
+
 ### 26.1930 C generates for text that ends with a variant sized inside a region
 
 Status:  settled 2026-12-31
