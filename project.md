@@ -10922,6 +10922,15 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1973 A variant has one case for one value
+
+Status:  settled 2026-12-31
+
+`case 1: u8 p; case 1: u16 q;` was accepted and the second arm was dead code in every reader, its
+accessors generated and never answering. It is refused at the second case, by value: two members of an
+enum that name one number, `case kind.a` beside `case kind.b`, are one value too, and so is a constant
+beside its number. A tlv's `value_size` had always refused the like.
+
 ### 26.1972 `max_size` of a struct is its most, and takes a constant
 
 Status:  settled 2026-12-31

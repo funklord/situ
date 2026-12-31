@@ -131,3 +131,30 @@ def test_a_bound_over_fields_no_value_reaches_is_refused(body: str,
 
 def test_a_bound_over_fields_some_value_reaches_is_accepted() -> None:
 	solve(parse_text(HEAD + "struct s { u8 a; u8 b [must_eq = a + 200]; }\n"))
+
+
+KINDS = ('enum kind : u8 { a = 1, b = 1, c = 2 }\n'
+         'enum mark : u8[2] { ab = "ab", cd = "cd" }\nconst one = 1;\n')
+
+
+@pytest.mark.parametrize("read, cases", [
+	("u8 k;", ("1", "1")), ("u8 k;", ("1", "0x01")), ("u8 k;", ("1", "one")),
+	("kind k;", ("kind.a", "kind.b")),
+	("mark k;", ("mark.ab", '"ab"')),
+])
+def test_two_cases_for_one_value_are_refused(read: str,
+		cases: tuple[str, str]) -> None:
+	"""The second arm was dead in every reader and nothing said so
+	(26.1973)."""
+	with pytest.raises(SituError) as caught:
+		solve(parse_text(HEAD + KINDS + f"struct s {{ {read} variant v switch"
+		                 f" (k) {{ case {cases[0]}: u8 p; case {cases[1]}:"
+		                 " u16 q; default: error; } }\n"))
+	assert f"`case {cases[0]}` is read for it" in \
+		caught.value.diagnostic.render()
+
+
+def test_a_case_apiece_is_accepted() -> None:
+	solve(parse_text(HEAD + KINDS + "struct s { kind k; variant v switch (k)"
+	                 " { case kind.a: u8 p; case kind.c: u16 q;"
+	                 " default: error; } }\n"))

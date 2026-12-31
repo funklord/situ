@@ -2833,11 +2833,22 @@ class Solver:
 		arm_cases: list[Arm] = []
 
 		runs = self.discriminant_runs(variant, state)
+		cased: dict[int, ast.Expr] = {}
 		for arm in variant.arms:
 			source = None if arm.value is None else expr_to_source(arm.value)
 			value  = (None if arm.value is None
 			          else evaluate(arm.value, self.result.env) if runs is None
 			          else self.fold_run_case(variant, arm.value, runs))
+			if value is not None and arm.value is not None:
+				if value in cased:
+					first = expr_to_source(cased[value])
+					raise error(
+						f"variant `{variant.name}` has two cases for one value",
+						arm.value.span,
+						label = f"`case {first}` is read for it, and never this",
+						notes = [f"both are {value}: no message reaches the "
+						         "second arm (26.1973)"])
+				cased[value] = arm.value
 
 			if arm.member is None:
 				# `error` rejects the message and `opaque` consumes the rest;

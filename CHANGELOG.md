@@ -62,6 +62,8 @@ of every file: regenerate when you take one.
   and `no_tag_invalidation(S)` of a whole struct** ask its members. They held
   of every struct, or of one no single tag covered whole. `aligned(S, n)`, which
   held for any `n`, is an error: ask a member. (26.1971)
+- **Two cases of a variant for one value are refused**: the second was never
+  read. (26.1973)
 - **`require max_size(S, n)` of a whole struct is its most**, where it compared
   the least: it held of any struct that can be longer than `n`. `n` is any
   constant expression. **A hand-written buffer sized by such a `require` may be
