@@ -1320,6 +1320,17 @@ def _element(view: View, run: int, at: int, field: int, base: int) -> int:
 	limit, count = view.limit - view.at, None
 	variant = next((index for index, (_, arms) in view.image.arms.items()
 	                if any(chosen == run for _, chosen, _ in arms)), None)
+	# Nothing starts behind the frame, and what counts or chooses it may be
+	# behind that as well (26.1947).
+	try:
+		first = offset_bits(view, run if variant is None else variant) \
+			// BITS_PER_BYTE
+	except Unplaceable:
+		raise
+	except Refused:
+		return 0
+	if first >= limit:
+		return 0
 	if variant is not None:
 		if chosen_arm(view, variant) != run:
 			return 0
@@ -1329,7 +1340,6 @@ def _element(view: View, run: int, at: int, field: int, base: int) -> int:
 	if bits in (0, NONE) or bits % BITS_PER_BYTE:
 		raise Refused(f"placement {run}'s elements have no one size")
 	width = bits // BITS_PER_BYTE
-	first = offset_bits(view, run) // BITS_PER_BYTE
 	if variant is not None \
 			and view.image.placements[variant].size_code != NONE:
 		limit = min(limit, first + size_bits(view, variant) // BITS_PER_BYTE)

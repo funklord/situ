@@ -2730,6 +2730,18 @@ static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
 		/* An arm's member is a run of one, where its arm is the one chosen
 		 * (26.1896). */
 		variant = variant_of_arm(ctx->image, index);
+		/* Nothing starts behind the frame, and what counts or chooses it
+		 * may be behind that as well (26.1947). */
+		err = offset_bits_deep(ctx->image, ctx->message, ctx->len, ctx->shape,
+		                       variant == SITU_WALK_NONE ? index : variant,
+		                       ctx->depth, &bits);
+		if (err != SITU_WALK_OK && err != SITU_WALK_BOUNDS) {
+			return err;
+		}
+		start = bits / 8u;
+		if (err == SITU_WALK_BOUNDS || start >= limit) {
+			return SITU_WALK_OK;
+		}
 		if (variant != SITU_WALK_NONE) {
 			uint32_t chosen  = SITU_WALK_NONE;
 			int      refused = 0;
@@ -2745,14 +2757,9 @@ static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
 			err = situ_walk_count(ctx->image, ctx->message, ctx->len,
 			                      ctx->shape, index, &count);
 		}
-		if (err == SITU_WALK_OK) {
-			err = offset_bits_deep(ctx->image, ctx->message, ctx->len,
-			                       ctx->shape, index, ctx->depth, &bits);
-		}
 		if (err != SITU_WALK_OK) {
 			return err;
 		}
-		start = bits / 8u;
 		if (variant != SITU_WALK_NONE) {
 			situ_walk_placement holder;
 			uint32_t            size = 0u;

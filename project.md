@@ -10897,6 +10897,19 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1947 A place read from a table asked room for its first element
+
+Status:  settled 2026-12-31
+
+`u16 w[n]; u8 d[1] at w[0];` with `n` 0 and the table the last of the frame: C, C++, Rust and
+Python refused `d`, a place of 0 by 26.1895, where `validate` and both walkers took the message.
+A member placed `at` is refused where the frame does not reach the field its place is computed
+from (26.654), and an element of a run, or a number of an arm, was asked for as though it were
+one. It is a value wherever the frame ends. What picks the element is a field and is still asked
+for. The walkers refused such a place where the frame ends before the run's own count, and read 0
+there too now. Found by a shape of 26.1939, whose messages are cut short; `test_small_shapes_read_alike.py`
+holds it. Nothing released reads an element or an arm.
+
 ### 26.1946 A run of varints asked for its count by the pass that needs it
 
 Status:  settled 2026-12-31

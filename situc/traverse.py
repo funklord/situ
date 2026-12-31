@@ -34,7 +34,7 @@ from math import lcm
 
 from situc.expr import (Env, Interval, comparison_order, signed_formula,
                         signed_operation)
-from situc.names import EACH_TOKEN, elements_named
+from situc.names import EACH_TOKEN, elements_named, with_elements
 from situc.layout import (BITS_PER_BYTE, Arm, Placement,
                           expansion_is_closed_form, regions_covered_by,
                           transform_covers)
@@ -561,7 +561,7 @@ def placed_from_outside(
 	found: dict[str, set[str]] = {}
 	for struct in structs.values():
 		for entry in struct.entries:
-			for named in fields_named(struct, entry.placement.located or ""):
+			for named in fields_placing(struct, entry.placement):
 				if not out_of_the_parents_reach(struct, structs, named) \
 						or not plain_steps(struct, named, handed=True):
 					continue
@@ -1701,6 +1701,26 @@ def fields_named(struct: ResolvedStruct, source: str) -> list[Placement]:
 			if local_name(struct, placement) in source
 			and _names_a_field(source, local_name(struct, placement)))
 	return list(named[source])
+
+
+def fields_placing(struct: ResolvedStruct,
+		placement: Placement) -> list[Placement]:
+	"""The fields a member placed by `at` is found from, which the frame has
+	to hold: 26.654's question. Not what it reads of a run's element or of an
+	arm, which is 0 where it is not there (26.1895) and so a place whatever
+	the frame holds; asking room for a first element, an empty table as the
+	last of a frame placed nothing (26.1947). What picks the element counts.
+	"""
+	def asked(source: str) -> str:
+		indexes: list[str] = []
+
+		def read(_: str, index: str) -> str:
+			indexes.append(asked(index))
+			return ""
+
+		return " ".join([with_elements(source, read)[0], *indexes])
+
+	return fields_named(struct, asked(placement.located or ""))
 
 
 @once

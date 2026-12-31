@@ -190,9 +190,14 @@ def read_of(call: ast.Call, struct: str, placements: "Iterable[Placement]",
 	if len(steps) > 1:
 		return _through(refuse, struct, steps, call, placements, layouts)
 	assert isinstance(target, ast.NameRef)
+	placements = list(placements)
 	run = next((held for held in placements
 	            if held.path == f"{struct}.{target.name}"), None)
 	if run is None and in_arm:
+		if not any(held.path.endswith(f".{target.name}")
+		           for held in placements):
+			refuse(f"an arm of `{target.name}`, which is not declared before "
+			       "it in this struct", "nothing to read yet")
 		refuse(f"an arm of `{target.name}`, which is inside a sealed or coded "
 		       "region", "not a plain member of the frame")
 	if run is None:

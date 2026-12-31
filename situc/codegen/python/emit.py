@@ -104,7 +104,6 @@ from situc.traverse import (arm_remaining_strides, chain_link,
 	decoder_symbol,
 	decodes_in_room,
 	extern_symbol,
-	fields_named,
 	fixed_span_bits,
 	frame_cap,
 	frameable,
@@ -6540,7 +6539,7 @@ class Emitter:
 		           (self._fits(struct, named,
 		                       max(1, (named.scalar.bits + BITS_PER_BYTE - 1)
 		                           // BITS_PER_BYTE))
-		            for named in fields_named(struct, placement.located or "")
+		            for named in traverse.fields_placing(struct, placement)
 		            if named.scalar is not None)
 		           if test is not None]
 

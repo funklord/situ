@@ -667,7 +667,14 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" struct s { u8 c; u8 pad[c]; h m; p(v = m.w[1] & 0xFF) x;"
 		" u8 d[2] at m.w[c - 1]; u8 z; }",
 		"s", "01aa" "020102" "0003" "0002" "07a1a2" "55",
-		("d len=2 first=1", "z 85", "validate 0")),
+		("d ok=1 len=2 first=1", "z 85", "validate 0")),
+	# Three languages and C asked room for a first element (26.1947).
+	"a place out of an empty table at the frame's end": (
+		"struct nil { } struct s { u8 c; u8 pad[c]; u8 n; u16 w[n];"
+		" variant v switch (c) { case 9: u8 o; default: nil no; }"
+		" u8 d[1] at w[0]; u8 e[1] at v.o; }",
+		"s", "01aa00", ("d ok=1 len=1 first=1", "e ok=1 len=1 first=1",
+		                "validate 0")),
 	# Its count was asked by name, which the pass finds by the pass, without
 	# end (26.1946).
 	"varints counted between two walks": (

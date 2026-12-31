@@ -12399,7 +12399,7 @@ class Emitter:
 
 		reaches = [test for test in
 		           (self._fits(struct, named, self._scalar_bytes(named.scalar))
-		            for named in fields_named(struct, placement.located or "")
+		            for named in traverse.fields_placing(struct, placement)
 		            if named.scalar is not None)
 		           if test is not None]
 
@@ -15239,7 +15239,7 @@ class Emitter:
 		where only `held` can say where `t` is (26.654, 26.1393)."""
 		lines: list[str] = []
 		named = {one.path for entry in struct.entries
-		         for one in fields_named(struct, entry.placement.located or "")}
+		         for one in traverse.fields_placing(struct, entry.placement)}
 		for entry in struct.entries:
 			held  = entry.placement
 			steps = local_name(struct, held).split(".")

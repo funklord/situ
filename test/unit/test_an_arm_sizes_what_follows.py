@@ -112,11 +112,12 @@ CODED = ("codec twice { expansion = ratio_exact(2, 1); granularity = byte;"
 
 @pytest.mark.parametrize(("body", "why"), [
 	(f"struct s {{ u8 f; u8 b[v.x]; {CHOSEN % 'u8 x'} }}",
-	 "a member of a variant's arm, `opt.len`, is read by"),
+	 "an arm of `v`, which is not declared before it in this struct"),
 	("struct s { u8 f; variant v switch (f) { case 1: u8 x;"
-	 " default: u8 y[v.x]; } }", "`v.x` is not in scope here"),
-	(f"struct t {{ u8 f; {CHOSEN % 'u8 x'} }} struct s {{ t t; u8 b[t.v.x]; }}",
-	 "`t.v.x` is not in scope here"),
+	 " default: u8 y[v.x]; } }",
+	 "an arm of `v`, which is not declared before it in this struct"),
+	(f"struct t {{ u8 f; {CHOSEN % 'u8 x'} }} struct s {{ t t; u8 b[t.v.z]; }}",
+	 "`t.v.z` is not in scope here"),
 	(f"struct s {{ u8 f; {CHOSEN % 'u8 x'} variant w switch (v.x > 0)"
 	 " { case 1: u8 y; default: nil q; } }",
 	 "`struct t { parameter u16 n [stream];"),
