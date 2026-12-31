@@ -188,6 +188,8 @@ of every file: regenerate when you take one.
 
 - Compiling a schema of many structs, or reading it for `verify`, takes from
   half to a seventh of the time. (26.1887)
+- `situ-walk` lists a nested struct whose variant has no arm for the message, where an argument
+  is taken below it, as the generated readers do; it said there was none. (26.1928)
 - `situ-walk` and the embedded walker hold a run's count to 32 bits where a sum or a product
   makes it, as the generated readers do, and not to 2^31 - 1. (26.1927)
 - Rust: a builder handed a holder's start, for a member placed `at E from holder`, takes it as a

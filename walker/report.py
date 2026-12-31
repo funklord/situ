@@ -1101,10 +1101,14 @@ def _takes_parameters_below(image: Image, struct_index: int) -> bool:
 		if _takes_parameters(image, held):
 			return True
 		shape = image.structs[held]
-		todo.extend(
-			inner for one in range(shape.first_placement,
-			                       shape.first_placement + shape.placement_count)
-			if (inner := image.placements[one].type_struct) not in (NONE, None))
+		own   = range(shape.first_placement,
+		              shape.first_placement + shape.placement_count)
+		# And a variant's arms, which lie outside the struct's own rows
+		# (26.1928).
+		parts = [*own, *(arm for one in own if one in image.arms
+		                 for _, arm, _ in image.arms[one][1] if arm != NONE)]
+		todo.extend(inner for one in parts if (
+			inner := image.placements[one].type_struct) not in (NONE, None))
 	return False
 
 
@@ -3669,11 +3673,9 @@ def _members(image: Image, view: View, struct_index: int,
 			# Fewer bytes than one can take is none: the view a backend
 			# hands out holds the struct's bytes, and a struct at the
 			# frame's end measures 0 (26.1466).
-			# Not where it takes arguments: its minimum is not a floor
-			# then (edges' `negotiated` with `block = 0`).
-			nested_shape = image.structs[image.placements[index].type_struct]
-			floor = nested_shape.size_bits if nested_shape.size_bits != NONE \
-				else nested_shape.size_min_bits
+			# Its fixed members alone where something below takes an
+			# argument, which the minimum was not told (26.1928).
+			floor = _floor_bits(image, image.placements[index].type_struct)
 			if floor != NONE and not sub.args and extent * 8 < floor:
 				raise Refused("shorter than any of the nested struct")
 			lines.append(f"{local} ok=1 extent={extent}")

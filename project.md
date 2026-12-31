@@ -10889,6 +10889,17 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1928 The Python walker's floor under a view is the readers' own
+
+Status:  settled 2026-12-31
+
+A view of a struct is held to the least it can take, and where something below it takes an
+argument to its fixed members alone (26.1595). The Python walker looked for that argument
+through the members and not through a variant's arms, and asked a nested member for the
+plain minimum. So over a format no arm of `cmap_subtable` has, it said there was no subtable
+where the four readers hand out its two bytes and refuse the format. Verdicts agreed
+throughout; this is `situ-walk`'s listing of a message that is refused.
+
 ### 26.1927 A walker holds a computed count to 32 bits, not to a leaf's 31
 
 Status:  settled 2026-12-31
@@ -10964,7 +10975,7 @@ What they brought that the corpus had little of: a struct placed by an arm chose
 four-byte tag and holding another (`[holds]`), offsets counted from any of four levels, one
 layout at two widths, a footer held to a `grammar`, and offsets that may be nought, which
 fontTools reads as absent and only ten Noto fonts had. They found 26.1890 to 26.1894, 26.1920
-to 26.1922, and 26.1924 to 26.1927.
+to 26.1922, and 26.1924 to 26.1928.
 
 **What cannot be said, and is left to be decided:**
 
