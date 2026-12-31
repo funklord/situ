@@ -12960,7 +12960,7 @@ class Emitter:
 					"\t * frame. No accessor walks a run in an arm, so this"
 					" does (26.689). */",
 					f"\tif ({when}) {{",
-					*walk,
+					*self._own_cursor(walk),
 					"\t}",
 				])
 				continue
@@ -12970,7 +12970,7 @@ class Emitter:
 					f"\t/* {member.path}: what follows the variant is in the",
 					"\t * frame, after the run as far as it reaches (26.785). */",
 					f"\tif ({when}) {{",
-					*walk,
+					*self._own_cursor(walk),
 					"\t}",
 				])
 				continue
@@ -12991,6 +12991,15 @@ class Emitter:
 				"\t}",
 			])
 		return lines
+
+	@staticmethod
+	def _own_cursor(walk: list[str]) -> list[str]:
+		"""A walk whose cursor is `run_at`: the one-pass check copies such a
+		block into a walk whose own cursor is `at`, and -Wshadow said so in a
+		consumer's build (26.1238). Code lines only; the walks spell it `at`
+		for their other callers."""
+		return [line if line.lstrip().startswith(("/*", "*"))
+		        else re.sub(r"\bat\b", "run_at", line) for line in walk]
 
 	def _arm_run_walk(self, struct: ResolvedStruct, member: Placement,
 			base: str, tail: int = 0) -> list[str] | None:
@@ -21510,12 +21519,7 @@ class Emitter:
 			"\t}",
 			"\t(void)n;",
 		]
-		# Its cursor is `run_at`: the one-pass check copies this block into
-		# a walk whose own cursor is `at`, and -Wshadow said so in a
-		# consumer's build (26.1238). Code lines only; the shared prologues
-		# above spell it `at` for their other callers.
-		body = [line if line.lstrip().startswith(("/*", "*"))
-		        else re.sub(r"\bat\b", "run_at", line) for line in body]
+		body = self._own_cursor(body)
 		return [
 			f"\t/* {placement.path}: each `{nested}` the run holds, through its",
 			"\t * own validator. A refusal names the run, or the variant it",

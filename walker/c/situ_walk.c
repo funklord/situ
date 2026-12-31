@@ -12338,17 +12338,17 @@ static situ_walk_err eval_parts(const situ_walk_image *image, uint32_t at,
 				err = load(ctx, SITU_WALK_ASK_ELEMENT_VALUE, run,
 				           (int32_t)which, &value);
 			} else {
-				int64_t at = 0;
+				int64_t start = 0;
 
 				err = load(ctx, SITU_WALK_ASK_ELEMENT_AT, run,
-				           (int32_t)which, &at);
-				if (err == SITU_WALK_OK && at >= 0) {
-					at += u32_at(arg + 8u);
-					if (at > INT32_MAX) {
+				           (int32_t)which, &start);
+				if (err == SITU_WALK_OK && start >= 0) {
+					start += u32_at(arg + 8u);
+					if (start > INT32_MAX) {
 						return SITU_WALK_BOUNDS;
 					}
 					err = load(ctx, SITU_WALK_ASK_VALUE_IN, field,
-					           (int32_t)at, &value);
+					           (int32_t)start, &value);
 				}
 			}
 			if (err != SITU_WALK_OK) {
@@ -12442,14 +12442,14 @@ static situ_walk_err eval_parts(const situ_walk_image *image, uint32_t at,
 			}
 			/* An arm's `u64` a `when` reads may be past INT64_MAX, and a
 			 * `base` of 1 asks (26.1551). */
-			int64_t past = 0;
+			int64_t large = 0;
 
 			if (op == OP_RULE && value < 0
 			    && load(ctx, SITU_WALK_ASK_RULE, u32_at(image->code + pc), 1,
-			            &past) != SITU_WALK_OK) {
-				past = 0;
+			            &large) != SITU_WALK_OK) {
+				large = 0;
 			}
-			big[depth] = past != 0;
+			big[depth] = large != 0;
 			stack[depth++] = value;
 			pc += 4u;
 			continue;
@@ -12506,15 +12506,15 @@ static situ_walk_err eval_parts(const situ_walk_image *image, uint32_t at,
 			}
 			/* Bits that read negative may be a large unsigned number,
 			 * which only whoever loaded them knows (26.1549). */
-			int64_t past = 0;
+			int64_t large = 0;
 
 			if (value < 0
 			    && load(ctx, SITU_WALK_ASK_ARG_PAST,
 			            u32_at(image->code + pc + 1u), (int32_t)arg,
-			            &past) != SITU_WALK_OK) {
-				past = 0;
+			            &large) != SITU_WALK_OK) {
+				large = 0;
 			}
-			big[depth] = past != 0;
+			big[depth] = large != 0;
 			stack[depth++] = value;
 			pc += 5u;
 			continue;
@@ -12706,11 +12706,11 @@ static situ_walk_err eval_parts(const situ_walk_image *image, uint32_t at,
 			continue;
 		}
 		{
-			int     past = 0;
-			int64_t bits = exact_slot(r, &past);
+			int     large = 0;
+			int64_t bits = exact_slot(r, &large);
 
 			stack[depth - 1u] = bits;
-			big[depth - 1u]   = past;
+			big[depth - 1u]   = large;
 			continue;
 		}
 	}
