@@ -451,6 +451,17 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		"s", "c0000001" "010203040506070809",
 		("a len=3 first=1", "b len=1 first=4", "c len=1 first=5",
 		 "d len=3 first=6", "z 9", "validate 0")),
+	# An arm longer than its variant has no accessor's yes (26.1929).
+	"a counted arm longer than its variant": (
+		"struct s { u8 v; u8 n [min = 1]; variant b[2] switch (v)"
+		" { case 0: u8 c[n]; case 1: u16 r[n]; default: u8 z[2]; } u8 e; }",
+		"s", "000a" "0220" "0504",
+		("b_c ok=0 len=0", "b_r ok=0 count=0 [0]=0", "e 5", "validate 1")),
+	"a counted arm as long as its variant": (
+		"struct s { u8 v; u8 n [min = 1]; variant b[2] switch (v)"
+		" { case 0: u8 c[n]; case 1: u16 r[n]; default: u8 z[2]; } u8 e; }",
+		"s", "0101" "0022" "ff99",
+		("b_c ok=0 len=0", "b_r ok=1 count=1 [0]=34", "e 255", "validate 0")),
 	"records longer than the variant they are an arm of": (
 		"struct r { u8 q; u16 w [max = 9]; }"
 		" struct s { u8 k; u8 n; variant v[n] switch (k) { case 1: r two[2];"

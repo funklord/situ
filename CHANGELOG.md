@@ -12,6 +12,10 @@ of every file: regenerate when you take one.
 
 ## Since 1.23
 
+- **An arm whose length the message counts, `case 0: u8 c[n];`, answers BOUNDS
+  where that is more than its variant's stated size**: the accessors in C, C++,
+  Rust and Python handed out what follows the variant. `validate` refused the
+  message already. (26.1929)
 - **A size divided or masked by a named constant** read a member past 2^31 as
   2^31 - 1: `w % FIVE` and `w % 5` differed, in C, C++, Rust and Python.
   (26.1918)

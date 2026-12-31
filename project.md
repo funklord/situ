@@ -10893,6 +10893,16 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1929 A counted arm longer than its variant is refused by its accessor
+
+Status:  settled 2026-12-31
+
+`validate` holds an arm to the size its variant states (26.1573), and so did the accessor of
+an arm of a size the schema says. One the message counts was asked nothing: in `variant b[2]
+switch (v) { case 0: u8 c[n]; .. }` with ten in `n`, C, C++ and Python handed out three bytes
+and Rust four, of a variant of two. The walkers list no such arm. All four now answer BOUNDS,
+for bytes, text and runs of numbers alike.
+
 ### 26.1928 The Python walker's floor under a view is the readers' own
 
 Status:  settled 2026-12-31

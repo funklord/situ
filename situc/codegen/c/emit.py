@@ -5091,24 +5091,30 @@ class Emitter:
 			variant: "Placement | None", placement: Placement,
 			lines: list[str]) -> list[str]:
 		"""An arm's accessors, each refusing it where the variant states a
-		size shorter than the arm takes (26.1573)."""
+		size shorter than the arm takes (26.1573), whether the schema says
+		how much that is or the message does (26.1929)."""
 		if variant is None:
 			found = arm_of(struct, placement)
 			if found is None:
 				return lines
 			variant = found[0]
-		fixed = next((need for _, member, need in traverse.arms_in_a_window(
-			self.resolved.structs, struct, variant)
-			if member is placement), None)
+		needs: str | None = None
+		for _, member, fixed in traverse.arms_in_a_window(
+				self.resolved.structs, struct, variant):
+			if member is placement:
+				raw = None if fixed is not None \
+					else self._raw_length_expression(struct, member)
+				needs = f"{fixed}u" if fixed is not None \
+					else raw and f"({raw})"
 		length = self._variant_length(struct, variant) \
-			if fixed is not None and not in_a_region(struct, variant) else None
+			if needs is not None and not in_a_region(struct, variant) else None
 		if length is None:
 			return lines
 		kept: list[str] = []
 		for at, line in enumerate(lines):
 			kept.append(line)
 			if line == "\t}" and lines[at - 1] == "\t\treturn SITU_ERR_VERSION;":
-				kept += [f"\tif (({length}) < {fixed}u) {{",
+				kept += [f"\tif (({length}) < {needs}) {{",
 				         "\t\treturn SITU_ERR_BOUNDS;", "\t}"]
 		return kept
 
