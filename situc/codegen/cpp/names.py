@@ -146,7 +146,8 @@ SUFFIXES = frozenset({
 	# A `tlv` region's verdict: whether its items fill it exactly, which
 	# `check` asks and the count cannot say (26.737). A member named
 	# x_whole beside a region named x would collide with it.
-	"whole",
+	# `x_whole_within`: the same, told how many messages it is inside of.
+	"whole", "whole_within",
 	# The exported value domain (26.125): a member named x makes x_value_min
 	# and x_value_max class constants, so a schema field of either name would
 	# collide with them the same way x_len collides with a getter.

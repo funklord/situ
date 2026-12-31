@@ -1500,7 +1500,7 @@ class _Walk(threading.local):
 
 	def __init__(self) -> None:
 		self.descent = 0
-		self.clean: set[tuple[int, int, int, int, int, int,
+		self.clean: set[tuple[int, int, int, int, int, int, int,
 		                      tuple[tuple[int, int], ...]]] = set()
 
 
@@ -1558,7 +1558,7 @@ def _validate(image: Image, view: View, struct_index: int,
 	if walk.descent == 0:
 		walk.clean.clear()
 	asked = (id(image), id(view.buffer), struct_index, view.at, view.limit,
-	         walk.descent, tuple(sorted(view.args.items())))
+	         walk.descent, view.level, tuple(sorted(view.args.items())))
 	if asked in walk.clean:
 		return OK
 	if image.holds and struct_index in image.depths:
@@ -1998,8 +1998,9 @@ def _validate_here(image: Image, view: View, struct_index: int,
 			# answer as it stands.
 			why = tlv_whole_validating(
 				view, index,
-				lambda element, start, end: _validate(
-					image, View(image, view.buffer, element, start, end, {}),
+				lambda element, start, end, level: _validate(
+					image, View(image, view.buffer, element, start, end, {},
+					            level = level),
 					element))
 			if why == "cannot-say":
 				return None

@@ -8323,7 +8323,7 @@ class Emitter:
 		                              tlv_admitted_tags(placement),
 		                              tlv_single_tags(placement),
 		                              placement.tlv_ordered,
-		                              tlv_typed_tags(placement,
+		                              tlv_typed_tags(self.schema, placement,
 		                                             self.resolved.structs)))
 		lines.extend(self._tlv_by_name(grammar, item, name))
 		lines.extend(self._tlv_typed(placement, grammar, item, name))
@@ -8958,6 +8958,7 @@ class Emitter:
 			single: tuple[int, ...] = (), ordered: bool = False,
 			typed: tuple[TypedTag, ...] = ()) -> list[str]:
 		"""`first`, `next` and `count`: the region walked from its own start."""
+		deep = any(one.bound is not None for one in typed)
 		# The tag `find` matches on, decision 0023's part or the raw tag,
 		# held against every tag `known` names (26.738).
 		keyed   = (f"item.{c_name(grammar.identity)}" if grammar.identity
@@ -9022,7 +9023,10 @@ class Emitter:
 			  if single else []),
 			*(["\t * for an item out of `ordering = ascending` order. */"]
 			  if ordered else []),
-			f"\t[[nodiscard]] ::situ::rt::err {name}_whole() const noexcept",
+			f"\t[[nodiscard]] ::situ::rt::err {name}_whole() const noexcept"
+			if not deep else
+			f"\t[[nodiscard]] ::situ::rt::err {name}_whole_within("
+			"std::uint32_t situ_deep) const noexcept",
 			"\t{",
 			f"\t\t{item} item{{}};",
 			f"\t\tstd::uint32_t end = {start};",
@@ -9054,6 +9058,11 @@ class Emitter:
 			   "\t\t}"] if grammar.end is not None else []),
 			"\t\treturn end >= raw_.limit ? ::situ::rt::err::ok : e;",
 			"\t}",
+			*(["",
+			   f"\t[[nodiscard]] ::situ::rt::err {name}_whole() const noexcept",
+			   "\t{",
+			   f"\t\treturn {name}_whole_within(0u);",
+			   "\t}"] if deep else []),
 			*([
 			"",
 			f"\t/* How many bytes `{name}` occupies, its end tag included:",
@@ -9090,8 +9099,14 @@ class Emitter:
 			assert typed.struct is not None
 			wired = (f" && item.{c_name(selector)} == {typed.wire}u"
 			         if selector and typed.wire is not None else "")
+			asked = ("validate()" if typed.bound is None
+			         else "validate_within(situ_deep + 1u)")
 			return [
 				f"\t\t\tif ({keyed} == {typed.tag}u{wired}) {{",
+				*([f"\t\t\t\tif (situ_deep >= {typed.bound}u) {{",
+				   "\t\t\t\t\treturn ::situ::rt::err::"
+				   + ("constraint;" if typed.malformed else "depth;"),
+				   "\t\t\t\t}"] if typed.bound is not None else []),
 				"\t\t\t\tsitu_view_t situ_one;",
 				"",
 				"\t\t\t\tif (situ_view_sub(::situ::rt::view::raw(),"
@@ -9099,7 +9114,7 @@ class Emitter:
 				"\t\t\t\t\treturn ::situ::rt::err::bounds;",
 				"\t\t\t\t}",
 				f"\t\t\t\tconst ::situ::rt::err situ_held = ::{self.namespace}::"
-				f"{self._struct_class(typed.struct)}(situ_one).validate();",
+				f"{self._struct_class(typed.struct)}(situ_one).{asked};",
 				"\t\t\t\tif (situ_held != ::situ::rt::err::ok) {",
 				"\t\t\t\t\treturn situ_held;",
 				"\t\t\t\t}",
@@ -14217,7 +14232,37 @@ class Emitter:
 				"\t\treturn check(nullptr);",
 				"\t}",
 			])
-		return self._probed_once(struct, lines)
+		return self._probed_once(struct, self._counts_depth(struct, lines))
+
+	def _counts_depth(self, struct: ResolvedStruct,
+			lines: list[str]) -> list[str]:
+		"""C's: the check handed how many messages deep this one is, and the
+		one a caller asks over it from the top (26.1957)."""
+		if not any(traverse.follows_itself(self.schema, self.resolved.structs,
+		                                   entry.placement)
+		           for entry in struct.entries):
+			return lines
+		err    = "\t[[nodiscard]] ::situ::rt::err "
+		whole  = f"{err}validate() const noexcept"
+		signed = f"{err}check(std::uint32_t *which_) const noexcept"
+		if signed not in lines:
+			at  = lines.index(whole)
+			end = lines.index("\t}", at) + 1
+			return [*lines[:at],
+			        f"{err}validate_within(std::uint32_t situ_deep)"
+			        " const noexcept",
+			        *lines[at + 1:end], "", whole, "\t{",
+			        "\t\treturn validate_within(0u);", "\t}", *lines[end:]]
+		at  = lines.index(signed)
+		end = lines.index("\t}", at) + 1
+		return [*lines[:at],
+		        f"{err}check_within(std::uint32_t *which_,"
+		        " std::uint32_t situ_deep) const noexcept",
+		        *lines[at + 1:end], "", signed, "\t{",
+		        "\t\treturn check_within(which_, 0u);", "\t}", "",
+		        f"{err}validate_within(std::uint32_t situ_deep) const noexcept",
+		        "\t{", "\t\treturn check_within(nullptr, situ_deep);", "\t}",
+		        *lines[end:]]
 
 	def _one_pass(self, lines: list[str]) -> list[str]:
 		"""Each cycle's one-pass check (26.1198), where it can be derived:
@@ -16101,7 +16146,10 @@ class Emitter:
 			" the end",
 			"\t\t * of the region (26.737). */",
 			"\t\t{",
-			f"\t\t\tconst ::situ::rt::err e = {name}_whole();",
+			f"\t\t\tconst ::situ::rt::err e = {name}_whole();"
+			if not traverse.follows_itself(
+				self.schema, self.resolved.structs, placement) else
+			f"\t\t\tconst ::situ::rt::err e = {name}_whole_within(situ_deep);",
 			"",
 			"\t\t\tif (e != ::situ::rt::err::ok) {",
 			"\t\t\t\treturn e;",

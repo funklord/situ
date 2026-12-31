@@ -6404,9 +6404,25 @@ static situ_walk_err tlv_walk(const situ_walk_image *image,
 				} else if (form == 255u) {
 					/* One struct over the whole value, on the wire it
 					 * names (26.1956): a message in a message. */
-					situ_walk_err inner = SITU_WALK_OK;
-					if (width == 0xFFFFu || (int64_t)width == which) {
-						err = validate_deep(image, message + at, size,
+					situ_walk_err  inner = SITU_WALK_OK;
+					const uint32_t wire  = width & 0xFFu;
+					const uint32_t most  = width >> 8;
+					if (wire == 0xFFu || (int64_t)wire == which) {
+						/* One that can hold this struct again is followed
+						 * as deep as the schema says (26.1957). */
+						situ_walk_image nested = *image;
+						const uint32_t  level  = image->level_of == shape
+						                         ? image->level : 0u;
+						nested.level    = most != 0u ? level + 1u : 0u;
+						nested.level_of = u32_at(match + 16);
+						if (most != 0u && level >= most) {
+							if ((match[12] & 4u) == 0u) {
+								return SITU_WALK_UNSUPPORTED;
+							}
+							*stop = SITU_WALK_CONSTRAINT;
+							break;
+						}
+						err = validate_deep(&nested, message + at, size,
 						                    u32_at(match + 16), depth + 1u,
 						                    &inner, NULL);
 						if (err != SITU_WALK_OK) {

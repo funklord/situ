@@ -557,7 +557,8 @@ def test_a_whole_file_is_read_with_what_it_imports() -> None:
 	source = proto.translate(found, "whole.proto")
 	schema = parse(Source("whole.situ", source))
 	resolve(schema, solve(schema))
-	outer = source[source.index("struct outer {"):]
+	# `again` is an `outer`, so the depth it may be read to is stated.
+	outer = source[source.index("struct outer [limit = 100] {"):]
 	outer = outer[:outer.index("};\n") if "};\n" in outer else outer.index("}\n\n")]
 	for entry in (
 			"1 : { name = inner, wire = 2, type = outer_inner }",
@@ -638,6 +639,8 @@ def test_the_command_finds_an_import_where_protoc_would(tmp_path: Path
 
 def descriptor(name: str, directory: Path) -> dict[str, dict[int, tuple[str, ...]]]:
 	"""Each message of `name` and what it imports, as protoc describes it."""
+	if not Path("/usr/include/google/protobuf/descriptor.proto").exists():
+		pytest.skip("protoc's own files are not installed (libprotobuf-dev)")
 	made = subprocess.run(
 		[PROTOC or "protoc", f"-I{directory}", "-I/usr/include",
 		 "--include_imports", "--descriptor_set_out=/dev/stdout", name],

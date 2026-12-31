@@ -190,9 +190,15 @@ def _typed_check(typed: TypedTag, keyed: str, name: str,
 		assert typed.struct is not None
 		wired = (f" and item.{selector} == {typed.wire}"
 		         if selector and typed.wire is not None else "")
+		asked = ("validate()" if typed.bound is None
+		         else "validate_within(situ_deep + 1)")
+		refused = "ConstraintError" if typed.malformed else "DepthError"
 		return [f"\t\t\t\tif {keyed} == {typed.tag}{wired}:",
+		        *([f"\t\t\t\t\tif situ_deep >= {typed.bound}:",
+		           f'\t\t\t\t\t\traise {refused}("{typed.struct} nests deeper'
+		           f' than {typed.bound}")'] if typed.bound is not None else []),
 		        f"\t\t\t\t\t{py_name(typed.struct)}.at(self._msg, "
-		        "self._at + item.value_at, item.value_len).validate()"]
+		        f"self._at + item.value_at, item.value_len).{asked}"]
 	if typed.most is not None:
 		return [f"\t\t\t\tif {keyed} == {typed.tag} and item.value_len > {typed.most}:",
 		        f'\t\t\t\t\traise ConstraintError(f"{name}: tag {typed.tag}'
@@ -360,6 +366,7 @@ _PROPAGATES = re.compile(
 	# `validate_below` too: a level of a cycle checked without the probe its
 	# top already ran (26.1175) refuses exactly as `validate` does.
 	r"\s*(?:self\.[\w.]+(?:\(\))?\.validate(?:_below)?\(\)|_ = self\.\w+"
+	r"|self\.\w+_whole_within\(situ_deep\)"
 	r"|_\w+_element\.validate(?:_below)?\(\)"
 	# The arm a variant selects, held under a local named for the arm:
 	# a run of elements whose only refusal was inside one was never walked,
@@ -620,6 +627,8 @@ class Emitter:
 			# linter would call out and a reader would puzzle over.
 			*(["\tDepthError,"] if any(
 				is_recursive(self.resolved.structs, name)
+				or traverse.known_bound(self.schema, self.resolved.structs,
+				                        name) is not None
 				for name in self.resolved.structs) else []),
 			# Only where a struct publishes ids, so a module with none is
 			# not importing a name it never uses.
@@ -2446,7 +2455,7 @@ class Emitter:
 		                              tlv_admitted_tags(placement),
 		                              tlv_single_tags(placement),
 		                              placement.tlv_ordered,
-		                              tlv_typed_tags(placement,
+		                              tlv_typed_tags(self.schema, placement,
 		                                             self.resolved.structs)))
 		lines.extend(self._tlv_by_name(grammar, name, item))
 		lines.extend(self._tlv_typed(placement, grammar, name, item))
@@ -3085,6 +3094,10 @@ class Emitter:
 			  if single else []),
 			*(['\t\tfor an item out of `ordering = ascending` order."""']
 			  if ordered else []),
+			*([f"\t\tself.{name}_whole_within(0)", "",
+			   f"\tdef {name}_whole_within(self, situ_deep: int) -> None:",
+			   f'\t\t"""`{name}_whole`, `situ_deep` messages down."""']
+			  if any(one.bound is not None for one in typed) else []),
 			f"\t\tend = {start}",
 			# 26.740: one count per tag admitted once, in the same walk.
 			*([f"\t\tseen: dict[int, int] = {{}}"] if single else []),
@@ -12401,7 +12414,31 @@ class Emitter:
 			lines.append("\t\treturn")
 		lines.extend(checks)
 		lines.extend(refusals)
-		return self._probed_once(struct, lines)
+		return self._probed_once(struct, self._counts_depth(struct, lines))
+
+	def _counts_depth(self, struct: ResolvedStruct,
+			lines: list[str]) -> list[str]:
+		"""`validate` as `validate_within`, handed how many messages deep
+		this one is, and `validate` over it from the top (26.1957)."""
+		if not any(traverse.follows_itself(self.schema, self.resolved.structs,
+		                                   entry.placement)
+		           for entry in struct.entries):
+			return lines
+		at   = lines.index("\tdef validate(self) -> None:")
+		body = next(index for index in range(at + 1, len(lines))
+		            if lines[index].rstrip().endswith('"""')) + 1
+		return [
+			*lines[:body],
+			"\t\ttry:",
+			"\t\t\tself.validate_within(0)",
+			"\t\texcept RecursionError:",
+			f'\t\t\traise DepthError("{struct.name}: nested deeper than'
+			' Python follows, `sys.setrecursionlimit`") from None',
+			"",
+			"\tdef validate_within(self, situ_deep: int) -> None:",
+			'\t\t"""`validate`, `situ_deep` messages down."""',
+			*lines[body:],
+		]
 
 	def _joins(self, struct: ResolvedStruct) -> list[str]:
 		"""C's `_join` (26.1508): of each element meeting the condition,
@@ -13772,7 +13809,10 @@ class Emitter:
 			f"\t\t# {placement.path}: every item is whole and admitted, to"
 			" the end",
 			"\t\t# of the region (26.737).",
-			f"\t\t_ = self.{name}_whole",
+			f"\t\t_ = self.{name}_whole"
+			if not traverse.follows_itself(
+				self.schema, self.resolved.structs, placement) else
+			f"\t\tself.{name}_whole_within(situ_deep)",
 		]
 
 	def _arm_checks(self, struct: ResolvedStruct,

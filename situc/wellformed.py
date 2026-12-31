@@ -1169,7 +1169,8 @@ def _check_value_size(region: ast.Tlv, varints: set[str]) -> None:
 #: code for names this and the affix tables leave out.
 VIEW_SURFACE = frozenset({
 	"SIZE_BYTES", "SIZE_MIN", "as_bytes", "as_ref", "at", "bytes",
-	"check_which", "new", "required", "validate",
+	"check_which", "check_which_within", "new", "required", "validate",
+	"validate_within",
 })
 
 
@@ -8696,10 +8697,17 @@ def _check_cycle(cycle: list[str], structs: Structs) -> None:
 			)
 
 
-def _recursive(name: str, structs: Structs) -> bool:
-	"""Whether `name` reaches itself, through a variant arm or not."""
+def _recursive(name: str, structs: Structs, known: bool = False) -> bool:
+	"""Whether `name` reaches itself, through a variant arm or not; through
+	what a `tlv` region's `known` values are as well, for `known`."""
+	def named(here: str) -> list[str]:
+		"""The structs `here` names."""
+		members = structs[here].members
+		return _referenced_structs(members, structs, in_arm=True) \
+			+ (_known_structs(members, structs) if known else [])
+
 	seen: set[str] = set()
-	todo = list(_referenced_structs(structs[name].members, structs, in_arm=True))
+	todo = named(name)
 	while todo:
 		here = todo.pop()
 		if here == name:
@@ -8707,9 +8715,23 @@ def _recursive(name: str, structs: Structs) -> bool:
 		if here in seen or here not in structs:
 			continue
 		seen.add(here)
-		todo.extend(_referenced_structs(structs[here].members, structs,
-		                                in_arm=True))
+		todo.extend(named(here))
 	return False
+
+
+def _known_structs(members: Sequence[ast.Member],
+		structs: Structs) -> list[str]:
+	"""The structs `members`' tlv regions hold as `known` values."""
+	found: list[str] = []
+	for member in members:
+		if isinstance(member, ast.Tlv):
+			found += [one.type_name for one in member.known
+			          if one.type_name is not None
+			          and one.type_name in structs]
+		elif isinstance(member, ast.Variant):
+			found += _known_structs([arm.member for arm in member.arms
+			                         if arm.member is not None], structs)
+	return found
 
 
 def _arm_edge(cycle: list[str], structs: Structs) -> tuple[str, str] | None:
@@ -8940,7 +8962,7 @@ def check_depth_bounds(schema: ast.Schema) -> None:
 		# refusal). It is still refused where nothing recurses, since there
 		# is then nothing for it to cap.
 		if depth is None and limit is not None \
-				and not _recursive(decl.name, structs):
+				and not _recursive(decl.name, structs, known=True):
 			raise error(
 				"`[limit]` on a struct that does not contain itself",
 				decl.span,
@@ -8961,6 +8983,69 @@ def check_depth_bounds(schema: ast.Schema) -> None:
 				         "that states what the generated code does not "
 				         "enforce is worse than one stating nothing (17.0)"],
 			)
+
+
+	_check_known_cycles(schema, structs)
+
+
+def _check_known_cycles(schema: ast.Schema, structs: Structs) -> None:
+	"""A bound on structs that hold each other as `known` values is one bound
+	(26.1957), as `_check_cycle` has it for a cycle of members: a walk
+	entering at either would spend a different number."""
+	for decl in schema.structs():
+		mine = (_declared_depth(decl), _declared_attr(decl, "limit"))
+		if mine == (None, None) or _recursive(decl.name, structs) \
+				or not _recursive(decl.name, structs, known=True):
+			continue
+		cycle = _known_peers(decl.name, structs)
+		for name in cycle:
+			direct = [other for other in _referenced_structs(
+				structs[name].members, structs, in_arm=True)
+				if other in cycle]
+			if direct:
+				raise error(
+					f"`{decl.name}` comes round to itself through a member",
+					decl.span,
+					label = "its bound counts `known` values alone",
+					notes = [f"`{name}` holds `{direct[0]}` as a member, and "
+					         "one of the two holds the other as a `known` "
+					         "value",
+					         "hold it as a `known` value at both, or state "
+					         "no bound: such a value is then framed and not "
+					         "looked into"],
+				)
+			theirs = (_declared_depth(structs[name]),
+			          _declared_attr(structs[name], "limit"))
+			if theirs != mine:
+				raise error(
+					f"`{decl.name}` and `{name}` hold each other and state "
+					"different bounds",
+					decl.span,
+					label = "declared here",
+					notes = ["`[depth]` and `[limit]` bound the cycle rather "
+					         "than one struct of it",
+					         "state the same on every struct in the cycle"],
+				)
+
+
+def _known_peers(name: str, structs: Structs) -> list[str]:
+	"""The structs `name` reaches that reach it, through what `known` values
+	are as well as through members."""
+	def reached(start: str) -> set[str]:
+		"""What `start` names, and what that names."""
+		seen: set[str] = set()
+		todo = [start]
+		while todo:
+			members = structs[todo.pop()].members
+			for other in [*_referenced_structs(members, structs, in_arm=True),
+			              *_known_structs(members, structs)]:
+				if other in structs and other not in seen:
+					seen.add(other)
+					todo.append(other)
+		return seen
+
+	return [other for other in sorted(reached(name))
+	        if name in reached(other)]
 
 
 def _find_cycle(name: str, structs: Structs, path: list[str]) -> list[str] | None:

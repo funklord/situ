@@ -858,6 +858,14 @@ def _message(message: Message, imported: Imported) -> str:
 			"// on the wire they are ordinary fields, and an encoder that set\n"
 			"// two would produce bytes this schema accepts.")
 
+	bound = ""
+	if message.whole in _nested_in(message, imported):
+		bound = f" [limit = {NESTING}]"
+		notes.append(
+			"// A message of this type can be inside another of it, as deep as\n"
+			f"// the bytes say. `[limit = {NESTING}]` is where protobuf's own\n"
+			"// readers stop unless told otherwise, and not a rule of the format.")
+
 	origin = message.origin if message.origin.startswith("map<") \
 		else f"{message.origin} {message.name}"
 	lines = [
@@ -869,7 +877,7 @@ def _message(message: Message, imported: Imported) -> str:
 	]
 	lines.extend(notes)
 	lines.extend([
-		f"struct {message.spelled} {{",
+		f"struct {message.spelled}{bound} {{",
 		f"\ttlv {REGION} (",
 		"\t\ttag_type       = pb_varint,",
 		"\t\ttag_decode     = { field = tag >> 3, wire = tag & 0x7 },",
@@ -900,6 +908,23 @@ def _message(message: Message, imported: Imported) -> str:
 		"}",
 	])
 	return "\n".join(lines) + "\n"
+
+
+#: How many messages deep protobuf's own readers go, unless set otherwise.
+NESTING = 100
+
+
+def _nested_in(message: Message, imported: Imported) -> set[str]:
+	"""The whole names of what `message` can have inside it, at any depth."""
+	fields = {one.whole: one.fields for one in imported.messages}
+	found: set[str] = set()
+	todo = [message.whole]
+	while todo:
+		for held in fields.get(todo.pop(), []):
+			if held.target in fields and held.target not in found:
+				found.add(held.target)
+				todo.append(held.target)
+	return found
 
 
 def _enum_named(held: Field, imported: Imported) -> str | None:

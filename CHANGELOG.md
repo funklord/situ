@@ -36,8 +36,13 @@ of every file: regenerate when you take one.
 - **A message in a message is validated**: a `known` value whose `type` is a
   struct of varying extent is held to that struct's own checks, on the wire its
   entry names. A protobuf message whose nested one is cut short verified; it is
-  refused, as `protoc` refuses it. One that can hold its own struct is not
-  looked into. (26.1956)
+  refused, as `protoc` refuses it. (26.1956)
+- **A message that can hold itself is followed as deep as it says**: `[limit =
+  N]` or `[depth = N]` on structs that hold each other as `known` values, which
+  was refused as no recursion. Without one, such a value is framed and not looked
+  into, as before. `import-proto` writes `[limit = 100]`, where protobuf's own
+  readers stop, so an imported schema refuses a deeper message with the depth
+  error. (26.1957)
 
 - **C and C++ no longer take a tlv tag's part past 32 bits for its low 32**:
   protobuf's field 4294967297 was field 1, found by name; it is 4294967295 now,

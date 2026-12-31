@@ -35,7 +35,7 @@ from math import lcm
 from situc.expr import (Env, Interval, comparison_order, let_field_intervals,
                         path_text, signed_formula, signed_operation)
 from situc.names import EACH_TOKEN, elements_named, with_elements
-from situc.layout import (BITS_PER_BYTE, Arm, Placement,
+from situc.layout import (BITS_PER_BYTE, Arm, KnownTag, Placement, TlvGrammar,
                           expansion_is_closed_form, regions_covered_by,
                           transform_covers)
 from situc.propagate import Resolved
@@ -5545,7 +5545,7 @@ def tlv_admitted_tags(placement: Placement) -> tuple[int, ...] | None:
 	return tuple(sorted({known.tag for known in grammar.known}))
 
 
-def tlv_wide_parts(grammar: "TlvGrammar", varint: "ast.VarintDecl | None",
+def tlv_wide_parts(grammar: TlvGrammar, varint: "ast.VarintDecl | None",
 		tag_bits: int | None) -> frozenset[str]:
 	"""The parts of a `tlv` tag that can exceed the 32 bits a reader holds
 	one in, and are held to the largest of them (26.1955).
@@ -5636,6 +5636,46 @@ class TypedTag:
 	#: The dispatch's label an item has to have to be this one, where the
 	#: entry names a wire: a `fills` value is not looked into on another.
 	wire: int | None = None
+	#: Where the struct can come round to the region's own again: how many
+	#: messages deep one is followed, and whether a deeper one is malformed
+	#: (`[depth]`) or more than this build follows (`[limit]`).
+	bound: int | None = None
+	malformed: bool = False
+
+
+def known_cycle(structs: dict[str, ResolvedStruct],
+		name: str) -> tuple[str, ...]:
+	"""The structs `name` nests with through `known` values alone, itself
+	included, in schema order: a protobuf message that can hold itself.
+	Empty where it is in no such cycle, and where a member closes one too:
+	that is `recursion_cycle`'s, measured before anything is read."""
+	peers = tuple(other for other in structs
+	              if name in _known_reaches(structs, other)
+	              and other in _known_reaches(structs, name))
+	if any(peer in _reaches(structs, other)
+	       for other in peers for peer in peers):
+		return ()
+	return peers
+
+
+def known_bound(schema: "ast.Schema", structs: dict[str, ResolvedStruct],
+		name: str) -> tuple[int, bool] | None:
+	"""How deep `validate` follows `known_cycle`, and whether past it the
+	message is malformed; None where the structs do not say (26.1957)."""
+	if not known_cycle(structs, name):
+		return None
+	limit = _stated(schema, name, "limit")
+	depth = _stated(schema, name, "depth")
+	if limit is None and depth is None:
+		return None
+	return depth_limit(schema, name), limit is None
+
+
+def follows_itself(schema: "ast.Schema", structs: dict[str, ResolvedStruct],
+		placement: Placement) -> bool:
+	"""Whether checking this region counts how deep it is."""
+	return any(typed.bound is not None
+	           for typed in tlv_typed_tags(schema, placement, structs))
 
 
 def _known_reaches(structs: dict[str, ResolvedStruct],
@@ -5662,7 +5702,7 @@ def _known_reaches(structs: dict[str, ResolvedStruct],
 	return _remembered(structs, "known_reaches", name, False, afresh)
 
 
-def tlv_typed_tags(placement: Placement,
+def tlv_typed_tags(schema: "ast.Schema", placement: Placement,
 		structs: dict[str, ResolvedStruct]) -> tuple[TypedTag, ...]:
 	"""The `known` tags whose value is held to its `type`.
 
@@ -5675,8 +5715,9 @@ def tlv_typed_tags(placement: Placement,
 
 	A struct of varying extent is one, over the whole value: protobuf's
 	message in a message, each looked into by its own `validate`
-	(26.1956). **Not one that can hold the region's own struct**, which
-	would nest as deep as the bytes say with nothing to bound it.
+	(26.1956). One that can hold the region's own struct is followed as
+	deep as its `[limit]` or `[depth]` says (26.1957), and **not looked
+	into where neither is stated**: it nests as deep as the bytes say.
 
 	A scalar's `type` is read two ways by the corpus -- a run of it, or
 	one integer of at most its width -- so it is held to neither; a varint
@@ -5719,17 +5760,23 @@ def tlv_typed_tags(placement: Placement,
 		elif inner is not None and not inner.layout.is_fixed_size \
 				and _sizes_a_struct(grammar, known) \
 				and not any(entry.placement.parameter
-				            for entry in inner.entries) \
-				and placement.path.split(".")[0] not in (
-					known.type_name,
-					*_known_reaches(structs, known.type_name)):
+				            for entry in inner.entries):
+			owner = placement.path.split(".")[0]
+			bound: tuple[int, bool] | None = None
+			if owner in (known.type_name,
+			             *_known_reaches(structs, known.type_name)):
+				bound = known_bound(schema, structs, owner)
+				if bound is None:
+					continue
 			found.append(TypedTag(
 				known.tag, 0, known.type_name, fills=True,
-				wire=known.wire if grammar.selector is not None else None))
+				wire=known.wire if grammar.selector is not None else None,
+				bound=bound[0] if bound else None,
+				malformed=bool(bound and bound[1])))
 	return tuple(found)
 
 
-def _sizes_a_struct(grammar: "TlvGrammar", known: "KnownTag") -> bool:
+def _sizes_a_struct(grammar: TlvGrammar, known: KnownTag) -> bool:
 	"""Whether every value this entry can have is bytes a struct fills,
 	rather than a varint that measures itself."""
 	if grammar.selector is None:

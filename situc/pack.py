@@ -4418,7 +4418,7 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 			           | (2 if traverse.tlv_admitted_tags(placement) is not None
 			              else 0)
 			           | (4 if traverse.tlv_single_tags(placement) else 0)
-			           | (8 if traverse.tlv_typed_tags(placement,
+			           | (8 if traverse.tlv_typed_tags(schema, placement,
 			                                           resolved.structs)
 			              else 0))
 			tag_bytes, tag_terminal, tag_flags = _number_params(
@@ -4458,7 +4458,7 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 			known_admitted = traverse.tlv_admitted_tags(placement)
 			known_once     = set(traverse.tlv_single_tags(placement))
 			known_typed    = {one.tag: one for one in traverse.tlv_typed_tags(
-				placement, resolved.structs)}
+				schema, placement, resolved.structs)}
 			for known_tag in sorted({one.tag for one in
 			                         placement.tlv_grammar.known}):
 				held_type = known_typed.get(known_tag)
@@ -4470,16 +4470,20 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 				if held_type is not None and held_type.element_bytes > 0xFFFF:
 					typed_form = 255
 				# One struct over the whole value (26.1956): 255 again, with
-				# the struct named and the wire it is on where the width
-				# is, which a walker of 1.24 or older declines.
+				# the struct named, and where the width is the wire it is on
+				# with, above it, how deep it is followed where it can hold
+				# this struct again (26.1957). A walker of 1.24 or older
+				# declines it.
 				if held_type is not None and held_type.fills \
-						and (held_type.wire or 0) < 0xFFFF:
+						and (held_type.wire or 0) < 0xFF:
 					tlv_known_blob += _struct.pack(
 						"<IqBBHI", at, known_tag,
 						(1 if known_admitted is not None
 						 and known_tag in known_admitted else 0)
-						| (2 if known_tag in known_once else 0), 255,
-						0xFFFF if held_type.wire is None else held_type.wire,
+						| (2 if known_tag in known_once else 0)
+						| (4 if held_type.malformed else 0), 255,
+						(0xFF if held_type.wire is None else held_type.wire)
+						| min(held_type.bound or 0, 0xFF) << 8,
 						_u32(struct_index.get(held_type.struct or "")))
 					continue
 				tlv_known_blob += _struct.pack(

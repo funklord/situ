@@ -4493,15 +4493,25 @@ class Emitter:
 			assert typed.struct is not None
 			wired = (f" && item.{c_name(selector)} == {typed.wire}u"
 			         if selector and typed.wire is not None else "")
+			asked = f"{ident(self.prefix, typed.struct, 'validate')}(situ_one)"
+			if typed.bound is not None:
+				asked = (f"{ident(self.prefix, typed.struct, 'check_within')}"
+				         "(situ_one, NULL, situ_deep + 1u)")
 			return [
 				f"\t\tif ({keyed} == {typed.tag}u{wired}) {{",
 				"\t\t\tsitu_view_t situ_one;",
 				"\t\t\tsitu_err_t situ_held = situ_view_sub(view,"
 				" item.value_at, item.value_len, &situ_one);",
 				"",
+				# Refused rather than followed, so that the stack is what
+				# the schema says and not what the message does.
+				*([f"\t\t\tif (situ_deep >= {typed.bound}u) {{",
+				   "\t\t\t\treturn "
+				   + ("SITU_ERR_CONSTRAINT;" if typed.malformed
+				      else "SITU_ERR_DEPTH;"),
+				   "\t\t\t}"] if typed.bound is not None else []),
 				"\t\t\tif (situ_held == SITU_OK) {",
-				f"\t\t\t\tsitu_held = "
-				f"{ident(self.prefix, typed.struct, 'validate')}(situ_one);",
+				f"\t\t\t\tsitu_held = {asked};",
 				"\t\t\t}",
 				"\t\t\tif (situ_held != SITU_OK) {",
 				"\t\t\t\treturn situ_held;",
@@ -4555,7 +4565,9 @@ class Emitter:
 		# `ordering = ascending`: identities never decrease (26.741).
 		ordered  = placement.tlv_ordered
 		# A known value held to its `type` (26.1167).
-		typed    = tlv_typed_tags(placement, self.resolved.structs)
+		typed    = tlv_typed_tags(self.schema, placement,
+		                          self.resolved.structs)
+		deep     = any(one.bound is not None for one in typed)
 
 		# A carried value starts at zero and is handed on by `next`. The
 		# seed is what makes the walk the only way to a number: a caller
@@ -4629,10 +4641,16 @@ class Emitter:
 			  if ordered else []),
 			# Declared here as well: the struct a value holds may come
 			# after this one in the schema, and its prototype with it.
-			*sorted({f"situ_err_t {ident(self.prefix, one.struct, 'validate')}"
-			         "(situ_view_t view);" for one in typed
+			*sorted({("static inline " if self._imported(one.struct) else "")
+			         + (f"situ_err_t {ident(self.prefix, one.struct, 'validate')}"
+			            "(situ_view_t view);" if one.bound is None else
+			            f"situ_err_t {ident(self.prefix, one.struct, 'check_within')}"
+			            "(situ_view_t view, uint32_t *which,"
+			            " uint32_t situ_deep);") for one in typed
 			         if one.struct is not None}),
-			f"static inline situ_err_t {whole}(situ_view_t view)",
+			*([f"static inline situ_err_t {whole}_within(situ_view_t view,"
+			   " uint32_t situ_deep)"] if deep else
+			  [f"static inline situ_err_t {whole}(situ_view_t view)"]),
 			"{",
 			f"\t{item} item;",
 			f"\tuint32_t end = {base};",
@@ -4664,6 +4682,11 @@ class Emitter:
 			"\treturn end >= view.limit ? SITU_OK : err;",
 			"}",
 			"",
+			*([f"static inline situ_err_t {whole}(situ_view_t view)",
+			   "{",
+			   f"\treturn {whole}_within(view, 0u);",
+			   "}",
+			   ""] if deep else []),
 			*(self._tlv_len(struct, placement, item, base, first, nxt)
 			  if grammar.end is not None else []),
 		]
@@ -18193,7 +18216,27 @@ class Emitter:
 			f"\treturn {named}(view, NULL{self._argument_args(struct)});",
 			"}", "",
 		])
-		return self._probed_once(struct, lines, linkage)
+		return self._probed_once(struct, self._counts_depth(struct, lines,
+		                                                    linkage), linkage)
+
+	def _counts_depth(self, struct: ResolvedStruct, lines: list[str],
+			linkage: str) -> list[str]:
+		"""`check` as `check_within`, handed how many messages deep this one
+		is, and `check` over it from the top: a message that can hold itself
+		(26.1957)."""
+		if not any(traverse.follows_itself(self.schema, self.resolved.structs,
+		                                   entry.placement)
+		           for entry in struct.entries):
+			return lines
+		check  = ident(self.prefix, struct.name, "check")
+		signed = f"{linkage}situ_err_t {check}(situ_view_t view, uint32_t *which)"
+		at     = lines.index(signed)
+		end    = lines.index("}", at) + 1
+		within = f"{linkage}situ_err_t {check}_within(situ_view_t view," \
+		         " uint32_t *which, uint32_t situ_deep)"
+		return [*lines[:at], within, *lines[at + 1:end], "", signed, "{",
+		        f"\treturn {check}_within(view, which, 0u);", "}",
+		        *lines[end:]]
 
 	def _decoded_check(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str]:
@@ -18764,7 +18807,10 @@ class Emitter:
 			" end",
 			"\t * of the region (26.737). */",
 			"\t{",
-			f"\t\tconst situ_err_t err = {whole}(view);",
+			f"\t\tconst situ_err_t err = {whole}(view);"
+			if not traverse.follows_itself(
+				self.schema, self.resolved.structs, placement) else
+			f"\t\tconst situ_err_t err = {whole}_within(view, situ_deep);",
 			"",
 			"\t\tif (err != SITU_OK) {",
 			"\t\t\treturn err;",

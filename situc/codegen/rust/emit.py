@@ -511,10 +511,16 @@ def _typed_check(typed: TypedTag, keyed: str,
 		assert typed.struct is not None
 		wired = (f" && item.{_ident(selector)} == {typed.wire}"
 		         if selector and typed.wire is not None else "")
+		asked = ("validate()" if typed.bound is None
+		         else "validate_within(situ_deep + 1)")
 		return [
 			f"\t\t\t\t\tif u64::from({keyed}) == {typed.tag}{wired} {{",
+			*([f"\t\t\t\t\t\tif situ_deep >= {typed.bound} {{",
+			   "\t\t\t\t\t\t\treturn Err(Error::"
+			   + ("Constraint);" if typed.malformed else "Depth);"),
+			   "\t\t\t\t\t\t}"] if typed.bound is not None else []),
 			f"\t\t\t\t\t\t{_pascal(typed.struct)}::new(&self.bytes[item.value_at"
-			"..item.value_at + item.value_len])?.validate()?;",
+			f"..item.value_at + item.value_len])?.{asked}?;",
 			"\t\t\t\t\t}"]
 	if typed.most is not None:
 		return [f"\t\t\t\t\tif u64::from({keyed}) == {typed.tag}"
@@ -1131,7 +1137,7 @@ class Emitter:
 		lines.append(WALKS_HERE)
 		lines.extend(self._extent_method(struct))
 		lines.extend(self._required(struct))
-		lines.extend(self._validate(struct))
+		lines.extend(self._counts_depth(struct, self._validate(struct)))
 		lines.extend(self._follow_copy(struct))
 		lines.extend(self._joins(struct))
 		lines.extend(self._rule_methods(struct))
@@ -1600,7 +1606,7 @@ class Emitter:
 		                              tlv_admitted_tags(placement),
 		                              tlv_single_tags(placement),
 		                              placement.tlv_ordered,
-		                              tlv_typed_tags(placement,
+		                              tlv_typed_tags(self.schema, placement,
 		                                             self.resolved.structs)))
 		lines.extend(self._tlv_by_name(grammar, item, name))
 		lines.extend(self._tlv_typed(placement, grammar, item, name))
@@ -2160,6 +2166,7 @@ class Emitter:
 			single: tuple[int, ...] = (), ordered: bool = False,
 			typed: tuple[TypedTag, ...] = ()) -> list[str]:
 		"""`first`, `next`, `count`, and the value's bytes."""
+		deep = any(one.bound is not None for one in typed)
 		# The tag `find` matches on, decision 0023's part or the raw tag,
 		# held against every tag `known` names (26.738).
 		keyed   = (f"item.{_ident(grammar.identity)}" if grammar.identity
@@ -2221,6 +2228,9 @@ class Emitter:
 			*(["\t/// for an item out of `ordering = ascending` order."]
 			  if ordered else []),
 			f"\tpub fn {name}_whole(&self) -> Result<()> {{",
+			*([f"\t\tself.{name}_whole_within(0)", "\t}", "",
+			   f"\tfn {name}_whole_within(&self, situ_deep: u32)"
+			   " -> Result<()> {"] if deep else []),
 			f"\t\tlet mut end  = {start};",
 			f"\t\tlet mut held = self.{name}_first();",
 			*[f"\t\tlet mut seen_{tag} = 0u32;" for tag in single],
@@ -11241,7 +11251,9 @@ class Emitter:
 			# Not `?;`: the id is set on the line before a refusal, and a
 			# `?` line is one whether it refuses or not, so a passing check
 			# would leave `*which` naming this member rather than NO_CHECK.
-			f"\t\tif let Err(e) = self.{name}_whole() {{",
+			f"\t\tif let Err(e) = self.{name}_whole"
+			+ ("_within(situ_deep) {" if traverse.follows_itself(
+				self.schema, self.resolved.structs, placement) else "() {"),
 			"\t\t\treturn Err(e);",
 			"\t\t}",
 		]
@@ -14819,6 +14831,40 @@ class Emitter:
 			"\t\t\t}",
 			"\t\t}",
 		]
+
+	def _counts_depth(self, struct: ResolvedStruct,
+			lines: list[str]) -> list[str]:
+		"""C's: the check handed how many messages deep this one is, and the
+		one a caller asks over it from the top (26.1957)."""
+		if not any(traverse.follows_itself(self.schema, self.resolved.structs,
+		                                   entry.placement)
+		           for entry in struct.entries):
+			return lines
+		# The function that asks the region, whichever of the forms below
+		# this struct's checks took.
+		asks = next(at for at, line in enumerate(lines)
+		            if "_whole_within(situ_deep)" in line)
+		at   = next(index for index in range(asks, -1, -1)
+		            if lines[index].startswith("\tpub fn "))
+		found = re.fullmatch(r"\tpub fn (\w+)\(&self((?:, \w+: [^,)]+)*)\)"
+		                     r" -> Result<\(\)> \{", lines[at])
+		assert found is not None, lines[at]
+		name, taken = found[1], found[2]
+		passed = "".join(f"{one}, " for one in re.findall(r", (\w+):", taken))
+		out = [*lines[:at + 1], f"\t\tself.{name}_within({passed}0)", "\t}",
+		       "", f"\tfn {name}_within(&self{taken}, situ_deep: u32)"
+		       " -> Result<()> {", *lines[at + 1:]]
+		# A message in this one asks for the verdict alone, by one name.
+		if name != "validate":
+			handed = {"which": "&mut sink", "msg": "self.bytes"}
+			given  = "".join(f"{handed[one]}, "
+			                 for one in re.findall(r", (\w+):", taken))
+			out += ["", "\tfn validate_within(&self, situ_deep: u32)"
+			        " -> Result<()> {",
+			        *(["\t\tlet mut sink = Self::NO_CHECK;"]
+			          if "which" in taken else []),
+			        f"\t\tself.{name}_within({given}situ_deep)", "\t}"]
+		return out
 
 	def _validate(self, struct: ResolvedStruct) -> list[str]:
 		groups = self._check_groups(struct)

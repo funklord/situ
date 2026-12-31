@@ -142,6 +142,9 @@ class View:
 	#: the recursion over and a level cost twice the level below it (26.909).
 	#: None outside a measurement: a write moves what is held here.
 	sizes: dict[int, int] | None = None
+	#: How many messages of its own cycle this one is inside of, each a
+	#: `known` value of the one around it (26.1957).
+	level: int = 0
 
 	@property
 	def shape(self) -> Struct:
@@ -2861,10 +2864,10 @@ def tlv_whole(view: View, index: int) -> str | int | None:
 
 
 def tlv_whole_validating(view: View, index: int,
-		validate: "Callable[[int, int, int], int | None] | None"
+		validate: "Callable[[int, int, int, int], int | None] | None"
 		) -> str | int | None:
 	"""`tlv_whole`, and a value held to a struct (26.1167) validated by
-	`validate(struct, start, end)` -- `report._validate`, which this module
+	`validate(struct, start, end, level)` -- `report._validate`, which this module
 	cannot import. Its nonzero verdict is the answer as it stands, and
 	"cannot-say" where it has none; without it such a region is declined.
 	"""
@@ -2895,7 +2898,7 @@ def tlv_reach_bits(view: View, index: int) -> int:
 
 
 def _tlv_walk(view: View, index: int, policed: bool = False,
-		validate: "Callable[[int, int, int], int | None] | None" = None,
+		validate: "Callable[[int, int, int, int], int | None] | None" = None,
 		ended: list[int] | None = None) -> tuple[int, str | int | None]:
 	"""The walk both of those read: how many items, and why it stopped
 	short of the region's end, or None where it did not.
@@ -3126,11 +3129,17 @@ def _tlv_walk(view: View, index: int, policed: bool = False,
 			if bits & 8 and form in (1, 3) and size % width:
 				return count, "constraint"
 			# One struct over the whole value, on the wire it names
-			# (26.1956): a message in a message.
-			if bits & 8 and form == 255 and width in (0xFFFF, which):
+			# (26.1956): a message in a message. One that can hold this
+			# struct again is followed as deep as the schema says, past
+			# which it is malformed or more than this walker follows
+			# (26.1957).
+			if bits & 8 and form == 255 and width & 0xFF in (0xFF, which):
 				if validate is None:
 					return count, "cannot-say"
-				verdict = validate(element, at, at + size)
+				if width >> 8 and view.level >= width >> 8:
+					return count, "constraint" if flags & 4 else "cannot-say"
+				verdict = validate(element, at, at + size,
+				                   view.level + 1 if width >> 8 else 0)
 				if verdict is None:
 					return count, "cannot-say"
 				if verdict:
@@ -3139,7 +3148,7 @@ def _tlv_walk(view: View, index: int, policed: bool = False,
 				if validate is None:
 					return count, "cannot-say"
 				for start in range(at, at + size, width):
-					verdict = validate(element, start, start + width)
+					verdict = validate(element, start, start + width, 0)
 					if verdict is None:
 						return count, "cannot-say"
 					if verdict:

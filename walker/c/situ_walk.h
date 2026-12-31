@@ -353,6 +353,11 @@ typedef struct {
 	 * during a measurement measured the recursion over, and a level cost
 	 * twice the level below it (26.909). NULL outside a measurement. */
 	struct situ_walk_sizes *sizes;
+	/* How many messages of its own cycle the one being validated is
+	 * inside of, each a `known` value of the one around it, and the
+	 * struct that count is for (26.1957). The walker's own. */
+	uint32_t level;
+	uint32_t level_of;
 
 	/* The whole message a validation began over, which a member placed by
 	 * `at` is measured from (9.8). Every nested walk is handed its own

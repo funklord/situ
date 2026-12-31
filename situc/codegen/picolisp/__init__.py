@@ -54,7 +54,8 @@ from situc.codegen.c.names import c_name
 from situc.codegen.picolisp import varint
 from situc import __version__
 from situc.layout import ValueRule
-from situc.traverse import past_the_minimum, tlv_admitted_tags, tlv_single_tags, tlv_typed_tags
+from situc.traverse import known_bound, known_cycle, past_the_minimum, tlv_admitted_tags, \
+	tlv_single_tags, tlv_typed_tags
 from situc.types import lookup
 from situc.versions import described
 
@@ -961,7 +962,7 @@ def _plain(expr: ast.Expr) -> bool:
 def _tlv(prefix: str, struct: ResolvedStruct, placement: Placement, at: str,
 		varints: Mapping[str, ast.VarintDecl], constants: dict[str, int],
 		structs: dict[str, ResolvedStruct], validated: set[str],
-		families: set[str]) -> str | None:
+		families: set[str], schema: ast.Schema) -> str | None:
 	"""A `tlv` region to the frame's end, walked as Python's `_whole` walks
 	it (26.1672): each item's tag, its parts, its value's extent as the
 	dispatch says, and what `known`, `unknown = error`, `duplicate_tags =
@@ -1131,7 +1132,7 @@ def _tlv(prefix: str, struct: ResolvedStruct, placement: Placement, at: str,
 	if placement.tlv_ordered:
 		lines.append(f"(when (< {keyed} Last) {fail})")
 		lines.append(f"(setq Last {keyed})")
-	for typed in tlv_typed_tags(placement, structs):
+	for typed in tlv_typed_tags(schema, placement, structs):
 		if typed.most is not None:
 			lines.append(f"(when (and (= {keyed} {typed.tag}) (> Size {typed.most})) {fail})")
 			continue
@@ -1141,9 +1142,16 @@ def _tlv(prefix: str, struct: ResolvedStruct, placement: Placement, at: str,
 			# One struct over the whole value, whose frame ends with it.
 			wired = ("" if typed.wire is None or grammar.selector is None
 			         else f" (= {parts[grammar.selector]} {typed.wire})")
+			asked = (f"({prefix}_{typed.struct}_validate"
+			         " (head Size (nth Msg (inc P))))")
+			if typed.bound is not None:
+				# How many messages deep, a name of the cycle's own bound for
+				# as long as the one inside is asked (26.1957).
+				deep  = f"*{prefix}_{min(known_cycle(structs, typed.struct))}_deep"
+				asked = (f"(and (> {typed.bound} (or {deep} 0))"
+				         f" (let {deep} (inc (or {deep} 0)) {asked}))")
 			lines.append(f"(when (and (= {keyed} {typed.tag}){wired})\n"
-			             f"\t(unless ({prefix}_{typed.struct}_validate"
-			             f" (head Size (nth Msg (inc P)))) {fail}) )")
+			             f"\t(unless {asked} {fail}) )")
 			continue
 		lines.append(f"(when (and (= {keyed} {typed.tag}) (n0 (% Size {typed.element_bytes}))) {fail})")
 		if typed.struct is not None:
@@ -4039,7 +4047,8 @@ def _fixed(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 	ahead |= {typed.struct for struct in resolved.structs.values()
 	          for placement in struct.layout.placements
 	          if placement.kind == "tlv"
-	          for typed in tlv_typed_tags(placement, resolved.structs)
+	          for typed in tlv_typed_tags(schema, placement,
+	                                     resolved.structs)
 	          if typed.struct is not None}
 	while True:
 		made, extents, validated = _generate(schema, resolved, name, prefix,
@@ -4336,7 +4345,9 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			# `[version]` names the member each `[since]` one is held to.
 			# `[encoding]` and `[bit_order]` are what its members say.
 			- {"endian", "version", "encoding", "bit_order"}
-			- ({"depth", "limit"} if struct.name in nests else set()))
+			- ({"depth", "limit"} if struct.name in nests
+			   or known_bound(schema, structs_by_name, struct.name)
+			   is not None else set()))
 		complete = not unasked or _without(
 			missing, f"the struct's [{', '.join(unasked)}]")
 		# What its functions work out once, by name.
@@ -4713,7 +4724,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			# A tlv region to the frame's end, walked whole (26.1672).
 			region = (_tlv(prefix, struct, placement, at, varints, constants,
 			               structs_by_name, validated | framed | ahead,
-			               families)
+			               families, schema)
 			          if direct and at is not None and not bit
 			          and placement.kind == "tlv"
 			          and placement is layout.placements[-1] else None)

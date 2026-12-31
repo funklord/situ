@@ -10911,6 +10911,38 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1957 A message that can hold itself is followed as deep as it says
+
+Status:  settled 2026-12-31
+
+A protobuf message may have a field of its own type, or of one that has a field of it: a tree, a
+JSON value, every `descriptor.proto`. 26.1956 framed such a value and left it alone, there being
+nothing to say how far to follow it.
+
+`[limit = N]` and `[depth = N]` say so for a struct that holds itself as a member (0054, 26.1047),
+and now for structs that hold each other as `known` values. The struct asked is at level 0 and what
+is N messages inside it is the last one followed. Past `[limit]` is `SITU_ERR_DEPTH`, more than
+this build follows; past `[depth]` is a malformed message.
+
+- **A bound is of the cycle and not of one struct**, so each struct of it states the same, as for a
+  cycle of members; two that disagree are refused.
+- **No bound is no refusal.** A recursive member without one is refused, because placing what comes
+  after it follows it. A `known` value is framed by its length and is no part of any offset, so
+  such a schema goes on as it was: the value is framed and not looked into.
+- **A cycle that a member closes as well is refused with a bound**: the count would have to pass
+  through the member's own check. No format here has one, protobuf having no such thing as a
+  member. Without a bound it is as before.
+- **`import-proto` writes `[limit = 100]`**, on the messages that can hold themselves and no others.
+  100 is where protobuf's own readers stop unless set otherwise; `protoc --decode` takes a message
+  with 100 inside each other and refuses 101, and so does the generated reader.
+- The level is an argument of a second function, `check_within`, beside the one a caller asks;
+  PicoLisp binds a name for as long as the inner message is asked.
+- **The walkers follow it as deep as they follow anything**, which is less than 100: past their own
+  ceiling they say they cannot say, and past `[limit]` likewise, being no answer about the message.
+
+Held in `test_a_message_holds_itself.py`: 14 messages in six readers, those of two structs in
+PicoLisp as well, and `protoc` at 1, 100 and 101.
+
 ### 26.1956 A message in a message is held to its struct
 
 Status:  settled 2026-12-31
@@ -10925,8 +10957,8 @@ Such a value is one struct over the whole of it, which is how 26.1954 reads it, 
 names: field 1 as a varint is not the message field 1 is declared to be. Its cost is one more walk
 of each item at each level it is in.
 
-- **What can hold the region's own struct is not looked into**: a struct reached again through a
-  `known` entry nests as deep as the bytes say, with nothing yet to bound it.
+- **What can hold the region's own struct** nests as deep as the bytes say, and is looked into where
+  a bound is stated (26.1957).
 - The image says it in the row that said "cannot", which a walker of 1.24 or older goes on reading
   as that and declines.
 
