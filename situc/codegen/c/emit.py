@@ -3965,7 +3965,161 @@ class Emitter:
 				"}",
 				"",
 			]
+		lines += self._tlv_put_typed(struct, placement, local)
 		return lines
+
+	def _typed_writes(self, placement: Placement
+			) -> list[tlv_write.TypedWrite]:
+		"""The region's items written from their value (26.1959)."""
+		return tlv_write.typed(placement, self.schema, self.resolved.structs,
+		                       self._tlv_tag_varint(placement))
+
+	def _tlv_put_typed(self, struct: ResolvedStruct, placement: Placement,
+			local: str) -> list[str]:
+		"""A `known` item written from its value: `_value`'s other way round,
+		and for a run of them the whole run in one item (26.1959)."""
+		lines: list[str] = []
+		width = tlv_write.tag_bits(placement, self._tlv_tag_varint(placement))
+		for one in self._typed_writes(placement):
+			held  = one.held
+			known = held.known
+			name  = ident(self.prefix, struct.name, local, "put",
+			              c_name(known.name))
+			write = ident(self.prefix, struct.name, local, "write",
+			              c_name(known.name))
+			ctype = self._typed_ctype(held)
+			if not held.run:
+				lines += [
+					f"/* Write one `{known.name}` item holding `value`, one"
+					f" `{known.type_name}`:",
+					f" * `{write}` of its bytes. SITU_ERR_CONSTRAINT where",
+					" * the type has no spelling for it. */",
+					f"static inline situ_err_t {name}(uint8_t *out,"
+					" uint32_t cap,",
+					f"\t\t{ctype} value, uint32_t *written)",
+					"{",
+					f"\tuint8_t situ_held[{16 if held.element == 'varint' else held.width}];",
+					*self._typed_put(held, placement, "value", "situ_held",
+					                 f"sizeof situ_held", "\t",
+					                 ["\t\t*written = 0u;",
+					                  "\t\treturn SITU_ERR_CONSTRAINT;"]),
+					f"\treturn {write}(out, cap, situ_held, situ_used, written);",
+					"}",
+					"",
+				]
+				continue
+			fixed = held.element == "scalar"
+			measured = ["\t\tconst uint32_t situ_used = "
+			            f"situ_{varint_stem(held.varint)}_len("
+			            f"{varint_measure(held.varint, 'situ_raw', 'u')});"] \
+				if not fixed else []
+			lines += [
+				f"/* Write one `{known.name}` item holding the `count`"
+				f" `{known.type_name}` at",
+				" * `values`, one after another. SITU_ERR_BOUNDS where `cap`",
+				" * cannot hold it, SITU_ERR_CONSTRAINT where the type has no",
+				" * spelling for one of them. */",
+				f"static inline situ_err_t {name}(uint8_t *out, uint32_t cap,",
+				f"\t\tconst {ctype} *values, uint32_t count,"
+				" uint32_t *written)",
+				"{",
+				f"\tconst uint64_t tag = {one.tag}u;",
+				"\tuint32_t value_len = 0u;",
+				"\tuint32_t at = 0u;",
+				"",
+				"\t*written = 0u;",
+				*([f"\tif (count > cap / {held.width}u) {{",
+				   "\t\treturn SITU_ERR_BOUNDS;", "\t}",
+				   f"\tvalue_len = count * {held.width}u;"] if fixed else [
+				   "\tfor (uint32_t situ_i = 0u; situ_i < count; situ_i++) {",
+				   f"\t\tconst uint64_t situ_raw = {self._typed_raw(held, 'values[situ_i]')};",
+				   *measured,
+				   "",
+				   *self._typed_fits(held, "situ_raw", "\t\t",
+				                     ["\t\t\treturn SITU_ERR_CONSTRAINT;"]),
+				   "\t\tif (situ_used > cap - value_len) {",
+				   "\t\t\treturn SITU_ERR_BOUNDS;", "\t\t}",
+				   "\t\tvalue_len = value_len + situ_used;",
+				   "\t}"]),
+				*self._tlv_put_tag(placement, self._tlv_tag_varint(placement),
+				                   width),
+				*self._tlv_put_length(one.length_type, "\t", placement),
+				"\tif (value_len > cap - at) {",
+				"\t\treturn SITU_ERR_BOUNDS;",
+				"\t}",
+				"\tfor (uint32_t situ_i = 0u; situ_i < count; situ_i++) {",
+				*self._typed_put(held, placement, "values[situ_i]", "out + at",
+				                 "cap - at", "\t\t",
+				                 ["\t\t\treturn SITU_ERR_CONSTRAINT;"]),
+				"\t\tat = at + situ_used;",
+				"\t}",
+				"\t*written = at;",
+				"\treturn SITU_OK;",
+				"}",
+				"",
+			]
+		return lines
+
+	def _typed_raw(self, held: TypedRead, value: str) -> str:
+		"""`value` as the 64 bits its varint spells."""
+		assert held.varint is not None
+		if held.enum is not None and held.scalar is not None:
+			value = f"({self._ctype(held.scalar)}){value}"
+		if held.varint.transform is ast.VarintTransform.ZIGZAG:
+			return f"situ_zigzag_encode({value})"
+		if held.scalar is not None and held.scalar.signed:
+			return f"(uint64_t)(int64_t){value}"
+		return f"(uint64_t){value}"
+
+	@staticmethod
+	def _typed_fits(held: TypedRead, raw: str, indent: str,
+			refuse: list[str]) -> list[str]:
+		"""A number past what its varint may hold, refused."""
+		assert held.varint is not None
+		if held.varint.max_bits >= 64:
+			return []
+		return [f"{indent}if ({raw} > {(1 << held.varint.max_bits) - 1}u) {{",
+		        *refuse, f"{indent}}}"]
+
+	def _typed_put(self, held: TypedRead, placement: Placement, value: str,
+			into: str, room: str, indent: str,
+			refuse: list[str]) -> list[str]:
+		"""`value` spelled at `into`, `situ_used` bytes of it."""
+		if held.element == "varint":
+			assert held.varint is not None
+			tail = varint_put_tail(held.varint, "u")
+			return [
+				f"{indent}const uint64_t situ_raw = {self._typed_raw(held, value)};",
+				f"{indent}const uint32_t situ_used = situ_"
+				f"{varint_stem(held.varint)}_put({into}, {room},"
+				f" situ_raw{tail});",
+				"",
+				*self._typed_fits(held, "situ_raw", indent, refuse),
+				f"{indent}if (situ_used == 0u) {{", *refuse, f"{indent}}}",
+			]
+		assert held.scalar is not None
+		one = tlv_read.element_placement(placement, held)
+		if held.element == "number":
+			little = placement.endian is ast.Endian.LITTLE
+			return [
+				f"{indent}const uint64_t situ_raw = (uint64_t){value};",
+				f"{indent}uint32_t situ_used = 0u;",
+				"",
+				f"{indent}while (situ_used < {held.width}u"
+				" && situ_raw >> (8u * situ_used) != 0u) {",
+				f"{indent}\tsitu_used++;",
+				f"{indent}}}",
+				f"{indent}for (uint32_t situ_i = 0u; situ_i < situ_used; situ_i++) {{",
+				f"{indent}\t{into}[situ_i] = (uint8_t)(situ_raw >> (8u * "
+				+ ("situ_i" if little else "(situ_used - 1u - situ_i)") + "));",
+				f"{indent}}}",
+			]
+		return [
+			f"{indent}const uint32_t situ_used = {held.width}u;",
+			"",
+			f"{indent}{self._store_statement(held.scalar, one, into, value, 0)}"
+			.replace(f"({into})[0u]", f"({into})[0]"),
+		]
 
 	def _tlv_put_fixed(self, width: int, value: str, indent: str,
 			placement: Placement) -> list[str]:
@@ -4802,7 +4956,9 @@ class Emitter:
 			f"{'next' if held.run else 'value'}_{c_name(held.known.name)}"
 			for held in tlv_read.typed_reads(
 				placement, self.schema, self.resolved.structs,
-				self._tlv_tag_varint(placement))}
+				self._tlv_tag_varint(placement))} | {
+			f"put_{c_name(one.held.known.name)}"
+			for one in self._typed_writes(placement)}
 		called = c_name(name)
 		return f"{called}_" if called in taken else called
 

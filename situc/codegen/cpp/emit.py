@@ -8497,7 +8497,159 @@ class Emitter:
 				" written);",
 				"\t}",
 			]
+		lines += self._tlv_put_typed(placement, grammar, name)
 		return lines
+
+	def _tlv_put_typed(self, placement: Placement, grammar: TlvGrammar,
+			name: str) -> list[str]:
+		"""C's `_tlv_put_typed`: a `known` item written from its value."""
+		u32 = "std::uint32_t"
+		tag_varint = self._tlv_tag_varint(placement)
+		constraint = "return ::situ::rt::err::constraint;"
+		bounds     = "return ::situ::rt::err::bounds;"
+		lines: list[str] = []
+		for one in tlv_write.typed(placement, self.schema,
+		                           self.resolved.structs, tag_varint):
+			held   = one.held
+			known  = held.known
+			called = f"{name}_put_{c_name(known.name)}"
+			ctype  = self._typed_ctype(held)
+			if not held.run:
+				lines += [
+					"",
+					f"\t/* Write one `{known.name}` item holding `value`, one",
+					f"\t * `{known.type_name}`: `constraint` where the type has"
+					" no",
+					"\t * spelling for it. */",
+					f"\t[[nodiscard]] static ::situ::rt::err {called}("
+					f"std::uint8_t *out, {u32} cap,",
+					f"\t\t{ctype} value, {u32} &written) noexcept",
+					"\t{",
+					"\t\tstd::uint8_t situ_held["
+					f"{16 if held.element == 'varint' else held.width}];",
+					*self._typed_put(held, placement, "value", "situ_held",
+					                 "sizeof situ_held", "\t\t",
+					                 ["\t\t\twritten = 0u;",
+					                  f"\t\t\t{constraint}"]),
+					f"\t\treturn {name}_write_{c_name(known.name)}(out, cap,"
+					" situ_held, situ_used, written);",
+					"\t}",
+				]
+				continue
+			lines += [
+				"",
+				f"\t/* Write one `{known.name}` item holding the `count`",
+				f"\t * `{known.type_name}` at `values`, one after another. */",
+				f"\t[[nodiscard]] static ::situ::rt::err {called}("
+				f"std::uint8_t *out, {u32} cap,",
+				f"\t\tconst {ctype} *values, {u32} count, {u32} &written)"
+				" noexcept",
+				"\t{",
+				f"\t\tconst std::uint64_t tag = {one.tag}u;",
+				f"\t\t{u32} value_len = 0u;",
+				f"\t\t{u32} at = 0u;",
+				"",
+				"\t\twritten = 0u;",
+				*([f"\t\tif (count > cap / {held.width}u) {{",
+				   f"\t\t\t{bounds}", "\t\t}",
+				   f"\t\tvalue_len = count * {held.width}u;"]
+				  if held.element == "scalar" else [
+				   f"\t\tfor ({u32} situ_i = 0u; situ_i < count; situ_i++) {{",
+				   "\t\t\tconst std::uint64_t situ_raw ="
+				   f" {self._typed_raw(held, 'values[situ_i]')};",
+				   f"\t\t\tconst {u32} situ_used = "
+				   f"situ_{varint_stem(held.varint)}_len("
+				   f"{varint_measure(held.varint, 'situ_raw', 'u')});",
+				   "",
+				   *self._typed_fits(held, "\t\t\t", [f"\t\t\t\t{constraint}"]),
+				   "\t\t\tif (situ_used > cap - value_len) {",
+				   f"\t\t\t\t{bounds}", "\t\t\t}",
+				   "\t\t\tvalue_len = value_len + situ_used;",
+				   "\t\t}"]),
+				*self._tlv_put_fixed_or_varint(
+					placement, tag_varint,
+					tlv_write.tag_bits(placement, tag_varint), "tag", "\t\t",
+					tag=True),
+				*self._tlv_put_length(one.length_type, "\t\t", placement),
+				"\t\tif (value_len > cap - at) {",
+				f"\t\t\t{bounds}",
+				"\t\t}",
+				f"\t\tfor ({u32} situ_i = 0u; situ_i < count; situ_i++) {{",
+				*self._typed_put(held, placement, "values[situ_i]", "out + at",
+				                 "cap - at", "\t\t\t",
+				                 [f"\t\t\t\t{constraint}"]),
+				"\t\t\tat = at + situ_used;",
+				"\t\t}",
+				"\t\twritten = at;",
+				"\t\treturn ::situ::rt::err::ok;",
+				"\t}",
+			]
+		return lines
+
+	def _typed_raw(self, held: TypedRead, value: str) -> str:
+		"""`value` as the 64 bits its varint spells."""
+		assert held.varint is not None
+		if held.enum is not None and held.scalar is not None:
+			value = f"static_cast<{self._ctype(held.scalar)}>({value})"
+		if held.varint.transform is ast.VarintTransform.ZIGZAG:
+			return f"situ_zigzag_encode({value})"
+		if held.scalar is not None and held.scalar.signed:
+			value = f"static_cast<std::int64_t>({value})"
+		return f"static_cast<std::uint64_t>({value})"
+
+	@staticmethod
+	def _typed_fits(held: TypedRead, indent: str,
+			refuse: list[str]) -> list[str]:
+		"""A number past what its varint may hold, refused."""
+		assert held.varint is not None
+		if held.varint.max_bits >= 64:
+			return []
+		return [f"{indent}if (situ_raw > {(1 << held.varint.max_bits) - 1}u) {{",
+		        *refuse, f"{indent}}}"]
+
+	def _typed_put(self, held: TypedRead, placement: Placement, value: str,
+			into: str, room: str, indent: str,
+			refuse: list[str]) -> list[str]:
+		"""`value` spelled at `into`, `situ_used` bytes of it."""
+		if held.element == "varint":
+			assert held.varint is not None
+			return [
+				f"{indent}const std::uint64_t situ_raw ="
+				f" {self._typed_raw(held, value)};",
+				f"{indent}const std::uint32_t situ_used = situ_"
+				f"{varint_stem(held.varint)}_put({into}, {room},"
+				f" situ_raw{varint_put_tail(held.varint, 'u')});",
+				"",
+				*self._typed_fits(held, indent, refuse),
+				f"{indent}if (situ_used == 0u) {{", *refuse, f"{indent}}}",
+			]
+		assert held.scalar is not None
+		if held.element == "number":
+			little = placement.endian is ast.Endian.LITTLE
+			return [
+				f"{indent}const auto situ_raw ="
+				f" static_cast<std::uint64_t>({value});",
+				f"{indent}std::uint32_t situ_used = 0u;",
+				"",
+				f"{indent}while (situ_used < {held.width}u"
+				" && situ_raw >> (8u * situ_used) != 0u) {",
+				f"{indent}\tsitu_used++;",
+				f"{indent}}}",
+				f"{indent}for (std::uint32_t situ_i = 0u; situ_i < situ_used;"
+				" situ_i++) {",
+				f"{indent}\t{into}[situ_i] = static_cast<std::uint8_t>("
+				"situ_raw >> (8u * "
+				+ ("situ_i" if little else "(situ_used - 1u - situ_i)") + "));",
+				f"{indent}}}",
+			]
+		stored = self._store(held.scalar,
+		                     tlv_read.element_placement(placement, held),
+		                     value, "0")
+		return [
+			f"{indent}const std::uint32_t situ_used = {held.width}u;",
+			"",
+			f"{indent}{stored.replace('situ_base(raw_) + 0', into)}",
+		]
 
 	def _tlv_put_fixed_or_varint(self, placement: Placement,
 			declared: ast.VarintDecl | None, width: int, value: str,

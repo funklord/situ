@@ -561,6 +561,8 @@ class Emitter:
 		#: Whether any run got a `_next`, so the runtime's `Cursor` is
 		#: imported only where something names it (0060).
 		self._next_emitted = False
+		#: The same for `Iterable`, which a run's `_put_` takes.
+		self._run_put = False
 		self.schema   = schema
 		self.resolved = resolved
 		self.basename = basename
@@ -617,6 +619,9 @@ class Emitter:
 			# warning in every linter a caller might run over this.
 			*(["from collections.abc import Iterator", ""]
 			  if self._tlv_items() else []),
+			# A run of values written in one item (26.1959).
+			*(["from collections.abc import Iterable", ""]
+			  if self._run_put else []),
 			# A stated region's decode takes the caller's decoder (26.1498).
 			*(["from collections.abc import Callable", ""]
 			  if self._takes_a_decoder() else []),
@@ -2234,7 +2239,8 @@ class Emitter:
 		           "varint_sleb", "varint_utf8", "varint_websocket")
 		# What an item writer puts: its tag by its own encoding where it is
 		# a varint, and each varint length prefix (`_tlv_write`).
-		puts: list[ast.VarintDecl | None] = []
+		puts:   list[ast.VarintDecl | None] = []
+		valued: list[ast.VarintDecl] = []
 		for _, placement in self._tlv_items():
 			grammar = placement.tlv_grammar
 			assert grammar is not None
@@ -2251,6 +2257,11 @@ class Emitter:
 			            if one in declared)
 			if any(rule.kind == "self_delimiting" for rule in grammar.rules):
 				read.append(tag)
+			# And the value itself, where it is one (`_tlv_put_typed`).
+			valued.extend(one.held.varint for one in tlv_write.typed(
+				placement, self.schema, self.resolved.structs, tag)
+				if one.held.varint is not None)
+		puts.extend(valued)
 
 		# And a region's `minimal` tag and lengths, held to one spelling.
 		for shape in self.resolved.structs.values():
@@ -2271,6 +2282,8 @@ class Emitter:
 		needed += [f"{stem}_put" for stem in order if stem in written]
 		if any(decl.transform is not None for decl in [*members, *typed]):
 			needed.append("zigzag_decode")
+		if any(decl.transform is not None for decl in valued):
+			needed.append("zigzag_encode")
 		return [f"\t{', '.join(needed)}," ] if needed else []
 
 	def _indexed_region(self, struct: ResolvedStruct,
@@ -2594,7 +2607,84 @@ class Emitter:
 				'\t\tschema\'s `known` entry states."""',
 				f"\t\treturn {py_name(struct.name)}.{name}_write({args}, value)",
 			]
+		lines += self._tlv_put_typed(struct, placement, name)
 		return lines
+
+	def _tlv_put_typed(self, struct: ResolvedStruct, placement: Placement,
+			name: str) -> list[str]:
+		"""C's `_tlv_put_typed`: a `known` item written from its value."""
+		lines: list[str] = []
+		for one in tlv_write.typed(placement, self.schema,
+		                           self.resolved.structs,
+		                           self._tlv_tag_varint(placement)):
+			held  = one.held
+			known = held.known
+			hint  = self._typed_hint(held)
+			write = f"{py_name(struct.name)}.{name}_write_{py_name(known.name)}"
+			self._run_put = self._run_put or held.run
+			lines += [
+				"",
+				"\t@staticmethod",
+				*([f"\tdef {name}_put_{py_name(known.name)}("
+				   f"values: Iterable[{hint}]) -> bytes:",
+				   f'\t\t"""One `{known.name}` item holding `values`, one after',
+				   "\t\tanother. Raises ConstraintError where the type has no",
+				   '\t\tspelling for one of them."""',
+				   "\t\theld = bytearray()",
+				   "\t\tfor value in values:",
+				   *("\t" + line for line in self._typed_put(held, placement)),
+				   "\t\t\theld += one",
+				   f"\t\treturn {write}(bytes(held))"] if held.run else
+				  [f"\tdef {name}_put_{py_name(known.name)}(value: {hint})"
+				   " -> bytes:",
+				   f'\t\t"""One `{known.name}` item holding `value`, one',
+				   f"\t\t`{known.type_name}`. Raises ConstraintError where the",
+				   '\t\ttype has no spelling for it."""',
+				   *self._typed_put(held, placement),
+				   f"\t\treturn {write}(one)"]),
+			]
+		return lines
+
+	def _typed_put(self, held: TypedRead, placement: Placement) -> list[str]:
+		"""`value` spelled as `one`, the bytes of it."""
+		scalar, declared = held.scalar, held.varint
+		if scalar is not None and _is_float(scalar):
+			return [f"\t\tone = float_to_bits(value, {scalar.bits}).to_bytes("
+			        f"{held.width}, {self._order_argument(placement)})"]
+		zigzag = declared is not None \
+			and declared.transform is ast.VarintTransform.ZIGZAG
+		if scalar is not None:
+			low  = -(1 << (scalar.bits - 1)) if scalar.signed else 0
+			high = low + (1 << scalar.bits) - 1
+		else:
+			low  = -(1 << 63) if zigzag else 0
+			high = low + (1 << 64) - 1
+		if not zigzag and declared is not None and declared.max_bits < 64:
+			high = min(high, (1 << declared.max_bits) - 1)
+		lines = [
+			"\t\traw = int(value)",
+			f"\t\tif not {low} <= raw <= {high}:",
+			f'\t\t\traise ConstraintError(f"{{raw}} is no `{held.known.type_name}`")',
+		]
+		if declared is not None:
+			spelled = ("zigzag_encode(raw)" if zigzag
+			           else f"raw & {hex((1 << 64) - 1)}" if low else "raw")
+			return [
+				*lines,
+				"\t\tone = bytearray(16)",
+				f"\t\tused = {varint_stem(declared)}_put(one, 0, {spelled}"
+				f"{varint_put_tail(declared)})",
+				"\t\tif used == 0:",
+				'\t\t\traise ConstraintError(f"{raw} has no encoding")',
+				"\t\tone = one[:used]",
+			]
+		size = "(raw.bit_length() + 7) // 8" if held.element == "number" \
+			else str(held.width)
+		return [
+			*lines,
+			f"\t\tone = raw.to_bytes({size}, {self._order_argument(placement)}"
+			+ (", signed=True)" if low else ")"),
+		]
 
 	def _tlv_put_length(self, length_type: str, indent: str,
 			placement: Placement) -> list[str]:

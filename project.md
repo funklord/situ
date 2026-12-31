@@ -10911,6 +10911,30 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1959 A known item is written from its value
+
+Status:  settled 2026-12-31
+
+26.1954 read a `known` value as its type in every language, and writing one still meant encoding
+it by hand: the varint of a negative `int32` is ten bytes, a `sint32` is zigzagged, a `float` goes
+out in the region's order, and a packed run has a length ahead of it which nothing counts for the
+caller. `_write_NAME` took those bytes. `_put_NAME` takes the value, in the type `_value_NAME` or
+`_next_NAME` hands out; `tlv_write.typed` is the one plan, made of `tlv_read`'s for the wire the
+entry itself states, so a value written is one the read takes.
+
+- A run goes in one item. Its length is measured first and written ahead of it, so nothing is moved
+  or allocated; C, C++ and Rust take an array, Python any iterable.
+- **What has no one spelling has no `_put_`.** A struct is bytes already, whoever built it. A signed
+  number under `form = number` could be written with or without its leading sign bytes, and which is
+  the format's to say. A region that has no writer, and a tag whose number is carried from the item
+  before (CoAP), have none either: the caller computes the delta, and `_write` takes it.
+- C++ takes an enum as its number, as a member's setter there does.
+
+Held in `test_a_known_value_is_written_as_its_type.py`: every kind of value in four languages, C and
+C++ under the sanitizers, equal to `protoc --encode` for each protobuf type and to bytes worked by
+hand for the rest, with the buffer one byte short, a varint past its `max_bits` and a run longer
+than its length says each refused.
+
 ### 26.1958 The dissector shows a known item's value
 
 Status:  settled 2026-12-31

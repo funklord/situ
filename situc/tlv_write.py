@@ -32,8 +32,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from situc import ast
-from situc.layout import Placement, TlvGrammar
+from situc import ast, tlv_read
+from situc.layout import Placement, TlvGrammar, ValueRule
+from situc.resolve import ResolvedStruct
 
 
 @dataclass(frozen=True)
@@ -212,4 +213,68 @@ def named(grammar: TlvGrammar,
 				break
 		else:
 			result.append((tag.name, tuple(values)))
+	return result
+
+
+@dataclass(frozen=True)
+class TypedWrite:
+	"""One `known` item written from its value rather than its bytes."""
+
+	#: The value on the item's own wire: one, or a run of them.
+	held: tlv_read.TypedRead
+	#: The tag, whole.
+	tag: int
+	#: What a run's length is written in.
+	length_type: str
+
+
+def typed(placement: Placement, schema: ast.Schema,
+		structs: dict[str, ResolvedStruct],
+		tag_varint: ast.VarintDecl | None) -> list[TypedWrite]:
+	"""The items `named` gives a writer whose value has one spelling: the
+	other way round of `tlv_read.typed_reads`, on the wire the entry states
+	(26.1959).
+
+	A struct is bytes already, whoever built it, and goes through the
+	writer that takes bytes. A type of no whole word is left to that one
+	too, since a caller's argument would hold more than it does."""
+	grammar = placement.tlv_grammar
+	if grammar is None or not grammar.walkable \
+			or writer_refusal(placement, grammar, tag_varint) is not None:
+		return []
+	width    = tag_bits(placement, tag_varint)
+	found, _ = components(grammar, width)
+	parts    = dict(named(grammar, found))
+	rules    = {rule.label: rule for rule in grammar.rules}
+	result: list[TypedWrite] = []
+	for known in grammar.known:
+		if known.name not in parts or known.type_name is None:
+			continue
+		rule: ValueRule | None
+		if grammar.selector is None:
+			rule = ValueRule(None, "prefixed",
+			                 length_type=grammar.length_type)
+		elif known.wire is None:
+			continue
+		else:
+			rule = rules.get(known.wire, rules.get(None))
+		held = None if rule is None else tlv_read.of_type(
+			placement, known, rule, schema, structs, tag_varint)
+		if rule is None or held is None or held.element == "struct":
+			continue
+		scalar = held.scalar
+		if scalar is not None and (
+				scalar.bits not in (8, 16, 32, 64) or scalar.is_bcd
+				or held.element == "number" and scalar.signed):
+			continue
+		if held.run and (rule.kind != "prefixed"
+		                 or extensions(grammar, found, width)):
+			continue
+		tag = 0
+		fits = True
+		for one, value in zip(found, parts[known.name]):
+			tag |= value << one.shift
+			fits = fits and value >> (one.bits or width - one.shift) == 0
+		if fits:
+			result.append(TypedWrite(held, tag, rule.length_type or "u8"))
 	return result

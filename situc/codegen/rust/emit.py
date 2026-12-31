@@ -1770,7 +1770,122 @@ class Emitter:
 				f"\t\tSelf::{name}_write(out, {args}, value)",
 				"\t}",
 			]
+		lines += self._tlv_put_typed(placement, name)
 		return lines
+
+	def _tlv_put_typed(self, placement: Placement, name: str) -> list[str]:
+		"""C's `_tlv_put_typed`: a `known` item written from its value."""
+		tag_varint = self._tlv_tag_varint(placement)
+		lines: list[str] = []
+		for one in tlv_write.typed(placement, self.schema,
+		                           self.resolved.structs, tag_varint):
+			held   = one.held
+			known  = held.known
+			called = f"{name}_put_{c_name(known.name)}"
+			rtype  = (_pascal(held.enum) if held.enum is not None
+			          else self._typed_rtype(held))
+			if not held.run:
+				lines += [
+					"",
+					f"\t/// Write one `{known.name}` item holding `value`, one",
+					f"\t/// `{known.type_name}`: `Error::Constraint` where the"
+					" type",
+					"\t/// has no spelling for it.",
+					f"\tpub fn {called}(out: &mut [u8], value: {rtype})"
+					" -> Result<usize> {",
+					*self._typed_put(held, placement),
+					f"\t\tSelf::{name}_write_{c_name(known.name)}(out,"
+					" &situ_held[..situ_used])",
+					"\t}",
+				]
+				continue
+			bits = tlv_write.tag_bits(placement, tag_varint)
+			wide = (bits + 7) // BITS_PER_BYTE
+			lines += [
+				"",
+				f"\t/// Write one `{known.name}` item holding `values`, one"
+				" after",
+				"\t/// another.",
+				f"\tpub fn {called}(out: &mut [u8], values: &[{rtype}])"
+				" -> Result<usize> {",
+				*([f"\t\tlet value_len = values.len() * {held.width};"]
+				  if held.element == "scalar" else [
+				   "\t\tlet mut value_len = 0usize;",
+				   "\t\tfor &value in values {",
+				   *("\t" + line for line in self._typed_put(held, placement)),
+				   "\t\t\tvalue_len += situ_held[..situ_used].len();",
+				   "\t\t}"]),
+				*([f"\t\tif out.len() < {wide} {{",
+				   "\t\t\treturn Err(Error::Bounds);", "\t\t}",
+				   f"\t\tsitu_rt::{_writer(placement.endian)}(out, 0,"
+				   f" {wide}, {one.tag});",
+				   f"\t\tlet mut at = {wide};"]
+				  if placement.tlv_tag_bits is not None else
+				  [f"\t\tlet mut at = situ_rt::{varint_stem(tag_varint)}_put("
+				   f"&mut out[..], {one.tag}"
+				   f"{varint_put_tail(tag_varint) if tag_varint else ''});",
+				   "\t\tif at == 0 {",
+				   "\t\t\treturn Err(Error::Bounds);", "\t\t}"]),
+				*(line.replace("value.len()", "value_len") for line in
+				  self._tlv_put_length(one.length_type, "\t\t", placement)),
+				"\t\tif value_len > situ_rt::remaining(out.len(), at) {",
+				"\t\t\treturn Err(Error::Bounds);",
+				"\t\t}",
+				"\t\tfor &value in values {",
+				*("\t" + line for line in self._typed_put(held, placement)),
+				"\t\t\tout[at..at + situ_used]"
+				".copy_from_slice(&situ_held[..situ_used]);",
+				"\t\t\tat += situ_used;",
+				"\t\t}",
+				"\t\tOk(at)",
+				"\t}",
+			]
+		return lines
+
+	def _typed_put(self, held: TypedRead, placement: Placement) -> list[str]:
+		"""`value` spelled in `situ_held`, `situ_used` bytes of it."""
+		refuse = ["\t\t\treturn Err(Error::Constraint);", "\t\t}"]
+		if held.element == "varint":
+			assert held.varint is not None
+			if held.varint.transform is ast.VarintTransform.ZIGZAG:
+				raw = "situ_rt::zigzag_encode(value)"
+			elif held.scalar is None or held.scalar.bits == 64 \
+					and not held.scalar.signed and held.enum is None:
+				raw = "value"
+			elif held.enum is not None:
+				raw = f"value as {self._rust_type(held.scalar)} as u64"
+			else:
+				raw = "value as u64"
+			return [
+				"\t\tlet mut situ_held = [0u8; 16];",
+				f"\t\tlet situ_raw: u64 = {raw};",
+				*([f"\t\tif situ_raw > {(1 << held.varint.max_bits) - 1} {{",
+				   *refuse] if held.varint.max_bits < 64 else []),
+				f"\t\tlet situ_used = situ_rt::{varint_stem(held.varint)}_put("
+				f"&mut situ_held, situ_raw{varint_put_tail(held.varint)});",
+				"\t\tif situ_used == 0 {", *refuse,
+			]
+		assert held.scalar is not None
+		stored = self._store(tlv_read.element_placement(placement, held),
+		                     held.scalar, "0")
+		if held.element == "number":
+			# Its bytes at full width, and the zeros ahead left out.
+			raw = (f"value as {self._rust_type(held.scalar)} as u64"
+			       if held.enum is not None else "u64::from(value)"
+			       if held.scalar.bits < 64 else "value")
+			return [
+				f"\t\tlet mut situ_held = [0u8; {held.width}];",
+				f"\t\tlet situ_raw: u64 = {raw};",
+				"\t\tlet situ_used = (71 - situ_raw.leading_zeros() as usize)"
+				" / 8;",
+				f"\t\tsitu_rt::{_writer(placement.endian)}(&mut situ_held, 0,"
+				" situ_used, situ_raw);",
+			]
+		return [
+			f"\t\tlet mut situ_held = [0u8; {held.width}];",
+			f"\t\tlet situ_used = {held.width};",
+			f"\t\t{stored.replace('self.bytes', '&mut situ_held')}",
+		]
 
 	def _tlv_put_length(self, length_type: str, indent: str,
 			placement: Placement) -> list[str]:

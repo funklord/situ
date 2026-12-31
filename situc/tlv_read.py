@@ -54,7 +54,7 @@ class TypedRead:
 	fills: bool			= False
 
 
-def _of_type(placement: Placement, known: KnownTag, rule: ValueRule,
+def of_type(placement: Placement, known: KnownTag, rule: ValueRule,
 		schema: ast.Schema, structs: dict[str, ResolvedStruct],
 		tag_varint: ast.VarintDecl | None) -> TypedRead | None:
 	"""What a value sized by `rule` is, or None where the schema leaves it
@@ -125,7 +125,7 @@ def typed_reads(placement: Placement, schema: ast.Schema,
 		if known.type_name is None:
 			continue
 		def read(rule: ValueRule) -> TypedRead | None:
-			return _of_type(placement, known, rule, schema, structs,
+			return of_type(placement, known, rule, schema, structs,
 			                tag_varint)
 
 		if grammar.selector is None:

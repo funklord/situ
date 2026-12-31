@@ -43,6 +43,11 @@ of every file: regenerate when you take one.
   into, as before. `import-proto` writes `[limit = 100]`, where protobuf's own
   readers stop, so an imported schema refuses a deeper message with the depth
   error. (26.1957)
+- **A `known` tlv item is written from its value**: `m_fields_put_score(out, cap,
+  1.5f, &written)`, `m_fields_put_ids(out, cap, ids, count, &written)`, in the
+  type the read hands out, beside the `_write_` that takes its bytes. In C, C++,
+  Rust and Python. A `known` name may no longer be `REGION_put_NAME` of another.
+  (26.1959)
 - **The dissector shows what a `known` item holds**: `fields: 08e907 (user_id):
   1001`, an enum by name, a run by its first eight, each struct of a run of them.
   CoAP's options are named by their number; they had no names. (26.1958)

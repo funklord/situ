@@ -1428,10 +1428,11 @@ def _refuse_a_taken_known_name(tag: ast.KnownTag,
 				or any(tag.name == f"{one}_{name}" for one in PREFIXES):
 			taken = f"a name generated for `{name}`"
 		elif any(tag.name == f"{name}_{one}_{known}" for known in named
-		         for one in ("write", "value", "next")):
+		         for one in ("write", "value", "next", "put")):
 			# A region's writer for a `known` item is the region's name,
 			# `_write_`, and the item's (26.1255), and the read of its value
-			# `_value_` or `_next_` (26.1954): one known name reaching
+			# `_value_` or `_next_` (26.1954), and the writing of it `_put_`
+			# (26.1959): one known name reaching
 			# another's is a second definition of it.
 			taken = f"a name generated for `{name}`"
 	if taken is None:

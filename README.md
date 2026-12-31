@@ -1092,7 +1092,13 @@ schema does not state -- writing one item into a caller's buffer:
 situ_proto_message_fields_write(out, cap, 1u, 0u, value, 2u, &written);
 /* a `known` item whose entry states its parts, by name */
 situ_proto_message_fields_write_username(out, cap, name, len, &written);
+/* and from its value, where the entry's `type` is a number */
+situ_proto_message_fields_put_user_id(out, cap, 150u, &written);
 ```
+
+`_put_` takes what `_value_` hands out, and a run's takes the whole run --
+an array and a count, a slice, an iterable -- and writes it in one item. A
+value its type has no spelling for is refused (26.1959).
 
 Items written one after another are a region the builder takes as bytes,
 and an unknown item is copied through by the extent every reader gives it,
