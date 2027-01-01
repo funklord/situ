@@ -56,7 +56,7 @@ from situc.layout import (
 from situc.names import (
 	constants_written,
 	element_value, filled, with_elements, with_index, with_sums, sheltered, UnknownName, c_spelling, cpp_spelling, expand_calls, grouped, over_fields, render_delimiter,
-	wide_shifts,
+	truths_joined, wide_shifts,
 )
 from situc.propagate import Resolved
 from situc.resolve import ResolvedSchema, ResolvedStruct
@@ -5799,6 +5799,7 @@ class Emitter:
 		counted = tallies.parts(source)
 		if counted is not None:
 			return self._tally_call(struct, *counted)
+		source = truths_joined(source)
 		if bounded:
 			source = exact.sized(self.resolved, struct, source)
 		if "sum(" in source or "size(" in source:

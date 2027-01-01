@@ -12,6 +12,8 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- C++: `a && b` in a named value is written `&&`, not `&`, which clang warned of
+  under `-Wall` (26.2065).
 - New: the records of a run that is a variant's arm, by count, by number and by
   a cursor, in C, C++ and Rust; a vector may state their fields (26.2064).
 - Mended: Python took a terminator for a record, and more of them than the count

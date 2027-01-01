@@ -8286,6 +8286,21 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2065 A named value's `&&` is `&&` in C++
+
+Status:  settled 2027-01-01
+
+`let u8 wide = (low & 1) == 0 && ((low >> 1) & 3) == 2;` in `example/pci` came
+out in C++ as one comparison `&` the other, and clang, asked for `-Wall`,
+says of it "use of bitwise '&' with boolean operands". Two tests that build
+every schema with clang did not pass over it, here or at a consumer that
+takes warnings as errors.
+
+`ast.let_plain` writes `&` for a named value's `&&` (26.1982), since both
+sides may be read and Lua and Rust then need no boolean. C++ alone has a
+`bool` to warn of, so C++ alone writes `&&` and `||` back where both sides are
+truths (`names.truths_joined`). The values are the same.
+
 ### 26.2064 The records of a run that is an arm are handed out
 
 Status:  settled 2027-01-01

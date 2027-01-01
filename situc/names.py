@@ -414,6 +414,36 @@ def asked_as_truths(source: str) -> str:
 	return source if told is said else expr_to_source(told, explicit=True)
 
 
+def truths_joined(source: str) -> str:
+	"""`(a == 0) & (b == 2)` as `&&`, and `|` as `||`, which is what
+	`ast.let_plain` writes for a named value's: the same 1 or 0, and no
+	`&` between two C++ `bool`s, which clang warns of (26.2065)."""
+	if not re.search(r"(?<!&)&(?!&)|(?<!\|)\|(?!\|)", source):
+		return source
+	from situc.unparse import expr_to_source
+
+	def walk(node: ast.Expr) -> ast.Expr:
+		if isinstance(node, ast.Binary):
+			left, right = walk(node.left), walk(node.right)
+			if node.op in ("&", "|") and is_truth(left) and is_truth(right):
+				return ast.Binary(node.span, node.op * 2, left, right)
+			return node if left is node.left and right is node.right \
+				else replace(node, left=left, right=right)
+		if isinstance(node, ast.Unary):
+			operand = walk(node.operand)
+			return node if operand is node.operand \
+				else replace(node, operand=operand)
+		if isinstance(node, ast.Call):
+			args = tuple(walk(arg) for arg in node.args)
+			return node if all(a is b for a, b in zip(args, node.args)) \
+				else replace(node, args=args)
+		return node
+
+	said = parsed(source)
+	told = walk(said)
+	return source if told is said else expr_to_source(told, explicit=True)
+
+
 def low_bits(node: ast.Expr,
 		number: Callable[[ast.Expr], int | None]) -> tuple[ast.Expr, int] | None:
 	"""What a mask, or a remainder by a power of two, keeps the low bits of,
