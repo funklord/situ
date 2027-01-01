@@ -10975,6 +10975,22 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1998 A run of varints as many as arithmetic says
+
+Status:  settled 2027-01-01
+
+`uleb catch_all[size <= 0]` is a dex file's handler for everything, there or not, and three of our own did not
+take it.
+
+- **C stopped with an unknown name** at a struct of three runs of structs that hold such a run: the copy of its
+  measures for a pass that holds the marks asked for the count before it asked whether there is a measure here,
+  and the count is the element's to name (26.1946's own code).
+- **PicoLisp declined it**, and so had no `validate` for anything with one in it. It walks as many as the sum says,
+  and hands out one by its number as the others do, `name:value`. Its `name:count` is the message's count now, as
+  it is of every other run and in Python; it was how many were whole.
+- **A vector may state one number of any such run**, in all five suites and `situc verify`, as it could of a run
+  of wider numbers (26.1993).
+
 ### 26.1997 A length by how far a number is from zero
 
 Status:  settled 2027-01-01

@@ -49,6 +49,8 @@ LENGTHS_SAID = """s two 02 01 0002 03 0004 05 0006 07 0008 09 000A 01 41 0B 000C
 	many[1].at.y = 14
 	ended[1].at.x = 17
 	nums[1] = 0x203
+	vs[0] = 129
+	vs[1] = 5
 	hs[1].b = CC DD
 	rest[0].y = 0x32
 """
@@ -136,7 +138,8 @@ def test_a_suite_compares_every_one(tmp_path: Path, target: str,
 	# PicoLisp's getters of a struct taking an argument, and of a later
 	# version's run, are not the message's alone.
 	if target == "picolisp":
-		assert f"{8} field expectation(s) compared" in text
+		assert f"{dict(lengths=10, places=8)[which]} field expectation(s)" \
+			" compared" in text
 	elif target != "c":
 		assert f"{stated} field expectation(s) are compared" in text
 	assert _verify(schema)[0] == 0
@@ -145,6 +148,7 @@ def test_a_suite_compares_every_one(tmp_path: Path, target: str,
 @pytest.mark.parametrize("which, right, wrong", [
 	("lengths", "ended[1].at.x = 17", "ended[1].at.x = 15"),
 	("lengths", "nums[1] = 0x203", "nums[1] = 0x100"),
+	("lengths", "vs[0] = 129", "vs[0] = 128"),
 	("lengths", "many[1].name = 42 43", "many[1].name = 42 42"),
 	("places", "ds[1].ns[0] = -2", "ds[1].ns[0] = -1"),
 	("places", "placed.ps[0].y = 0x18", "placed.ps[0].y = 0x17")])

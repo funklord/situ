@@ -30,8 +30,9 @@ from situc.codegen import (byte_run, comparable, enum_constants,
 from situc.codegen.c.names import bare_name
 from situc.codegen.cpp.names import class_name, type_word
 from situc.codegen.c.vectors import (Case, _check, _symbol, an_arm,
-                                     element_step, is_placed, placed_leaf,
-                                     vector_steps, written)
+                                     element_step, getter_of_element,
+                                     is_placed, placed_leaf, vector_steps,
+                                     written)
 from situc.codegen.cpp.emit import ctype
 from situc.resolve import ResolvedSchema
 
@@ -311,6 +312,11 @@ def _expectations(resolved: ResolvedSchema, constants: dict[str, int],
 		reach, holder, leaf = _reach(resolved, case, path)
 		name, index = element_step(leaf)
 		which = "" if index is None else f"{index}u"
+		owner = case.struct
+		for step in vector_steps(resolved, owner, path)[:-1]:
+			inner = written(resolved, f"{owner}.{step}")
+			owner = inner.placement.type_name if inner is not None else owner
+		name = getter_of_element(resolved, owner, leaf)
 
 		# A text number's getter is fallible: an out-parameter and a code,
 		# where every other getter here returns the value. So its own block,

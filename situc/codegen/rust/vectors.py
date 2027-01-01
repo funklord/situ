@@ -36,8 +36,9 @@ from situc.codegen import (byte_run, comparable, enum_constants,
                            tally)
 from situc.codegen.c.names import c_name
 from situc.codegen.c.vectors import (Case, _check, _symbol, an_arm,
-                                     element_step, is_placed, placed_leaf,
-                                     vector_steps, written)
+                                     element_step, getter_of_element,
+                                     is_placed, placed_leaf, vector_steps,
+                                     written)
 from situc.codegen.rust.emit import (_ident, _pascal, _pascal_part, clippy_allowed,
                                      schema_module)
 from situc.resolve import ResolvedSchema
@@ -396,4 +397,7 @@ def _reach(resolved: ResolvedSchema, path: str, case: Case,
 	if placed_leaf(resolved, case.struct, path):
 		# Its bytes and its number are handed the message (26.1850).
 		return f"{reached}.{_ident(c_name(parts[-1]) + suffix)}(&BYTES)"
+	if getter_of_element(resolved, struct, parts[-1]) \
+			!= element_step(parts[-1])[0]:
+		suffix = "_at"
 	return f"{reached}.{asked(parts[-1], suffix)}"

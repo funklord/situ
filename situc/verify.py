@@ -74,7 +74,7 @@ from situc.codegen import python as generate_py
 from situc.codegen.c.names import macro
 from situc.codegen.c.vectors import (
 	Case, parse_vectors,
-	_byte_run, _hex, _nested_of, element_step, written,   # noqa: PLC2701 -- see the module docstring
+	_byte_run, _hex, _nested_of, element_step, getter_of_element, written,   # noqa: PLC2701 -- see the module docstring
 )
 from situc.codegen.python.emit import py_name
 from situc.codegen.python.vectors import reader_of
@@ -746,8 +746,8 @@ def _expectation(resolved: ResolvedSchema, macros: dict[str, int], view: object,
 		return _expectation(resolved, macros, held, inner, rest, value, label)
 
 	count = _byte_run(resolved, struct, path)
-	name, index = element_step(path)
-	read = getattr(view, py_name(name))
+	index = element_step(path)[1]
+	read  = getattr(view, py_name(getter_of_element(resolved, struct, path)))
 	if index is not None:
 		read = read(index)
 	# A scalar placed by `at` is its bytes by its name and its number by

@@ -885,6 +885,13 @@ def _bcd(prefix: str, struct: ResolvedStruct, placement: Placement,
 	        f"\t{value} )\n"), value, f"(let R {raw} (and {valid}))"
 
 
+def _varint_value(placement: Placement, family: str) -> str:
+	"""The number `(car R)` stands for: of a zigzag one, its half."""
+	if placement.varint_signed and family != "sleb":
+		return "(if (bit? 1 (car R)) (- -1 (>> 1 (car R))) (>> 1 (car R)))"
+	return "(car R)"
+
+
 def _varint(prefix: str, struct: ResolvedStruct, placement: Placement,
 		at: str, declared: ast.VarintDecl
 		) -> tuple[str, str, str, str] | None:
@@ -903,9 +910,7 @@ def _varint(prefix: str, struct: ResolvedStruct, placement: Placement,
 		return None
 	name, tail = varint.family(declared)
 	local = f"{_member(prefix, struct.name, placement.name)}"
-	value = "(car R)"
-	if placement.varint_signed and name != "sleb":
-		value = "(if (bit? 1 (car R)) (- -1 (>> 1 (car R))) (>> 1 (car R)))"
+	value = _varint_value(placement, name)
 	spelled = (f"(= (cdr R) ({prefix}_vi_{name}:len (car R) {tail})) "
 	           if declared.minimal else "")
 	return (f"# {placement.path}: a {declared.name} at {at}, and how many"
@@ -925,8 +930,8 @@ def _varint(prefix: str, struct: ResolvedStruct, placement: Placement,
 
 
 def _varint_run(prefix: str, struct: ResolvedStruct, placement: Placement,
-		at: str, declared: ast.VarintDecl, read: Mapping[str, str]
-		) -> tuple[str, str, list[str]] | None:
+		at: str, declared: ast.VarintDecl, read: Mapping[str, str],
+		constants: dict[str, int]) -> tuple[str, str, list[str]] | None:
 	"""A run of varints, walked as Python's `_span` walks it (26.1671): the
 	whole ones from `at`, as many as the run says or, `[remaining]`, to the
 	frame's end, stopping where the frame ends or one is cut short. Its
@@ -937,7 +942,7 @@ def _varint_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 	the list, and asked per element it made the walk quadratic."""
 	if placement.kind != "field" or placement.scalar is not None \
 			or placement.type_name != declared.name \
-			or placement.size_expr is not None or placement.delimiters \
+			or placement.delimiters \
 			or placement.repeat_while is not None or placement.codec \
 			or placement.located is not None or placement.peek \
 			or placement.skip or placement.trimmed or placement.attrs \
@@ -955,6 +960,10 @@ def _varint_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 	         if placement.array_count is not None else
 	         f"(max 0 (min {LEAF_MAX} {read[counted]}))"
 	         if counted is not None and counted in read else None)
+	# Or arithmetic over the members, `v x[n & 1]` (26.1998).
+	if placement.size_expr is not None and placement.length_ast is not None:
+		sized = _size(prefix, struct, placement.length_ast, read, at, constants)
+		bound = None if sized is None else f"(max 0 {sized})"
 	if bound is None:
 		return None
 	name, tail = varint.family(declared)
@@ -969,6 +978,9 @@ def _varint_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 		checks.append(f"(<= (car {walk}) {placement.remaining_cap})")
 	if declared.minimal:
 		checks.append(f"(not (cddr {walk}))")
+	# An element by its number, as `_at` has it elsewhere (26.1998).
+	plain = (f"\t\t\t\t(NIL (= (cdr R) ({prefix}_vi_{name}:len (car R) {tail})))\n"
+	         if declared.minimal else "")
 	return (f"# {placement.path}: {declared.name}s at {at}, as many as"
 	        f" {'the frame holds' if rest else 'the run says'}, as (Count"
 	        " Bytes . Long): how many are whole, the bytes they take, and"
@@ -983,8 +995,20 @@ def _varint_run(prefix: str, struct: ResolvedStruct, placement: Placement,
 	        f"\t\t\t(inc 'Took (cdr R))\n"
 	        f"\t\t\t(inc 'Seen) )\n"
 	        f"\t\t(cons Seen Took Long) ) )\n"
-	        f"(de {local}:count (Msg At)\n\t(default At 0)\n\t(car {walk}) )\n"
-	        f"(de {local}:len (Msg At)\n\t(default At 0)\n\t(cadr {walk}) )"
+	        f"(de {local}:count (Msg At)\n\t(default At 0)\n"
+	        f"\t{bound if not rest else f'(car {walk})'} )\n"
+	        f"(de {local}:len (Msg At)\n\t(default At 0)\n\t(cadr {walk}) )\n"
+	        f"(de {local}:value (Msg At I)\n"
+	        f"\t(default At 0)\n"
+	        f"\t(let (O (+ At {at})  End (length Msg)  N {bound}  R NIL)\n"
+	        f"\t\t(and (>= I 0) (or (not N) (< I N))\n"
+	        f"\t\t\t(loop\n"
+	        f"\t\t\t\t(NIL (and (< O End)"
+	        f" (setq R ({prefix}_vi_{name} Msg O {tail}))))\n"
+	        f"{plain}"
+	        f"\t\t\t\t(T (=0 I) {_varint_value(placement, name)})\n"
+	        f"\t\t\t\t(inc 'O (cdr R))\n"
+	        f"\t\t\t\t(dec 'I) ) ) ) )"
 	        ), name, checks
 
 
@@ -5293,7 +5317,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			declared = varints.get(placement.varint or "") \
 				if direct and at is not None else None
 			walked = (_varint_run(prefix, struct, placement, at, declared,
-			                      read)
+			                      read, constants)
 			          if declared is not None and at is not None and not bit
 			          and placement.scalar is None else None)
 			if walked is not None:

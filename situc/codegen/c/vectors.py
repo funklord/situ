@@ -355,6 +355,16 @@ def element_step(step: str) -> tuple[str, int | None]:
 	return (step, None) if found is None else (found[1], int(found[2]))
 
 
+def getter_of_element(resolved: ResolvedSchema, struct: str,
+		step: str) -> str:
+	"""The member an element's value is asked of: the run, or `<run>_at`
+	where its elements have no one width, a run of varints."""
+	name = element_step(step)[0]
+	run  = written(resolved, f"{struct}.{name}")
+	return (f"{name}_at" if step != name and run is not None
+	        and run.placement.varint is not None else name)
+
+
 def _in_an_element(resolved: ResolvedSchema, path: str) -> Resolved | None:
 	"""What a path through an element of a run names: the element itself, or
 	what the rest of the path names in its struct (26.1993).
@@ -386,12 +396,15 @@ def _is_a_run(placement: Placement) -> bool:
 
 def _by_number(resolved: ResolvedSchema, run: Resolved) -> bool:
 	"""Whether every reader hands out a value of this run by its number: one
-	of numbers of two bytes or more. A run of bytes is stated whole."""
+	of numbers of two bytes or more, or of varints (26.1998). A run of bytes
+	is stated whole."""
 	placement = run.placement
+	if placement.varint is not None:
+		return placement.located is None and placement.since is None
 	return (placement.scalar is not None
 	        and placement.scalar.bits > 8 and placement.scalar.bits % 8 == 0
 	        and placement.scalar.kind in (ScalarKind.UINT, ScalarKind.SINT)
-	        and placement.varint is None and placement.radix is None
+	        and placement.radix is None
 	        and placement.located is None and placement.since is None
 	        and placement.type_name not in resolved.layout.env.enums)
 
@@ -565,7 +578,9 @@ def _expectation_lines(resolved: ResolvedSchema, case: Case, path: str,
 
 	name, index = element_step(path)
 	which = "" if index is None else f"{index}u, "
-	if index is not None and not an_arm(resolved, case.struct, path):
+	asked = getter_of_element(resolved, case.struct, path)
+	if index is not None and asked == name \
+			and not an_arm(resolved, case.struct, path):
 		return [f"\tsitu_check_eq({ident(prefix, case.struct, name, 'get')}"
 		        f"({held}, {index}u), {value});"]
 	local = c_name(name)
@@ -622,8 +637,10 @@ def _expectation_lines(resolved: ResolvedSchema, case: Case, path: str,
 				"\t{",
 				f"\t\t{kind} got = 0;",
 				"",
-				f"\t\tsitu_check_eq({ident(prefix, case.struct, local, 'get')}"
-				f"({held}, {which}&got), SITU_OK);",
+				f"\t\tsitu_check_eq("
+				+ ident(prefix, case.struct,
+				        *((local, "get") if asked == name else (name, "at")))
+				+ f"({held}, {which}&got), SITU_OK);",
 				f"\t\tsitu_check_eq(got, {value});",
 				"\t}",
 			]

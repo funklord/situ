@@ -63,6 +63,9 @@ of every file: regenerate when you take one.
   with a greater one was read at other offsets than the walkers', and one cut
   short could validate. C, C++, Rust, Python and PicoLisp; of a `u64`, where the
   length is a mask or a remainder by a power of two. (26.1996)
+- **A run of varints as many as arithmetic says**, `uleb catch_all[size <= 0]`, is
+  read and checked in PicoLisp, and three runs of structs that hold one build in C. (26.1998)
+- **A vector states one number of a run of varints**: `catch_all[0] = 12`. (26.1998)
 - **A signed varint sizes, places and is bounded as its sign says**: in C, C++
   and Rust one below zero was a very great length, in C neither `[max = -1]`
   nor `[min = 0]` of one refused anything, and C++ with either did not compile.

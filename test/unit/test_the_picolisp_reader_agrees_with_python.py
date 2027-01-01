@@ -123,11 +123,17 @@ def _python_answers(module: object, struct: str, fields: list[str],
 	for run in values or []:
 		if hasattr(cls, f"{py_name(run)}_count"):
 			said.append(f"{run}:count {_count_of(module, view, run)}")
+		# A run of varints is walked to an element, which may be cut short or
+		# spelled too long where a number of one width is not (26.1998).
+		walked = hasattr(cls, f"{run}_at")
+		refuse = (IndexError, getattr(module, "VersionError"), *(
+			(getattr(module, "BoundsError"), getattr(module, "ConstraintError"))
+			if walked else ()))
 		for index in range(6):
 			try:
-				said.append(f"{run}:value {index}"
-				            f" {int(getattr(view, py_name(run))(index))}")
-			except (IndexError, getattr(module, "VersionError")):
+				value = getattr(view, f"{run}_at" if walked else py_name(run))
+				said.append(f"{run}:value {index} {int(value(index))}")
+			except refuse:
 				said.append(f"{run}:value {index} NIL")
 	for local in arms or []:
 		try:
