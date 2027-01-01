@@ -8286,6 +8286,23 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2070 A member named as its own type
+
+Status:  settled 2027-01-01
+
+In `struct entry { ...; legacy legacy; table table at legacy.place; }` the name
+`legacy.place` is a path from `entry` and a path from the root, where `legacy`
+is a struct. The packer asked the root first, so both walkers read `place` as
+far into the message as it is into a `legacy`: another field's bytes, and a
+table looked for there. The struct's own member is meant, and only where it has
+none of that name is the path the root's; that holds for a member behind a run
+too, which the packer finds last.
+
+The four backends and the dissector had it right; PicoLisp reads no member an
+`at` places by another's field. No image of the corpus changes. Found by the six
+readers over damaged SMBIOS dumps, and then 154 schemas drawn as before, with
+one member of each struct renamed to its type, are read alike.
+
 ### 26.2069 The name of a region is no step of an `at`
 
 Status:  settled 2027-01-01

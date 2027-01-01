@@ -12,6 +12,9 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- Mended: both walkers read a field through a member that has the name of its
+  own type, `legacy legacy;`, from the wrong place. Images packed from such a
+  schema change (26.2070).
 - Mended: an `at` that names a region, or reads inside one the message holds
   transformed, ended situc in a traceback. Both are refused, the first with the
   name that works (26.2069).

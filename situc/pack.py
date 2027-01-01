@@ -1943,7 +1943,13 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 			) -> Found | None:
 		if path is None:
 			return None
-		if path in placement_index:
+		parts = path.split(".")
+		# A member named as its own type is, `legacy legacy`, makes
+		# `legacy.place` a path from this struct and from the root: the
+		# struct's own is meant, and the other reads as far into the message
+		# as the field is into its struct (26.2070).
+		rooted = owner is None or parts[0] not in own_of.get(owner, {})
+		if rooted and path in placement_index:
 			return placement_index[path], 0
 		# The owner's own flattened placement, where it has one: its offset
 		# is already the owner's, so the base is 0 and a table that carries
@@ -1956,13 +1962,12 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 			if flat is not None and rows[flat][1].offset_bits is not None \
 					and not traverse.measured_from_a_moving_base(rows[flat][1]):
 				return flat, 0
-		parts = path.split(".")
 		if owner is not None:
 			found = resolve_in(owner, parts)
 			if found is not None:
 				return found
 		for name, _ in order:			# a path written from the root
-			if parts[0] == name and len(parts) > 1:
+			if rooted and parts[0] == name and len(parts) > 1:
 				found = resolve_in(name, parts[1:])
 				if found is not None:
 					return found
