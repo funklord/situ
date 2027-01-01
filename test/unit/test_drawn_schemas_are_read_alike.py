@@ -71,6 +71,10 @@ ROW = "struct row { u8 off; i16 low; u3 hi; u5 lo; u16 len; }"
 
 #: What each found first, and the message that showed it.
 FOUND = {
+	"a truth handed as a number (26.2063)": (
+		"struct s0 { parameter u8 k [stream]; u8 b[k & 7]; }\n"
+		"struct s1 { u32 m0; s0(k = m0 && m0) m1; s0(k = (m0 || m0) + 2) m2;"
+		" u8 t; }\n", "0000000501020304050607"),
 	"a floor of nothing under an arm (26.1595)": (
 		"struct s0 { parameter u8 k [stream]; i16 m0; }\n"
 		"struct s1 { s0(k = 1) m0; s0(k = 1) m1; bit a; u7 b; }\n"

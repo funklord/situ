@@ -12,6 +12,9 @@ of every file: regenerate when you take one.
 
 ## Since 1.26
 
+- **Python handed an argument the number behind `a && b`** where the other
+  three handed 1 or 0, if what it asks is 32 bits wide or more and the
+  parameter narrower: a `u32 n` of 5 in `s(k = n && n)` was 5 (26.2063).
 - New: `example/sctp`, SCTP as tshark reads it (26.2062).
 - New: `[endian = little]` on a `checksum` or `tag` a codec computes, for a sum
   stored in another order than the numbers around it (26.2061).

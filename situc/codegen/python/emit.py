@@ -2278,10 +2278,14 @@ class Emitter:
 				room  = self._framed(struct, placement,
 				                     f"self._len - ({start})")
 				extra = {"remaining": f"max(0, {room})"}
-			value  = (self._over_fields(struct, asked_as_truths(source), held, extra=extra)
+			# Asked before it is marked: what `&&` joins is not looked for
+			# in a marked one, and Python's `and` hands on an operand.
+			source = asked_as_truths(source)
+			whole  = exact.handed(self.resolved, struct, source)
+			value  = (self._over_fields(struct, source, held, extra=extra)
 			          if bounds is None else
 			          f"max({bounds[0]}, min({bounds[1]},"
-			          f" {self._over_fields(struct, exact.handed(self.resolved, struct, source), held, bounded=True, extra=extra)}))")
+			          f" {self._over_fields(struct, whole, held, bounded=True, extra=extra)}))")
 			value  = traverse.at_index(value, index, placement)
 			handed += f", {self._argument_ident(one)}={value}"
 		return f"{nested}._over", handed

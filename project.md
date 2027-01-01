@@ -8286,6 +8286,25 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2063 A truth handed as an argument is 1 or 0 in Python
+
+Status:  settled 2027-01-01
+
+`s0(k = m0 && m0) m1` hands `k` whether `m0` is set. Python's `and` hands on
+an operand, so over a `m0` of 5 the generated Python handed 5 where C, C++,
+Rust and both walkers handed 1, and `m1` was 5 bytes long in it and 1 in the
+rest.
+
+`names.asked_as_truths` writes `(m0 != 0) && (m0 != 0)` for it (26.2059), and
+ran after `exact.handed` had marked the argument as one to be read whole
+(26.2020): `situ_exact(m0 && m0)` is a call, and a call it does not look
+into. It is asked first now. Only what reads 32 bits or more, for a parameter
+of fewer, is marked, and nothing in the corpus hands such a truth on.
+
+Found by the 3676th of 5000 drawn schemas, the other 1730 that are schemas
+being read alike by all six. A size, a count and an `at` of the same shape
+were measured and agree.
+
 ### 26.2062 SCTP, three levels of things padded to four bytes
 
 Status:  settled 2027-01-01
