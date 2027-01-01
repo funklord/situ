@@ -106,6 +106,9 @@ FOUND = {
 	"a number at a parameter, below another struct (26.1852)": (
 		"struct s0 { parameter u8 k [stream]; u8 m0; u16 m1 at k [min = 1]; }\n"
 		"struct s1 { s0(k = 3) m0; s0(k = 2) m1; }\n", "0101020304"),
+	"digits a field counts, in a struct placed by `at` (26.2034)": (
+		"struct s0 { u8 v; u8 m0; decimal u16 m3[m0]; }\n"
+		"struct s1 { u8 k; s0 m0 at k; u8 m2; }\n", "0207000233333131"),
 }
 
 #: What a run hands each of its elements a number of their own: one that may

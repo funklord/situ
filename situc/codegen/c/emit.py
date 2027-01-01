@@ -3402,6 +3402,12 @@ class Emitter:
 					any(step.offset_bits is None for step in within)
 					or self._nested_digits(struct, placement) is None):
 				return self._viewed_text_value(struct, placement)
+			# In a struct placed by `at` it is not where this struct's frame
+			# says, and no expression may read it there (26.2034).
+			if any(one.placement.located is not None
+			       and placement.path.startswith(f"{one.placement.path}.")
+			       for one in struct.entries):
+				return []
 			if placement.radix is not None \
 					and placement.offset_bits is not None \
 					and not placement.delimiters \

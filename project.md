@@ -8282,6 +8282,17 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2034 No helper for digits in a struct placed by `at`
+
+Status:  settled 2027-01-01
+
+`u8 k; s0 m0 at k;` where `s0` has `decimal u16 m3[n]`: C wrote a
+`situ_s1_m0_m3_value` of the holder, which no expression may name -- a
+member placed by `at` is not in the frame a size is read over, and naming
+one is refused -- at two bytes into the holder's own frame, over an
+`m0_offset` that nothing defines, so the header did not compile. It is not
+written now. Drawn (seed 3825).
+
 ### 26.2033 a builder writes the floats and the runs of words in an arm
 
 Status:  settled 2027-01-01
