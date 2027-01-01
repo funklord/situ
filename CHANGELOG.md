@@ -12,6 +12,8 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- **A Python module type checks where a struct is named `annotations` or `bytes`**,
+  or a member `bytes` is a number or a run. (26.2004)
 - **A generated check no longer fails right code** where a tag covers a run
   whose length zeros make shorter than the schema allows. (26.2003)
 - **PicoLisp reads a number in a nested struct as zero where the message is

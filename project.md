@@ -8280,6 +8280,19 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2004 Python's generated module type checks beside `annotations` and `bytes`
+
+Status:  settled 2027-01-01
+
+Both ran, and a program that type checks with its generated code did not pass.
+
+- `struct annotations`, which a dex file has, is the name the module's first import binds: 15 errors. The import is
+  `as` another name where a class takes it.
+- A member `bytes` takes the place of the view's own `bytes`, as it is meant to. Where its type is another, a number
+  or a run of structs, the method says so to the checker.
+- `struct bytes` made `required`'s argument the struct; the builtin is meant there.
+- **Not done**: `struct memoryview`, where a return type is the builtin or the struct and the text does not say which.
+
 ### 26.2003 The check of a covered span asks what zeros hold
 
 Status:  settled 2027-01-01

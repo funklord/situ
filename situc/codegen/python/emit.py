@@ -454,6 +454,9 @@ def _name_the_member(lines: list[str], const: str) -> list[str]:
 	return out
 
 
+#: The first import of every module, which binds a name of its own.
+FUTURE = "from __future__ import annotations"
+
 #: What the runtime's `View` keeps for itself, that every generated class
 #: reads its bytes through. No class of the module binds these, so
 #: `mangle` cannot see a member take one: `u8 _at` was read for where the view
@@ -462,6 +465,22 @@ VIEW_NAMES = frozenset({
 	"_at", "_bits", "_check", "_gen", "_len", "_msg", "_read", "_set_bits",
 	"_span", "_table", "_write",
 })
+
+
+def _bytes_overrides(text: str) -> str:
+	"""A member named `bytes` hides the view's own, as it is meant to, and a
+	checker is told so where its type is another (26.2004). It looks at the
+	method, or at the decorator of one that has a setter."""
+	told  = "  # type: ignore[override]"
+	lines = text.split("\n")
+	for at, line in enumerate(lines):
+		if not line.startswith("\tdef bytes(self") or line.endswith(" -> memoryview:") \
+				or lines[at - 1] == "\t@bytes.setter":
+			continue
+		end = next((one for one in range(at, len(lines))
+		            if lines[one].startswith("class ")), len(lines))
+		lines[at - 1 if "\t@bytes.setter" in lines[at:end] else at] += told
+	return "\n".join(lines)
 
 
 def part_name(name: str) -> str:
@@ -1146,7 +1165,24 @@ class Emitter:
 				text = text.replace("\nfrom situ_runtime import",
 				                    f"_situ_{name} = {name}\n"
 				                    "\nfrom situ_runtime import", 1)
-		return self._unshadow_calls(text)
+		# A class of the name the first import binds is that name twice to a
+		# type checker; what the import does, it does under any (26.2004).
+		classes = {py_name(name) for name in self.structs} \
+			| {py_name(decl.name) for decl in self.schema.enums()}
+		if "annotations" in classes:
+			text = text.replace(
+				FUTURE, f"{FUTURE} as _situ_annotations", 1)
+		# A class named for a type of what `required` takes, which the
+		# members above cannot tell: there the name is the builtin's.
+		for name in ("bytes", "bytearray", "memoryview"):
+			if name in classes and name not in shadowed:
+				taken = "data: bytes | bytearray | memoryview"
+				text  = text.replace(
+					taken, _re.sub(rf"\b{name}\b", f"_situ_{name}", taken))
+				text  = text.replace("\nfrom situ_runtime import",
+				                     f"_situ_{name} = {name}\n"
+				                     "\nfrom situ_runtime import", 1)
+		return self._unshadow_calls(_bytes_overrides(text))
 
 	def _unshadow_calls(self, text: str) -> str:
 		"""Point a call that means a builtin past a struct of its name.
