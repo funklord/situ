@@ -296,10 +296,13 @@ def test_an_opaque_arm_is_declined_by_all_four() -> None:
 #: And 217, 293 and 306 with `example/stun` (26.2021): an
 #: attribute's numbers and bytes; its addresses' kinds and what has no value;
 #: and the addresses, an error and a list of attributes.
+#: And 219, 306 and 311 with `example/squashfs` (26.2022): a
+#: value and a place; the inodes that are always as long and a table that is not
+#: there, and five that are not.
 ARM_SHAPES = {
-	("scalar", "not-struct", ""):                217,
-	("no-scalar", "struct", "fixed"):            293,
-	("no-scalar", "struct", "unmeasurable"):     306,
+	("scalar", "not-struct", ""):                219,
+	("no-scalar", "struct", "fixed"):            306,
+	("no-scalar", "struct", "unmeasurable"):     311,
 	("no-scalar", "not-struct", ""):              2,
 }
 

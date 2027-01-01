@@ -1,0 +1,45 @@
+# Golden vectors for the squashfs worked example: an image squashfs-tools
+# 4.6.1 made with `-b 4096 -noI -noD -noF -noId -nopad`, so that nothing in
+# it is compressed, of a file, a link to it, a second name for it in a
+# directory, and a pipe. test_squashfs_reads_as_unsquashfs_lists.py holds
+# larger ones to unsquashfs.
+
+image whole 68 73 71 73 05 00 00 00 00 F1 53 65 00 10 00 00 01 00 00 00 01 00 0C 00 CB 00 01 00 04 00 00 00 89 00 00 00 00 00 00 00 BA 01 00 00 00 00 00 00 B2 01 00 00 00 00 00 00 FF FF FF FF FF FF FF FF 66 00 00 00 00 00 00 00 11 01 00 00 00 00 00 00 72 01 00 00 00 00 00 00 A4 01 00 00 00 00 00 00 68 65 6C 6C 6F 0A A9 80 09 00 B4 01 00 00 00 00 00 F1 53 65 01 00 00 00 00 00 00 00 00 00 00 00 06 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 02 00 00 00 00 00 00 00 00 00 00 00 FF FF FF FF 01 00 FD 01 00 00 00 00 00 F1 53 65 02 00 00 00 00 00 00 00 02 00 00 00 1B 00 00 00 05 00 00 00 03 00 FF 01 00 00 00 00 00 F1 53 65 03 00 00 00 01 00 00 00 05 00 00 00 61 2E 74 78 74 06 00 B4 01 00 00 00 00 00 F1 53 65 04 00 00 00 01 00 00 00 01 00 FD 01 00 00 00 00 00 F1 53 65 05 00 00 00 00 00 00 00 03 00 00 00 38 00 18 00 06 00 00 00 4D 80 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 02 00 03 00 68 61 72 64 03 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 02 00 04 00 61 2E 74 78 74 38 00 01 00 01 00 00 00 64 58 00 02 00 03 00 01 00 6C 6E 75 00 03 00 06 00 00 00 70 10 80 60 00 00 00 00 00 00 00 06 00 00 01 00 00 00 00 60 01 00 00 00 00 00 00 28 80 00 00 00 00 00 00 00 00 38 00 00 00 00 00 00 00 58 00 00 00 00 00 00 00 75 00 00 00 00 00 00 00 89 00 00 00 00 00 00 00 7A 01 00 00 00 00 00 00 04 80 00 00 00 00 AC 01 00 00 00 00 00 00
+	super.inode_count = 5
+	super.block_size = 4096
+	super.fragment_count = 1
+
+superblock first 68 73 71 73 05 00 00 00 00 F1 53 65 00 10 00 00 01 00 00 00 01 00 0C 00 CB 00 01 00 04 00 00 00 89 00 00 00 00 00 00 00 BA 01 00 00 00 00 00 00 B2 01 00 00 00 00 00 00 FF FF FF FF FF FF FF FF 66 00 00 00 00 00 00 00 11 01 00 00 00 00 00 00 72 01 00 00 00 00 00 00 A4 01 00 00 00 00 00 00
+	block_log = 12
+	root_block = 0
+	root_offset = 137
+
+# The inode table's only metadata block, stored as it is.
+metadata_block inode_table A9 80 09 00 B4 01 00 00 00 00 00 F1 53 65 01 00 00 00 00 00 00 00 00 00 00 00 06 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 02 00 00 00 00 00 00 00 00 00 00 00 FF FF FF FF 01 00 FD 01 00 00 00 00 00 F1 53 65 02 00 00 00 00 00 00 00 02 00 00 00 1B 00 00 00 05 00 00 00 03 00 FF 01 00 00 00 00 00 F1 53 65 03 00 00 00 01 00 00 00 05 00 00 00 61 2E 74 78 74 06 00 B4 01 00 00 00 00 00 F1 53 65 04 00 00 00 01 00 00 00 01 00 FD 01 00 00 00 00 00 F1 53 65 05 00 00 00 00 00 00 00 03 00 00 00 38 00 18 00 06 00 00 00
+	length = 169
+	stored = 1
+
+# A symbolic link's inode, after the sixteen bytes every inode starts with.
+symlink_inode ln 01 00 00 00 05 00 00 00 61 2E 74 78 74
+	links = 1
+	size = 5
+	target = 61 2E 74 78 74
+
+# The root's listing, one run of four names, and the directory's, of one.
+listing root 03 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 02 00 04 00 61 2E 74 78 74 38 00 01 00 01 00 00 00 64 58 00 02 00 03 00 01 00 6C 6E 75 00 03 00 06 00 00 00 70
+	each[0].count = 3
+	each[0].entries[0].name = 61 2E 74 78 74
+	each[0].entries[2].offset = 88
+	each[0].entries[3].kind = 6
+
+# An attribute with its value, and one whose value is kept elsewhere.
+xattrs pairs 00 00 06 00 63 6F 6C 6F 75 72 05 00 00 00 67 72 65 65 6E 01 01 03 00 61 62 63 08 00 00 00 20 00 00 00 00 00 00 00
+	each[0].name_size = 6
+	each[1].prefix = 1
+	each[1].value_size = 8
+
+# Six bytes at 96, as they are.
+fragments tails 60 00 00 00 00 00 00 00 06 00 00 01 00 00 00 00
+	each[0].start = 96
+	each[0].size.length = 6
+	each[0].size.stored = 1

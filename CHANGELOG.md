@@ -12,6 +12,7 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- `example/squashfs` is squashfs 4.0, held to squashfs-tools. (26.2022)
 - **An argument above 2^31 - 1 arrives as it is.** In C, C++, Rust and Python a
   struct handed anything but one plain member -- an element of a run, a member
   of a nested struct, arithmetic -- got 2147483647 for any larger number, and

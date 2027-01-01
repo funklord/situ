@@ -8280,6 +8280,25 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2022 Squashfs, whose files do not say how many blocks they have
+
+Status:  settled 2027-01-01
+
+`example/squashfs` is squashfs 4.0, of live discs, snaps, AppImages and routers: the superblock, the metadata blocks and
+their indexes, and what those blocks hold, which is every inode, the directories, the fragments and the extended
+attributes. An image is read in two steps, as what is inside a metadata block is mostly compressed and has no frame
+around it: `image` is the file, `inodes` and its like what its blocks hold once unpacked.
+
+- **Held to squashfs-tools**: four images of some 720 paths, whole, stored, and with and without fragments. Each path's
+  mode, owner, size, time, target and device is what `unsquashfs -lln` lists, and each file's blocks and tail hold what
+  was put in. Six readers agree on 190 messages, most of them with a byte changed or cut short.
+- **It found 26.2020's second half**: a file's blocks are its size over the image's block size, and one past 2 GiB had
+  too few.
+- **A device's minor number past 255** is the kernel's encoding and not unsquashfs 4.6's, which lists 8,300 as 4104,44.
+- **An extended attribute** in many inodes has its value kept once. mksquashfs does so for one of 300 bytes in a single
+  inode too, which the test found by reading a name's value as eight bytes that were a place.
+- **Left out**: versions before 4.
+
 ### 26.2021 STUN, whose addresses and method are not what is on the wire
 
 Status:  settled 2027-01-01

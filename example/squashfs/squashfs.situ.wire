@@ -1,0 +1,269 @@
+# situ wire signature v4
+# schema: squashfs.situ
+#
+# What the bytes mean, and nothing about what they cost. Committed and
+# checked so that a change here is a change somebody reviews.
+#
+# One line per member: where it starts, how wide it is, and every
+# constraint a sender has to satisfy or a receiver may rely on.
+# Positions are byte offsets, or byte:bit off a boundary; `~` marks one
+# the data decides rather than the schema.
+#
+# A construct whose contract is a list rather than an extent -- a
+# variant's arms, a tlv region's grammar, an indexed region's offset
+# table, the bytes a tag covers -- states it on `name what: value`
+# lines below the members, one line per entry so that a diff names the
+# entry that moved.
+
+endian little
+target file
+
+enum compressor : u16 unknown=error
+  gzip=1 lzma=2 lzo=3 xz=4 lz4=5 zstd=6
+
+enum kind : u16 unknown=error
+  directory=1 file=2 symlink=3 block_device=4 character_device=5 fifo=6 socket=7 long_directory=8 long_file=9 long_symlink=10 long_block_device=11 long_character_device=12 long_fifo=13 long_socket=14
+
+enum namespace : u8 unknown=error
+  user=0 trusted=1 security=2
+
+struct absent size=0
+
+struct block_index size=0..34359738360
+  parameter -         u32        blocks [stream]
+  @0x0000   0..34359738360 u64        each  sized-by=blocks
+
+struct block_word size=4
+  @0x0000   4         u32        word  little
+
+struct device_inode size=8
+  @0x0000   4         u32        links  little
+  @0x0004   4         u32        device  little
+
+struct directory_entry size=9..264
+  @0x0000   2         u16        offset  little
+  @0x0002   2         i16        number  little
+  @0x0004   2         kind       kind  little
+  @0x0006   2         u16        name_size  little max=255
+  @0x0008   1..256    u8         name  sized-by=name_size+1
+
+struct directory_index size=13..268
+  @0x0000   4         u32        index  little
+  @0x0004   4         u32        block  little
+  @0x0008   4         u32        name_size  little max=255
+  @0x000c   1..256    u8         name  sized-by=name_size+1
+
+struct directory_inode size=16
+  @0x0000   4         u32        block  little
+  @0x0004   4         u32        links  little
+  @0x0008   2         u16        size  little
+  @0x000a   2         u16        offset  little
+  @0x000c   4         u32        parent  little
+
+struct directory_run size=21..67596
+  @0x0000   4         u32        count  little max=255
+  @0x0004   4         u32        block  little
+  @0x0008   4         u32        number  little
+  @0x000c   9..67584  directory_entry entries  little sized-by=count+1
+
+struct file_inode size=16..4195340
+  parameter -         u32        block_size [stream]
+  @0x0000   4         u32        start  little
+  @0x0004   4         u32        fragment  little
+  @0x0008   4         u32        offset  little
+  @0x000c   4         u32        size  little
+  @0x0010   0..4195324 block_word blocks  sized-by=(size+(fragment==4294967295)*(block_size-1))/block_size
+  file_inode refuses: block_grows when any(one in file_inode.blocks: (one.word & LENGTH) > file_inode.block_size) where LENGTH=16777215
+
+struct fragment size=16
+  @0x0000   8         u64        start  little
+  @0x0008   4         block_word size  little
+  @0x000c   4         u32        unused  little
+
+struct fragments size=0..
+  @0x0000   0..       fragment   each  sized-by=remaining
+  fragments refuses: fragments_bytes_after when size(fragments) < remaining
+
+struct image size=96
+  @0x0000   96        superblock super  little
+  ~         2..32769  metadata_block first_inodes  little at=super.inode_table
+  ~         0..34359738360 block_index ids  args blocks=(super.id_count+2047)/2048 at=super.id_table
+  ~         0..34359738360 block_index fragments  args blocks=(super.fragment_count+511)/512 at=super.fragment_table
+  @0x0060   0         variant    xattrs
+  @0x0060   0         variant    exports
+  xattrs switch: super.xattr_table
+  xattrs case 18446744073709551615: none absent -
+  xattrs case default: some placed_xattrs -  args place=super.xattr_table args image_start=offset(image)
+  exports switch: super.export_table
+  exports case 18446744073709551615: none_exported absent -
+  exports case default: exported placed_exports -  args place=super.export_table args inodes=super.inode_count args image_start=offset(image)
+
+struct inode size=20..18014398509483060
+  parameter -         u32        block_size [stream]
+  @0x0000   2         kind       kind  little
+  @0x0002   2         u16        permissions  little
+  @0x0004   2         u16        owner  little
+  @0x0006   2         u16        group  little
+  @0x0008   4         u32        modified  little
+  @0x000c   4         u32        number  little
+  @0x0010   4..18014398509483044 variant    body
+  body switch: kind
+  body case 1: directory directory_inode -
+  body case 2: file file_inode -  args block_size=block_size
+  body case 3: symlink symlink_inode -
+  body case 4: block device_inode -
+  body case 5: character device_inode -
+  body case 6: fifo pipe_inode -
+  body case 7: socket pipe_inode -
+  body case 8: long_directory long_directory_inode -
+  body case 9: long_file long_file_inode -  args block_size=block_size
+  body case 10: long_symlink long_symlink_inode -
+  body case 11: long_block long_device_inode -
+  body case 12: long_character long_device_inode -
+  body case 13: long_fifo long_pipe_inode -
+  body case 14: long_socket long_pipe_inode -
+
+struct inodes size=0..
+  parameter -         u32        block_size [stream]
+  @0x0000   0..       inode      each  args block_size=block_size sized-by=remaining
+  each[].body switch: kind
+  each[].body case 1: directory directory_inode -
+  each[].body case 2: file file_inode -  args block_size=block_size
+  each[].body case 3: symlink symlink_inode -
+  each[].body case 4: block device_inode -
+  each[].body case 5: character device_inode -
+  each[].body case 6: fifo pipe_inode -
+  each[].body case 7: socket pipe_inode -
+  each[].body case 8: long_directory long_directory_inode -
+  each[].body case 9: long_file long_file_inode -  args block_size=block_size
+  each[].body case 10: long_symlink long_symlink_inode -
+  each[].body case 11: long_block long_device_inode -
+  each[].body case 12: long_character long_device_inode -
+  each[].body case 13: long_fifo long_pipe_inode -
+  each[].body case 14: long_socket long_pipe_inode -
+  inodes refuses: inodes_bytes_after when size(inodes) < remaining
+
+struct kept_value size=4..4294967299
+  @0x0000   4         u32        size  little
+  @0x0004   0..4294967295 u8         bytes  sized-by=size
+
+struct listing size=0..
+  @0x0000   0..       directory_run each  sized-by=remaining
+  listing refuses: listing_bytes_after when size(listing) < remaining
+
+struct long_device_inode size=12
+  @0x0000   4         u32        links  little
+  @0x0004   4         u32        device  little
+  @0x0008   4         u32        xattr  little
+
+struct long_directory_inode size=24..17563404
+  @0x0000   4         u32        links  little
+  @0x0004   4         u32        size  little
+  @0x0008   4         u32        block  little
+  @0x000c   4         u32        parent  little
+  @0x0010   2         u16        index_count  little
+  @0x0012   2         u16        offset  little
+  @0x0014   4         u32        xattr  little
+  @0x0018   0..17563380 directory_index indexes  sized-by=index_count
+
+struct long_file_inode size=40..18014398509483044
+  parameter -         u32        block_size [stream]
+  @0x0000   8         u64        start  little
+  @0x0008   8         u64        size  little
+  @0x0010   8         u64        sparse  little
+  @0x0018   4         u32        links  little
+  @0x001c   4         u32        fragment  little
+  @0x0020   4         u32        offset  little
+  @0x0024   4         u32        xattr  little
+  @0x0028   0..18014398509483004 block_word blocks  sized-by=(size+(fragment==4294967295)*(block_size-1))/block_size
+  long_file_inode refuses: long_block_grows when any(one in long_file_inode.blocks: (one.word & LENGTH) > long_file_inode.block_size) where LENGTH=16777215
+
+struct long_pipe_inode size=8
+  @0x0000   4         u32        links  little
+  @0x0004   4         u32        xattr  little
+
+struct long_symlink_inode size=12..65547
+  @0x0000   4         u32        links  little
+  @0x0004   4         u32        size  little max=65535
+  @0x0008   0..65535  u8         target  sized-by=size
+  ~         4         u32        xattr  little
+
+struct metadata_block size=2..32769
+  @0x0000   2         u16        word  little
+  @0x0002   0..32767  u8         data  sized-by=word&32767
+  metadata_block refuses: no_block when metadata_block.length == 0 || metadata_block.length > METADATA where METADATA=8192
+
+struct pipe_inode size=4
+  @0x0000   4         u32        links  little
+
+struct placed_exports size=0
+  parameter -         u64        image_start [stream]
+  parameter -         u64        place [stream]
+  parameter -         u32        inodes [stream]
+  ~         0..34359738360 block_index index  args blocks=(inodes+1023)/1024 at=image_start+place
+
+struct placed_xattrs size=0
+  parameter -         u64        image_start [stream]
+  parameter -         u64        place [stream]
+  ~         16..67108880 xattr_index index  little at=image_start+place
+
+struct superblock size=96
+  @0x0000   4         u32        magic  little must_eq=1936814952
+  @0x0004   4         u32        inode_count  little
+  @0x0008   4         u32        modified  little
+  @0x000c   4         u32        block_size  little min=4096 max=1048576
+  @0x0010   4         u32        fragment_count  little
+  @0x0014   2         compressor packed_by  little
+  @0x0016   2         u16        block_log  little min=12 max=20
+  @0x0018   2         u16        flags  little
+  @0x001a   2         u16        id_count  little min=1
+  @0x001c   2         u16        major  little must_eq=4
+  @0x001e   2         u16        minor  little must_eq=0
+  @0x0020   8         u64        root  little
+  @0x0028   8         u64        bytes_used  little min=96
+  @0x0030   8         u64        id_table  little
+  @0x0038   8         u64        xattr_table  little
+  @0x0040   8         u64        inode_table  little
+  @0x0048   8         u64        directory_table  little
+  @0x0050   8         u64        fragment_table  little
+  @0x0058   8         u64        export_table  little
+  superblock refuses: no_inodes when superblock.inode_table >= superblock.directory_table
+  superblock refuses: outside when superblock.directory_table > superblock.bytes_used || superblock.id_table >= superblock.bytes_used
+  superblock refuses: past_block when superblock.root_offset >= METADATA where METADATA=8192
+  superblock refuses: two_sizes when superblock.block_size != 1 << superblock.block_log
+
+struct symlink_inode size=8..65543
+  @0x0000   4         u32        links  little
+  @0x0004   4         u32        size  little max=65535
+  @0x0008   0..65535  u8         target  sized-by=size
+
+struct xattr size=8..4295032838
+  @0x0000   1         namespace  prefix
+  @0x0001   1         u8         elsewhere
+  @0x0002   2         u16        name_size  little
+  @0x0004   0..65535  u8         name  sized-by=name_size
+  ~         4         u32        value_size  little
+  ~         0..4294967295 variant    value  sized-by=value_size
+  value switch: elsewhere
+  value case 0: here u8 0..  sized-by=remaining
+  value case 1: place u64 8  little
+  value case default: error
+
+struct xattr_id size=16
+  @0x0000   8         u64        pairs  little
+  @0x0008   4         u32        count  little
+  @0x000c   4         u32        size  little
+
+struct xattr_index size=16..67108880
+  @0x0000   8         u64        pairs  little
+  @0x0008   4         u32        ids  little
+  @0x000c   4         u32        unused  little
+  @0x0010   0..67108864 u64        each  sized-by=(ids*16+8192-1)/8192
+
+struct xattrs size=0..
+  @0x0000   0..       xattr      each  sized-by=remaining
+  each[].value switch: elsewhere
+  each[].value case 0: here u8 0..  sized-by=remaining
+  each[].value case 1: place u64 8  little
+  each[].value case default: error
+  xattrs refuses: xattrs_bytes_after when size(xattrs) < remaining

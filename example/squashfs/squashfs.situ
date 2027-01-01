@@ -1,0 +1,328 @@
+// Squashfs 4.0: the compressed, read-only file system of live discs, snaps,
+// AppImages and most routers.
+//
+// SOURCE.
+//
+//   linux/fs/squashfs/squashfs_fs.h   every structure, and the limits
+//   Documentation/filesystems/squashfs.rst
+//                                     what the tables are for, and how a
+//                                     metadata reference is split
+//
+// WHY THIS ONE. Everything but the superblock and the tables' indexes is in
+// metadata blocks, 8 KiB at most and each compressed or not as its own length
+// says. So what an image is, is read in two steps: `image` is the file, and
+// `inodes`, `listing`, `fragments` and `xattrs` are what its metadata blocks
+// hold once they are unpacked and put end to end.
+//
+// A file does not say how many blocks it has. That is its size over the
+// image's block size, rounded up where it has no fragment and down where its
+// tail is in one, so an inode is not read without the superblock's word.
+//
+// WHICH SUBSET. Version 4.0, which is every one since Linux 2.6.29, and
+// little-endian always. What compresses a block is the superblock's word to
+// whoever unpacks it.
+
+target file;
+endian little;
+
+const NONE      = 0xFFFFFFFFFFFFFFFF;	// a table that is not there
+const NO_TAIL   = 0xFFFFFFFF;		// a file whose tail is in no fragment
+const METADATA  = 8192;			// what a metadata block unpacks to
+const LENGTH    = 0x00FFFFFF;
+
+enum compressor : u16 {
+	gzip = 1,
+	lzma = 2,
+	lzo  = 3,
+	xz   = 4,
+	lz4  = 5,
+	zstd = 6,
+	default = error,
+}
+
+struct superblock {
+	u32        magic          [must_eq = 0x73717368];
+	u32        inode_count;
+	u32        modified;
+	u32        block_size     [min = 4096, max = 1048576];
+	u32        fragment_count;
+	compressor packed_by;
+	u16        block_log      [min = 12, max = 20];
+	u16        flags;
+	u16        id_count       [min = 1];
+	u16        major          [must_eq = 4];
+	u16        minor          [must_eq = 0];
+	u64        root;
+	u64        bytes_used     [min = 96];
+	u64        id_table;
+	u64        xattr_table;
+	u64        inode_table;
+	u64        directory_table;
+	u64        fragment_table;
+	u64        export_table;
+	// A reference is where a metadata block is, counted from its table, and
+	// where in what it unpacks to.
+	let u32    root_block  = root >> 16;
+	let u16    root_offset = root & 0xFFFF;
+}
+
+when superblock.block_size != 1 << superblock.block_log
+	refuse two_sizes "the block size and its logarithm disagree";
+when superblock.root_offset >= METADATA
+	refuse past_block "the root's inode is past what a metadata block holds";
+when superblock.inode_table >= superblock.directory_table
+	refuse no_inodes "the inode table ends where the directories start";
+when superblock.directory_table > superblock.bytes_used
+		|| superblock.id_table >= superblock.bytes_used
+	refuse outside "a table is past the end of the image";
+
+// Two bytes of length, whose high bit says the rest is as it stands.
+struct metadata_block {
+	u16 word;
+	let u16 length = word & 0x7FFF;
+	let u8  stored = word >> 15;
+	u8  data[word & 0x7FFF];
+}
+
+when metadata_block.length == 0 || metadata_block.length > METADATA
+	refuse no_block "a metadata block is one byte to 8 KiB";
+
+// A table of `count` entries of `size` bytes is as many metadata blocks as
+// those take, found by an index of where each is.
+struct block_index {
+	parameter u32 blocks [stream];
+	u64 each[blocks];
+}
+
+struct absent { }
+
+// Where extended attributes are kept, and where each id's list is.
+struct xattr_index {
+	u64 pairs;
+	u32 ids;
+	u32 unused;
+	u64 each[(ids * 16 + METADATA - 1) / METADATA];
+}
+
+struct placed_xattrs {
+	parameter u64 place [stream];
+	xattr_index index at place from image;
+}
+
+struct placed_exports {
+	parameter u64 place [stream];
+	parameter u32 inodes [stream];
+	block_index(blocks = (inodes + 1023) / 1024) index at place from image;
+}
+
+struct image {
+	superblock     super;
+	metadata_block first_inodes      at super.inode_table;
+	block_index(blocks = (super.id_count + 2047) / 2048)
+	               ids               at super.id_table;
+	block_index(blocks = (super.fragment_count + 511) / 512)
+	               fragments         at super.fragment_table;
+	variant xattrs switch (super.xattr_table) {
+		case NONE: absent none;
+		default:   placed_xattrs(place = super.xattr_table) some;
+	}
+	variant exports switch (super.export_table) {
+		case NONE: absent none_exported;
+		default:   placed_exports(place = super.export_table,
+		                          inodes = super.inode_count) exported;
+	}
+}
+
+// What the metadata blocks hold.
+
+enum kind : u16 {
+	directory          = 1,
+	file               = 2,
+	symlink            = 3,
+	block_device       = 4,
+	character_device   = 5,
+	fifo               = 6,
+	socket             = 7,
+	long_directory     = 8,
+	long_file          = 9,
+	long_symlink       = 10,
+	long_block_device  = 11,
+	long_character_device = 12,
+	long_fifo          = 13,
+	long_socket        = 14,
+	default            = error,
+}
+
+struct directory_inode {
+	u32 block;
+	u32 links;
+	u16 size;		// 3 more than the listing takes
+	u16 offset;
+	u32 parent;
+}
+
+// A name to start at, for a listing of more than one metadata block.
+struct directory_index {
+	u32 index;
+	u32 block;
+	u32 name_size [max = 255];
+	u8  name[name_size + 1];
+}
+
+struct long_directory_inode {
+	u32 links;
+	u32 size;
+	u32 block;
+	u32 parent;
+	u16 index_count;
+	u16 offset;
+	u32 xattr;
+	directory_index indexes[index_count];
+}
+
+// How a block of a file, or a fragment, is stored: in how many bytes, and
+// whether compressed. None at all is a block of zeros.
+struct block_word {
+	u32 word;
+	let u32 length = word & LENGTH;
+	let u8  stored = word >> 24 & 1;
+}
+
+struct file_inode {
+	parameter u32 block_size [stream, min = 4096, max = 1048576];
+	u32 start;
+	u32 fragment;
+	u32 offset;
+	u32 size;
+	block_word blocks[(size + (fragment == NO_TAIL) * (block_size - 1)) / block_size];
+}
+
+struct long_file_inode {
+	parameter u32 block_size [stream, min = 4096, max = 1048576];
+	u64 start;
+	u64 size;
+	u64 sparse;
+	u32 links;
+	u32 fragment;
+	u32 offset;
+	u32 xattr;
+	block_word blocks[(size + (fragment == NO_TAIL) * (block_size - 1)) / block_size];
+}
+
+when any(one in file_inode.blocks: (one.word & LENGTH) > file_inode.block_size)
+	refuse block_grows "a block is stored in no more than it unpacks to";
+when any(one in long_file_inode.blocks:
+		(one.word & LENGTH) > long_file_inode.block_size)
+	refuse long_block_grows "a block is stored in no more than it unpacks to";
+
+struct symlink_inode      { u32 links; u32 size [max = 65535]; u8 target[size]; }
+struct long_symlink_inode { u32 links; u32 size [max = 65535]; u8 target[size]; u32 xattr; }
+struct device_inode       { u32 links; u32 device; }
+struct long_device_inode  { u32 links; u32 device; u32 xattr; }
+struct pipe_inode         { u32 links; }
+struct long_pipe_inode    { u32 links; u32 xattr; }
+
+struct inode {
+	parameter u32 block_size [stream, min = 4096, max = 1048576];
+	kind       kind;
+	u16        permissions;
+	u16        owner;		// an index of the id table, both
+	u16        group;
+	u32        modified;
+	u32        number;
+	variant body switch (kind) {
+		case kind.directory:             directory_inode directory;
+		case kind.file:                  file_inode(block_size = block_size) file;
+		case kind.symlink:               symlink_inode symlink;
+		case kind.block_device:          device_inode block;
+		case kind.character_device:      device_inode character;
+		case kind.fifo:                  pipe_inode fifo;
+		case kind.socket:                pipe_inode socket;
+		case kind.long_directory:        long_directory_inode long_directory;
+		case kind.long_file:             long_file_inode(block_size = block_size) long_file;
+		case kind.long_symlink:          long_symlink_inode long_symlink;
+		case kind.long_block_device:     long_device_inode long_block;
+		case kind.long_character_device: long_device_inode long_character;
+		case kind.long_fifo:             long_pipe_inode long_fifo;
+		case kind.long_socket:           long_pipe_inode long_socket;
+	}
+}
+
+struct inodes [fills_frame] {
+	parameter u32 block_size [stream, min = 4096, max = 1048576];
+	inode(block_size = block_size) each[remaining];
+}
+
+// A listing is runs of at most 256 names, whose inodes are in one metadata
+// block, and numbered from the run's.
+struct directory_entry {
+	u16        offset;
+	i16        number;
+	kind       kind;
+	u16        name_size [max = 255];
+	u8         name[name_size + 1];
+}
+
+struct directory_run {
+	u32 count [max = 255];		// less one
+	u32 block;
+	u32 number;
+	directory_entry entries[count + 1];
+}
+
+struct listing [fills_frame] {
+	directory_run each[remaining];
+}
+
+struct fragment {
+	u64 start;
+	block_word size;
+	u32 unused;
+}
+
+struct fragments [fills_frame] {
+	fragment each[remaining];
+}
+
+// An extended attribute's name without its namespace, which the type says. One
+// in many inodes has its value kept once, and a reference to it here.
+enum namespace : u8 {
+	user     = 0,
+	trusted  = 1,
+	security = 2,
+	default  = error,
+}
+
+struct kept_value {
+	u32 size;
+	u8  bytes[size];
+}
+
+struct xattr {
+	namespace prefix;
+	u8        elsewhere;
+	u16       name_size;
+	u8        name[name_size];
+	u32       value_size;
+	variant value[value_size] switch (elsewhere) {
+		case 0: u8  here[remaining];
+		case 1: u64 place;		// of an kept_value
+		default: error;
+	}
+}
+
+struct xattrs [fills_frame] {
+	xattr each[remaining];
+}
+
+// What an inode's `xattr` counts to: where its pairs are, and how many.
+struct xattr_id {
+	u64 pairs;
+	u32 count;
+	u32 size;
+}
+
+require size(superblock) == 96;
+require offset(superblock.root) == 32;
+require offset(superblock.export_table) == 88;
+require size(fragment) == 16;
