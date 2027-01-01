@@ -3205,7 +3205,7 @@ def test_a_scalar_arm_past_the_minimum_reports_bounds_through_its_accessor(
 		view(b"\x01\x00\x00\x00\x09", 5).validate()
 
 
-def test_a_counted_run_in_an_arm_is_walked_and_not_opened() -> None:
+def test_a_counted_run_in_an_arm_is_walked() -> None:
 	"""An arm is emitted by a family of its own, which reaches a scalar, a
 	byte run, a run of wide values and one fixed-size struct -- never a run
 	of records. C, C++ and Rust declined the member after such a variant;
@@ -3213,8 +3213,8 @@ def test_a_counted_run_in_an_arm_is_walked_and_not_opened() -> None:
 	a setter and `required` all raising `AttributeError` on first use, where
 	C would not have compiled (26.689).
 
-	The member is placed since 26.1877, by a walk that is defined; the run
-	itself is still declined.
+	The member is placed since 26.1877, by a walk that is defined, and the
+	run's records are handed out since 26.2064.
 	"""
 	module = emit("""struct piece { u8 len; u8 body[len]; }
 	struct arms {
@@ -3230,12 +3230,10 @@ def test_a_counted_run_in_an_arm_is_walked_and_not_opened() -> None:
 	assert "def body_recs_span_from(" in module
 	assert "arms.after: its offset cannot be resolved" not in module
 
-	# And the run itself is declined, as the other three decline it: this
-	# backend took it for ONE `piece` and named an extent for that record
-	# (26.779). `validate` walks the run instead, so the variant's check is
-	# still there -- the guard cannot be passing by declining everything.
+	# This backend took the run for ONE `piece` and named an extent for that
+	# record (26.779). It is counted and read by number, as in the others.
 	assert "body_recs_extent" not in module
-	assert "`recs` is not a shape this backend reaches into yet" in module
+	assert "def body_recs_count(" in module
 	assert "CHECK_BODY" in module
 
 

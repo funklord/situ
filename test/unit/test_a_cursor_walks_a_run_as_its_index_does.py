@@ -87,8 +87,8 @@ CURSORS = {
 	"example/pcap/pcap.situ": 1,
 	# PNG's chunks, its inflated image data's rows (26.1507), and pCAL's
 	# parameters, each text to a NUL (26.1534); an interlaced image's seven
-	# passes (26.1557).
-	"example/png/png.situ": 10,
+	# passes (26.1557); and two runs in an arm (26.2064), as CFF has one.
+	"example/png/png.situ": 12,
 	"example/quic/quic.situ": 1,
 	"example/radiotap/radiotap.situ": 1, "example/riff/riff.situ": 1,
 	"example/sexpr/sexpr.situ": 1, "example/tcp/tcp.situ": 1,
@@ -100,7 +100,7 @@ CURSORS = {
 	# (26.1897), and the two that end at a sum, of which the first stands at a
 	# stride (26.1984); CFF's charsets have two such, and a class file five
 	# tables of what is no one size.
-	"test/schema/edges.situ": 28, "example/cff/cff.situ": 5,
+	"test/schema/edges.situ": 28, "example/cff/cff.situ": 6,
 	"example/classfile/classfile.situ": 5,
 }
 

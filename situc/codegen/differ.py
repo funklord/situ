@@ -3241,20 +3241,20 @@ def _cpp_ask(ask: Ask) -> list[str]:
 		return ["\t\t\t{",
 		        "\t\t\t\t::situ::rt::cursor cursor{};",
 		        f"\t\t\t\t::situ::{type_word(ask.inner)} one;",
-		        "\t\t\t\tstd::uint32_t n = 0, bytes = 0, last = 0;",
-		        f"\t\t\t\tconst auto e = view.{call}_count(n);",
+		        "\t\t\t\tstd::uint32_t count = 0, bytes = 0, last = 0;",
+		        f"\t\t\t\tconst auto e = view.{call}_count(count);",
 		        "",
 		        f"\t\t\t\twhile (view.{call}_next(cursor, one)"
 		        " == ::situ::rt::err::ok) {",
 		        "\t\t\t\t\tbytes += one.limit();",
 		        "\t\t\t\t}",
-		        "\t\t\t\tif (e == ::situ::rt::err::ok && n > 0 &&"
-		        f" view.{call}(n - 1, one) == ::situ::rt::err::ok) {{",
+		        "\t\t\t\tif (e == ::situ::rt::err::ok && count > 0 &&"
+		        f" view.{call}(count - 1, one) == ::situ::rt::err::ok) {{",
 		        "\t\t\t\t\tlast = one.limit();",
 		        "\t\t\t\t}",
 		        f'\t\t\t\tstd::printf("{ask.local} ok=%d count=%u bytes=%u'
 		        ' next=%u last=%u\\n",',
-		        "\t\t\t\t\te == ::situ::rt::err::ok ? 1 : 0, n, bytes,"
+		        "\t\t\t\t\te == ::situ::rt::err::ok ? 1 : 0, count, bytes,"
 		        " cursor.n, last);",
 		        "\t\t\t}"]
 	if ask.probe is Probe.ARM_COUNT:

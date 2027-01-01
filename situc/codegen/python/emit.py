@@ -5483,7 +5483,7 @@ class Emitter:
 				'\t\t"""The record after the one `cursor` last handed out, or the',
 				"\t\tfirst for a new one. IndexError once the run is over.\"\"\"",
 				"\t\tindex = cursor.n",
-				"\t\tif index == 0:",
+				"\t\tif index == 0 or cursor.total is None:",
 				f"\t\t\tcursor.total = self.{name}_count",
 				"\t\tif index >= cursor.total:",
 				f'\t\t\traise IndexError(f"{placement.path}[{{index}}]")',
