@@ -1106,9 +1106,21 @@ class Emitter:
 		           | {py_name(decl.name) for decl in self.schema.enums()})
 		tree    = pyast.parse(text)
 		spans: dict[tuple[int, int], tuple[int, str]] = {}
-		for fn in pyast.walk(tree):
-			if not isinstance(fn, pyast.FunctionDef):
-				continue
+		# The functions and classes by their bodies: each node of the module
+		# is then met once, in the function that holds it.
+		fns: list[pyast.FunctionDef] = []
+		held_in: list[pyast.ClassDef] = []
+		left: list[pyast.AST] = [tree]
+		while left:
+			for one in getattr(left.pop(), "body", []):
+				if isinstance(one, pyast.FunctionDef):
+					fns.append(one)
+				elif isinstance(one, pyast.ClassDef):
+					held_in.append(one)
+					left.append(one)
+				elif isinstance(one, pyast.stmt):
+					left.append(one)
+		for fn in fns:
 			nodes = list(pyast.walk(fn))
 			bound = {node.id for node in nodes
 			         if isinstance(node, pyast.Name)
@@ -1146,9 +1158,7 @@ class Emitter:
 						and said.end_col_offset is not None:
 					spans[(said.lineno, said.col_offset + 1)] = (
 						said.end_col_offset - 1, str(said.value))
-		for held in pyast.walk(tree):
-			if not isinstance(held, pyast.ClassDef):
-				continue
+		for held in held_in:
 			methods = [one for one in held.body
 			           if isinstance(one, pyast.FunctionDef)]
 			clash   = {one.name for one in methods} & classes

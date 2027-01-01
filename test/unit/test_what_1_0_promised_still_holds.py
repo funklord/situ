@@ -102,10 +102,10 @@ def _told_the_message(declared: set[str]) -> set[str]:
 
 
 def _annotated(declared: str) -> str:
-	"""A Python signature with the builtins' own names: a file where a member
-	is called `int` annotates with `_situ_int`, which is the same type."""
-	return re.sub(r"\b_situ_(?=(?:bool|bytes|int|list|range|str|tuple|type)\b)",
-	              "", declared)
+	"""A Python signature with the types' own names: a file where a member is
+	called `int` annotates with `_situ_int`, which is the same type, and one
+	where it is called as a class of the file with `_situ_flags` (26.2075)."""
+	return re.sub(r"\b_situ_(?=\w)", "", declared)
 
 
 @pytest.fixture(scope="module")
