@@ -242,6 +242,9 @@ class Part:
 		#: its content is checked by the whole message's validation, which
 		#: derives them as the reader does, and not alone (26.1022).
 		self.deferred = False
+		#: Whether an element of this run is checked against all of the run,
+		#: as Rust's has to be told where a member is placed (26.2005).
+		self.placed_in = False
 					# the discriminant an arm's first
 					# byte answers to
 		self.others    = others		# values that would make the message

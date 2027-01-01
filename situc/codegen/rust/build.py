@@ -373,7 +373,15 @@ def _walk(part: Part, parts: list[Part]) -> list[str]:
 	inner  = _pascal(part.placement.type_name or "")
 	count  = plain_build.counts_elements(part, parts)
 	# An argued element's arguments, after the bytes (26.1018).
-	given  = "".join(f", {_ident(value)}" for value in part.args)
+	# The start of the struct that holds all of it is an address to a
+	# reader: here a place in the bytes the caller brought, as the other
+	# languages have it and the closing validation in `_handed` (26.2005).
+	starts = {traverse.argument_name(one.placement) for one in parts
+	          if one.role == ARG and one.placement.located_handed is not None}
+	given  = "".join(
+		f", {local}.as_ptr() as u64 + {_ident(value)}"
+		f".min({local}.len() as u64 + 1)" if value in starts
+		else f", {_ident(value)}" for value in part.args)
 	needle = ", ".join(f"{byte:#04x}" for byte in part.delimiter)
 	return [
 		*(["\tlet mut situ_count = 0usize;"] if count else []),
@@ -393,7 +401,8 @@ def _walk(part: Part, parts: list[Part]) -> list[str]:
 		"\t\t\t}",
 		f"\t\t\tlet situ_element = {inner}::new(&{local}[situ_scan..]{given})"
 		".map_err(|_| Error::Constraint)?;",
-		"\t\t\tif let Err(situ_verdict) = situ_element.validate() {",
+		"\t\t\tif let Err(situ_verdict) = situ_element."
+		+ (f"validate_in({local})" if part.placed_in else "validate()") + " {",
 		"\t\t\t\treturn Err(if situ_tail { Error::Constraint } "
 		"else { situ_verdict });",
 		"\t\t\t}",
@@ -1377,6 +1386,10 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		name   = _ident(struct.name).removeprefix("r#")
 		if unit.suffix:
 			name = f"{name}_{_ident(unit.ending).removeprefix('r#')}"
+		for part in _every(parts):
+			inner = resolved.structs.get(part.placement.type_name or "")
+			part.placed_in = inner is not None \
+				and reader._reaches_located(inner)
 		for part in parts:
 			if part.role == CHOSEN:
 				lines.extend(_arm_values(struct, part))

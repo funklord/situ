@@ -12,6 +12,8 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- **Rust builds a run whose elements place a member `at` a byte ahead of them**,
+  or counted from a struct that holds the run; it refused both. (26.2005)
 - **A Python module type checks where a struct is named `annotations` or `bytes`**,
   or a member `bytes` is a number or a run. (26.2004)
 - **A generated check no longer fails right code** where a tag covers a run

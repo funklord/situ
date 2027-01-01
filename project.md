@@ -8280,6 +8280,16 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2005 Rust builds a run whose elements point back into it
+
+Status:  settled 2027-01-01
+
+A builder holds each element of a run the caller brings to its own rules. Rust's did so with what was left of the run
+from that element on, so one that places a member `at` a byte ahead of itself was refused, and it handed the start of
+the struct that holds the run as a number where its reader takes an address: a dex file's class definitions could not
+be built at all. C, C++ and Python wrote both. The element is checked against the whole run now, and the start is an
+address in it, as the closing validation has had it since 26.1926. No builder of the corpus but dex's changes.
+
 ### 26.2004 Python's generated module type checks beside `annotations` and `bytes`
 
 Status:  settled 2027-01-01
