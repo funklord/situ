@@ -8314,6 +8314,10 @@ made again. What Wireshark shows is the schema's spelling, as before. Of the
 committed schemas json and msgpack spell a struct so, neither of which had
 failed.
 
+The file ends by giving such a protocol the schema's name as well, since a
+script of the user's own is put behind it and names one: `wtap_encap` and
+`add(wtap.USER0, arm)`, as this tree's tests do.
+
 ### 26.2050 `size` in a `when` is of what the rule can reach
 
 Status:  settled 2027-01-01

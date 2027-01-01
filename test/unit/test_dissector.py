@@ -2696,3 +2696,8 @@ def test_a_struct_may_have_a_name_the_dissector_uses(name: str,
 	                                                      "07"))
 	assert not experts
 	assert (f"{name}.t", 5, 1, "7") in rows
+	# A script of the user's own goes behind the file and names it as the
+	# schema does (26.2051).
+	with lua.open("a", encoding="ascii") as more:
+		more.write(f'assert({name}.fields, "{name} is no protocol")\n')
+	assert _read_all(lua, name, bytes.fromhex("0101ff3b0007"))[1] == rows

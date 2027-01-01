@@ -191,6 +191,16 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 	return text
 
 
+def _still_named() -> str:
+	"""The schema's name for each protocol spelled otherwise, where the file
+	ends: what is written behind it may name one, as a script that adds it to
+	`wtap.USER0` does, and nothing of the file's own is left to confuse it
+	with (26.2051)."""
+	named = sorted(name for name in _hidden if name not in LUA_KEYWORDS)
+	return "" if not named else "\n" + "".join(
+		f"local {name} = {name}_\n" for name in named)
+
+
 #: Structs whose own name a dissector's body, or the file, gives to something
 #: else, found in what was written: each is spelled with an underscore.
 _hidden: set[str] = set()
@@ -500,7 +510,7 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema,
 			text = text.replace("\n".join(WITHIN_HELPER) + "\n", "") \
 				.replace("\t\tsitu_root.deep = {}\n", "") \
 				.replace(", deep = {} }", " }")
-	return _within_lua_locals(_without_unread(resolved, text))
+	return _within_lua_locals(_without_unread(resolved, text) + _still_named())
 
 
 #: The bytes an arm's run of records is walked in (26.1763). An empty one is
