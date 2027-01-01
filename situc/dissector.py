@@ -8902,13 +8902,14 @@ def _variant_length(resolved: ResolvedSchema, struct: ResolvedStruct,
 	if held is None:
 		return None
 
-	chain = "0"
+	refused = f"({held})" if traverse.takes_what_remains(placement) else "0"
+	chain   = refused
 	for arm, member in reversed(arm_members(struct, placement)):
 		if member is None:
 			# `error`: the zero above, or under a `default` that holds
 			# something that value's own (26.1911).
-			if arm.value is not None and chain != "0":
-				chain = f"(({held}) == {arm.value} and 0 or {chain})"
+			if arm.value is not None and chain != refused:
+				chain = f"(({held}) == {arm.value} and {refused} or {chain})"
 			continue
 		member = traverse.opaque_as_bytes(member)
 		# Where the variant starts, as `_length` measures any member: an arm

@@ -441,9 +441,14 @@ def _schema(choose: random.Random) -> str:
 				last = choose.choice(["error", "opaque", f"u8 c{field}",
 				                      f"u8 c{field}[{number()} & 0x1f]"])
 				size = choose.choice(["", "", f"[{number()}]"])
+				# An arm of one value that is no member (26.2040).
+				bare = choose.choice(["", "", "", " case 200: error;",
+				                      " case 200: opaque;", " case 3: opaque;"])
+				if bare[-8:] == ": opaque;" and "3" in first + second:
+					bare = ""
 				members.append(
 					f"variant {field}{size} switch ({number()}{step}) "
-					f"{{ case {first}: {of} a{field}{run}; "
+					f"{{{bare} case {first}: {of} a{field}{run}; "
 					f"case {second}: {scalar()} b{field}; default: {last}; }}")
 			elif kind == 30:
 				members.append(choose.choice([
@@ -504,7 +509,19 @@ def _schema(choose: random.Random) -> str:
 		elif choose.random() < .3:
 			of = use(choose.choice(names)) if names and choose.random() < .5 \
 				else "u8"
-			members.append(f"{of} rest[remaining];")
+			if choose.random() < .6:
+				members.append(f"{of} rest[remaining];")
+			else:
+				# An arm by what is left, in a struct others hold (26.2040).
+				last = choose.choice(["error", "error", "u8 tc[remaining]"])
+				nine = choose.choice(["", " case 9: error;",
+				                      " case 9: opaque;"]) \
+					if last == "error" else ""
+				members.append(
+					f"variant tail switch (remaining) {{ case 0: none tn;"
+					f" case 2: u16 ta; case 6: row tb;{nine}"
+					f" default: {last}; }}")
+				beside.update((ROW, " struct none { }"))
 		about = f" [{', '.join(says)}]" if says else ""
 		lines.append(f"struct {name}{about} {{ {' '.join(members)} }}")
 		names.append(name)

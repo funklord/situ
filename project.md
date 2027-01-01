@@ -8296,6 +8296,29 @@ divisor gives the literal the divisor's type. Found by a named value that
 divided by `max(by, 1)`; a shift of a literal was mended for the same reason in
 26.1642.
 
+### 26.2040 A member whose last arm is chosen by what is left
+
+Status:  settled 2027-01-01
+
+`struct mpa_audio { mpa_frame frames[] ...; variant last switch (remaining) {
+case 0: nothing none; case 128: mpa_title title; default: error; } }` refused
+half a title, and as the member of `mpa_tagged` accepted it. A member is read
+in a frame of its own length, its extent, and an arm that is `error` adds
+nothing to that: so the member saw 0 left and chose `none`. The six readers
+did this alike.
+
+Where what is left chooses the arm, an arm that is `error` now has all of it,
+so the member is asked about the bytes it has. `case 2: error` and `case 4:
+opaque` there, which are of no size and were refused as of the wrong one, are
+read.
+
+And a `case` that is `opaque` beside an `error` default, whatever is switched
+on: C measured the variant as the rest of the frame for the arms after it too,
+so its `validate` accepted `case 3: u8 t[3]` in a frame that ended before it,
+where the accessor refuses. Python's `validate` stopped at an unbound name.
+
+`test_what_is_left_chooses_an_arm_in_a_member.py`.
+
 ### 26.2039 A named value reads an enum
 
 Status:  settled 2027-01-01

@@ -3645,15 +3645,20 @@ static situ_walk_err variant_bits(const situ_walk_image *image,
 		return SITU_WALK_OK;
 	}
 	/* A bare `default: opaque` selects no member and holds the rest of the
-	 * frame, as `default: u8 rest[remaining]` does (26.1593). */
+	 * frame, as `default: u8 rest[remaining]` does (26.1593). So does an arm
+	 * that is `error` where what is left chooses it: a struct that is a member
+	 * has a frame of its own length, and chose by 0 there (26.2040). */
 	uint32_t       count = 0u;
 	const uint8_t *rows  = arm_rows(image, index, &count);
 
-	for (uint32_t i = 0u; !refused && rows != NULL && i < count; i++) {
+	for (uint32_t i = 0u; rows != NULL && i < count; i++) {
 		const uint8_t *row = rows + i * image->arm_stride;
 
-		if ((row[20] & (ARM_DEFAULT | ARM_ERROR)) == ARM_DEFAULT
-		                && u32_at(row + 4) == SITU_WALK_NONE) {
+		if (u32_at(row + 16) == SITU_WALK_REMAINING
+		                || (!refused
+		                    && (row[20] & (ARM_DEFAULT | ARM_ERROR))
+		                       == ARM_DEFAULT
+		                    && u32_at(row + 4) == SITU_WALK_NONE)) {
 			const uint32_t room = len > 0x1fffffffu ? 0xffffffffu
 			                                        : len * 8u;
 			uint32_t       off  = 0u;

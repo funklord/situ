@@ -14294,7 +14294,9 @@ class Emitter:
 
 		held_disc = self._disc(struct, placement, held)
 
-		chain = "0u"		# no arm matched
+		refused = held_disc if traverse.takes_what_remains(placement) \
+			else "0u"
+		chain   = refused		# no arm matched
 		for arm, member in reversed(arm_members(struct, placement)):
 			if member is None and arm.opaque:
 				# The run `traverse.rest_as_a_run` says, from where the
@@ -14302,16 +14304,18 @@ class Emitter:
 				# and `_base_expression` knows whose to ask.
 				start = running if running is not None \
 					else self._base_expression(struct, placement)
-				chain = "(" + self._framed(
+				rest  = "(" + self._framed(
 					struct, placement, held,
 					f"situ_remaining_u32({held}.limit, {start})") + ")"
+				chain = (rest if arm.value is None else
+				         f"({_is(held_disc, arm.value)} ? {rest} : {chain})")
 				continue
 			if member is None:
 				# `error`: the zero above, or under a `default` that holds
 				# something that value's own (26.1911).
-				if arm.value is not None and chain != "0u":
+				if arm.value is not None and chain != refused:
 					chain = (f"({_is(held_disc, arm.value)}"
-					         f" ? 0u : {chain})")
+					         f" ? {refused} : {chain})")
 				continue
 			since  = member.since
 			member = traverse.as_a_member(struct, member)

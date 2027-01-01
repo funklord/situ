@@ -14,6 +14,12 @@ of every file: regenerate when you take one.
 
 - Mended: Rust for a size such as `12 / (n + 1)` or `9 % (n + 1)`, a literal
   divided by a field, did not compile. (26.2041)
+- Mended: a struct ending in `switch (remaining)` accepted, as the member of
+  another, a tail that no arm takes and that it refuses when read alone. And
+  a `case` there may be `error` or `opaque`. Regenerate. (26.2040)
+- Mended: over a variant with `case 2: opaque;` ahead of a sized arm, C's
+  `validate` accepted that arm past the frame's end, and Python's raised
+  `UnboundLocalError`. Regenerate. (26.2040)
 - A `let` reads an enum's member and names its arms, `(mode == kind.mono) * 3`,
   and may divide by `max(n, 1)` where a size reads it. (26.2039)
 - New: `const dlc = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 20, 24, 32, 48, 64 };`

@@ -4966,6 +4966,14 @@ def unmatched_values_pass(variant: Placement) -> bool:
 	           for arm in variant.arm_cases)
 
 
+def takes_what_remains(variant: Placement) -> bool:
+	"""Whether an arm that is `error` takes what is left of the frame, where
+	another takes nothing: it is by what is left that the arm is chosen, and a
+	struct that is a member is read in a frame of its own length. With none of
+	it taken the member saw 0 left, and chose by that (26.2040)."""
+	return variant.discriminant == "remaining"
+
+
 def matched_values(variant: Placement) -> tuple[Arm, ...]:
 	"""The arms with a discriminant value of their own, in schema order."""
 	return tuple(arm for arm in variant.arm_cases if arm.value is not None)

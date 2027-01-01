@@ -2873,6 +2873,7 @@ class Solver:
 		low: int | None  = None
 		high: int | None = 0
 		arm_sizes: list[tuple[str, int]] = []
+		by_name: dict[str, int | None] = {}
 		arm_minimums: list[int] = []
 		arm_cases: list[Arm] = []
 
@@ -3000,6 +3001,7 @@ class Solver:
 						"it with a `reserved` field",
 					])
 			low    = extent.lo if low is None else min(low, extent.lo)
+			by_name[_arm_name(arm)] = extent.hi
 			if extent.hi is None or high is None:
 				high = None
 			else:
@@ -3031,6 +3033,7 @@ class Solver:
 				          "and nothing reads or checks the padding")
 			total        = Interval(high, high)
 			arm_sizes    = []
+			by_name      = {}
 			arm_minimums = []
 
 		# `variant body[length]` (26.1040): the variant occupies what the
@@ -3120,7 +3123,7 @@ class Solver:
 					         "frame's length nothing to tell them apart by "
 					         "(26.1125)"],
 				)
-			_check_length_decided(variant, dict(arm_sizes), arm_cases,
+			_check_length_decided(variant, by_name, arm_cases,
 			                      last_in_frame)
 		state.cursor = cursor.advance(total)
 
@@ -6410,6 +6413,10 @@ def _check_length_decided(variant: ast.Variant, sizes: dict[str, int | None],
 	taken: set[int] = set()
 	for arm in cases:
 		if arm.value is None:
+			continue
+		if arm.member is None:
+			# `error`, or `opaque`, which is whatever is left.
+			taken.add(arm.value)
 			continue
 		name = (arm.member or "").rsplit(".", 1)[-1]
 		bits = sizes.get(name)

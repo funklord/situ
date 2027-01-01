@@ -12034,21 +12034,18 @@ class Emitter:
 		# offset was re-derived from the start, and sixty levels of a
 		# recursion went past the call budget (the gate's polynomial test).
 		named = "_situ_d_" + re.sub(r"\W", "_", placement.path)
-		passes = traverse.unmatched_values_pass(placement)
-		valued = [arm for arm, member in arm_members(struct, placement)
-		          if arm.value is not None and (member is not None or passes)]
-		first = valued[0] if valued else None
-		chain = "0"
+		refused = named if traverse.takes_what_remains(placement) else "0"
+		chain   = refused
+		#: The arms compared, last first: the last of these binds the name.
+		links: list[tuple[int, str]] = []
 		for arm, member in reversed(arm_members(struct, placement)):
 			if member is None and arm.opaque:
 				member = traverse.rest_as_a_run(placement)
 			if member is None:
 				# `error`: the zero above, or under a `default` that holds
 				# something that value's own (26.1911).
-				if arm.value is not None and chain != "0":
-					chain = (f"(0 if ({named} := {held})"
-					         f" == {arm.value} else {chain})" if arm is first
-					         else f"(0 if {named} == {arm.value} else {chain})")
+				if arm.value is not None and (links or chain != refused):
+					links.append((arm.value, refused))
 				continue
 			since   = member.since
 			carried = member.name.startswith(HELD)
@@ -12081,10 +12078,17 @@ class Emitter:
 			if since is not None and member.version_field:
 				version = self._over_fields(struct, member.version_field, "self")
 				length = f"(({length}) if {version} >= {since} else 0)"
-			asked = (f"({named} := {held})" if arm is first else named)
-			chain = (length if arm.value is None
-			         else f"({length} if {asked} == {arm.value} else {chain})")
-		return chain
+			if arm.value is None:
+				chain = length
+			else:
+				links.append((arm.value, length))
+		if not links:
+			return chain if chain != named else held
+		for value, length in links[:-1]:
+			chain = f"({length} if {named} == {value} else {chain})"
+		value, length = links[-1]
+		# The condition is read before either branch, whichever is taken.
+		return f"({length} if ({named} := {held}) == {value} else {chain})"
 
 	def _offset_body(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str] | None:

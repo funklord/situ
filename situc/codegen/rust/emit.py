@@ -12824,16 +12824,18 @@ class Emitter:
 		if not placement.arm_cases or placement.discriminant is None:
 			return None
 
-		held  = self._disc(struct, placement)
-		chain = "0"
+		held    = self._disc(struct, placement)
+		refused = (_bare(held) if traverse.takes_what_remains(placement)
+		           else "0")
+		chain   = refused
 		for arm, member in reversed(arm_members(struct, placement)):
 			if member is None and arm.opaque:
 				member = traverse.rest_as_a_run(placement)
 			if member is None:
 				# `error`: the zero above, or under a `default` that holds
 				# something that value's own (26.1911).
-				if arm.value is not None and chain != "0":
-					chain = (f"if {_bare(_is(held, arm.value))} {{ 0 }}"
+				if arm.value is not None and chain != refused:
+					chain = (f"if {_bare(_is(held, arm.value))} {{ {refused} }}"
 					         f" else {{ {chain} }}")
 				continue
 			since   = member.since

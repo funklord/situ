@@ -865,14 +865,16 @@ def _variant_bits(view: View, index: int, depth: int = 0) -> int:
 	# half a dozen other reasons that are all real.
 	chosen = chosen_arm(view, index)
 	if chosen is not None:
-		if chosen == NONE or _arm_predates(view, chosen):
+		if _arm_predates(view, chosen) if chosen != NONE \
+				else selects != REMAINING:
 			return 0
+		if chosen == NONE:
+			return _left_bits(view, index)
 		return _arm_bits(view, index, chosen, depth)
 	# A bare `default: opaque` selects no member and holds the rest of the
 	# frame, as `default: u8 rest[remaining]` does (26.1593).
 	if any(flags & 3 == 1 and arm == NONE for _, arm, flags in arms):
-		room = (view.limit - view.at) * BITS_PER_BYTE
-		return max(0, room - offset_bits(view, index))
+		return _left_bits(view, index)
 	# No arm matches and the default selects nothing. The extent is zero
 	# rather than a refusal: a discriminant naming no arm is a malformed
 	# message, and saying so is `validate`'s job, not the extent's. C's
@@ -881,8 +883,19 @@ def _variant_bits(view: View, index: int, depth: int = 0) -> int:
 	#
 	# Unless every arm is of one size. That is the variant's whatever it
 	# selects, and every backend places what follows by it (26.1832).
+	#
+	# And unless it is by what is left that an arm is chosen: a struct that is
+	# a member has a frame of its own length, and chose by 0 there (26.2040).
 	placement = view.image.placements[index]
-	return placement.size_bits if placement.fixed else 0
+	if placement.fixed:
+		return placement.size_bits
+	return _left_bits(view, index) if selects == REMAINING else 0
+
+
+def _left_bits(view: View, index: int) -> int:
+	"""What the frame has from where a variant starts."""
+	room = (view.limit - view.at) * BITS_PER_BYTE
+	return max(0, room - offset_bits(view, index))
 
 
 def _arm_predates(view: View, chosen: int) -> bool:

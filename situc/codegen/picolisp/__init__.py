@@ -37,7 +37,7 @@ from situc.invariant import paths_in
 from situc.layout import BITS_PER_BYTE, Placement
 from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.types import ScalarKind
-from situc.traverse import (arguments, arm_members, declared_depth, depth_limit, summed_width,
+from situc.traverse import (arguments, arm_members, declared_depth, depth_limit, summed_width, takes_what_remains,
                             fields_named,
                             handed_range, holds_of, is_recursive, local_name, messages, pinned_runs,
                             run_equalities, positional, ArmRead, Positional,
@@ -3384,7 +3384,8 @@ def _variant(prefix: str, struct: ResolvedStruct, variant: Placement,
 	# Arms of one width are that width where none is chosen too: what follows
 	# stands at one place for every reader (26.1885).
 	last, refused = str(variant.size_bits // BITS_PER_BYTE
-	                    if variant.is_fixed_size else 0), "NIL"
+	                    if variant.is_fixed_size else
+	                    "V" if takes_what_remains(variant) else 0), "NIL"
 	# A discriminant no `case` names is refused where no arm takes it, a
 	# variant with no `default` as one with `default: error`, as Python's
 	# `validate` refuses it (`unmatched_values_pass`): ICMP's body.
@@ -3406,7 +3407,8 @@ def _variant(prefix: str, struct: ResolvedStruct, variant: Placement,
 				continue
 			# `default: error`: no arm, no bytes, and a refusal.
 			if arm.value is not None:
-				sizes.append(f"({test} 0)")
+				sizes.append(
+					f"({test} {'V' if takes_what_remains(variant) else 0})")
 				checks.append(f"({test} NIL)")
 			continue
 		name   = f"{_member(prefix, struct.name, c_name(local_name(struct, member)))}"
