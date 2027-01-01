@@ -34,7 +34,7 @@ from math import lcm
 
 from situc.expr import (Env, Interval, comparison_order, let_field_intervals,
                         path_text, signed_formula, signed_operation)
-from situc.names import EACH_TOKEN, elements_named, with_elements
+from situc.names import EACH_TOKEN, elements_named, parsed, with_elements
 from situc.layout import (BITS_PER_BYTE, Arm, KnownTag, Placement, TlvGrammar,
                           expansion_is_closed_form, regions_covered_by,
                           transform_covers)
@@ -2855,6 +2855,78 @@ def case_label(value: object) -> str:
 	return f"{value}u"
 
 
+class Numbered(str):
+	"""A rendered discriminant that is the number of an arm (26.2029), with
+	what makes it each number beside it. Whoever asks for one arm asks that
+	arm's own comparisons, where the number is all of them; whoever joins
+	this into other text has the number, which says the same."""
+
+	parts: dict[int, tuple[str, str]]
+
+
+def numbered(variant: Placement, text: str,
+		render: Callable[[str], str]) -> str:
+	"""`text` with its parts, where a `case` of the variant has several
+	values, each rendered as the whole was."""
+	if variant.discriminant_written is None or not variant.discriminant:
+		return text
+	held = Numbered(text)
+	held.parts = {number: (render(source), joins) for number, source, joins
+	              in _numbered_parts(variant.discriminant)}
+	return held
+
+
+@functools.lru_cache(maxsize=1024)
+def _numbered_parts(source: str) -> tuple[tuple[int, str, str], ...]:
+	"""Each number of `(a) * 1 + (b) * 2`, what it is times, and the
+	operator of that."""
+	from situc.unparse import expr_to_source
+
+	found = []
+	terms = [parsed(source)]
+	while terms:
+		one = terms.pop()
+		assert isinstance(one, ast.Binary)
+		if one.op == "+":
+			terms += [one.left, one.right]
+			continue
+		assert one.op == "*" and isinstance(one.right, ast.IntLiteral)
+		assert isinstance(one.left, ast.Binary)
+		found.append((one.right.value, expr_to_source(one.left, explicit=True),
+		              one.left.op))
+	return tuple(found)
+
+
+def selects(held: str, value: int | None, label: Callable[[int], str] = str,
+		deny: str | None = None, unlike: str = "!=") -> str:
+	"""That the discriminant `held` is the case `value`; with `deny`, the
+	language's `not`, that it is not."""
+	assert value is not None
+	part = held.parts.get(value) if isinstance(held, Numbered) else None
+	if part is None:
+		return f"{held} {'==' if deny is None else unlike} {label(value)}"
+	text, joins = part
+	while text[:1] == "(" and text[-1:] == ")" and _closes(text):
+		text = text[1:-1]
+	if joins in ("&&", "||"):
+		return f"({text})" if deny is None else f"{deny}({text})"
+	if deny is None:
+		return text
+	assert text.count(f" {joins} ") == 1, text
+	return text.replace(f" {joins} ", {
+		"==": " != ", "<=": " > ", ">=": " < "}[joins])
+
+
+def _closes(text: str) -> bool:
+	"""Whether the first parenthesis is closed by the last."""
+	depth = 0
+	for at, one in enumerate(text):
+		depth += (one == "(") - (one == ")")
+		if depth == 0:
+			return at == len(text) - 1
+	return False
+
+
 @dataclass(frozen=True)
 class Followed:
 	"""A `follow` as a backend renders it (26.1475): the run, its element,
@@ -4866,22 +4938,23 @@ def refused_cases(variant: Placement) -> tuple[Arm, ...]:
 
 def discriminant_refused(variant: Placement, held: str, both: str, either: str,
 		label: Callable[[int], str],
-		unlike: str = "!=") -> tuple[str, str] | None:
+		deny: str = "!", unlike: str = "!=") -> tuple[str, str] | None:
 	"""When `validate` refuses the discriminant `held` is spelled as, and what
 	a comment says of it; None where no arm takes any value, or all do.
 
 	`both` and `either` join two comparisons in the language asked for,
-	`label` spells a case's value and `unlike` that two numbers differ."""
-	def spell(arms: tuple[Arm, ...], compared: str, joined: str) -> str:
-		return joined.join(f"{held} {compared} {label(arm.value or 0)}"
+	`label` spells a case's value and `deny` is that language's `not`,
+	`unlike` its sign for two numbers that differ."""
+	def spell(arms: tuple[Arm, ...], deny: str | None, joined: str) -> str:
+		return joined.join(selects(held, arm.value, label, deny, unlike)
 		                   for arm in arms)
 
 	refused = refused_cases(variant)
 	if unmatched_values_pass(variant):
-		return (spell(refused, "==", either),
+		return (spell(refused, None, either),
 		        f"`error` for {_named(refused)}.") if refused else None
 	taken = tuple(arm for arm in matched_values(variant) if arm not in refused)
-	return (spell(taken, unlike, both), f"an arm for {_named(taken)}, and"
+	return (spell(taken, deny, both), f"an arm for {_named(taken)}, and"
 	        " `default: error` for the rest.") if taken else None
 
 

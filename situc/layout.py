@@ -217,6 +217,9 @@ class Arm:
 	value: int | None
 	member: str | None
 	opaque: bool		= False
+	#: The values that select it, first and last, where a `case` of its
+	#: variant has several and `value` is the arm's own number (26.2029).
+	stands: tuple[tuple[int, int], ...]	= ()
 
 
 def reserved_policy(held: Placement) -> str | None:
@@ -412,6 +415,9 @@ class Placement:
 	discriminant: str | None		= None
 	#: The `let` it was written as, for whoever is shown it (26.1984).
 	discriminant_name: str | None	= None
+	#: What it switches on where a `case` has several values, for whoever
+	#: compares two schemas: `discriminant` is then the arm's number (26.2029).
+	discriminant_written: str | None	= None
 	arm_cases: tuple[Arm, ...]		= ()
 	# For a tlv region: the policies that decide whether it can be canonical.
 	tlv_unknown: str | None		= None
@@ -2853,8 +2859,14 @@ class Solver:
 		# reads container-then-contents like every other aggregate.
 		slot = len(layout.placements)
 
-		from situc.unparse import expr_to_source	# circular at module scope
+		# circular at module scope
+		from situc.unparse import (case_to_source, expr_to_source,
+		                           switched_to_source)
 
+		stood = {} if variant.written is None else \
+			self.check_stands(variant, variant.written, prefix, layout)
+		chosen = variant.discriminant if variant.written is None else \
+			self.without_idle_ends(variant, variant.written, prefix, layout)
 		low: int | None  = None
 		high: int | None = 0
 		arm_sizes: list[tuple[str, int]] = []
@@ -2864,7 +2876,7 @@ class Solver:
 		runs = self.discriminant_runs(variant, state)
 		cased: dict[int, ast.Expr] = {}
 		for arm in variant.arms:
-			source = None if arm.value is None else expr_to_source(arm.value)
+			source = None if arm.value is None else case_to_source(arm)
 			value  = (None if arm.value is None
 			          else evaluate(arm.value, self.result.env) if runs is None
 			          else self.fold_run_case(variant, arm.value, runs))
@@ -2906,11 +2918,13 @@ class Solver:
 					# and no view of it could be had (26.1383).
 					low, high = 0, None
 				arm_cases.append(Arm(source, value, None,
-				                     opaque = arm.is_opaque))
+				                     opaque = arm.is_opaque,
+				                     stands = stood.get(value, ())))
 				continue
 
 			arm_cases.append(Arm(source, value,
-			                     f"{prefix}.{variant.name}.{_arm_name(arm)}"))
+			                     f"{prefix}.{variant.name}.{_arm_name(arm)}",
+			                     stands = stood.get(value, ())))
 			seen   = len(layout.placements)
 			# A variant that states its size is its arms' frame (26.1040):
 			# an arm's `[remaining]` ends where the variant does, so what
@@ -3073,9 +3087,11 @@ class Solver:
 			arm_minimums  = tuple(arm_minimums),
 			# `a >= 3 != 0` is a chain to Python and no Rust (26.1966).
 			discriminant  = expr_to_source(
-				variant.discriminant,
-				explicit=counts_a_truth(variant.discriminant)),
-			discriminant_name = variant.named,
+				chosen, explicit=counts_a_truth(chosen)),
+			discriminant_name = switched_to_source(variant)
+			                    if variant.named or variant.written else None,
+			discriminant_written = None if variant.written is None
+			                       else expr_to_source(variant.written),
 			# `default` last wherever it was written: it is every value no
 			# case names, and each reader asks the arms in this order, so
 			# one written first took the cases after it (26.1771).
@@ -3261,7 +3277,7 @@ class Solver:
 		"""A case the field switched on has no bits for: `case 300` of a
 		`u8`, dead beside arms that are read (26.1973). A `[max]` below the
 		case is no reason: `validate` refuses the field, and by its name."""
-		path = path_text(variant.discriminant)
+		path = path_text(variant.written or variant.discriminant)
 		read = next((one for one in layout.placements
 		             if one.path == f"{prefix}.{path}"), None)
 		if read is None or read.scalar is None or read.varint is not None \
@@ -3276,6 +3292,99 @@ class Solver:
 			value.span,
 			label = f"{number}, and `{path}` holds {held.lo} to {held.hi}",
 			notes = ["no message reaches this arm (26.1973)"])
+
+	def check_stands(self, variant: ast.Variant, switched: ast.Expr,
+			prefix: str, layout: StructLayout
+			) -> dict[int | None, tuple[tuple[int, int], ...]]:
+		"""The values of each `case` by its arm's number, where one has
+		several: no value twice, no range that is empty, and none the switched
+		field has no bits for (26.2029)."""
+		from situc.unparse import expr_to_source	# circular at module scope
+
+		held: list[tuple[int, int, ast.CaseRange]] = []
+		stood: dict[int | None, tuple[tuple[int, int], ...]] = {}
+		for arm in variant.arms:
+			if arm.value is None:
+				continue
+			number = int(evaluate(arm.value, self.result.env))
+			for one in arm.stands:
+				lo = int(evaluate(one.lo, self.result.env))
+				hi = lo if one.hi is None \
+					else int(evaluate(one.hi, self.result.env))
+				if hi < lo:
+					raise error(
+						f"variant `{variant.name}` has a case of no value",
+						one.span,
+						label = f"{lo} is past {hi}",
+						notes = ["`lo .. hi` has both in it (26.2029)"])
+				twice = next((other for first, last, other in held
+				              if lo <= last and first <= hi), None)
+				if twice is not None:
+					first_is = expr_to_source(twice.lo) + (
+						"" if twice.hi is None
+						else f" .. {expr_to_source(twice.hi)}")
+					raise error(
+						f"variant `{variant.name}` has two cases for one value",
+						one.span,
+						label = f"`{first_is}` is read for it, and never this",
+						notes = ["a value is in one case only (26.1973)"])
+				held.append((lo, hi, one))
+				stood[number] = (*stood.get(number, ()), (lo, hi))
+				for end, value in ((one.lo, lo), (one.hi or one.lo, hi)):
+					self.refuse_past_type(variant, end, value, prefix, layout)
+		return stood
+
+	def without_idle_ends(self, variant: ast.Variant, switched: ast.Expr,
+			prefix: str, layout: StructLayout) -> ast.Expr:
+		"""The arm's number, less each end of a range that every value of the
+		switched field is within: `k >= 0` of a `u8` is an error where a
+		compiler is asked about comparisons with one answer (26.2029)."""
+		path = path_text(switched)
+		read = next((one for one in layout.placements
+		             if one.path == f"{prefix}.{path}"), None)
+		lowest: int | None  = None if path is not None else 0
+		highest: int | None = None
+		if read is not None and read.scalar is not None \
+				and read.varint is None and read.radix is None \
+				and read.scalar.kind in (
+				ScalarKind.UINT, ScalarKind.SINT, ScalarKind.BIT):
+			bits    = read.scalar.bits
+			signed  = read.scalar.kind is ScalarKind.SINT
+			lowest  = -(1 << bits - 1) if signed else 0
+			highest = (1 << bits - signed) - 1
+		elif read is not None and (read.varint is not None
+				and not read.varint_signed or read.radix is not None):
+			lowest = 0
+
+		def idle(expr: ast.Expr) -> bool:
+			if not isinstance(expr, ast.Binary) \
+					or expr.op not in (">=", "<="):
+				return False
+			end = int(evaluate(expr.right, self.result.env))
+			return end == (lowest if expr.op == ">=" else highest)
+
+		def kept(expr: ast.Expr) -> ast.Expr:
+			if not isinstance(expr, ast.Binary):
+				return expr
+			if expr.op == "&&" and expr.left.span == expr.right.span \
+					and isinstance(expr.right, ast.Binary) \
+					and expr.right.op == "<=":
+				if idle(expr.left) and idle(expr.right):
+					raise error(
+						f"variant `{variant.name}` has a case of every value",
+						expr.span,
+						label = "no other is ever chosen",
+						notes = ["write its member without a variant "
+						         "(26.2029)"])
+				if idle(expr.left):
+					return expr.right
+				return expr.left if idle(expr.right) else expr
+			if expr.op in ("||", "+", "*"):
+				return replace(expr, left = kept(expr.left),
+				               right = kept(expr.right))
+			return expr
+
+		return kept(variant.discriminant)
 
 	def discriminant_runs(self, variant: ast.Variant,
 			state: Walk) -> dict[str, bytes] | None:
@@ -3319,8 +3428,22 @@ class Solver:
 		or past 31 bits, which is where the languages part (26.1882)."""
 		env = self.result.env.with_layout(
 			self.result.lookup, self.result.explain).with_fields(state.fields)
+		if isinstance(variant.written, ast.Remaining):
+			raise error(
+				f"variant `{variant.name}` has a case of several lengths",
+				variant.written.span,
+				label = "the frame's length is switched on by one at a time",
+				notes = ["write a case for each (26.2029)"])
+		switched = path_text(variant.written) if variant.written is not None \
+			else None
 
 		def held(expr: ast.Expr) -> None:
+			# A field with a sign beside one of its own cases is ordered as
+			# it is in every language, which is all that is asked of it.
+			if switched is not None and isinstance(expr, ast.Binary) \
+					and expr.op in ("==", ">=", "<=") \
+					and path_text(expr.left) == switched:
+				return
 			if isinstance(expr, ast.Binary):
 				held(expr.left)
 				held(expr.right)

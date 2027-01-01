@@ -12,6 +12,8 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- A `case` may have several values and ranges, `case 1, 4 .. 7:`, and is one
+  arm for all of them, in every language and both walkers (26.2029).
 - `example/gitdelta` is a git pack's delta, held to git both ways. (26.2028)
 - **A rule over a run, and a run's own end, read a value the element names
   with `let`**: `any(i in s.r: i.total > s.lim)`, `until sum(total) == n`,

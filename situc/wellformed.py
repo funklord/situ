@@ -8811,17 +8811,33 @@ def _variants(members: tuple[ast.Member, ...]) -> list[ast.Variant]:
 	return found
 
 
+def _stood_for(variant: ast.Variant,
+		env: Callable[[], Env]) -> list[tuple[int, int]]:
+	"""The values of the cases, first and last, where one has several."""
+	return [(int(evaluate(one.lo, env())),
+	         int(evaluate(one.hi or one.lo, env())))
+	        for arm in variant.arms for one in arm.stands]
+
+
 def _takes_every_value(variant: ast.Variant, struct: ast.StructDecl,
 		env: Callable[[], Env]) -> bool:
 	"""Whether the cases of a variant are every value its discriminant holds.
 
 	Of its type, and not of its `[max]`: an accessor is asked of a message
 	nothing has validated."""
-	reach = let_interval(variant.discriminant,
+	reach = let_interval(variant.written or variant.discriminant,
 	                     let_field_intervals(tuple(_fields(struct.members))),
 	                     env().consts)
-	if reach is None or reach.hi is None or not reach.lo_known \
-			or reach.hi - reach.lo >= len(variant.arms):
+	if reach is None or reach.hi is None or not reach.lo_known:
+		return False
+	if variant.written is not None:
+		after = reach.lo
+		for lo, hi in sorted(_stood_for(variant, env)):
+			if lo > after:
+				return False
+			after = max(after, hi + 1)
+		return after > reach.hi
+	if reach.hi - reach.lo >= len(variant.arms):
 		return False
 	cases = set()
 	for arm in variant.arms:
@@ -8836,6 +8852,14 @@ def _takes_every_value(variant: ast.Variant, struct: ast.StructDecl,
 def _check_one_variant(variant: ast.Variant, struct: ast.StructDecl,
 		enums: dict[str, ast.EnumDecl], env: Callable[[], Env]) -> None:
 	enum = _discriminant_enum(variant, struct, enums)
+	if enum is not None and enum.width is not None \
+			and variant.written is not None:
+		raise error(
+			f"variant `{variant.name}` has a case of several values over "
+			f"`{enum.name}`, which is bytes",
+			variant.written.span,
+			label = "each of its cases is one run of them",
+			notes = ["write a case for each (26.2029)"])
 	if enum is None:
 		# Not switching on an enum, so there is no set of values to be
 		# exhaustive over but what so many bits hold: `switch (flags & 1)`
@@ -8855,6 +8879,12 @@ def _check_one_variant(variant: ast.Variant, struct: ast.StructDecl,
 
 	covered = {name for name in (_case_member(arm, enum) for arm in variant.arms)
 	           if name is not None}
+	if variant.written is not None:
+		held    = _stood_for(variant, env)
+		valued  = env().enums.get(enum.name, {})
+		covered = {member.name for member in enum.members
+		           if member.name in valued and any(
+				lo <= valued[member.name] <= hi for lo, hi in held)}
 	missing = [member.name for member in enum.members if member.name not in covered]
 
 	if missing and variant.default_arm is None:
@@ -8875,7 +8905,7 @@ def _check_one_variant(variant: ast.Variant, struct: ast.StructDecl,
 def _discriminant_enum(variant: ast.Variant, struct: ast.StructDecl,
 		enums: dict[str, ast.EnumDecl]) -> ast.EnumDecl | None:
 	"""The enum the discriminant field is typed as, if it is one."""
-	path = path_text(variant.discriminant)
+	path = path_text(variant.written or variant.discriminant)
 	if path is None:
 		return None
 

@@ -1057,7 +1057,8 @@ def _arms(struct: ResolvedStruct, placement: Placement, env: Env,
 	# The arm's members are named in the frame of the struct declaring the
 	# variant, so its type is found by this placement's path, not by them.
 	label   = placement.path.removeprefix(f"{struct.name}.")
-	lines   = [f"  {label} switch: {placement.discriminant}"]
+	lines   = [f"  {label} switch: "
+	           f"{placement.discriminant_written or placement.discriminant}"]
 
 	# By the value on the wire rather than by declaration order, `default`
 	# last. Reordering the `case` clauses changes nothing a peer can observe,
@@ -1071,7 +1072,9 @@ def _arms(struct: ResolvedStruct, placement: Placement, env: Env,
 	width    = (None if selector is None
 	            else traverse.run_word(env.byte_enums, selector))
 	for arm in sorted(placement.arm_cases, key=_arm_order):
-		value = ("default" if arm.value is None
+		value = (",".join(str(lo) if lo == hi else f"{lo}..{hi}"
+		                  for lo, hi in sorted(arm.stands)) if arm.stands
+		         else "default" if arm.value is None
 		         else str(arm.value) if width is None
 		         else f'"{pinned_shown(arm.value.to_bytes(width, "big"))}"')
 		if arm.member is None:
@@ -1112,7 +1115,8 @@ def _arm_facts(picked: Placement, env: Env,
 
 def _arm_order(arm: Arm) -> tuple[int, int]:
 	"""Discriminant order, with `default` after every value it stands in for."""
-	return (1, 0) if arm.value is None else (0, arm.value)
+	return (1, 0) if arm.value is None else (
+		0, min(arm.stands)[0] if arm.stands else arm.value)
 
 
 def _rule_order(rule: ValueRule) -> tuple[int, int]:

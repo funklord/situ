@@ -197,6 +197,15 @@ WORD_WIDTHS = (8, 16, 32, 64)
 
 
 
+def _is(held: str, value: int | None) -> str:
+	"""That the discriminant is this case, as its arm is asked (26.2029)."""
+	return traverse.selects(held, value)
+
+
+def _is_not(held: str, value: int | None) -> str:
+	return traverse.selects(held, value, deny="!")
+
+
 def _uint_parser(placement: Placement) -> str:
 	"""The runtime's digit parse for this text number (26.948).
 
@@ -4703,10 +4712,10 @@ class Emitter:
 			if not matched:
 				return older[len(" || "):] \
 					or ("true" if selected else "false")
-			joined = " || ".join(f"{held} == {one.value}" for one in matched)
+			joined = " || ".join(_is(held, one.value) for one in matched)
 			base   = f"!({joined})" if selected else joined
 			return f"({base}{older})" if older else base
-		base = f"{held} {'==' if selected else '!='} {arm.value}"
+		base = (_is if selected else _is_not)(held, arm.value)
 		return f"({base}{older})" if older else base
 
 	@staticmethod
@@ -6765,9 +6774,9 @@ class Emitter:
 					return ["", f"\t// {placement.path}: a `default` arm"
 					        " with no", "\t// `case` to negate has no test"
 					        " to write."]
-				test = " || ".join(f"{held} == {one.value}" for one in matched)
+				test = " || ".join(_is(held, one.value) for one in matched)
 			else:
-				test = f"{held} != {arm.value}"
+				test = _is_not(held, arm.value)
 			what = [f"\t/// `{placement.path}`, present when the discriminant"
 			        " selects", f"\t/// `{arm_label(arm)}`; `Error::Version`"
 			        " otherwise."]
@@ -7477,9 +7486,13 @@ class Emitter:
 			text = self._rule_text(struct, source, extra)
 			if is_truth(parsed(source)):
 				text = f"u32::from({text})"
-		# A struct literal ends an `if`'s condition at its brace.
-		return re.sub(r"(\w+ \{ bytes: .*?unwrap_or\(&\[\]\) \})(?=\.)",
-		              r"(\1)", text)
+		def closed(text: str) -> str:
+			# A struct literal ends an `if`'s condition at its brace.
+			return re.sub(r"(\w+ \{ bytes: .*?unwrap_or\(&\[\]\) \})(?=\.)",
+			              r"(\1)", text)
+
+		return traverse.numbered(variant, closed(text), lambda part: closed(
+			self._rule_text(struct, part, extra, wide=True)))
 
 	def _matches_methods(self, struct: ResolvedStruct) -> list[str]:
 		"""`matches(s.f, g)` in a `when` (26.1493): a method per run and
@@ -7928,9 +7941,10 @@ class Emitter:
 
 	def _rule_text(self, struct: ResolvedStruct, local: str,
 			extra: dict[str, str] | None = None,
-			numbers: bool = False) -> str:
+			numbers: bool = False, wide: bool = False) -> str:
 		"""A `when` over a struct's fields, as a Rust condition, or where
-		`numbers` as the number a switch computes, its comparisons 0 or 1.
+		`numbers` as the number a switch computes, its comparisons 0 or 1;
+		`wide` is that one's width for a condition.
 
 		`usize` is a length's type, and a rule over a signed field is not one:
 		`i8 x; when s.x >= 0` read -1 as a huge number and refused it, where
@@ -7949,7 +7963,7 @@ class Emitter:
 		        if re.search(rf"\b{re.escape(let.name)}\b", local)]
 		signed = signed or any(let.type_ref.scalar is not None
 		                       and let.type_ref.scalar.signed for let in lets)
-		cast = "i128" if signed or numbers else "usize"
+		cast = "i128" if signed or numbers or wide else "usize"
 		extra = {**(extra or {}),
 		         **{let.name: f"self.{_ident(c_name(let.name))}()"
 		            for let in lets}}
@@ -10799,7 +10813,7 @@ class Emitter:
 		chain = "1"
 		for arm, unit in reversed(arms):
 			chain = (str(unit) if arm.value is None
-			         else f"if {held} == {arm.value} {{ {unit} }}"
+			         else f"if {_bare(_is(held, arm.value))} {{ {unit} }}"
 			              f" else {{ {chain} }}")
 		return chain
 
@@ -11640,9 +11654,9 @@ class Emitter:
 		others = [one.value for one, _ in arm_members(struct, placement)
 		          if one.value is not None]
 		if arm.value is not None:
-			when = f"{disc} == {arm.value}"
+			when = _is(disc, arm.value)
 		elif others:
-			when = " && ".join(f"{disc} != {value}"
+			when = " && ".join(_is_not(disc, value)
 			                   for value in others)
 		else:
 			when = "true"
@@ -12816,7 +12830,7 @@ class Emitter:
 				# `error`: the zero above, or under a `default` that holds
 				# something that value's own (26.1911).
 				if arm.value is not None and chain != "0":
-					chain = (f"if {held} == {arm.value} {{ 0 }}"
+					chain = (f"if {_bare(_is(held, arm.value))} {{ 0 }}"
 					         f" else {{ {chain} }}")
 				continue
 			since   = member.since
@@ -12876,7 +12890,7 @@ class Emitter:
 				version = self._rule_text(struct, member.version_field)
 				length = f"if {version} >= {since} {{ {length} }} else {{ 0 }}"
 			chain = (length if arm.value is None
-			         else f"if {held} == {arm.value} {{ {length} }}"
+			         else f"if {_bare(_is(held, arm.value))} {{ {length} }}"
 			              f" else {{ {chain} }}")
 		return chain if chain == "0" else f"({chain})"
 
@@ -16120,9 +16134,9 @@ class Emitter:
 				# more;`. Unguarded, the last payload of a message with bytes
 				# after it counted them as one more level (26.904).
 				found.append((member,
-				              f"{disc} == {arm.value}"
+				              _is(disc, arm.value)
 				              if arm.value is not None else
-				              " && ".join(f"{disc} != {one.value}"
+				              " && ".join(_is_not(disc, one.value)
 				                        for one in matched_values(placement))
 				              or None))
 		return found

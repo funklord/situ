@@ -181,6 +181,15 @@ if TYPE_CHECKING:
 
 
 
+def _is(held: str, value: int | None) -> str:
+	"""That the discriminant is this case, as its arm is asked (26.2029)."""
+	return traverse.selects(held, value)
+
+
+def _is_not(held: str, value: int | None) -> str:
+	return traverse.selects(held, value, deny="not ")
+
+
 def _typed_check(typed: TypedTag, keyed: str, name: str,
 		selector: str | None) -> list[str]:
 	"""A known value held to its `type` (26.1167): a whole number of
@@ -5223,12 +5232,12 @@ class Emitter:
 			if not matched:
 				return (absent[len(" or "):] or "False",
 				        present[len(" and "):] or "True")
-			no  = " and ".join(f"{held} != {one.value}" for one in matched)
-			yes = " or ".join(f"{held} == {one.value}" for one in matched)
+			no  = " and ".join(_is_not(held, one.value) for one in matched)
+			yes = " or ".join(_is(held, one.value) for one in matched)
 			return (f"({yes}){absent}" if absent else yes,
 			        f"({no}){present}" if present else no)
-		return (f"{held} != {arm.value}{absent}",
-		        f"{held} == {arm.value}{present}")
+		return (f"{_is_not(held, arm.value)}{absent}",
+		        f"{_is(held, arm.value)}{present}")
 
 	def _scalar_arm(self, struct: ResolvedStruct, placement: Placement) -> bool:
 		"""Whether this arm is the plain scalar one, whose accessor is a
@@ -8141,6 +8150,10 @@ class Emitter:
 			extra = {**(extra or {}),
 			         "remaining": f"max(0, {held}._len - ({start}))"}
 		text = self._over_fields(struct, source, held, bounded, extra)
+		if variant.discriminant_written is not None:
+			return traverse.numbered(
+				variant, text, lambda part: self._over_fields(
+					struct, part, held, bounded, extra))
 		# `a > b == 1` is a chain in Python, asking `b == 1` too (26.1882).
 		return f"int({text})" if is_truth(parsed(source)) else text
 
@@ -10482,9 +10495,9 @@ class Emitter:
 				# more;`. Unguarded, the last payload of a message with bytes
 				# after it counted them as one more level (26.904).
 				found.append((member,
-				              f"{disc} == {arm.value}"
+				              _is(disc, arm.value)
 				              if arm.value is not None else
-				              " and ".join(f"{disc} != {one.value}"
+				              " and ".join(_is_not(disc, one.value)
 				                        for one in matched_values(placement))
 				              or None))
 		return found
@@ -10770,7 +10783,7 @@ class Emitter:
 		chain = "1"
 		for arm, unit in reversed(arms):
 			chain = (str(unit) if arm.value is None
-			         else f"({unit} if {held} == {arm.value} else {chain})")
+			         else f"({unit} if {_is(held, arm.value)} else {chain})")
 		return chain
 
 	def _chain_expression(self, struct: ResolvedStruct,
@@ -11036,9 +11049,9 @@ class Emitter:
 		others = [one.value for one, _ in arm_members(struct, placement)
 		          if one.value is not None]
 		if arm.value is not None:
-			when = f"{disc} == {arm.value}"
+			when = _is(disc, arm.value)
 		elif others:
-			when = " and ".join(f"{disc} != {value}"
+			when = " and ".join(_is_not(disc, value)
 			                   for value in others)
 		else:
 			when = "True"
@@ -11955,7 +11968,7 @@ class Emitter:
 			return []
 		found = traverse.discriminant_refused(
 			placement, self._disc(struct, placement, "self"), " and ", " or ",
-			str)
+			str, "not ")
 		if found is None:
 			return []
 		test, said = found

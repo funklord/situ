@@ -456,11 +456,15 @@ def _rewrite_member(member: ast.Member,
 		arms = tuple(replace(
 			arm,
 			value  = expr_of(arm.value),
+			stands = tuple(replace(one, lo = _rewrite_expr(
+				one.lo, name_of, fields), hi = expr_of(one.hi))
+				for one in arm.stands),
 			member = None if arm.member is None
 			         else _rewrite_member(arm.member, name_of, fields),
 		) for arm in member.arms)
 		# `variant v [W]`: a size naming the block's constant (26.1604).
 		return replace(member, discriminant = discriminant, arms = arms,
+		               written = expr_of(member.written),
 		               size  = expr_of(member.size),
 		               attrs = attrs_of(member.attrs))
 

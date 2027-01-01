@@ -86,10 +86,10 @@ struct image size=18..
   map switch: head.map_type
   map case 1: colours u8 0..262140  sized-by=head.map_length*((head.map_bits+7)/8)
   map case default: no_map nothing -
-  pixels switch: (head.kind > 0) + (head.kind > 8)
+  pixels switch: head.kind
   pixels case 0: no_pixels nothing -
-  pixels case 1: plain u8 0..17179344900  sized-by=head.width*head.height*((head.depth+7)/8)
-  pixels case 2: packed packets -  args total=head.width*head.height args size=(head.depth+7)/8
+  pixels case 1..3: plain u8 0..17179344900  sized-by=head.width*head.height*((head.depth+7)/8)
+  pixels case 9..11: packed packets -  args total=head.width*head.height args size=(head.depth+7)/8
   pixels case default: error
   pixels.packed.each[].pixels switch: repeated
   pixels.packed.each[].pixels case 0: each u8 0..32640  sized-by=(more+1)*size

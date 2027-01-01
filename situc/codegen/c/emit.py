@@ -212,6 +212,15 @@ _NO_CHECK = "0xFFFFFFFFu"
 _REFUSES = re.compile(r"\s*return (?:SITU_ERR_\w+|e|err);\s*$")
 
 
+def _is(held: str, value: int | None) -> str:
+	"""That the discriminant is this case, as its arm is asked (26.2029)."""
+	return traverse.selects(held, value, traverse.case_label)
+
+
+def _is_not(held: str, value: int | None) -> str:
+	return traverse.selects(held, value, traverse.case_label, "!")
+
+
 def _uint_parser(placement: Placement) -> str:
 	"""The runtime's digit parse for this text number (26.948).
 
@@ -6273,7 +6282,7 @@ class Emitter:
 			if not matched:
 				return (older[len(" || "):] or "0",
 				        arm.source or "default")
-			test = " || ".join(f"{held} == {traverse.case_label(one.value)}" for one in matched)
+			test = " || ".join(_is(held, one.value) for one in matched)
 			# One comparison is bare, as a `case` arm's is: wrapped, it
 			# became `if ((arg_kind == 0u))`, which clang warns on by
 			# default (-Wparentheses-equality) in every consumer's build.
@@ -6281,9 +6290,9 @@ class Emitter:
 				return test, arm.source or "default"
 			return f"({test}{older})", arm.source or "default"
 		if older:
-			return (f"({held} != {traverse.case_label(arm.value)}{older})",
+			return (f"({_is_not(held, arm.value)}{older})",
 			        arm.source or str(arm.value))
-		return f"{held} != {traverse.case_label(arm.value)}", arm.source or str(arm.value)
+		return _is_not(held, arm.value), arm.source or str(arm.value)
 
 	def _prefix_reach(self, struct: ResolvedStruct, text: str,
 			constant: int) -> int:
@@ -6941,6 +6950,8 @@ class Emitter:
 			         f"situ_remaining_u32({held}.limit, {start})"}
 		text = grouped(source, self._over_fields(struct, source, held, bounded,
 		                                         extra))
+		text = traverse.numbered(variant, text, lambda part: self._over_fields(
+			struct, part, held, bounded, extra))
 		if not traverse.signed_discriminant(struct, variant):
 			return text
 		return f"(int64_t)({text})"
@@ -7632,9 +7643,9 @@ class Emitter:
 				# more;`. Unguarded, the last payload of a message with bytes
 				# after it counted them as one more level (26.904).
 				found.append((member,
-				              f"{disc} == {traverse.case_label(arm.value)}"
+				              _is(disc, arm.value)
 				              if arm.value is not None else
-				              " && ".join(f"{disc} != {traverse.case_label(one.value)}"
+				              " && ".join(_is_not(disc, one.value)
 				                        for one in matched_values(placement))
 				              or None))
 		return found
@@ -13393,9 +13404,9 @@ class Emitter:
 		others = [one.value for one, _ in arm_members(struct, placement)
 		          if one.value is not None]
 		if arm.value is not None:
-			when = f"{disc} == {traverse.case_label(arm.value)}"
+			when = _is(disc, arm.value)
 		elif others:
-			when = " && ".join(f"{disc} != {traverse.case_label(value)}"
+			when = " && ".join(_is_not(disc, value)
 			                   for value in others)
 		else:
 			when = "1"
@@ -14205,7 +14216,7 @@ class Emitter:
 			if arm.value is not None and f"{unit}u" == chain:
 				continue
 			chain = (f"{unit}u" if arm.value is None
-			         else f"({held} == {traverse.case_label(arm.value)} ? {unit}u : {chain})")
+			         else f"({_is(held, arm.value)} ? {unit}u : {chain})")
 		return chain
 
 	def _variant_length(self, struct: ResolvedStruct, placement: Placement,
@@ -14272,7 +14283,7 @@ class Emitter:
 				# `error`: the zero above, or under a `default` that holds
 				# something that value's own (26.1911).
 				if arm.value is not None and chain != "0u":
-					chain = (f"({held_disc} == {traverse.case_label(arm.value)}"
+					chain = (f"({_is(held_disc, arm.value)}"
 					         f" ? 0u : {chain})")
 				continue
 			since  = member.since
@@ -14310,7 +14321,7 @@ class Emitter:
 				# Not where it answers what the chain already does: the two
 				# branches would agree, which is the same number spelled
 				# with a comparison in front of it.
-				chain = (f"({held_disc} == {traverse.case_label(arm.value)}"
+				chain = (f"({_is(held_disc, arm.value)}"
 				         f" ? {length} : {chain})")
 		return chain
 

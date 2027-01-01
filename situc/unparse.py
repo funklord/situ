@@ -656,17 +656,32 @@ def _codec_args(codec: str, args: tuple[ast.Attr, ...]) -> str:
 	return f"{codec}, {rendered}" if rendered else codec
 
 
+def switched_to_source(variant: ast.Variant) -> str:
+	"""What a variant switches on, as its schema says it."""
+	return variant.named or expr_to_source(
+		variant.written or variant.discriminant)
+
+
+def case_to_source(arm: ast.VariantArm) -> str:
+	"""The values of a `case`, as the schema says them: `1, 4 .. 7`."""
+	assert arm.value is not None
+	return ", ".join(
+		expr_to_source(one.lo) + ("" if one.hi is None
+		                          else f" .. {expr_to_source(one.hi)}")
+		for one in arm.stands) or expr_to_source(arm.value)
+
+
 def _variant_lines(variant: ast.Variant, depth: int) -> list[str]:
 	indent = "\t" * depth
 	sized  = ("" if variant.size is None
 	          else f"[{expr_to_source(variant.size)}]")
 	lines  = [f"{indent}variant {variant.name}{sized} switch "
-	          f"({variant.named or expr_to_source(variant.discriminant)})"
+	          f"({switched_to_source(variant)})"
 	          f"{_attrs_to_source(variant.attrs)} {{"]
 
 	for arm in variant.arms:
 		label = ("default" if arm.value is None
-		         else f"case {expr_to_source(arm.value)}")
+		         else f"case {case_to_source(arm)}")
 		if arm.is_error:
 			lines.append(f"{indent}\t{label}: error;")
 		elif arm.is_opaque:

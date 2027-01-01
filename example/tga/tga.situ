@@ -75,12 +75,14 @@ struct image {
 		case 1:  u8 colours[head.map_length * ((head.map_bits + 7) / 8)];
 		default: nothing no_map;
 	}
-	// None, as they are, or run-length: the bits of the kind.
-	variant pixels switch ((head.kind > 0) + (head.kind > 8)) {
+	// None, as they are, or run-length.
+	variant pixels switch (head.kind) {
 		case 0: nothing no_pixels;
-		case 1: u8 plain[head.width * head.height * ((head.depth + 7) / 8)];
-		case 2: packets(total = head.width * head.height,
-		                size  = (head.depth + 7) / 8) packed;
+		case 1 .. 3:
+			u8 plain[head.width * head.height * ((head.depth + 7) / 8)];
+		case 9 .. 11:
+			packets(total = head.width * head.height,
+			        size  = (head.depth + 7) / 8) packed;
 		default: error;
 	}
 	u8      rest[remaining];

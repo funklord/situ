@@ -13,8 +13,9 @@ import dataclasses
 import enum
 
 from situc import ast
-from situc.unparse import (evidence_to_source, expr_to_source, items_to_source,
-                           tally_to_source)
+from situc.unparse import (case_to_source, evidence_to_source, expr_to_source, items_to_source,
+                           tally_to_source,
+                           switched_to_source)
 from situc.versions import as_declared
 
 
@@ -399,10 +400,10 @@ def _member_lines(member: ast.Member, depth: int) -> list[str]:
 	if isinstance(member, ast.Variant):
 		lines = [_indent(depth,
 		                 f"variant {member.name} switch "
-		                 f"{expr_to_source(member.discriminant)}")]
+		                 f"{switched_to_source(member)}")]
 		for arm in member.arms:
 			label = ("default" if arm.value is None
-		         else f"case {expr_to_source(arm.value)}")
+			         else f"case {case_to_source(arm)}")
 			if arm.member is None:
 				policy = "error" if arm.is_error else "opaque"
 				lines.append(_indent(depth + 1, f"{label} -> {policy}"))

@@ -1385,7 +1385,9 @@ block         = "positional"    "{" { member } "}"
 
 variant       = "variant" ident [ "[" expr "]" ] "switch" "(" expr ")" [ attrs ] "{"
                 { variant_arm } "}" ;
-variant_arm   = ( "case" expr | "default" ) ":" arm_body ;
+variant_arm   = ( "case" case_values | "default" ) ":" arm_body ;
+case_values   = case_range { "," case_range } ;
+case_range    = expr [ ".." expr ] ;
 arm_body      = "error" ";" | "opaque" ";" | member ;
 
 (* `max` after the brackets bounds a run whose length comes from the frame:
@@ -8279,6 +8281,38 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 ### 26.199 Two claims the falsifier never attacked, and never said so
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
+
+### 26.2029 A `case` names several values, or a range of them
+
+Status:  settled 2027-01-01
+
+A case had one value. TGA's picture kinds 1 to 3 are one shape and 9 to 11
+another, and its schema (26.2026) said so as `switch ((head.kind > 0) +
+(head.kind > 8))`, which a reader of it has to work out; MessagePack, whose
+first byte is a length from 0xa0 to 0xbf, would have been thirty-two arms.
+
+`case 1, 4 .. 7:` is one arm, both ends of a range in it. The parser lowers
+such a variant to one that has a single value a case: the arms are numbered
+from 1, and the switch is the sum of each number times whether the value is
+one of its own, `(k == 1 || k >= 4 && k <= 7) * 1 + ...`. That is an
+expression over fields read before it, which every reader has switched on
+since 26.1882, so none of them was changed, nor the image. Rejected:
+putting ranges in the image and in each of the readers, which is eleven
+places to agree in for what one rewriting says.
+
+What was written is kept beside it, since the numbers are nobody's
+business: diagnostics, `doc`, `dump-ast` and comments show the case as it
+stands, and the wire signature states the switched field and the values,
+so moving one case before another changes nothing there. A value in two
+cases is refused, and a range that is empty, a case of every value there
+is, and a value the field has no bits for. An end of a range that the
+field's type cannot be outside of is left out of the code, where
+compilers refuse a comparison with one answer. And where code asks for one
+arm it asks that arm's own values, `lead == 0xd0`, not for the sum of all:
+MessagePack's 28 arms had made its C source three times what it is now.
+
+Two switches keep one value a case, and say so: the frame's length, and an
+enum of byte runs.
 
 ### 26.2028 A git delta, whose numbers are as many bytes as flags say
 

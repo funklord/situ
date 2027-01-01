@@ -693,6 +693,15 @@ class Pad(Member):
 
 
 @dataclass(frozen=True)
+class CaseRange(Node):
+	"""One of the values of a `case`: `lo`, or `lo .. hi` with both in it."""
+
+	span: Span
+	lo: Expr
+	hi: Expr | None = None
+
+
+@dataclass(frozen=True)
 class VariantArm(Node):
 	"""One `case` of a variant, or its `default`.
 
@@ -706,6 +715,9 @@ class VariantArm(Node):
 	member: Member | None
 	is_error: bool			= False
 	is_opaque: bool			= False
+	#: What the schema says there, in a variant of which some `case` has
+	#: several values: `value` is then the arm's number, from 1 (26.2029).
+	stands: tuple[CaseRange, ...]	= ()
 
 	@property
 	def is_default(self) -> bool:
@@ -737,6 +749,9 @@ class Variant(Member):
 	#: The `let` that `discriminant` was written as, whose definition stands
 	#: there now: what a reader is told the arms are chosen by (26.1984).
 	named: str | None = None
+	#: What the schema switches on, where a `case` has several values:
+	#: `discriminant` is then the number of the arm that has it (26.2029).
+	written: Expr | None = None
 
 	def members_of(self) -> list[Member]:
 		"""The members the arms declare, skipping the policy-only arms."""

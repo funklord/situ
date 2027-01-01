@@ -222,7 +222,9 @@ block		= "positional" "{" { member } "}"
 
 variant		= "variant" ident [ "[" expr "]" ] "switch" "(" expr ")" [ attrs ] "{"
 		{ variant_arm } "}" ;
-variant_arm	= ( "case" expr | "default" ) ":" arm_body ;
+variant_arm	= ( "case" case_values | "default" ) ":" arm_body ;
+case_values	= case_range { "," case_range } ;
+case_range	= expr [ ".." expr ] ;
 arm_body	= "error" ";" | "opaque" ";" | member ;
 
 (* array_spec and attrs both open with "[", so this grammar is ambiguous as

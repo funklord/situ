@@ -366,10 +366,46 @@ def _substitute(node: object, names: dict[str, "ast.Expr"]) -> object:
 		return names.get(node.name, node)
 	put = _rebuilt(node, lambda one: _substitute(one, names))
 	if isinstance(node, ast.Variant) and isinstance(put, ast.Variant) \
-			and isinstance(node.discriminant, ast.NameRef) \
-			and node.discriminant.name in names:
-		return dataclasses.replace(put, named = node.discriminant.name)
+			and isinstance(node.written or node.discriminant, ast.NameRef):
+		switched = node.written or node.discriminant
+		assert isinstance(switched, ast.NameRef)
+		if switched.name in names:
+			return dataclasses.replace(put, named = switched.name)
 	return put
+
+
+def _numbered(switched: ast.Expr, arms: list[ast.VariantArm]
+		) -> tuple[ast.Expr, tuple[ast.VariantArm, ...]]:
+	"""A switch of which a `case` has several values, as one that has none:
+	the arms by their number, and the number the switched value gives.
+
+	`case 1, 9: a; case 4 .. 7: b;` over `k` is `(k == 1 || k == 9) * 1 +
+	(k >= 4 && k <= 7) * 2`, and 0 is no case: an expression every reader
+	switches on already (26.1882), so none of them has to know (26.2029)."""
+	chosen: ast.Expr | None = None
+	done  = []
+	count = 0
+	for arm in arms:
+		if arm.value is None:
+			done.append(arm)
+			continue
+		held: ast.Expr | None = None
+		for one in arm.stands:
+			span = one.span
+			here: ast.Expr = ast.Binary(span, "==", switched, one.lo) \
+				if one.hi is None else ast.Binary(
+					span, "&&", ast.Binary(span, ">=", switched, one.lo),
+					ast.Binary(span, "<=", switched, one.hi))
+			held = here if held is None else ast.Binary(span, "||", held, here)
+		assert held is not None
+		count += 1
+		number = ast.IntLiteral(arm.span, count, str(count))
+		term   = ast.Binary(arm.span, "*", held, number)
+		chosen = term if chosen is None else \
+			ast.Binary(arm.span, "+", chosen, term)
+		done.append(replace(arm, value = number))
+	assert chosen is not None
+	return chosen, tuple(done)
 
 
 def _rebuilt(node: object, change: Callable[[object], object]) -> object:
@@ -3243,8 +3279,13 @@ class Parser:
 		self._arms[name.text] = frozenset(
 			str(called) for arm in arms
 			if (called := getattr(arm.member, "name", None)) is not None)
-		return ast.Variant(self.span_from(start), name.text, discriminant,
-		                   tuple(arms), attrs, size)
+		span = self.span_from(start)
+		if not any(len(arm.stands) > 1 or arm.stands and arm.stands[0].hi
+		           for arm in arms):
+			return ast.Variant(span, name.text, discriminant, tuple(
+				replace(arm, stands = ()) for arm in arms), attrs, size)
+		return ast.Variant(span, name.text, *_numbered(discriminant, arms),
+		                   attrs, size, written = discriminant)
 
 	def parse_variant_arm(self) -> ast.VariantArm:
 		start = self.current
@@ -3254,9 +3295,19 @@ class Parser:
 			return self._arm_body(start, value=None)
 
 		self.expect_keyword("case", "to open a variant arm")
-		value = self.parse_expr()
+		stands = [self._case_range()]
+		while self.accept_symbol(","):
+			stands.append(self._case_range())
 		self.expect_symbol(":", "after the case value")
-		return self._arm_body(start, value)
+		return replace(self._arm_body(start, stands[0].lo),
+		               stands = tuple(stands))
+
+	def _case_range(self) -> ast.CaseRange:
+		"""`3`, or `0x80 .. 0x8f` (26.2029)."""
+		start = self.current
+		lo    = self.parse_expr()
+		hi    = self.parse_expr() if self.accept_symbol("..") else None
+		return ast.CaseRange(self.span_from(start), lo, hi)
 
 	def _arm_body(self, start: Token, value: ast.Expr | None) -> ast.VariantArm:
 		"""An arm is a member, or one of the two policies for an unknown value."""
