@@ -621,7 +621,8 @@ def plain_steps(struct: ResolvedStruct, placement: Placement,
 
 
 def dotted_names(schema: object) -> set[str]:
-	"""Every path with a dot in it that a schema writes, as it is written.
+	"""Every path with a dot in it that a schema writes, as it is written,
+	and as the struct or the element it opens with has it.
 
 	Over the tree rather than per kind of clause: a name can drive a length,
 	a condition, a rule or an offset, and a list of those goes stale.
@@ -645,6 +646,10 @@ def dotted_names(schema: object) -> set[str]:
 				base = base.base
 			if isinstance(base, ast.NameRef):
 				found.add(".".join([base.name, *reversed(steps)]))
+				# A rule opens with its struct or its element, `s.head.len`,
+				# and what it reads is that one's `head.len` (26.2012).
+				if len(steps) > 1:
+					found.add(".".join(reversed(steps)))
 			todo.append(base)
 		elif dataclasses.is_dataclass(held) and not isinstance(held, type):
 			todo.extend(getattr(held, one.name)
@@ -4193,7 +4198,8 @@ def run_equalities(expr: ast.Expr, struct: ResolvedStruct,
 		held  = by_path.get(paths[0]) if len(paths) == 1 else None
 		if held is None or held.array_count is None \
 				or held.scalar is None or held.scalar.bits != 8 \
-				or held.size_max_bits != held.size_bits:
+				or held.size_max_bits != held.size_bits \
+				or held.radix is not None:	# a number, in digits (26.2012)
 			return None
 		return held
 

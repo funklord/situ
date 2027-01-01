@@ -8280,6 +8280,17 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2018 A negative number was divided in a rule that also asked an offset or a count
+
+Status:  settled 2027-01-01
+
+`/`, `%` and `>>` of what may be negative are refused (26.956), since Python floors where the others truncate. The check
+took a `when` as one expression, and one that names a run or asks `offset(s)` resolves to no range, which ended the
+asking: `when offset(s) > 3 || (s.low % 7) < 1` held in C, C++ and Rust and not in Python. Each `/`, `%`, `<<` and `>>` is
+asked on its own, as in a rule's body since 26.1488, with what a count, a size and a sum can be, and one element's
+number by position. `count(...) - 2` may be negative; a shift by a count is taken where the run is of a stated length
+below 64.
+
 ### 26.2017 Two sizes that were a byte or a struct short
 
 Status:  settled 2027-01-01
@@ -8332,6 +8343,53 @@ Found by **calling every accessor the two generate over frames of every length, 
 allocation**, under AddressSanitizer: 90 committed schemas and 160 drawn ones. `test_no_accessor_leaves_the_frame.py`
 does it for the shapes that were wrong, reading the accessors from the header, so that a new one is asked the day it
 is generated. Before the fixes it reports each of 26.2013 to 26.2017 and the one in 26.2016.
+
+### 26.2012 A rule reads what stands behind a run, by every way it reads
+
+Status:  settled 2027-01-01
+
+A rule reads a member of its struct, of the element in hand, of the one before, of one by position, and of each of those
+through a nested struct or an arm. Each language spelled most of these apart, and what one got right another had not
+been asked:
+
+- **C++ judged the wrong bytes**: over a run, `i.one.b` with `one` behind a run of the element opened `one` at the start of
+  the frame. The one of these that compiled and answered.
+- `when s.one.b < 3` with `b` behind a counted run did not compile in C, whose helper for it was not written: `dotted_names`
+  knew the path as the schema writes it and not as the struct does.
+- Any rule over a run a delimiter ends, behind a run of its own (`e r[] until ";"`), did not compile in C++ or Rust and
+  raised in Python: none has an `r_offset`.
+- A read from outside a run's walk, behind a run, lost its first and last character in Rust, which took them for
+  parentheses.
+- Two numbers in digits, `hex u8 a[2]`, compared were taken for two runs of bytes in C++.
+- A varint of the struct's own, or one by position, was an assertion in `situc` or did not compile in C++. Digits by
+  position that are no number raised in Python, where they are 0.
+
+### 26.2011 A rule cannot read what a struct is handed
+
+Status:  settled 2027-01-01
+
+`p(k = n) one;` and `when s.one.k > 3`: `k` is no number of the message but what `s` hands `one`. C called a getter that
+is not there, Rust and Python compared `s`'s own `k` where it had one, in silence. It is refused by name, in a `when`
+and everywhere else a path may lead through a struct -- a size, an `at`, a `let`, a `switch`, a bound, an argument,
+a `while` -- and through an element of a run. A struct's own parameter is still read, `when s.k > s.n`.
+So is `s_start`, by which `at E from s` is carried down (26.1601): no schema names it, and Rust's is an address.
+
+### 26.2010 Which rules hold is compared among six readers, and rules are drawn
+
+Status:  settled 2027-01-01
+
+The differential compared every number, run and verdict, and not `messages`, which says which `when`s hold: they stood
+in the generated code of four languages and were asked by hand in tests. Each driver prints them now, and
+`test_drawn_rules_are_judged_alike.py` draws rules over the drawn schemas of 26.1598 -- comparisons, every rule over a
+run, two elements beside each other, one by position, counts, sums and sizes -- keeps those the compiler takes, and
+asks four languages and both walkers. Two thousand seeds found what 26.2011, 26.2012, 26.2016 and 26.2018 say, and
+two differences in the walkers:
+
+- **What a run `[holds]`, longer than the element in hand**, was clamped by neither walker to the element.
+- **`count` of a run past the end of the message** was its stated length in both, where the languages count what is
+  there. A run of a stated length is whole or nothing.
+
+Images leave out a `when` that compares byte runs, so the walkers are asked the others by name.
 
 ### 26.2009 A rule reads through what a run of bytes `[holds]`, and a varint there or in an arm
 

@@ -1454,7 +1454,9 @@ name means where there is one.
 no bytes, so a generated getter would read at the offset of the member
 *after* it, and a setter would write there -- storing over the payload
 while leaving the argument unchanged, under a name saying it had set the
-argument. The view field, or the argument itself, is the value.
+argument. The view field, or the argument itself, is the value. Nor does
+another struct read it: `s.one.k` is refused, in a `when` as in a size, since
+what `s` hands `one` is there to be read instead.
 
 A parameter may be typed by an enum, `parameter suite kind [stream];`, and a
 `switch` over it then names every member or says `default`, as over a field

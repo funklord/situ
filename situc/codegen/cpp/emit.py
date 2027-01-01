@@ -2495,10 +2495,11 @@ class Emitter:
 		"""Where a rule's run starts: a `while` run has no `_offset` here,
 		its walk finding where it starts, so a rule over one where the data
 		places it asks the chain (26.1577: GIF's blocks, behind a colour
-		table its screen sizes)."""
+		table its screen sizes). Nor has one a delimiter ends (26.2012)."""
 		if run.offset_bits is not None:
 			return f"{run.offset_bits // 8}u"
-		if run.repeat_while is not None or run.array_count is not None:
+		if run.repeat_while is not None or run.array_count is not None \
+				or run.delimiters:
 			chain = self._offset_expression(struct, run)
 			assert chain is not None, run.path
 			return chain
@@ -15513,9 +15514,20 @@ class Emitter:
 		# offset -- which this backend loads from the view directly,
 		# `situ_base(raw_)` -- through `sub`, the element's view. Swapping
 		# only `this->` read every element's first byte from the ENCLOSING
-		# struct.
+		# struct. Nor does a read stop there: one behind a run asks the
+		# element's own `m_span()`, and one in a struct it holds opens that
+		# in the frame, `view::raw()` (26.2012).
+		own = "|".join(sorted({re.escape(bare_name(local_name(
+			rule.element, one.placement)))
+			for one in rule.element.entries}, key = len, reverse = True)) \
+			or "(?!)"
+
 		def pointed(text: str) -> str:
-			return re.sub(r"\braw_\b", "sub", text).replace("this->", "element.")
+			text = text.replace("::situ::rt::view::raw()", "sub")
+			text = re.sub(r"\braw_\b", "sub", text).replace(
+				"this->", "element.")
+			return re.sub(rf"(?<![\w.>:])((?:{own})(?:_\w+)?\()",
+			              r"element.\1", text)
 
 		over  = functools.partial(self._over_fields, rule.element,
 		                          extra = traverse.outer_names(rule))
@@ -15561,9 +15573,8 @@ class Emitter:
 			return outer, [*self._through_arms(rule),
 			               f"\t\t\thits += {added};"]
 		# What the body reads of the element before, kept from it (26.1571).
-		kept = [(f"{traverse.PRIOR}{at}", self._number_type(held.scalar), held)
-		        for at, held in enumerate(rule.prior)
-		        if held.scalar is not None]
+		kept = [(f"{traverse.PRIOR}{at}", self._read_type(held), held)
+		        for at, held in enumerate(rule.prior)]
 		outer += [f"\t\t{kind} {name} = 0;" for name, kind, _ in kept]
 		if rule.prior:
 			body = f"n != 0u && ({body})"
@@ -15733,23 +15744,23 @@ class Emitter:
 		            else f"{inner}(sub{handed}).extent()")
 		start = self._rule_start(struct, found.run, f"{run}_offset()")
 		name  = f"{traverse.OUTER}{at}"
-		getter = bare_name(found.member.name)
-		assert found.member.scalar is not None
-		kind  = self._number_type(found.member.scalar)
+		kind  = self._read_type(found.member)
 		if found.arm is not None:
 			holder = (f"::{self.namespace}::"
 			          f"{self._struct_class(found.holder.name)}")
 			taken = [
 				f"\t\t\t\t{holder} arm;",
-				f"\t\t\t\tif (element.{bare_name(local_name(found.element, found.arm))}"
+				f"\t\t\t\tif (element.{self._opener(found.element, found)}"
 				"(arm) == ::situ::rt::err::ok) {",
-				f"\t\t\t\t\t{name} = static_cast<{kind}>(arm.{getter}());",
+				f"\t\t\t\t\t{name} = static_cast<{kind}>({self._read_through(found, 'arm')});",
 				"\t\t\t\t\tfound = true;",
 				"\t\t\t\t}",
 			]
 		else:
+			read  = self._over_fields(
+				found.element, found.member.name).replace("this->", "element.")
 			taken = [
-				f"\t\t\t\t{name} = static_cast<{kind}>(element.{getter}());",
+				f"\t\t\t\t{name} = static_cast<{kind}>({read});",
 				"\t\t\t\tfound = true;",
 			]
 		return [

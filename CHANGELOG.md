@@ -12,6 +12,19 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- **`/`, `%` or `>>` of what may be negative is refused** in a `when` that also
+  asks `offset`, `size`, a count or a sum: Python answered differently from the
+  others. (26.2018)
+- **Rules that did not compile, or raised**, over a run a delimiter ends, a
+  varint or digits read by position, and a number behind a counted run in a
+  nested struct. **C++ judged `any(i in s.r: i.one.b == 1)` over the wrong
+  bytes** where `one` stood behind a run of the element. (26.2012)
+- **A rule or a size that reads another struct's `parameter`**, `s.one.k`, is
+  refused: it did not compile in C, and in Rust and Python read the struct's own
+  `k` where there was one. (26.2011)
+- **The walkers count a run the message is too short for** as the languages do,
+  in a `when` that asks `count`: it was the length the schema states.
+  (26.2010)
 - **Security:** C and C++ accessors that read past a message cut short, asked
   before `validate`: the length of a `[nul_terminated]` field and the digits of
   a number behind a run (26.2013), the `extent()` of a struct whose length is a

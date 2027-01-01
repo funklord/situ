@@ -589,6 +589,13 @@ def _balanced(text: str) -> bool:
 	return depth == 0
 
 
+def _bare(text: str) -> str:
+	"""`text` without the parentheses around the whole of it, where rustc
+	calls them unused; a block, `{ let one = ...; }`, keeps its braces, which
+	make it an expression (26.2012)."""
+	return text[1:-1] if _balanced(text) else text
+
+
 #: What every generated module imports by one word, `use crate::situ_rt::
 #: {self, Error, Result}`: a struct of either name collided with the import
 #: and never compiled (26.1575). Not `Option`, which pcapng's 1.0 API is
@@ -7667,7 +7674,7 @@ class Emitter:
 				self._positional_read(struct, found, at)
 				if found is not None else
 				[f"\t\tlet {traverse.OUTER}{at} = "
-				 f"{self._over_fields(struct, traverse.outer_path(read), 'self', cast='i128')[1:-1]};"])
+				 f"{_bare(self._over_fields(struct, traverse.outer_path(read), 'self', cast='i128'))};"])
 		body = asked[-1]
 		# `at` asks element `index` alone (26.1484).
 		if rule.kind == "at":
@@ -7705,7 +7712,7 @@ class Emitter:
 			"\t\t\t\thits += 1;",
 			"\t\t\t}",
 			*(f"\t\t\t{name} = "
-			  f"{self._over_fields(rule.element, held.name, 'element', cast='i128')[1:-1]};"
+			  f"{_bare(self._over_fields(rule.element, held.name, 'element', cast='i128'))};"
 			  for name, held in kept),
 		]
 
@@ -7770,8 +7777,8 @@ class Emitter:
 		"""C's (26.1551), as an `i128`, a type no member is."""
 		found = read.found
 		assert found.arm is not None
-		value = "1" if read.there else self._over_fields(
-			found.holder, found.member.name, "arm", cast="i128")[1:-1]
+		value = "1" if read.there else _bare(self._over_fields(
+			found.holder, found.member.name, "arm", cast="i128"))
 		return [
 			"",
 			f"\t/// `{found.arm.path}"
@@ -7800,8 +7807,8 @@ class Emitter:
 		lines: list[str] = []
 		for at, found in enumerate(rule.inner):
 			assert found.arm is not None
-			read = self._over_fields(found.holder, found.member.name, "arm",
-			                         cast="i128")[1:-1]
+			read = _bare(self._over_fields(
+				found.holder, found.member.name, "arm", cast="i128"))
 			arm  = self._opener(found.element, found)
 			lines += [
 				f"\t\t\tlet ({traverse.INNER}{at}, {traverse.THERE}{at})"
@@ -7830,9 +7837,9 @@ class Emitter:
 		name   = f"{traverse.OUTER}{at}"
 		# As a `when` reads it: an enum's backing bytes, where its getter
 		# hands back an `Option` of the enum.
-		read   = self._over_fields(found.holder, found.member.name,
-		                           "arm" if found.arm is not None
-		                           else "element", cast="i128")[1:-1]
+		read   = _bare(self._over_fields(
+			found.holder, found.member.name,
+			"arm" if found.arm is not None else "element", cast="i128"))
 		taken  = ([f"\t\t\t\t\tif let Ok(arm) = element."
 		           f"{_ident(c_name(local_name(found.element, found.arm)))}() {{",
 		           f"\t\t\t\t\t\t{name} = {read};",
@@ -10728,10 +10735,11 @@ class Emitter:
 		"""Where a rule's run starts: a `while` run has no `_offset` here,
 		its walk finding where it starts, so a rule over one where the data
 		places it asks the chain (26.1577: GIF's blocks, behind a colour
-		table its screen sizes)."""
+		table its screen sizes). Nor has one a delimiter ends (26.2012)."""
 		if run.offset_bits is not None:
 			return f"{run.offset_bits // 8}usize"
-		if run.repeat_while is not None or run.array_count is not None:
+		if run.repeat_while is not None or run.array_count is not None \
+				or run.delimiters:
 			chain = self._offset_expression(struct, run)
 			assert chain is not None, run.path
 			return chain

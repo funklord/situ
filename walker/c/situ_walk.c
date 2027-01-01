@@ -2783,9 +2783,35 @@ static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
 		const situ_walk_err err = situ_walk_count(ctx->image, ctx->message,
 		                                          ctx->len, ctx->shape,
 		                                          index, &held);
+		situ_walk_placement run;
 
 		if (err != SITU_WALK_OK) {
 			return err;
+		}
+		/* What the frame has of a run of numbers, as the four languages
+		 * count the slice they hand out: one of a stated length is all
+		 * there or not at all (26.2010). */
+		if (situ_walk_placement_at(ctx->image, index, &run) == SITU_WALK_OK
+		    && run.type_struct == SITU_WALK_NONE
+		    && run.element_bits != SITU_WALK_NONE && run.element_bits != 0u
+		    && run.element_bits % 8u == 0u
+		    && delimiter_rules(ctx->image, index) == NULL) {
+			uint32_t bits = 0u;
+			const situ_walk_err placed = offset_bits_deep(ctx->image,
+			                       ctx->message, ctx->len, ctx->shape, index,
+			                       ctx->depth, &bits);
+
+			if (placed != SITU_WALK_OK) {
+				return placed;
+			}
+
+			const uint32_t room = bits / 8u < ctx->len
+			                      ? (ctx->len - bits / 8u)
+			                        / (run.element_bits / 8u) : 0u;
+
+			if (held > room) {
+				held = run.array_count != SITU_WALK_NONE ? 0u : room;
+			}
 		}
 		*out = (int64_t)held;
 		return SITU_WALK_OK;
@@ -9579,9 +9605,10 @@ static situ_walk_err rule_load(void *raw, situ_walk_ask what, uint32_t index,
 
 /* One element's member, read by `body` over the element or, through `arm`,
  * over the arm -- where the variant chooses that arm, or `variant` is `arm`
- * and is a run of bytes that holds a struct (26.2009), it is whole bytes
- * inside the element and no shorter than its struct, as each backend's arm
- * accessor asks. `found` is 0 otherwise. */
+ * and is a run of bytes that holds a struct (26.2009) -- as much of it as
+ * the element has -- it is whole bytes inside the element and no shorter
+ * than its struct, as each backend's accessor asks. `found` is 0
+ * otherwise. */
 static situ_walk_err element_member(const situ_walk_image *elements,
                                     const uint8_t *message, uint32_t at,
                                     uint32_t extent, uint32_t element,
@@ -9613,8 +9640,14 @@ static situ_walk_err element_member(const situ_walk_image *elements,
 		    || situ_walk_offset_bits(elements, base, extent, element,
 		                             arm, &off) != SITU_WALK_OK
 		    || situ_walk_size_bits(elements, base, extent, element,
-		                           arm, &wide) != SITU_WALK_OK
-		    || off % 8u != 0u || wide % 8u != 0u
+		                           arm, &wide) != SITU_WALK_OK) {
+			return SITU_WALK_OK;
+		}
+		if (framed != SITU_WALK_NONE && off / 8u <= extent
+		    && wide / 8u > extent - off / 8u) {
+			wide = (extent - off / 8u) * 8u;
+		}
+		if (off % 8u != 0u || wide % 8u != 0u
 		    || (uint64_t)off + wide > (uint64_t)extent * 8u
 		    || situ_walk_placement_at(elements, arm, &held)
 		       != SITU_WALK_OK) {

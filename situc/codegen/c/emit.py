@@ -18259,9 +18259,8 @@ class Emitter:
 			path = traverse.outer_path(read)
 			held = next(one for one in struct.layout.placements
 			            if one.path == f"{struct.name}.{path}")
-			assert held.scalar is not None
 			lines.append(
-				f"\tconst {self._ctype(held.scalar)} {traverse.OUTER}{at} = "
+				f"\tconst {self._read_type(held)} {traverse.OUTER}{at} = "
 				f"{self._over_fields(struct, path, 'view')};")
 		return lines
 
@@ -18271,7 +18270,6 @@ class Emitter:
 		run walked to element N as the rule's own walk measures it, the arm
 		taken through its own checked view, and `situ_present` cleared where
 		either is not there -- which makes the body false for every element."""
-		assert found.member.scalar is not None
 		extent = self._element_extent_call(
 			found.element, self._child_args(struct, found.run,
 			                                index="index"))
@@ -18286,7 +18284,7 @@ class Emitter:
 		          self._over_fields(found.element, found.member.name, item))
 		# Cast where it is read: an enum's getter hands back the enum,
 		# which clang will not narrow to its width implicitly.
-		kind   = self._ctype(found.member.scalar)
+		kind   = self._read_type(found.member)
 		taken  = ([f"\t\t\tif ({ident(self.prefix, found.element.name, c_name(self._local(found.element, found.arm)), 'view')}"
 		           f"({item}, &{name}_arm"
 		           f"{self._member_args(found.element, found.arm)}) == SITU_OK) {{",
@@ -18296,7 +18294,7 @@ class Emitter:
 		          if found.arm is not None else
 		          [f"\t\t\t{name} = ({kind}){read};", "\t\t\tfound = 1;"])
 		return [
-			f"\t{self._ctype(found.member.scalar)} {name} = 0;",
+			f"\t{self._read_type(found.member)} {name} = 0;",
 			"\t{",
 			f"\t\tconst uint32_t count = {self._run_total(struct, found.run)};",
 			f"\t\tuint32_t place = {self._base_expression(struct, found.run)};",

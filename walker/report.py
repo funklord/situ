@@ -4316,7 +4316,8 @@ def _positional(view: View, code: int, run: int, index: int, variant: int,
 def _through_arm(item: View, code: int, variant: int, arm: int) -> int | None:
 	"""What `code` reads over `arm` of the element `item`, or None where its
 	variant chooses another or the element does not hold one. Where `arm` is
-	its own variant it is a run of bytes that holds a struct (26.2009)."""
+	its own variant it is a run of bytes that holds a struct (26.2009), as
+	much of it as the element has, which is what its accessor hands out."""
 	from walker import walk
 	image = item.image
 	holds = image.holds.get(arm) if variant == arm else None
@@ -4327,6 +4328,9 @@ def _through_arm(item: View, code: int, variant: int, arm: int) -> int | None:
 		wide  = size_bits(item, arm)
 	except Refused:
 		return None
+	if holds is not None:
+		wide = min(wide, max(
+			0, (item.limit - item.at) * BITS_PER_BYTE - start))
 	if start % BITS_PER_BYTE or wide % BITS_PER_BYTE \
 			or item.at * BITS_PER_BYTE + start + wide \
 			> item.limit * BITS_PER_BYTE \

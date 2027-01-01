@@ -12,7 +12,8 @@ than a style one, which is why they are errors here.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from dataclasses import fields as dataclass_fields, is_dataclass
 from typing import NoReturn
 
 import difflib
@@ -27,6 +28,7 @@ from situc.expr import (Env, Interval, build_env, comparison_order, evaluate,
                         signed_operation)
 from situc.invariant import BUILTINS, paths_in
 from situc.traverse import ARGUMENT_PREFIX, beside_a_total
+from situc.unparse import expr_to_source
 from situc.types import (MAX_WIDTH, NUMERIC_BOUNDS, TEXT_ENCODINGS, ScalarKind,
                          is_scalar_name, literal_bytes, lookup)
 
@@ -92,6 +94,7 @@ def check(schema: ast.Schema) -> None:
 	check_member_arguments(schema)
 	check_parameter_nesting(schema)
 	check_holds(schema)
+	check_no_argument_is_read_inside(schema)
 	check_chars(schema)
 	check_matches(schema)
 	check_follows(schema)
@@ -3465,6 +3468,19 @@ def _step_through(structs: dict[str, ast.StructDecl], struct: ast.StructDecl,
 	located member has, also through an arm or an element (26.1814)."""
 	here, last = _stepped(structs, struct, field, held, path)
 	member = _find_member(here, last)
+	if isinstance(member, ast.Field) and member.located_handed is not None:
+		raise error(f"`{last}` is no name a rule can read", held.span,
+			label = f"where a `{member.located_handed}` starts, handed down for"
+			        " an `at`",
+			notes = ["a rule reads what the message has (26.2011)"])
+	if isinstance(member, ast.Field) and member.parameter \
+			and ("[" in path or "." in field):
+		through = re.sub(r"\[\d*\]", "", path).split(".")[-2]
+		raise error(
+			f"`{path}` reads `{here.name}.{last}`, which is handed to it",
+			held.span, label = "a `parameter`, and no number the message holds",
+			notes = [f"a rule reads what the message has: say what `{through}`"
+			         f" is handed for `{last}` (26.2011)"])
 	if member is not None:
 		_refuse_located_read(held, path, here, last, member)
 	return here, last
@@ -6831,6 +6847,95 @@ def check_holds(schema: ast.Schema) -> None:
 					label = "held here",
 					notes = ["a held struct stands on its bytes alone "
 					         "(26.898)"])
+
+
+def _handed(structs: "dict[str, ast.StructDecl]", struct: ast.StructDecl,
+		steps: "list[str]") -> "tuple[ast.Field, str] | None":
+	"""The nested member `steps` reads a `parameter` of, with the struct's
+	name, or None where they read anything else."""
+	here = struct
+	held: ast.Field | None = None
+	for step in steps:
+		member = next((one for one in _own_members(here.members)
+		               if getattr(one, "name", None) == step), None)
+		if not isinstance(member, ast.Field):
+			return None
+		if member.parameter:
+			return None if held is None else (held, here.name)
+		inner = structs.get(member.type_ref.name)
+		if inner is None or member.array is not None \
+				or member.until is not None or member.repeat is not None:
+			return None
+		held, here = member, inner
+	return None
+
+
+def _refuse_handed(held: ast.Field, inner: str, path: str,
+		span: Span) -> SituError:
+	"""What is said of `one.k` where `k` is what `one` is handed."""
+	name  = path.rsplit(".", 1)[-1]
+	given = next((expr_to_source(one.value) for one in held.arguments
+	              if one.name == name and one.value is not None), None)
+	return error(
+		f"`{path}` reads `{inner}.{name}`, which is handed to it", span,
+		label = "a `parameter`, and no number the message holds",
+		notes = ["it is no member of what hands it, whose own `"
+		         f"{name}` would be read in its place (26.2011)",
+		         *([f"`{held.name}` is handed `{given}`: say that"]
+		           if given is not None else [])])
+
+
+def _accesses(node: object) -> "Iterator[ast.Access]":
+	"""Every whole path written anywhere in `node`."""
+	if isinstance(node, ast.Access):
+		base = node.base
+		while isinstance(base, ast.Access):
+			base = base.base
+		if isinstance(base, ast.NameRef):
+			yield node
+			return
+	if isinstance(node, tuple):
+		for one in node:
+			yield from _accesses(one)
+	elif is_dataclass(node) and not isinstance(node, (type, Span)):
+		for one in dataclass_fields(node):
+			yield from _accesses(getattr(node, one.name))
+
+
+def _steps(path: ast.Access) -> "list[str]":
+	"""`a.b.c` as its three names."""
+	steps: list[str] = []
+	node: ast.Expr = path
+	while isinstance(node, ast.Access):
+		steps.insert(0, node.name)
+		node = node.base
+	return [node.name, *steps] if isinstance(node, ast.NameRef) else steps
+
+
+def check_no_argument_is_read_inside(schema: ast.Schema) -> None:
+	"""`u8 x[one.k]`, where `k` is the parameter `one` is handed (26.2011).
+
+	Each backend spelled it as the argument of the struct that reads it, which
+	had none of that name and did not compile -- or had one, and then `x` was
+	as long as that said, in four languages alike.
+	"""
+	structs = {one.name: one for one in schema.structs()}
+	for struct in structs.values():
+		for member in struct.members:
+			for path in _accesses(member):
+				steps = _steps(path)
+				# A `while` reads the element, and the rest this struct.
+				scopes = [struct]
+				inner  = structs.get(member.type_ref.name) \
+					if isinstance(member, ast.Field) \
+					and member.repeat is not None else None
+				if inner is not None:
+					scopes.append(inner)
+				for scope in scopes:
+					found = _handed(structs, scope, steps)
+					if found is not None:
+						raise _refuse_handed(*found, ".".join(steps),
+						                     path.span)
 
 
 def _reads_a_parameter(struct: ast.StructDecl, member: ast.Field) -> bool:

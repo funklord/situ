@@ -27,6 +27,7 @@ sys.path.insert(0, str(ROOT / "test" / "unit"))
 import pytest						# noqa: E402
 
 import fourway						# noqa: E402
+from situc import traverse				# noqa: E402
 from situc.cli import analyse				# noqa: E402
 from situc.diagnostics import SituError			# noqa: E402
 from situc.layout import solve				# noqa: E402
@@ -36,7 +37,9 @@ from test_a_message_older_than_a_run import _sections	# noqa: E402
 from test_walker_c import (VERDICT, _build_driver, c_verdict,	# noqa: E402
                            image_for, python_verdict)
 from walker import report				# noqa: E402
-from walker.image import load				# noqa: E402
+from walker.image import Image, _string_at, load			# noqa: E402
+from walker.vm import VmError				# noqa: E402
+from walker.walk import Refused, _evaluate, acquire	# noqa: E402
 
 HEAD = "target buffer;\nendian big;\nbit_order msb_first;\n"
 
@@ -471,6 +474,30 @@ def _message(choose: random.Random) -> bytes:
 		for _ in range(choose.randrange(0, 22)))
 
 
+def messages_held(image: Image, message: bytes, index: int,
+		names: list[str]) -> tuple[list[str], list[str]]:
+	"""Which of struct `index`'s `when`s hold by the walker, and which it can
+	judge, each by its place among `names`. One the image does not carry it
+	cannot, a comparison of two byte runs for one; and one reading what is
+	not there it refuses, where a backend reads zero, as no verdict turns on
+	either (26.2010)."""
+	view  = acquire(image, message, index)
+	held: list[str]    = []
+	judged: list[str]  = []
+	for one in image.messages:
+		if one.owner != index:
+			continue
+		at = str(names.index(
+			_string_at(image.strings, one.name)))
+		try:
+			if _evaluate(view, one.code):
+				held.append(at)
+		except (Refused, VmError):
+			continue
+		judged.append(at)
+	return held, judged
+
+
 def _read_alike(text: str, messages: list[bytes], where: Path) -> int:
 	"""How many verdicts six readers were asked for, all of them agreeing.
 	Every question of the driver is compared among the four."""
@@ -516,6 +543,16 @@ def _read_alike(text: str, messages: list[bytes], where: Path) -> int:
 			asked += 1
 			assert walked <= {verdict, "cannot-say"}, \
 				(text, message.hex(), struct, verdict, walked)
+			stated = next((
+				line.split()[1:]
+				for line in part[1].split("\n-- ")[0].splitlines()
+				if line.startswith("messages")), None)
+			if stated is not None:
+				held, judged = messages_held(
+					loaded, message, index,
+					[one.name for one in traverse.messages(parsed, struct)])
+				assert held == [one for one in stated if one in judged], \
+					(text, message.hex(), struct, held, stated)
 			own = _sections(said["python"]).get(struct)
 			if at >= 4 or own is None:
 				continue

@@ -1581,6 +1581,83 @@ def _arithmetic_in(expr: ast.Expr) -> list[ast.Expr]:
 	return found
 
 
+def _refuse_arithmetic(node: ast.Expr, env: Any) -> None:
+	"""`interval_of`, of whose complaints only the arithmetic ones are a
+	`when`'s: it may read what no compile-time range can say, which
+	`interval_of` reports as an unknown path."""
+	from situc.expr import interval_of
+
+	try:
+		interval_of(node, env)
+	except SituError as refused:
+		if refused.diagnostic.message.startswith(_ARITHMETIC_REFUSALS):
+			raise
+
+
+def _calls_named(node: ast.Expr, result: ResolvedSchema, layout: SchemaLayout,
+		) -> "tuple[ast.Expr, dict[str, Any]]":
+	"""`node` with a name for each thing it asks of the message, and what
+	each can be: a count, a size and an offset are none of them negative, a
+	sum is where a term is, and one element's member is its struct's."""
+	from situc.expr import Interval, interval_of, path_text, scalar_interval
+	from situc.invariant import paths_in
+
+	ranges: dict[str, Interval] = {}
+
+	def named(span: Any, held: Interval) -> ast.Expr:
+		name = f"situ_asked_{len(ranges)}"
+		ranges[name] = held
+		return ast.NameRef(span, name)
+
+	def member(element: str, below: str) -> Interval | None:
+		holder = layout.structs.get(element)
+		if holder is None:
+			return None
+		if below in holder.value_ranges:
+			return holder.value_ranges[below]
+		found  = result.find(f"{element}.{below}")
+		scalar = found.placement.scalar if found is not None else None
+		return scalar_interval(scalar.bits, scalar.signed) \
+			if scalar is not None else None
+
+	def asked(expr: ast.Expr) -> ast.Expr:
+		if isinstance(expr, ast.Binary):
+			return replace(expr, left = asked(expr.left),
+			               right = asked(expr.right))
+		if isinstance(expr, ast.Unary):
+			return replace(expr, operand = asked(expr.operand))
+		if isinstance(expr, ast.Quantified):
+			held = None
+			runs = paths_in(expr.run)
+			run  = result.find(runs[0]) if len(runs) == 1 else None
+			if expr.kind == "sum":
+				term = re.fullmatch(re.escape(expr.var) + r"\.(.+)",
+				                    path_text(expr.body) or "")
+				held = member(run.placement.type_name or "", term[1]) \
+					if run is not None and term is not None else None
+				if held is None or held.lo < 0 or not held.lo_known:
+					return named(expr.span, Interval.unknown())
+				return named(expr.span, Interval(0, None))
+			return named(expr.span, Interval(
+				0, run.placement.array_count if run is not None else None))
+		if isinstance(expr, ast.Call):
+			try:
+				return named(expr.span, interval_of(
+					expr, replace(layout.env, layout = layout.lookup)))
+			except SituError:
+				return named(expr.span, Interval(0, None))
+		at = re.fullmatch(r"(\w+\.[\w.]+)\[\d+\]\.(.+)", path_text(expr) or "")
+		if at is not None:
+			run  = result.find(at[1])
+			held = member(run.placement.type_name or "", at[2]) \
+				if run is not None else None
+			if held is not None:
+				return named(expr.span, held)
+		return expr
+
+	return asked(node), ranges
+
+
 def _check_when_arithmetic(schema: ast.Schema, layout: SchemaLayout,
 		result: ResolvedSchema) -> None:
 	"""A `when` rule's arithmetic, held to what a size's is (26.956).
@@ -1598,7 +1675,7 @@ def _check_when_arithmetic(schema: ast.Schema, layout: SchemaLayout,
 	worse about it than it says of any field it cannot see.
 	"""
 	from dataclasses import replace as _replace
-	from situc.expr import interval_of, scalar_interval
+	from situc.expr import scalar_interval
 	from situc.invariant import paths_in
 	from situc.traverse import messages
 	from situc.wellformed import quantifiers_in
@@ -1615,25 +1692,15 @@ def _check_when_arithmetic(schema: ast.Schema, layout: SchemaLayout,
 				scalar = found.placement.scalar if found is not None else None
 				if scalar is not None:
 					named[path] = scalar_interval(scalar.bits, scalar.signed)
-			# A member with no scalar value to reason about leaves the
-			# `when` itself unasked -- a rule names its run, which is one --
-			# and its rules' bodies still asked, below.
-			whole = not any(path not in named
-			                and path.partition(".")[0] == name
-			                for path in paths_in(when.expr))
-			env = _replace(layout.env, fields={**layout.env.fields, **named},
-			               layout=layout.lookup)
-			# Only the arithmetic refusals are this check's to raise. A
-			# `when` may read what no compile-time range can say -- `size`
-			# of a variable member is the run's length in THIS message --
-			# and `interval_of` reports that as an unknown path, which is
-			# true of the solver and nothing a `when` did wrong.
-			try:
-				if whole:
-					interval_of(when.expr, env)
-			except SituError as refused:
-				if refused.diagnostic.message.startswith(_ARITHMETIC_REFUSALS):
-					raise
+			# Each arithmetic node on its own, as a body's below: a `when`
+			# that names a run or asks `offset()` is nothing `interval_of`
+			# resolves, and its complaint ended the asking before the
+			# arithmetic beside it was reached (26.2018).
+			for node in _arithmetic_in(when.expr):
+				asked, called = _calls_named(node, result, layout)
+				_refuse_arithmetic(asked, _replace(
+					layout.env, fields = {**layout.env.fields, **named, **called},
+					layout = layout.lookup))
 			# And each rule's body over a run's elements, which the walk
 			# above does not enter: `x.n > 3 << x.d` over a `u8 d` was
 			# refused nowhere, and at 32 C and C++ refused what Rust and
@@ -1692,9 +1759,4 @@ def _check_when_arithmetic(schema: ast.Schema, layout: SchemaLayout,
 				# nothing `interval_of` resolves, and its complaint ended
 				# the asking before the shift it sat beside was reached.
 				for node in _arithmetic_in(rule.body):
-					try:
-						interval_of(node, env)
-					except SituError as refused:
-						if refused.diagnostic.message.startswith(
-								_ARITHMETIC_REFUSALS):
-							raise
+					_refuse_arithmetic(node, env)

@@ -10704,7 +10704,8 @@ class Emitter:
 		table its screen sizes)."""
 		if run.offset_bits is not None:
 			return f"{run.offset_bits // 8}"
-		if run.repeat_while is not None or run.array_count is not None:
+		if run.repeat_while is not None or run.array_count is not None \
+				or run.delimiters:	# nor has one a delimiter ends (26.2012)
 			chain = self._offset_expression(struct, run)
 			assert chain is not None, run.path
 			return chain
@@ -13320,11 +13321,14 @@ class Emitter:
 		         if found.element.layout.is_fixed_size else "_item._extent")
 		start = self._rule_start(struct, found.run, f"self.{run}_offset")
 		name  = f"{traverse.OUTER}{at}"
-		field = py_name(found.member.name)
 		more, none = self._steps(found.run, "place", "self._len", "size",
 		                         "index")
-		read  = (f"_item.{py_name(local_name(found.element, found.arm))}"
-		         f".{field}" if found.arm is not None else f"_item.{field}")
+		# As a `when` reads it, 0 for what is no number (26.2012).
+		read  = self._over_fields(
+			found.holder if found.arm is not None else found.element,
+			found.member.name,
+			f"_item.{self._opener(found.element, found)}"
+			if found.arm is not None else "_item")
 		return [
 			f"\t\t{name} = 0",
 			"\t\tfound = False",

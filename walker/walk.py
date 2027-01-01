@@ -1150,7 +1150,7 @@ def _evaluate(view: View, code_at: int,
 			offset_in  = lambda i, base: _offset_in(view, i, base),
 			size_of    = lambda i: size_bits(view, i) // BITS_PER_BYTE,
 			offset_of  = lambda i: offset_bits(view, i) // BITS_PER_BYTE,
-			count_of   = lambda i: _count(view, i),
+			count_of   = lambda i: _count_there(view, i),
 			tally_of   = lambda i, goal, body: _tally(view, i, goal, body),
 			sum_of     = lambda i: _sum(view, i),
 			element_of = lambda run, k, i, base, frame: (	# noqa: E731
@@ -1299,6 +1299,24 @@ def _count(view: View, index: int) -> int:
 			return count * BITS_PER_BYTE // placement.element_bits
 		return count
 	raise Refused(f"placement {index} has no count this image carries")
+
+
+def _count_there(view: View, index: int) -> int:
+	"""`count(run)` as an expression asks it: what the frame has of a run of
+	numbers, as the four languages count the slice they hand out -- one of a
+	stated length is all there or not at all (26.2010)."""
+	placement = view.image.placements[index]
+	count     = _count(view, index)
+	bits      = placement.element_bits
+	if placement.type_struct != NONE or index in view.image.delimiters \
+			or bits in (NONE, 0) or bits % BITS_PER_BYTE:
+		return count
+	room = max(0, view.limit - view.at
+	           - offset_bits(view, index) // BITS_PER_BYTE) \
+		// (bits // BITS_PER_BYTE)
+	if placement.array_count != NONE:
+		return count if count <= room else 0
+	return min(max(count, 0), room)
 
 
 def _sum(view: View, index: int) -> int:
@@ -3024,7 +3042,7 @@ def _tlv_walk(view: View, index: int, policed: bool = False,
 			                                       // BITS_PER_BYTE,
 			                offset_of  = lambda i: offset_bits(view, i)
 			                                       // BITS_PER_BYTE,
-			                count_of   = lambda i: _count(view, i),
+			                count_of   = lambda i: _count_there(view, i),
 			                sum_of     = lambda i: _sum(view, i),
 			                remaining  = max(0, view.limit - at),
 			                tag        = tag,
@@ -3050,7 +3068,7 @@ def _tlv_walk(view: View, index: int, policed: bool = False,
 			load_field = lambda i: _value_of(view, i),
 			size_of    = lambda i: size_bits(view, i) // BITS_PER_BYTE,
 			offset_of  = lambda i: offset_bits(view, i) // BITS_PER_BYTE,
-			count_of   = lambda i: _count(view, i),
+			count_of   = lambda i: _count_there(view, i),
 			sum_of     = lambda i: _sum(view, i),
 			remaining  = max(0, view.limit - at),
 			tag        = tag,
@@ -3076,7 +3094,7 @@ def _tlv_walk(view: View, index: int, policed: bool = False,
 				load_field = lambda i: _value_of(view, i),
 				size_of    = lambda i: size_bits(view, i) // BITS_PER_BYTE,
 				offset_of  = lambda i: offset_bits(view, i) // BITS_PER_BYTE,
-				count_of   = lambda i: _count(view, i),
+				count_of   = lambda i: _count_there(view, i),
 				sum_of     = lambda i: _sum(view, i),
 				remaining  = max(0, view.limit - at),
 				tag        = tag,
@@ -3150,7 +3168,7 @@ def _tlv_walk(view: View, index: int, policed: bool = False,
 				load_field = lambda i: _value_of(view, i),
 				size_of    = lambda i: size_bits(view, i) // BITS_PER_BYTE,
 				offset_of  = lambda i: offset_bits(view, i) // BITS_PER_BYTE,
-				count_of   = lambda i: _count(view, i),
+				count_of   = lambda i: _count_there(view, i),
 				sum_of     = lambda i: _sum(view, i),
 				remaining  = max(0, view.limit - at),
 				tag        = tag,
