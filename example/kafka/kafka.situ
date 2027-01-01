@@ -1,0 +1,105 @@
+// Kafka's log: the record batches a broker keeps and a client sends.
+//
+// SOURCE. The Apache Kafka documentation, 5.3 "Message Format", magic 2. Its
+// numbers are big-endian, and inside a record they are `Varint`s and
+// `Varlong`s: protobuf's zigzag.
+//
+// WHY THIS ONE. A length here has a sign: a key of -1 bytes is no key, which
+// is not one of none. And a batch is counted three ways over, by its length,
+// by how many records it has and by each record's own length, which a reader
+// that takes one of them for granted is led astray by.
+//
+// WHICH SUBSET. Magic 2, which every broker writes since 0.11, as it lies in
+// a log segment and in a produce or fetch request. A compressed batch's
+// records are its codec's. A control batch's are two numbers each, read here
+// as the key and value they are in.
+
+target buffer;
+endian big;
+bit_order msb_first;
+
+codec crc32c {
+	kernel = polynomial(width = 32, poly = 0x1EDC6F41, init = 0xFFFFFFFF,
+	                    xorout = 0xFFFFFFFF, reflect);
+}
+impl crc32c derived;
+
+varint_type varint  { encoding = leb128; max_bits = 32; transform = zigzag; }
+varint_type varlong { encoding = leb128; max_bits = 64; transform = zigzag; }
+
+enum codec_kind : u3 {
+	none   = 0,
+	gzip   = 1,
+	snappy = 2,
+	lz4    = 3,
+	zstd   = 4,
+	default = error,
+}
+
+struct header {
+	varint key_length [min = 0];
+	u8     key[key_length] [encoding = utf8];
+	varint value_length [min = -1];
+	u8     value[max(value_length, 0)];
+}
+
+struct record_body [fills_frame] {
+	u8      attributes;		// none is in use
+	varlong timestamp_delta;
+	varint  offset_delta [min = 0];
+	varint  key_length [min = -1];
+	u8      key[max(key_length, 0)];
+	varint  value_length [min = -1];
+	u8      value[max(value_length, 0)];
+	varint  header_count [min = 0];
+	header  headers[header_count];
+}
+
+struct record {
+	varint length [min = 7];
+	u8     held[length] [holds = record_body];
+}
+
+struct records [fills_frame] {
+	parameter u32 count [stream];
+	record each[count];
+}
+
+struct batch {
+	i64 base_offset;
+	i32 length [min = 49];
+	i32 leader_epoch;
+	u8  magic [must_eq = 2];
+	checksum u8 crc[4] covers(summed) is crc32c;
+	authenticated summed {
+		u8         unused;
+		u1         unused_too;
+		u1         has_delete_horizon;
+		u1         control;
+		u1         transactional;
+		u1         log_append_time;
+		codec_kind compression;
+		i32        last_offset_delta;
+		i64        base_timestamp;
+		i64        max_timestamp;
+		i64        producer_id;
+		i16        producer_epoch;
+		i32        base_sequence;
+		i32        record_count [min = 0];
+		variant data[length - 49] switch (compression) {
+			case codec_kind.none: records(count = record_count) plain;
+			default:              u8 packed[remaining];
+		}
+	}
+}
+
+struct segment {
+	batch each[remaining];
+}
+
+// What the protocol's own table of a batch has: where the CRC begins, and how
+// far its records are from the batch's first byte.
+require offset(batch.magic) == 16;
+require offset(batch.crc) == 17;
+require offset(batch.record_count) == 57;
+require absolute_static(batch.producer_id);

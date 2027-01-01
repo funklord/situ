@@ -1,0 +1,45 @@
+# Golden vectors for the Kafka worked example.
+#
+# Written from the documentation's "Message Format" by
+# test_kafka_batches_read_as_tshark_reads.py, whose CRC and varints are its
+# own, and read back by tshark 4.4 in a produce request: every CRC right, and
+# the keys, values, times and headers below.
+
+# Four records: "k1" is "v1"; one with no key; "gone" with no value, which is
+# how a compacted topic forgets it; and one whose both are empty.
+batch four 00 00 00 00 00 00 00 00 00 00 00 5E 00 00 00 00 02 1A D2 83 FA 00 00 00 00 00 03 00 00 01 8B CF E5 68 00 00 00 01 8B CF E6 79 70 FF FF FF FF FF FF FF FF FF FF FF FF FF FF 00 00 00 04 14 00 00 00 04 6B 31 04 76 31 00 18 00 0A 02 01 0C 6E 6F 20 6B 65 79 00 16 00 D8 04 04 08 67 6F 6E 65 01 00 10 00 E0 C5 08 06 00 00 00
+	base_offset = 0
+	length = 94
+	magic = 2
+	compression = 0
+	last_offset_delta = 3
+	base_timestamp = 1700000000000
+	max_timestamp = 1700000070000
+	producer_id = -1
+	record_count = 4
+
+# One of a transaction, its time the broker's, with two headers of which the
+# second has no value.
+batch transaction 00 00 00 00 00 00 00 04 00 00 00 4D 00 00 00 00 02 C2 E0 82 DB 00 18 00 00 00 00 00 00 01 8B CF E5 68 00 00 00 01 8B CF E5 68 01 00 00 00 00 EE 6B 28 01 00 07 00 00 00 5A 00 00 00 01 36 00 02 00 04 69 64 08 73 69 74 75 04 0A 74 72 61 63 65 04 01 02 08 6E 6F 6E 65 01
+	base_offset = 4
+	transactional = 1
+	log_append_time = 1
+	control = 0
+	producer_id = 4000000001
+	producer_epoch = 7
+	base_sequence = 90
+	record_count = 1
+
+# Three records under gzip, whose bytes are the codec's.
+batch packed 00 00 00 00 00 00 00 05 00 00 00 63 00 00 00 00 02 37 0B 79 56 00 01 00 00 00 02 00 00 01 8B CF E5 68 00 00 00 01 8B CF E5 68 00 FF FF FF FF FF FF FF FF FF FF FF FF FF FF 00 00 00 03 1F 8B 08 00 00 00 00 00 02 FF DB C4 CC C0 C0 C0 B8 84 B9 20 31 39 3B 35 45 61 18 51 0C 9B 80 5E 63 1A BE 5E 63 19 9E 5E 03 00 E1 D1 35 63 91 02 00 00
+	base_offset = 5
+	compression = 1
+	record_count = 3
+
+# What a record holds, its key's length -1.
+record_body no_key 00 0A 02 01 0C 6E 6F 20 6B 65 79 00
+	timestamp_delta = 5
+	offset_delta = 1
+	key_length = -1
+	value_length = 6
+	header_count = 0

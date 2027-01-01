@@ -1539,9 +1539,9 @@ def test_the_comparison_covers_enough_to_be_a_differential() -> None:
 	# THE POPULATION, so the floors cannot decay as the corpus grows. A
 	# new schema fails here, and the message says to re-measure -- which is
 	# the only moment anybody does.
-	assert len(SCHEMAS) == 93, (
+	assert len(SCHEMAS) == 94, (
 		f"the corpus holds {len(SCHEMAS)} schemas and the floors below were "
-		f"measured over 93. Re-measure and re-pin all three: a floor left "
+		f"measured over 94. Re-measure and re-pin all three: a floor left "
 		f"at an older total goes slack by exactly what the new schemas "
 		f"contribute, which is how this one came to permit a 40% loss")
 
@@ -1620,16 +1620,17 @@ def test_the_comparison_covers_enough_to_be_a_differential() -> None:
 	# RE-MEASURED 2027-01-01 over 93 with `example/dex` (26.2000), whose
 	# share was under half: a struct that takes an argument is listed by the
 	# walker only with one, and `compare` hands it the preference's zero now.
-	# 16066 compared of 18212 shown, 30125 walked, 88%.
-	assert compared >= 15950, (
+	# 16066 compared of 18212 shown, 30125 walked, 88%. `example/kafka`
+	# (26.2007) 94, the same day: 16129 of 18305, 30379 walked.
+	assert compared >= 16000, (
 		f"the two descriptions are compared over {compared} member-answers, "
-		f"down from 16066; the dissector shows {shown} rows and the walker "
+		f"down from 16129; the dissector shows {shown} rows and the walker "
 		f"renders {walked} member lines")
 	assert compared * 100 >= shown * 88, (
 		f"{compared} of the dissector's {shown} rows are compared against "
 		f"the walker, down from 88%")
-	assert walked >= 29900, (
-		f"the walker renders {walked} member lines, down from 30125; the "
+	assert walked >= 30150, (
+		f"the walker renders {walked} member lines, down from 30379; the "
 		"share above can be met by the dissector showing less")
 
 

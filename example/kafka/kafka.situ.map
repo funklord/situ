@@ -1,0 +1,111 @@
+# situ capability map v1
+# schema: kafka.situ
+# core:   offset size align repr atomic
+#
+# Core axes are always shown. Any other axis appears only where it has
+# been weakened below its strongest value.
+#
+# Offsets are byte values, or byte:bit where a field does not start on
+# a byte boundary. Sizes are bytes unless suffixed with `bit`.
+#
+# A struct's size is a bare number where it is fixed, `min..max` where
+# it is bounded, and `min..` where nothing bounds it.
+
+# codecs. `trusted` means the properties are declared and
+# unverified: run `situc gen-codec-tests` to falsify a lying one.
+codec crc32c derived expansion=+4 seekable=linear granularity=block systematic deterministic
+
+struct batch size=61..2147483659 access=Sequential mutate=Immutable address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
+  batch.base_offset                      offset=AbsoluteStatic(0x00) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  batch.length                           offset=AbsoluteStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  batch.leader_epoch                     offset=AbsoluteStatic(0x0C) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  batch.magic                            offset=AbsoluteStatic(0x10) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  batch.crc                              offset=AbsoluteStatic(0x11) size=Fixed(4) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Immutable
+  batch.summed                           offset=AbsoluteStatic(0x15) size=Bounded(40, 2147483638) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting auth=Covered(crc)
+  batch.unused                           offset=AbsoluteStatic(0x15) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord auth=Covered(crc)
+  batch.unused_too                       offset=AbsoluteStatic(0x16) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(crc)
+  batch.has_delete_horizon               offset=AbsoluteStatic(0x16:1) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(crc)
+  batch.control                          offset=AbsoluteStatic(0x16:2) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(crc)
+  batch.transactional                    offset=AbsoluteStatic(0x16:3) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(crc)
+  batch.log_append_time                  offset=AbsoluteStatic(0x16:4) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(crc)
+  batch.compression                      offset=AbsoluteStatic(0x16:5) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(crc)
+  batch.last_offset_delta                offset=AbsoluteStatic(0x17) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic auth=Covered(crc)
+  batch.base_timestamp                   offset=AbsoluteStatic(0x1B) size=Fixed(8) align=Aligned(1) repr=ValueConverted atomic=NonAtomic auth=Covered(crc)
+  batch.max_timestamp                    offset=AbsoluteStatic(0x23) size=Fixed(8) align=Aligned(1) repr=ValueConverted atomic=NonAtomic auth=Covered(crc)
+  batch.producer_id                      offset=AbsoluteStatic(0x2B) size=Fixed(8) align=Aligned(1) repr=ValueConverted atomic=NonAtomic auth=Covered(crc)
+  batch.producer_epoch                   offset=AbsoluteStatic(0x33) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic auth=Covered(crc)
+  batch.base_sequence                    offset=AbsoluteStatic(0x35) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic auth=Covered(crc)
+  batch.record_count                     offset=AbsoluteStatic(0x39) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic auth=Covered(crc)
+  batch.data                             offset=AbsoluteStatic(0x3D) size=Bounded(0, 2147483598) align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical auth=Covered(crc)
+  batch.data.plain                       offset=AbsoluteStatic(0x3D) size=Bounded(0, 9223372051887161340) align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical auth=Covered(crc)
+  batch.data.plain.count                 parameter
+  batch.data.plain.each                  offset=AbsoluteStatic(0x3D) size=Bounded(0, 9223372051887161340) align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical auth=Covered(crc)
+  batch.data.plain.each[]                offset=FrameStatic(0x00) size=Bounded(8, 2147483652) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical auth=Covered(crc)
+  batch.data.plain.each[].length         offset=FrameStatic(0x00) size=Bounded(1, 5) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack canonical=NonCanonical auth=Covered(crc)
+  batch.data.plain.each[].held           offset=Dynamic size=Bounded(7, 2147483647) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable auth=Covered(crc)
+  batch.data.packed                      offset=AbsoluteStatic(0x3D) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting auth=Covered(crc)
+
+struct header size=2..4294967304 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
+  header.key_length                      offset=AbsoluteStatic(0x00) size=Bounded(1, 5) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack canonical=NonCanonical
+  header.key                             offset=Dynamic size=Bounded(0, 2147483647) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  header.value_length                    offset=Dynamic size=Bounded(1, 5) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=Unstable canonical=NonCanonical
+  header.value                           offset=Dynamic size=Bounded(0, 2147483647) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+
+struct record size=8..2147483652 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
+  record.length                          offset=AbsoluteStatic(0x00) size=Bounded(1, 5) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack canonical=NonCanonical
+  record.held                            offset=Dynamic size=Bounded(7, 2147483647) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+
+struct record_body size=6..9223372054034645013 access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
+  record_body.attributes                 offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  record_body.timestamp_delta            offset=AbsoluteStatic(0x01) size=Bounded(1, 10) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack canonical=NonCanonical
+  record_body.offset_delta               offset=Dynamic size=Bounded(1, 5) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=Unstable canonical=NonCanonical
+  record_body.key_length                 offset=Dynamic size=Bounded(1, 5) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=Unstable canonical=NonCanonical
+  record_body.key                        offset=Dynamic size=Bounded(0, 2147483647) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  record_body.value_length               offset=Dynamic size=Bounded(1, 5) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=Unstable canonical=NonCanonical
+  record_body.value                      offset=Dynamic size=Bounded(0, 2147483647) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  record_body.header_count               offset=Dynamic size=Bounded(1, 5) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=Unstable canonical=NonCanonical
+  record_body.headers                    offset=Dynamic size=Bounded(0, 9223372049739677688) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
+  record_body.headers[]                  offset=FrameStatic(0x00) size=Bounded(2, 4294967304) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
+  record_body.headers[].key_length       offset=FrameStatic(0x00) size=Bounded(1, 5) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=FrameStable canonical=NonCanonical
+  record_body.headers[].key              offset=Dynamic size=Bounded(0, 2147483647) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  record_body.headers[].value_length     offset=Dynamic size=Bounded(1, 5) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=Unstable canonical=NonCanonical
+  record_body.headers[].value            offset=Dynamic size=Bounded(0, 2147483647) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+
+struct records size=0..9223372051887161340 access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
+  records.count                          parameter
+  records.each                           offset=AbsoluteStatic(0x00) size=Bounded(0, 9223372051887161340) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
+  records.each[]                         offset=FrameStatic(0x00) size=Bounded(8, 2147483652) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
+  records.each[].length                  offset=FrameStatic(0x00) size=Bounded(1, 5) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack canonical=NonCanonical
+  records.each[].held                    offset=Dynamic size=Bounded(7, 2147483647) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+
+struct segment size=0.. access=Sequential mutate=Immutable address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
+  segment.each                           offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
+  segment.each[]                         offset=FrameStatic(0x00) size=Bounded(61, 2147483659) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Immutable address=Unstable canonical=NonCanonical auth=Covered(each[].crc)
+  segment.each[].base_offset             offset=FrameStatic(0x00) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  segment.each[].length                  offset=FrameStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  segment.each[].leader_epoch            offset=FrameStatic(0x0C) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  segment.each[].magic                   offset=FrameStatic(0x10) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  segment.each[].crc                     offset=FrameStatic(0x11) size=Fixed(4) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Immutable
+  segment.each[].summed                  offset=FrameStatic(0x15) size=Bounded(40, 2147483638) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting auth=Covered(each[].crc)
+  segment.each[].unused                  offset=FrameStatic(0x15) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord auth=Covered(each[].crc)
+  segment.each[].unused_too              offset=FrameStatic(0x16) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(each[].crc)
+  segment.each[].has_delete_horizon      offset=FrameStatic(0x16:1) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(each[].crc)
+  segment.each[].control                 offset=FrameStatic(0x16:2) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(each[].crc)
+  segment.each[].transactional           offset=FrameStatic(0x16:3) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(each[].crc)
+  segment.each[].log_append_time         offset=FrameStatic(0x16:4) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(each[].crc)
+  segment.each[].compression             offset=FrameStatic(0x16:5) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(each[].crc)
+  segment.each[].last_offset_delta       offset=FrameStatic(0x17) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic auth=Covered(each[].crc)
+  segment.each[].base_timestamp          offset=FrameStatic(0x1B) size=Fixed(8) align=Aligned(1) repr=ValueConverted atomic=NonAtomic auth=Covered(each[].crc)
+  segment.each[].max_timestamp           offset=FrameStatic(0x23) size=Fixed(8) align=Aligned(1) repr=ValueConverted atomic=NonAtomic auth=Covered(each[].crc)
+  segment.each[].producer_id             offset=FrameStatic(0x2B) size=Fixed(8) align=Aligned(1) repr=ValueConverted atomic=NonAtomic auth=Covered(each[].crc)
+  segment.each[].producer_epoch          offset=FrameStatic(0x33) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic auth=Covered(each[].crc)
+  segment.each[].base_sequence           offset=FrameStatic(0x35) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic auth=Covered(each[].crc)
+  segment.each[].record_count            offset=FrameStatic(0x39) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic auth=Covered(each[].crc)
+  segment.each[].data                    offset=FrameStatic(0x3D) size=Bounded(0, 2147483598) align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical auth=Covered(each[].crc)
+  segment.each[].data.plain              offset=FrameStatic(0x3D) size=Bounded(0, 9223372051887161340) align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical auth=Covered(each[].crc)
+  segment.each[].data.plain.count        parameter
+  segment.each[].data.plain.each         offset=FrameStatic(0x3D) size=Bounded(0, 9223372051887161340) align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical auth=Covered(each[].crc)
+  segment.each[].data.plain.each[]       offset=FrameStatic(0x00) size=Bounded(8, 2147483652) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical auth=Covered(each[].crc)
+  segment.each[].data.plain.each[].length offset=FrameStatic(0x00) size=Bounded(1, 5) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack canonical=NonCanonical auth=Covered(each[].crc)
+  segment.each[].data.plain.each[].held  offset=Dynamic size=Bounded(7, 2147483647) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable auth=Covered(each[].crc)
+  segment.each[].data.packed             offset=FrameStatic(0x3D) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting auth=Covered(each[].crc)

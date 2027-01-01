@@ -8280,6 +8280,22 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2007 Kafka's record batches, whose lengths have a sign
+
+Status:  settled 2027-01-01
+
+`example/kafka` is what a Kafka broker keeps and a client sends: batches of records, big-endian outside and zigzag
+varints inside. It is here for the sign: a key of -1 bytes is no key, which is not an empty one, so a run is
+`max(key_length, 0)` long and the number tells the two apart.
+
+- **Held to tshark**, which takes a produce request apart into the same batches: every number of each, every record's
+  key, value and headers, and the CRC32C. Six readers agree on 286 messages with a byte changed.
+- **It found 26.2001**: the records are in an arm that is told how many, inside what the CRC covers.
+- **Two rules it cannot state.** That a record's offset is within its batch's last, since a `when` does not read
+  through `[holds = record_body]` to the number; and nothing of a varint in an arm is read by one yet either.
+- **Left out**: the message sets before magic 2, which no broker writes since 0.11, and a compressed batch's records,
+  which are its codec's to unpack.
+
 ### 26.2006 The dissector keeps the low bits of a sum over 64-bit numbers
 
 Status:  settled 2027-01-01

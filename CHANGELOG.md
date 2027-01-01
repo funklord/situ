@@ -12,6 +12,7 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- `example/kafka` is the record batches of Kafka's log. (26.2007)
 - **The dissector places what follows a remainder or a mask of a sum over a
   `u64`** where the readers do, and stops a `sum(run)` at the most 32 bits hold.
   (26.2006)

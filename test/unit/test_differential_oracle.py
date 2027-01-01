@@ -1373,6 +1373,8 @@ UNORACLED = {
 	             "name in test_cff_reads_as_fonttools_reads_it",
 	"dex":       "dexdump prints each class, method, handler, line and "
 	             "annotation in test_dex_reads_as_dexdump_prints_it",
+	"kafka":     "tshark gives each batch and record its numbers in "
+	             "test_kafka_batches_read_as_tshark_reads",
 	"classfile": "javap gives each constant of this machine's classes its "
 	             "index in test_class_files_read_as_javap_reads_them",
 	"icmpv6":    "tshark reads Linux's and dnsmasq's neighbour discovery "

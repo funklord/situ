@@ -1,0 +1,89 @@
+# situ wire signature v4
+# schema: kafka.situ
+#
+# What the bytes mean, and nothing about what they cost. Committed and
+# checked so that a change here is a change somebody reviews.
+#
+# One line per member: where it starts, how wide it is, and every
+# constraint a sender has to satisfy or a receiver may rely on.
+# Positions are byte offsets, or byte:bit off a boundary; `~` marks one
+# the data decides rather than the schema.
+#
+# A construct whose contract is a list rather than an extent -- a
+# variant's arms, a tlv region's grammar, an indexed region's offset
+# table, the bytes a tag covers -- states it on `name what: value`
+# lines below the members, one line per entry so that a diff names the
+# entry that moved.
+
+bit_order msb_first
+endian big
+target buffer
+
+varint varint : leb128 bits=32 bytes=5 zigzag
+
+varint varlong : leb128 bits=64 bytes=10 zigzag
+
+kernel crc32c : polynomial(width = 32, poly = 0x1EDC6F41, init = 0xFFFFFFFF, xorout = 0xFFFFFFFF, reflect)
+
+enum codec_kind : u3 unknown=error
+  none=0 gzip=1 snappy=2 lz4=3 zstd=4
+
+struct batch size=61..2147483659
+  @0x0000   8         i64        base_offset  big
+  @0x0008   4         i32        length  big min=49
+  @0x000c   4         i32        leader_epoch  big
+  @0x0010   1         u8         magic  must_eq=2
+  @0x0011   4         u8         crc  codec=crc32c
+  @0x0015   1         u8         unused
+  @0x0016   1bit      u1         unused_too  msb_first
+  @0x0016:1 1bit      u1         has_delete_horizon  msb_first
+  @0x0016:2 1bit      u1         control  msb_first
+  @0x0016:3 1bit      u1         transactional  msb_first
+  @0x0016:4 1bit      u1         log_append_time  msb_first
+  @0x0016:5 3bit      codec_kind compression  msb_first
+  @0x0017   4         i32        last_offset_delta  big
+  @0x001b   8         i64        base_timestamp  big
+  @0x0023   8         i64        max_timestamp  big
+  @0x002b   8         i64        producer_id  big
+  @0x0033   2         i16        producer_epoch  big
+  @0x0035   4         i32        base_sequence  big
+  @0x0039   4         i32        record_count  big min=0
+  @0x003d   0..2147483598 variant    data  sized-by=length-49
+  data switch: compression
+  data case 0: plain records -  args count=record_count
+  data case default: packed u8 0..  sized-by=remaining
+  crc covers: base_sequence base_timestamp compression control data data.packed data.plain data.plain.count data.plain.each data.plain.each[] data.plain.each[].held data.plain.each[].length has_delete_horizon last_offset_delta log_append_time max_timestamp producer_epoch producer_id record_count summed transactional unused unused_too
+
+struct header size=2..4294967304
+  @0x0000   1..5      varint     key_length  varint=varint min=0
+  ~         0..2147483647 u8         key  sized-by=key_length encoding=utf8
+  ~         1..5      varint     value_length  varint=varint min=-1
+  ~         0..2147483647 u8         value  sized-by=max(value_length,0)
+
+struct record size=8..2147483652
+  @0x0000   1..5      varint     length  varint=varint min=7
+  ~         7..2147483647 u8         held  big sized-by=length holds=record_body
+
+struct record_body size=6..9223372054034645013
+  @0x0000   1         u8         attributes
+  @0x0001   1..10     varlong    timestamp_delta  varint=varlong
+  ~         1..5      varint     offset_delta  varint=varint min=0
+  ~         1..5      varint     key_length  varint=varint min=-1
+  ~         0..2147483647 u8         key  sized-by=max(key_length,0)
+  ~         1..5      varint     value_length  varint=varint min=-1
+  ~         0..2147483647 u8         value  sized-by=max(value_length,0)
+  ~         1..5      varint     header_count  varint=varint min=0
+  ~         0..9223372049739677688 header     headers  sized-by=header_count
+  record_body refuses: record_body_bytes_after when size(record_body) < remaining
+
+struct records size=0..9223372051887161340
+  parameter -         u32        count [stream]
+  @0x0000   0..9223372051887161340 record     each  sized-by=count
+  records refuses: records_bytes_after when size(records) < remaining
+
+struct segment size=0..
+  @0x0000   0..       batch      each  sized-by=remaining
+  each[].data switch: compression
+  each[].data case 0: plain records -  args count=record_count
+  each[].data case default: packed u8 0..  sized-by=remaining
+  each[].crc covers: each[].base_sequence each[].base_timestamp each[].compression each[].control each[].data each[].data.packed each[].data.plain each[].data.plain.count each[].data.plain.each each[].data.plain.each[] each[].data.plain.each[].held each[].data.plain.each[].length each[].has_delete_horizon each[].last_offset_delta each[].log_append_time each[].max_timestamp each[].producer_epoch each[].producer_id each[].record_count each[].summed each[].transactional each[].unused each[].unused_too
