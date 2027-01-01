@@ -61,6 +61,9 @@ CLAIMS: tuple[tuple[str, Claim], ...] = (
 	("is a run of",
 	 lambda pl, res: pl.element_bits != 8),
 	# A number whose width its value would have to say (26.1983).
+	# `skipped streams[remaining / 4]`, SCTP's (26.2062).
+	("takes what the frame leaves, which only the reader can say",
+	 lambda pl, res: "remaining" in (pl.size_expr or "")),
 	("is as many bytes as the message says",
 	 lambda pl, res: pl.is_bytes),
 	("is a run whose element",
