@@ -8300,9 +8300,9 @@ a counted one was not read at all. Both are walked with the cursor that
 Status:  settled 2027-01-01
 
 `table.each[0].body.firmware.major`, of SMBIOS, is a `[since]` member, whose
-getter can refuse, and the Rust suite compared it with a plain number: no
-entry of the message's own struct has that path, and only those were asked
-(26.1893). The struct that holds it is asked now.
+getter can refuse, and the C++ and Rust suites compared it with a plain
+number: no entry of the message's own struct has that path, and only those
+were asked (26.1893). The struct that holds it is asked now.
 
 ### 26.2079 Two more names a generated file needs for itself
 
@@ -8328,14 +8328,15 @@ asks it too, and each of these it read wrongly:
 - `u8 m[n] at k from s`, `k` an argument, was read at the number in the bytes
   where the argument would stand. In arithmetic, `at start + k`, which is all
   the corpus has, it was right.
-- A struct of versions with a field of bits, or a member placed by `at`, in
-  front of its `[since]` fields was as long as its newest version, whatever
+- A struct of versions with a field of bits, an argument, or a member placed
+  by `at` in front of its `[since]` fields was as long as its newest version, whatever
   its own, so what stands behind it was read late. `version_steps` asked each
   member for whole bytes of its own; it needs each version to end on one. The
   backends came to the right answer another way, and none of them changes.
 - A variant sized by a u64 moved the walk past 2^63, where Lua has floats.
 - A number joined by `&&` or `||` in what a struct is handed, `k = n && m`, was
-  always true: 0 is, in Lua.
+  always true: 0 is, in Lua. So was `switch (state.has_capabilities && kind <
+  2)`, and `example/pci` showed the capabilities of a device that has none.
 - A run whose signed count is negative took the walk backwards, and the
   dissector stopped with an error.
 - A place said by a field behind a run was the message's first byte where the

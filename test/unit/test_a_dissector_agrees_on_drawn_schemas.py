@@ -50,6 +50,8 @@ struct signed_run { i32 n [min = 1]; u8 d[n]; }
 struct runs  { signed_run a; u8 z; }
 /* What says the place is past the frame's end, which is no place. */
 struct late_place { u8 n; u8 d[n]; sign m; u8 x[2] at m.w from late_place; }
+struct handed [version = v] { u8 v; parameter u8 k [stream]; u8 late [since = 2]; }
+struct hands { handed(k = 1) a; handed(k = 2) b; u8 z; }
 struct s { dated a; packed b; beside c; u8 z; }
 """
 

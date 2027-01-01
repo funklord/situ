@@ -6885,10 +6885,10 @@ def version_steps(struct: ResolvedStruct) \
 	own member. Anything else is None, and the caller answers as it did
 	before. A member of bits in front was asked for a byte of its own, and
 	the dissector took every version for the newest (26.2078); so it did of
-	one placed by `at`, which takes no bytes here.
+	one placed by `at` and of an argument, which take no bytes here.
 	"""
 	placed  = {held.path for held in own_members(struct)
-	           if held.located is not None}
+	           if held.located is not None or held.parameter}
 	members = [held for held in own_members(struct)
 	           if held.path not in placed]
 	if not members or any(held.offset_bits is None or not held.is_fixed_size
