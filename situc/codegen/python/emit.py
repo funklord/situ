@@ -9164,8 +9164,11 @@ class Emitter:
 
 			local = py_name(local_name(struct, placement))
 			if placement.delimiters:
+				most = traverse.capped_scan(placement, cursor)
 				steps.extend([
-					f"\t\tif not probe.{local}_terminated:",
+					f"\t\tif not probe.{local}_terminated"
+					+ (f" and have - {cursor} < {most}" if most is not None
+					   else "") + ":",
 					"\t\t\t# The delimiter is not in what we have, and how"
 					" much more",
 					"\t\t\t# is the sender's to know. One byte is the honest"
@@ -9175,7 +9178,8 @@ class Emitter:
 					"\t\t\t# quantities and neither bounds the other",
 					"\t\t\t# (26.726).",
 					f'\t\t\traise TruncatedError("{placement.path}: '
-					f'no delimiter yet", {self._partial_need(cursor)})',
+					'no delimiter yet", '
+					f"{self._partial_need(cursor, traverse.unspent(placement))})",
 				])
 			# Saturating at `0xFFFFFFFF`, like C's `situ_need_u32` and
 			# Rust's `saturating_add`. A plain `+=` is where this backend
@@ -9567,11 +9571,15 @@ class Emitter:
 		return lines
 
 	@staticmethod
-	def _partial_need(cursor: str | None) -> str:
+	def _partial_need(cursor: str | None, unspent: int | None = None) -> str:
 		"""What a member still arriving owes: one byte past what is here,
 		on top of `at` -- C's `_partial_need` says why (26.952)."""
 		if cursor is None:
 			return "max(have + 1, at)"
+		if unspent is not None:
+			ahead = cursor if not unspent else f"{cursor} - {unspent}"
+			return (f"min(max(at + max(have - {ahead}, 0), have + 1),"
+			        " 0xFFFFFFFF)")
 		return f"min(at + max(have - {cursor}, 0) + 1, 0xFFFFFFFF)"
 
 	def _framing_walk(self, struct: ResolvedStruct,
@@ -9732,17 +9740,39 @@ class Emitter:
 		else:
 			delim = placement.delimiter
 			assert delim is not None
+			capped = traverse.capped_framing(placement)
+			loose  = capped is not None and capped.open_end
+			need   = "max(at, have + 1)" if loose else f"at + {len(delim)}"
+			ends   = [] if capped is None else [
+				f"\t\t\tif run_end - pos < {len(delim) if capped.simple else 1}:",
+				"\t\t\t\tbreak"]
+			inside = "" if capped is None or capped.simple \
+				else f"run_end - pos >= {len(delim)} and "
+			if capped is not None:
+				caught = next(at for at, line in enumerate(read)
+				              if line.startswith("\t\t\texcept "))
+				read = [*read[:caught + 1],
+				        "\t\t\t\t# It does not fit in what the run has left, so it",
+				        "\t\t\t\t# is not the run's.",
+				        "\t\t\t\tif short.needed > run_end - pos:",
+				        "\t\t\t\t\tbreak", *read[caught + 1:],
+				        "\t\t\tif part > run_end - pos:", "\t\t\t\tbreak"]
+				if loose:
+					read = [line.replace(
+						"min(at + short.needed, 0xFFFFFFFF)", need)
+						for line in read]
 			body.extend([
-				f"\t\t\tif have < pos + {len(delim)}:",
+				*ends,
+				f"\t\t\tif {inside}have < pos + {len(delim)}:",
 				f'\t\t\t\traise TruncatedError("{placement.path}:'
 				' no terminator yet",',
-				f"\t\t\t\t\tat + {len(delim)})",
+				f"\t\t\t\t\t{need})",
 				"",
 				"\t\t\t# The terminator only terminates where an element"
 				" would",
 				"\t\t\t# start. It belongs to this member, as a delimiter"
 				" does.",
-				f"\t\t\tif bytes(data[pos:pos + {len(delim)}]) == {delim!r}:",
+				f"\t\t\tif {inside}bytes(data[pos:pos + {len(delim)}]) == {delim!r}:",
 				# `at` always; the cursor only where something reads it after this
 				# break, and Rust's `-D warnings` says so outright.
 				f"\t\t\t\tat += {len(delim)}",
@@ -9778,6 +9808,8 @@ class Emitter:
 			start = base.replace("self.", "probe.")
 		loop = ["\t\twhile True:", *body]
 		loop = [*([f"\t\tpos = {start}"] if own else []),
+		        *([f"\t\trun_end = pos + {placement.delimiter_cap}"]
+		          if traverse.capped_framing(placement) is not None else []),
 		        *(["\t\tseen = 0"] if cap is not None or counted or each
 		          else []),
 		        *([f"\t\t{total} = {asked}"] if counted else []),

@@ -4123,13 +4123,23 @@ class Emitter:
 
 			name_of = bare_name(local_name(struct, placement))
 			if placement.delimiters:
+				most    = traverse.capped_scan(placement, cursor)
+				unspent = traverse.unspent(placement)
 				steps.extend([
-					f"\t\tif (!{name_of}_terminated()) {{",
+					f"\t\tif (!{name_of}_terminated()"
+					+ (f" && have - {cursor} < {most}u" if most is not None
+					   else "") + ") {",
 					"\t\t\t/* The delimiter is not in what we have, and how"
 					" much more",
 					"\t\t\t * is the sender's to know. One byte is the honest"
 					" bound. */",
 					*(["\t\t\tneed = have + 1u;"] if cursor is None else [
+						"\t\t\tneed = situ_need_u32(at, situ_remaining_u32(have, "
+						+ (f"situ_need_u32({cursor}, {unspent}u)" if unspent
+						   else cursor) + "));",
+						"\t\t\tif (need <= have) {",
+						"\t\t\t\tneed = situ_need_u32(have, 1u);",
+						"\t\t\t}"] if unspent is not None else [
 						f"\t\t\tneed = situ_need_u32(at, (have > {cursor} ?"
 						f" have - {cursor} : 0u) + 1u);"]),
 					*([] if at_is_zero else [
@@ -4761,10 +4771,29 @@ class Emitter:
 			delim = placement.delimiter
 			assert delim is not None
 			array = self._delimiter_array(placement)
+			capped = traverse.capped_framing(placement)
+			short  = ["\t\t\t\tneed = at > have ? at : situ_need_u32(have, 1u);"] \
+				if capped is not None and capped.open_end else None
+			ends   = [
+				f"\t\t\tif (run_end - pos < {len(delim) if capped.simple else 1}u) {{",
+				"\t\t\t\tbreak;", "\t\t\t}"] if capped is not None else []
+			inside = "" if capped is None or capped.simple \
+				else f"run_end - pos >= {len(delim)}u && "
+			fits   = ["\t\t\t/* It does not fit in what the run has left, so it"
+			          " is",
+			          "\t\t\t * not the run's. */",
+			          "\t\t\tif (part > run_end - pos) {",
+			          "\t\t\t\tbreak;", "\t\t\t}"] \
+				if capped is not None else []
+			at_short = read.index("\t\t\tif (e != ::situ::rt::err::ok) {")
+			read = [*read[:at_short], *fits, *read[at_short:]]
+			if short is not None:
+				read = [*read[:-3], *short, *read[-2:]]
 			body.extend([
 				"",
-				f"\t\t\tif (have < pos + {len(delim)}u) {{",
-				f"\t\t\t\tneed = at + {len(delim)}u;",
+				*ends,
+				f"\t\t\tif ({inside}have < pos + {len(delim)}u) {{",
+				*(short or [f"\t\t\t\tneed = at + {len(delim)}u;"]),
 				"\t\t\t\treturn ::situ::rt::err::truncated;",
 				"\t\t\t}",
 				"",
@@ -4772,7 +4801,7 @@ class Emitter:
 				"\t\t\t/* The terminator only terminates where an element"
 				" would start.",
 				"\t\t\t * It belongs to this member, as a delimiter does. */",
-				f"\t\t\tif (situ_scan(situ_base(raw_) + pos, {len(delim)}u, {array},"
+				f"\t\t\tif ({inside}situ_scan(situ_base(raw_) + pos, {len(delim)}u, {array},"
 				f" {len(delim)}u) == 0u) {{",
 				# `at` always; the cursor only where something reads it after this
 				# break, and Rust's `-D warnings` says so outright.
@@ -4808,6 +4837,9 @@ class Emitter:
 		loop = ["\t\tfor (;;) {", *body, "\t\t}"]
 		loop = ["\t\t{",
 		        *([f"\t\t\tstd::uint32_t pos = {base};"] if own else []),
+		        *([f"\t\t\tconst std::uint32_t run_end = situ_need_u32(pos,"
+		           f" {placement.delimiter_cap}u);"]
+		          if traverse.capped_framing(placement) is not None else []),
 		        *(["\t\t\tstd::uint32_t n = 0;"]
 		          if cap is not None or counted or each else []),
 		        *([f"\t\t\tconst std::uint32_t total = {asked};"]

@@ -12,6 +12,10 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- Mended: `required` keeps a run's `max`. It went on asking for more bytes
+  where a run `until D max N` had its N already, so a receiver waited for
+  ever; and for `before D` it asked for one byte more than the message has
+  (26.2053).
 - Mended: both walkers said a `when` held that reads an arm in a variant whose
   stated size is too small for it, or runs past the message. (26.2052)
 - Mended: a dissector of a struct named as one of its own variables, `arm`,

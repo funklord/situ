@@ -9516,8 +9516,11 @@ class Emitter:
 
 			local = _composed(c_name(local_name(struct, placement)) + "_terminated")
 			if placement.delimiters:
+				most = traverse.capped_scan(placement, cursor)
 				steps.extend([
-					f"\t\tif !probe.{local}() {{",
+					f"\t\tif !probe.{local}()"
+					+ (f" && have - {cursor} < {most}" if most is not None
+					   else "") + " {",
 					"\t\t\t// The delimiter is not in what we have, and how"
 					" much more",
 					"\t\t\t// is the sender's to know. One byte is the honest"
@@ -9526,7 +9529,8 @@ class Emitter:
 					"\t\t\t// already accounted: the two are different",
 					"\t\t\t// quantities and neither bounds the other",
 					"\t\t\t// (26.726).",
-					*self._partial_need(cursor, "(have + 1)"),
+					*self._partial_need(cursor, "(have + 1)",
+					                    traverse.unspent(placement)),
 					"\t\t}",
 				])
 			# The cursor is advanced only where a LATER variable member
@@ -9950,11 +9954,16 @@ class Emitter:
 		return [f"\t\t{cursor} = situ_rt::need({cursor}, {gap});"]
 
 	@staticmethod
-	def _partial_need(cursor: str | None, alone: str) -> list[str]:
+	def _partial_need(cursor: str | None, alone: str,
+			unspent: int | None = None) -> list[str]:
 		"""What a member still arriving owes: one byte past what is here,
 		on top of `at` -- C's `_partial_need` says why (26.952)."""
 		if cursor is None:
 			return [f"\t\t\treturn situ_rt::Framing::Need({alone}.max(at));"]
+		if unspent is not None:
+			ahead = cursor if not unspent else f"{cursor} + {unspent}"
+			return ["\t\t\treturn situ_rt::Framing::Need(situ_rt::need(at,"
+			        f" have.saturating_sub({ahead})).max(have + 1));"]
 		return ["\t\t\treturn situ_rt::Framing::Need(situ_rt::need(at,"
 		        f" have.saturating_sub({cursor}) + 1));"]
 
@@ -10133,16 +10142,45 @@ class Emitter:
 			delim = placement.delimiter
 			assert delim is not None
 			bytes_ = "b\"" + "".join(f"\\x{byte:02x}" for byte in delim) + "\""
+			capped = traverse.capped_framing(placement)
+			short  = ["\t\t\t\treturn situ_rt::Framing::Need(at.max(have + 1));"] \
+				if capped is not None and capped.open_end else None
+			ends   = [] if capped is None else [
+				f"\t\t\tif run_end - pos < {len(delim)} {{" if capped.simple
+				else "\t\t\tif run_end == pos {",
+				"\t\t\t\tbreak;", "\t\t\t}"]
+			inside = "" if capped is None or capped.simple \
+				else f"run_end - pos >= {len(delim)} && "
+			if capped is not None:
+				need = next(at for at, line in enumerate(read)
+				            if line.endswith("Framing::Need(n) =>"))
+				read = [*read[:need],
+				        "\t\t\t\t// It does not fit in what the run has left, so"
+				        " it is",
+				        "\t\t\t\t// not the run's.",
+				        "\t\t\t\tsitu_rt::Framing::Need(n) if n > run_end - pos =>"
+				        " break,",
+				        read[need],
+				        *([f"\t{line}".replace(";", ",") for line in short]
+				          if short is not None else read[need + 1:-1]),
+				        read[-1],
+				        "\t\t\tif part > run_end - pos {", "\t\t\t\tbreak;",
+				        "\t\t\t}"]
+				if short is not None:
+					read = [line.replace("Framing::Need(n) =>",
+					                     "Framing::Need(_) =>") for line in read]
 			body.extend([
-				f"\t\t\tif have < pos + {len(delim)} {{",
-				f"\t\t\t\treturn situ_rt::Framing::Need(at + {len(delim)});",
+				*ends,
+				f"\t\t\tif {inside}have < pos + {len(delim)} {{",
+				*(short or [
+					f"\t\t\t\treturn situ_rt::Framing::Need(at + {len(delim)});"]),
 				"\t\t\t}",
 				"",
 				"\t\t\t// The terminator only terminates where an element"
 				" would",
 				"\t\t\t// start. It belongs to this member, as a delimiter"
 				" does.",
-				f"\t\t\tif &data[pos..pos + {len(delim)}] == {bytes_} {{",
+				f"\t\t\tif {inside}&data[pos..pos + {len(delim)}] == {bytes_} {{",
 				# `at` always; the cursor only where something reads it after this
 				# break, and `-D warnings` refuses the dead store --
 				# which is how the other three learned about it.
@@ -10185,6 +10223,8 @@ class Emitter:
 		loop = ["\t\tloop {", *body, "\t\t}"]
 		loop = ["\t\t{",
 		        *([f"\t\t\tlet mut pos = {start};"] if own else []),
+		        *([f"\t\t\tlet run_end = pos + {placement.delimiter_cap};"]
+		          if traverse.capped_framing(placement) is not None else []),
 		        *(["\t\t\tlet mut seen = 0usize;"]
 		          if cap is not None or counted or each else []),
 		        *([f"\t\t\tlet total = {asked};"] if counted else []),

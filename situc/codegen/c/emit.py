@@ -9109,14 +9109,17 @@ class Emitter:
 			start = cursor or "at"
 			if placement.delimiters:
 				terminated = ident(self.prefix, struct.name, local, "terminated")
+				most = traverse.capped_scan(placement, cursor)
 				steps.extend([
-					f"\tif (!{terminated}_from(view, {start})) {{",
+					f"\tif (!{terminated}_from(view, {start})"
+					+ (f" && have - {cursor} < {most}u" if most is not None
+					   else "") + ") {",
 					"\t\t/* The delimiter is not in what we have. How much"
 					" more is a",
 					"\t\t * question only the sender can answer, so the honest"
 					" lower",
 					"\t\t * bound is one byte: read again and ask again. */",
-					*self._partial_need(cursor),
+					*self._partial_need(cursor, traverse.unspent(placement)),
 					*([] if at_is_zero else [
 					"\t\t/* ... and never below the total the walk has",
 					"\t\t * already accounted. The two are different",
@@ -9389,7 +9392,8 @@ class Emitter:
 		]
 
 	@staticmethod
-	def _partial_need(cursor: str | None) -> list[str]:
+	def _partial_need(cursor: str | None,
+			unspent: int | None = None) -> list[str]:
 		"""What a member still arriving owes: one byte past what is here.
 
 		ON TOP OF `at`, which holds every fixed member after this one, where
@@ -9402,6 +9406,13 @@ class Emitter:
 		"""
 		if cursor is None:
 			return ["\t\t*need = situ_need_u32(have, 1u);"]
+		if unspent is not None:
+			ahead = cursor if not unspent \
+				else f"situ_need_u32({cursor}, {unspent}u)"
+			return [f"\t\t*need = situ_need_u32(at, situ_remaining_u32(have, {ahead}));",
+			        "\t\tif (*need <= have) {",
+			        "\t\t\t*need = situ_need_u32(have, 1u);",
+			        "\t\t}"]
 		# `have` is past the cursor whenever this runs -- the guard before
 		# the member answered otherwise -- and the test is kept anyway,
 		# since a wrapped subtraction here is a need of four billion.
@@ -9967,17 +9978,28 @@ class Emitter:
 			# that guard asked a question already answered -- the one shape
 			# of cppcheck's `have < pos` findings, 10 over the corpus
 			# (26.1108).
+			capped = traverse.capped_framing(placement)
+			short  = ["\t\t\t*need = at > have ? at : situ_need_u32(have, 1u);"] \
+				if capped is not None and capped.open_end else None
+			ends   = [
+				f"\t\tif (run_end - pos < {len(delim) if capped.simple else 1}u) {{",
+				"\t\t\tbreak;", "\t\t}"] if capped is not None else []
+			inside = "" if capped is None or capped.simple \
+				else f"run_end - pos >= {len(delim)}u && "
+			lacks  = f"(have < pos || have - pos < {len(delim)}u)" if inside \
+				else f"have < pos || have - pos < {len(delim)}u"
 			body.extend([
 				"",
-				f"\t\tif (have < pos || have - pos < {len(delim)}u) {{",
-				f"\t\t\t*need = at + {len(delim)}u;",
+				*ends,
+				f"\t\tif ({inside}{lacks}) {{",
+				*(short or [f"\t\t\t*need = at + {len(delim)}u;"]),
 				"\t\t\treturn SITU_ERR_TRUNCATED;",
 				"\t\t}",
 				"",
 				"\t\t/* The terminator only terminates where an element would"
 				" start.",
 				"\t\t * It belongs to this member, as a delimiter does. */",
-				f"\t\tif (situ_scan(data + pos, {len(delim)}u, {sym},"
+				f"\t\tif ({inside}situ_scan(data + pos, {len(delim)}u, {sym},"
 				f" {len(delim)}u) == 0u) {{",
 				# `at` always; the cursor only where something reads it after this
 				# break, and Rust's `-D warnings` says so outright.
@@ -9994,8 +10016,12 @@ class Emitter:
 				" situ_remaining_u32(have, pos),"
 				f" &part{self._child_args(struct, placement, index='n')}{deeper});",
 				*passed,
+				*(["\t\t/* It does not fit in what the run has left, so it is",
+				   "\t\t * not the run's. */",
+				   "\t\tif (part > run_end - pos) {", "\t\t\tbreak;", "\t\t}"]
+				  if capped is not None else []),
 				"\t\tif (e != SITU_OK) {",
-				"\t\t\t*need = situ_need_u32(at, part);",
+				*(short or ["\t\t\t*need = situ_need_u32(at, part);"]),
 				"\t\t\treturn SITU_ERR_TRUNCATED;",
 				"\t\t}",
 				*empty,
@@ -10037,6 +10063,9 @@ class Emitter:
 		loop = ["\tfor (;;) {", *body, "\t}"]
 		loop = ["\t{",
 		        *([f"\t\tuint32_t pos = {base};"] if own else []),
+		        *([f"\t\tconst uint32_t run_end = situ_need_u32(pos,"
+		           f" {placement.delimiter_cap}u);"]
+		          if traverse.capped_framing(placement) is not None else []),
 		        *(["\t\tuint32_t n = 0u;"] if cap is not None or counted
 		          or each else []),
 		        *(["\t\tuint64_t sum = 0u;"] if summed else []),

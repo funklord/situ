@@ -2494,6 +2494,49 @@ def capped_walk(lines: list[str], placement: "Placement", starts: str,
 	return capped_tests(made, placement, frame, run)
 
 
+@dataclass(frozen=True)
+class CappedFraming:
+	"""How `required` frames a run of records `until D max N` (26.2053).
+
+	The run ends N bytes on whatever arrives, so a message with no terminator
+	in them is complete, and refused, and not waited for. `open_end` is one
+	that may end there and be right: what it still needs is then no more than
+	the members behind it and a byte more than is here.
+	"""
+	cap: int
+	width: int
+	open_end: bool
+
+	@property
+	def simple(self) -> bool:
+		"""Whether the run ends where its terminator has no room."""
+		return not self.open_end or self.width == 1
+
+
+def capped_framing(placement: "Placement") -> CappedFraming | None:
+	"""That, or None for a run that states no `max`."""
+	if placement.delimiter_cap is None or placement.delimiter is None:
+		return None
+	return CappedFraming(placement.delimiter_cap, len(placement.delimiter),
+	                     placement.delimiter_or_end)
+
+
+def capped_scan(placement: "Placement", cursor: str | None) -> int | None:
+	"""The bytes a scan looks at before `required` stops waiting for its
+	terminator, where the scan starts at the `cursor` they count from."""
+	return placement.delimiter_cap if cursor is not None else None
+
+
+def unspent(placement: "Placement") -> int | None:
+	"""How many of the bytes a scan has passed may be its terminator's, where
+	that is left to what follows; None where it is the member's own.
+
+	`before D` does not take D, so the bytes of it are the next member's and
+	already in the total (26.2053)."""
+	return None if placement.delimiter_consumed or not placement.delimiters \
+		else max(map(len, placement.delimiters)) - 1
+
+
 def asks_its_end(placement: "Placement") -> bool:
 	"""Whether `validate` asks how a run ended: by its own rule, or -- for
 	`| end` -- by that or at exactly the frame's end.

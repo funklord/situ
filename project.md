@@ -8286,6 +8286,36 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2053 `required` keeps a run's `max`, and leaves a `before` its delimiter
+
+Status:  settled 2027-01-01
+
+`required` says how many bytes a message needs, from the bytes that are here.
+It had two faults, the same in all four backends.
+
+- **It did not know `max`.** `u8 r[] until ";" | end max 6; u8 t;` holds at
+  most six bytes, whatever they are, and the framing went on asking for a
+  terminator the run could no longer have: eight whole bytes were told to
+  need ten, and a receiver waited for bytes nobody would send. A scan stops
+  waiting at the cap now. A run of records ends where its terminator has no
+  room left, and an element that does not fit in what is left is not waited
+  for. What follows is counted, and `validate` refuses what the cap refuses.
+  HTTP's request target, SSH's version line and PNG's keywords are framed
+  sooner when they are too long.
+- **`before D` asked one byte too many.** The delimiter is the next member's
+  and in the total already. The need is the bytes here and one more until
+  there are as many as the longest delimiter.
+
+What only a further byte can tell is still asked for: that a `before` has its
+delimiter, and that a run which may end with the message does not. And
+`until ";;" | ";"` is complete at the shorter terminator although the next
+byte might make it the longer one; waiting there would stall a sender who
+means the shorter.
+
+`traverse.capped_framing`, `capped_scan` and `unspent` say it once for the
+four. Found by asking the walker the extent of 18,000 drawn messages over 168
+shapes and every prefix of each.
+
 ### 26.2052 A walker reads no arm out of the window its variant states
 
 Status:  settled 2027-01-01
