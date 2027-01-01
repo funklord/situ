@@ -41,6 +41,7 @@ from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.unparse import expr_to_source
 
 if TYPE_CHECKING:
+	from situc.layout import Placement
 	from situc.relation import Constraint
 
 INT32  = (-(1 << 31), (1 << 31) - 1)
@@ -153,9 +154,24 @@ def sized(resolved: ResolvedSchema, struct: ResolvedStruct,
 	in 64 bits whatever the message holds, nothing is held (26.1996). Masks
 	and quotients of plain reads have had their own rule (`names.read_whole`,
 	`names.low_bits`), which a `u64`'s needs."""
-	if not re.search(r"[-/%&|^~<>=]", source):
+	if MARKED.search(source):
 		return source
 	return _marked(resolved, struct, source, place = True)
+
+
+def counted(resolved: ResolvedSchema, struct: ResolvedStruct,
+		placement: Placement) -> str:
+	"""A run's count as `sized` marks it, where `traverse.run_bytes` goes on
+	to multiply it: held, if so many elements of this width may pass 64 bits.
+
+	`u64 d[w * h]` is two reads held to 2^31 - 1 and an 8, and that was
+	zero and a little of 2^65: what follows was read from inside the run
+	(26.2023)."""
+	assert placement.size_expr is not None
+	unit = placement.scalar.bits if traverse.bit_run(placement) \
+		and placement.scalar is not None else traverse.element_bytes(placement)
+	return _marked(resolved, struct, placement.size_expr, place = True,
+	               unit = unit or 1)
 
 
 def handed(resolved: ResolvedSchema, struct: ResolvedStruct,
@@ -167,17 +183,121 @@ def handed(resolved: ResolvedSchema, struct: ResolvedStruct,
 	return _marked(resolved, struct, source, place = False)
 
 
+#: A source one of these has marked.
+MARKED = re.compile(r"\bsitu_(?:exact|whole|upto|held)\(")
+
+
 def _marked(resolved: ResolvedSchema, struct: ResolvedStruct, source: str,
-		place: bool) -> str:
+		place: bool, unit: int = 1) -> str:
 	try:
 		expr = parsed(source)
 	except Exception:
 		return source
-	how = taken_whole(expr, struct, resolved.structs,
-	                  resolved.layout.env.named_constants, place)
-	if how is None:
-		return source
-	return f"{how[0]}({source}, {how[1]})" if how[1] else f"{how[0]}({source})"
+	constants = resolved.layout.env.named_constants
+	how = taken_whole(expr, struct, resolved.structs, constants, place) \
+		if not place or re.search(r"[-/%&|^~<>=]", source) else None
+	most = _LEAF if how is None else (1 << (how[1] or 64)) - 1
+	kept, whole = held_products(expr, struct, constants, most)
+	if kept is not expr:
+		source = expr_to_source(kept, explicit = True)
+	if how is not None:
+		source = f"{how[0]}({source}, {how[1]})" if how[1] \
+			else f"{how[0]}({source})"
+	return source if unit == 1 or whole * unit < _FITS \
+		else f"situ_held({source}, {62 - unit.bit_length()})"
+
+
+def held_products(expr: ast.Expr, struct: ResolvedStruct,
+		constants: Mapping[str, int], most: int) -> tuple[ast.Expr, int]:
+	"""A size with each operand held whose product or sum might pass 64 bits
+	otherwise, to as many as leave it in them, its reads being no more than
+	`most`; and the most it comes to then, below zero or above.
+
+	`w * h * depth` of three `u32`s passes them with every read held, and
+	wrapped to a size the frame has (26.2023). Held, it is past every
+	message, as it ought to be."""
+	local = traverse.readable_by_name(struct)
+
+	def read(node: ast.Expr) -> int:
+		if isinstance(node, ast.NameRef) and node.name not in local \
+				and node.name in constants:
+			return abs(constants[node.name])
+		name = (node.name if isinstance(node, ast.NameRef)
+		        else expr_to_source(node) if isinstance(node, ast.Access) else "")
+		held = local.get(name)
+		if isinstance(node, ast.Remaining):
+			return _LEAF
+		if held is None or held.scalar is None or held.varint is not None:
+			return most
+		return min(most, (1 << held.scalar.bits) - 1)
+
+	def fitting(op: str, left: int, right: int) -> int:
+		return (left * right if op == "*" else
+		        left << min(right, 64) if op == "<<" else left + right)
+
+	def held_to(node: ast.Expr, bits: int) -> tuple[ast.Expr, int]:
+		return ast.Call(node.span, "situ_held", (
+			node, ast.IntLiteral(node.span, bits, str(bits)))), (1 << bits) - 1
+
+	def walk(node: ast.Expr) -> tuple[ast.Expr, int]:
+		if isinstance(node, ast.IntLiteral):
+			return node, abs(node.value)
+		if isinstance(node, ast.Unary):
+			inner, size = walk(node.operand)
+			return (node if inner is node.operand else
+			        ast.Unary(node.span, node.op, inner)), size + 1
+		if isinstance(node, ast.Call):
+			args = [walk(arg) for arg in node.args]
+			kept = tuple(one for one, _ in args)
+			sizes = [size for _, size in args]
+			same = all(one is arg for one, arg in zip(kept, node.args))
+			size = (max(sizes) if node.name in ("min", "max") else
+			        sum(sizes) if node.name == "align_up" else
+			        64 if node.name == "popcount" else
+			        _LEAF if node.name in ("size", "offset") else
+			        # Of bytes or of 16-bit numbers, as sizes are summed.
+			        1 << 47 if node.name == "sum" else most)
+			return (node if same else
+			        ast.Call(node.span, node.name, kept)), size
+		if not isinstance(node, ast.Binary):
+			return node, read(node)
+		(left, lsize), (right, rsize) = walk(node.left), walk(node.right)
+		fixed = isinstance(node.right, ast.IntLiteral)
+		if node.op in ("*", "+", "-") or node.op == "<<" and fixed:
+			if fitting(node.op, lsize, rsize) >= 1 << 63:
+				# Two that are both wide share what there is; beside a
+				# narrow one, or a number of the schema's, the other has
+				# all it leaves.
+				both = not fixed and min(lsize, rsize) > _LEAF
+				bits = (61 if node.op in "+-" else 31 if both else
+				        62 - (rsize if node.op == "<<"
+				              else rsize.bit_length()))
+				if fixed or lsize > _LEAF:
+					left, lsize = held_to(left, max(bits, 0))
+				if not fixed and rsize > _LEAF:
+					right, rsize = held_to(right, (
+						61 if node.op in "+-" else
+						31 if both else 62 - lsize.bit_length()))
+			size = fitting(node.op, lsize, rsize)
+		elif node.op == "/":
+			size = lsize // rsize if fixed and rsize else lsize
+		elif node.op == ">>":
+			size = lsize >> min(rsize, 64) if fixed else lsize
+		elif node.op == "%":
+			size = min(lsize, rsize)
+		elif node.op == "<<":
+			size = _LEAF		# `situ_shl0` holds what it makes.
+		elif node.op in ("&", "|", "^"):
+			size = (1 << max(lsize, rsize).bit_length()) - 1
+			if node.op == "&" and (fixed or isinstance(node.left, ast.IntLiteral)):
+				size = min(lsize, rsize)
+		else:
+			size = 1
+		if left is node.left and right is node.right:
+			return node, size
+		return ast.Binary(node.span, node.op, left, right), size
+
+	return walk(expr)
 
 
 def taken_whole(expr: ast.Expr, struct: ResolvedStruct,

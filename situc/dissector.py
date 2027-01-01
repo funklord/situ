@@ -2620,6 +2620,10 @@ def _lua_expr(node: "ast.Expr | None", names: dict[str, str],
 	if isinstance(node, ast.Unary) and node.op == "-":
 		inner = _lua_number(node.operand, names, widths)
 		return None if inner is None else f"(-{inner})"
+	if isinstance(node, ast.Call) and node.name == "situ_held":
+		inner = _lua_number(node.args[0], names, widths)
+		return None if inner is None else \
+			lua_spelling(node.name, [inner, expr_to_source(node.args[1])])
 	# `min` and `max` are Lua's own; pcapng's options are `max(... , 0)`
 	# around a quotient, which is what sends them here (26.1435).
 	if isinstance(node, ast.Call) and node.name in ("min", "max") \
@@ -7622,6 +7626,19 @@ def _number_over(struct: ResolvedStruct, source: str, base: str,
 	`switch`'s (26.1882); `u8 b[c > 1]`, an optional field, raised at the
 	first packet, and `u8 b[c > 1 && d]` was a file that does not load
 	(26.1981)."""
+	if " * " in source and not exact.MARKED.search(source) \
+			and not re.search(r"[%&|^~<>=]", source.replace("<<", "")):
+		# Lua's integers wrap past 64 bits as C's do, and nothing here is
+		# held as a leaf of C's is (26.2023). Only where the whole grows
+		# with what it reads: a remainder wants the number, and has its own
+		# way to it from a field's words.
+		whole = tree if tree is not None else _parsed(source)
+		if whole is not None:
+			kept, _ = exact.held_products(whole, struct, _CONSTS,
+			                              (1 << 64) - 1)
+			if kept is not whole:
+				source = expr_to_source(kept, explicit=True)
+				tree   = None if tree is None else kept
 	node = _parsed(source) if _A_TRUTH.search(source) else None
 	if tree is None and node is not None and counts_a_truth(node):
 		tree = node
@@ -8599,8 +8616,10 @@ def _clamped(count: str, each: int) -> str:
 	Lua integer wraps past 2^63 when multiplied, and a walk handed the
 	negative end read before the frame (26.1619)."""
 	# Only where a count can reach that far: a 64-bit read, or a shift by
-	# a field. A u32 times any element is exact, and the file is read.
-	wide = re.search(r"situ_s?wide\(| \^ ", count) is not None
+	# a field, or a product held for it (26.2023). A u32 times any element
+	# is exact, and the file is read.
+	wide = re.search(r"situ_s?wide\(| \^ |math\.min\(.*, \d{10,}\)",
+	                 count) is not None
 	# And never below zero, which a length the message makes negative reads
 	# as (14.2b): a TCP option of length 1 measured its value at -1, and a
 	# record shorter than its own header walked a run backwards (26.1765).

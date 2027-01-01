@@ -1738,7 +1738,15 @@ def _size(prefix: str, struct: ResolvedStruct, expr: ast.Expr,
 		expr, struct, _structs, constants)
 	most     = (1 << whole_as[1]) - 1 if whole_as and whole_as[1] else LEAF_MAX
 	found    = go(expr, whole_as is not None and not whole_as[1])
-	return found if found is None or place or index else f"(max 0 {found})"
+	if found is None or place or index:
+		return found
+	# No more than a count is elsewhere, where it can be (26.2023): REACH
+	# adds what is taken away too, so a few leaves are let be.
+	_, reach = exact.held_products(expr, struct, constants, most
+	                               if whole_as is None or whole_as[1]
+	                               else (1 << 64) - 1)
+	return f"(max 0 {found})" if reach < 1 << 34 \
+		else f"(max 0 (min 4294967295 {found}))"
 
 
 def _may_be_negative(struct: ResolvedStruct, node: ast.Expr) -> bool:

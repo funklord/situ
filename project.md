@@ -8280,6 +8280,26 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2023 A size that multiplies passes 64 bits, and was read as next to nothing
+
+Status:  settled 2027-01-01
+
+`u64 d[w * h]` held `w` and `h` to 2^31 - 1, so that no product of two passes 64 bits, and then took it eight times. At
+2^31 by 2^31 that wrapped to nothing: **`validate` said yes to the message** in C, C++ and Rust, with a run of no
+elements, and `z` was read from where the run starts. Python and both walkers refused it. Nothing read past a message, as
+a place is still checked against it; what a program did with a `w` and an `h` that had been validated is another matter.
+So did a struct of 300 bytes, a run of nibbles, three factors, and a product times a number of the schema's. In C and C++
+it was signed overflow besides, which is undefined, and in Rust a panic where overflow is checked.
+
+- **Found by asking again what 26.2020 changed**: a quotient over a `u64` taken whole, times two, times four bits. The
+  products beside it were as old as sizes are.
+- **Each operand is held to as many bits as leave the product in 64** (`exact.held_products`), and a count to as many as
+  leave its elements in them (`exact.counted`), by `situ_upto_i64` and its like. Only where the types say it can happen:
+  no schema of the corpus has such a size, and the code of none changed.
+- **The dissector wrapped as well**, Lua's integers being C's. It holds no read as a leaf, so two `u32`s multiplied were
+  enough. gpt's table, a `u64` times a block, is held now.
+- **Right already**: PicoLisp and the walkers, which count in numbers of any size or refuse.
+
 ### 26.2022 Squashfs, whose files do not say how many blocks they have
 
 Status:  settled 2027-01-01

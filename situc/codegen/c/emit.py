@@ -14593,8 +14593,10 @@ class Emitter:
 			# gigabytes (26.1685).
 			whole = not leaf_bounded and traverse.stays_whole(
 				struct, placement.size_expr)
-			rendered = self._over_fields(struct, placement.size_expr, held,
-			                             bounded=not whole, widened=whole,
+			rendered = self._over_fields(struct, placement.size_expr
+			                             if whole else exact.counted(
+			                                 self.resolved, struct, placement),
+			                             held, bounded=not whole, widened=whole,
 			                             extra=self._remaining_from(
 			                                 struct, placement, held))
 			if placement.tally_each is not None and running is not None:

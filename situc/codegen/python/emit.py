@@ -12429,7 +12429,9 @@ class Emitter:
 			whole = not leaf_bounded and traverse.stays_whole(
 				struct, placement.size_expr)
 			try:
-				counted = self._over_fields(struct, placement.size_expr,
+				counted = self._over_fields(struct, placement.size_expr
+				                            if whole else exact.counted(
+				                                self.resolved, struct, placement),
 				                            "self", bounded=not whole,
 				                            extra=self._remaining_from(struct, placement))
 			except UnknownName:

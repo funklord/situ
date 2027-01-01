@@ -13258,7 +13258,8 @@ class Emitter:
 			# raises `UnknownName` for exactly those names, and this
 			# function already answers None for a length it cannot form.
 			try:
-				counted = self._over_fields(struct, placement.size_expr,
+				counted = self._over_fields(struct, exact.counted(
+				                                self.resolved, struct, placement),
 				                            "self", cast="i64", bounded=True,
 				                            extra=self._remaining_from(struct, placement))
 			except UnknownName:

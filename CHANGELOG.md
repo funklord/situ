@@ -12,6 +12,11 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- **A size that multiplies does not wrap, and `validate` refuses it.** `u64
+  samples[width * height]` at 2^31 by 2^31 came to nothing in C, C++, Rust and
+  the dissector: the message was accepted, and what follows the run was read
+  from where it starts. So did three factors, and a wide element. Take this
+  one where a size multiplies what a message says. (26.2023)
 - `example/squashfs` is squashfs 4.0, held to squashfs-tools. (26.2022)
 - **An argument above 2^31 - 1 arrives as it is.** In C, C++, Rust and Python a
   struct handed anything but one plain member -- an element of a run, a member
