@@ -12,6 +12,9 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- Mended: an `at` that names a region, or reads inside one the message holds
+  transformed, ended situc in a traceback. Both are refused, the first with the
+  name that works (26.2069).
 - Mended: the walker's listing has the records of a run in an arm
   (26.2068).
 - New: `kernel = fletcher(width, modulus, init)`, a sum of the bytes and a sum

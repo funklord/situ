@@ -8286,6 +8286,22 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2069 The name of a region is no step of an `at`
+
+Status:  settled 2027-01-01
+
+`table table at rest.place;`, where `authenticated rest { u64 place; }` is a
+region of the same struct, ended C, C++, Rust and Python in a traceback, and
+`at m.rest.place` of a nested struct too: what a region holds is the struct's
+own and is named without it, as sizes, switches and rules have always said.
+26.2058 looked up each step of such a name and let a region's pass. It is
+refused now with the name that works, `write \`place\``, and a region alone as
+what is no number.
+
+An `at` that reads a field of the struct's own `sealed` or `coded` region did
+the same; 26.1046 had refused it of a nested struct alone. Inside the region it
+is as before. Found by writing `example/smbios`.
+
 ### 26.2068 The walker counts the records of an arm
 
 Status:  settled 2027-01-01

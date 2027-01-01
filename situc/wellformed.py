@@ -5442,6 +5442,17 @@ def _check_located_steps(member: ast.Member, located: ast.Expr,
 				         "read through an arm: " + ", ".join(
 					         f"`{step}.{name}`" for name in arms[:4]))
 				break
+			if isinstance(read, (ast.Authenticated, ast.Sealed, ast.Coded,
+			                     ast.Indexed)):
+				# A region is no struct: what it holds is the struct's own,
+				# and every backend looks for it there (26.2069).
+				held  = {getattr(one, "name", None) for one in nested(read)}
+				wrong = (f"`{step}` is a region of `{here.name}`"
+				         + (", and what it holds is named without it"
+				            if then in held else ""),
+				         "write `" + ".".join(steps[:at] + steps[at + 1:])
+				         + "`" if then in held else "not a number")
+				break
 			if then is None or not isinstance(read, ast.Field) \
 					or any(attr.name == "holds" for attr in read.attrs):
 				break
@@ -5472,8 +5483,8 @@ def _opaque_region_holding(decl: ast.StructDecl, name: str) -> ast.Member | None
 
 def _check_located_unsealed(member: ast.Member, located: ast.Expr,
 		struct: ast.StructDecl, decls: dict[str, ast.StructDecl]) -> None:
-	"""An `at` may not read inside a nested struct's `sealed` or `coded`
-	region (26.1046).
+	"""An `at` may not read inside a `sealed` or `coded` region, of a nested
+	struct (26.1046) or of its own (26.2069).
 
 	Those bytes are the codec's output, not the message's: what the
 	message holds there is ciphertext or a transform of it, and a
@@ -5489,15 +5500,13 @@ def _check_located_unsealed(member: ast.Member, located: ast.Expr,
 	"""
 	for path in paths_in(located):
 		steps = path.split(".")
-		here  = struct
-		for at, step in enumerate(steps[:-1]):
-			held = _find_member(here, step)
-			named = getattr(getattr(held, "type_ref", None), "name", None)
-			inner = decls.get(named or "")
+		inner: ast.StructDecl | None = struct
+		for step in steps:
 			if inner is None:
 				break
-			region = _opaque_region_holding(inner, steps[at + 1])
-			if region is not None:
+			region = _opaque_region_holding(inner, step)
+			if region is not None and member not in _walk_members(
+					nested(region)):
 				kind = "sealed" if isinstance(region, ast.Sealed) else "coded"
 				# An unnamed region is called by its kind, so naming it
 				# would say "sealed region `sealed`".
@@ -5514,7 +5523,9 @@ def _check_located_unsealed(member: ast.Member, located: ast.Expr,
 					         "nobody wrote as an offset (26.1046)",
 					         "a variant may not switch on such a field either"],
 				)
-			here = inner
+			held  = _find_member(inner, step)
+			inner = decls.get(getattr(getattr(held, "type_ref", None),
+			                          "name", None) or "")
 
 
 def _check_located(member: ast.Member, located: ast.Expr,

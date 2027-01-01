@@ -19,12 +19,24 @@ endian big;
 struct none { }
 struct row { u8 off; u8 more; }
 struct pair { row first; u8 n; }
+codec summed { kernel = byte_sum(width = 8); }
+impl summed derived;
+codec masking { granularity = byte; length_preserving; seekable; invertible; deterministic; }
+impl masking extern "a_mask";
+struct signed {
+	authenticated whole { u8 off; }
+	checksum u8 sum[1] covers(whole) is summed;
+}
 """
 
 SCHEMA = HEAD + """struct a {
 	u8 k;
 	variant h switch (k) { case 1: row d; case 2: u8 e; default: none f; }
 	pair p;
+	signed w;
+	authenticated all { u8 m; }
+	checksum u8 sum[1] covers(all) is summed;
+	coded hidden(masking) { u8 o; }
 	u8 x at %s;
 }
 """
@@ -38,7 +50,7 @@ def _told(tmp_path: Path, place: str) -> None:
 
 @pytest.mark.parametrize("place", [
 	"k", "p.n", "p.first.off", "p.first.off + k", "h.d.off", "h.e",
-	"(h.d.off + h.e) & 0xfc"])
+	"(h.d.off + h.e) & 0xfc", "m", "w.off", "w.off + m"])
 def test_a_place_that_is_there(place: str, tmp_path: Path) -> None:
 	_told(tmp_path, place)
 
@@ -51,6 +63,14 @@ def test_a_place_that_is_there(place: str, tmp_path: Path) -> None:
 	("p.first.nosuch", "`p.first.nosuch` names nothing: `row` has no `nosuch`"),
 	("k.nosuch", "`k.nosuch` names nothing: `k` is one value and has no"),
 	("p.n.nosuch", "`p.n.nosuch` names nothing: `n` is one value"),
+	# A region's name is no step of a path, and a transformed one's members
+	# are not the message's numbers (26.2069).
+	("all.m", "`all.m` names nothing: `all` is a region of `a`, and what it"),
+	("all", "`all` names nothing: `all` is a region of `a`"),
+	("w.whole.off", "`w.whole.off` names nothing: `whole` is a region of"),
+	("w.whole", "`w.whole` names nothing: `whole` is a region of `signed`"),
+	("o", "`o` reads into `a`'s coded region `hidden`"),
+	("hidden.o", "`hidden.o` names nothing: `hidden` is a region of `a`"),
 ])
 def test_a_place_that_is_not(place: str, said: str, tmp_path: Path) -> None:
 	with pytest.raises(SituError) as refused:
