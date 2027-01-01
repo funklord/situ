@@ -1,0 +1,194 @@
+// SCTP, RFC 9260: the transport under telephone signalling and WebRTC's data
+// channels.
+//
+// Here for three levels of the same shape: a packet is chunks, a chunk holds
+// parameters or causes, and a cause holds parameters or a chunk. Each says
+// its length without the padding to four bytes that follows it, and the last
+// parameter of a chunk leaves its padding to the chunk.
+//
+// The checksum covers the packet with its own four bytes as zero, and is sent
+// with its bytes the other way round from every other number here.
+
+target buffer;
+endian big;
+bit_order msb_first;
+
+codec crc32c {
+	kernel = polynomial(width = 32, poly = 0x1EDC6F41, init = 0xFFFFFFFF,
+	                    xorout = 0xFFFFFFFF, reflect);
+}
+impl crc32c derived;
+
+enum chunk_kind : u8 {
+	data              = 0,
+	init              = 1,
+	init_ack          = 2,
+	sack              = 3,
+	heartbeat         = 4,
+	heartbeat_ack     = 5,
+	abort             = 6,
+	shutdown          = 7,
+	shutdown_ack      = 8,
+	error             = 9,
+	cookie_echo       = 10,
+	cookie_ack        = 11,
+	ecne              = 12,
+	cwr               = 13,
+	shutdown_complete = 14,
+	forward_tsn       = 192,
+	default           = pass,
+}
+
+enum setting_kind : u16 {
+	heartbeat_info        = 1,
+	ipv4_address          = 5,
+	ipv6_address          = 6,
+	state_cookie          = 7,
+	unrecognized          = 8,
+	cookie_preservative   = 9,
+	host_name             = 11,
+	supported_addresses   = 12,
+	ecn_capable           = 0x8000,
+	supported_extensions  = 0x8008,
+	forward_tsn_supported = 0xC000,
+	default               = pass,
+}
+
+enum cause_kind : u16 {
+	invalid_stream        = 1,
+	missing_parameter     = 2,
+	stale_cookie          = 3,
+	out_of_resource       = 4,
+	unresolvable_address  = 5,
+	unrecognized_chunk    = 6,
+	invalid_parameter     = 7,
+	unrecognized_params   = 8,
+	no_user_data          = 9,
+	cookie_in_shutdown    = 10,
+	restart_new_addresses = 11,
+	user_abort            = 12,
+	protocol_violation    = 13,
+	default               = pass,
+}
+
+struct nothing { }
+
+// A parameter of an association, which is a keyword of this language's.
+struct setting {
+	setting_kind type;
+	u16          length [min = 4];
+	variant value[length - 4] switch (type) {
+		case setting_kind.ipv4_address:         u8  v4[4];
+		case setting_kind.ipv6_address:         u8  v6[16];
+		case setting_kind.cookie_preservative:  u32 milliseconds;
+		case setting_kind.supported_addresses:  u16 families[(length - 4) / 2];
+		case setting_kind.supported_extensions: chunk_kind chunks[length - 4];
+		default:                                u8  bytes[length - 4];
+	}
+	u8 padding[min(align_up(length, 4) - length, remaining)];
+}
+
+// What a peer could not take, and the piece of it that it means.
+struct cause {
+	cause_kind code;
+	u16        length [min = 4];
+	variant detail[length - 4] switch (code) {
+		case cause_kind.invalid_stream:        bad_stream stream;
+		case cause_kind.missing_parameter:     missing    missing;
+		case cause_kind.stale_cookie:          u32        microseconds;
+		case cause_kind.unresolvable_address:  setting    address;
+		case cause_kind.unrecognized_chunk:    opaque     chunk[length - 4];
+		case cause_kind.unrecognized_params:   setting    parameters[remaining];
+		case cause_kind.no_user_data:          u32        tsn;
+		case cause_kind.restart_new_addresses: setting    addresses[remaining];
+		default:                               u8         bytes[length - 4];
+	}
+	u8 padding[min(align_up(length, 4) - length, remaining)];
+}
+
+struct bad_stream {
+	u16      stream;
+	reserved u16 [preserve];
+}
+
+struct missing {
+	u32          count;
+	setting_kind types[count];
+}
+
+struct data {
+	u32 tsn;
+	u16 stream;
+	u16 sequence;
+	u32 protocol;
+	u8  payload[remaining];
+}
+
+struct init {
+	u32        tag         [min = 1];
+	u32        window      [min = 1500];
+	u16        streams_out [min = 1];
+	u16        streams_in  [min = 1];
+	u32        tsn;
+	setting    parameters[remaining];
+}
+
+struct gap {
+	u16 first;		// counted from the acknowledged number
+	u16 last;
+}
+
+struct sack {
+	u32 acknowledged;
+	u32 window;
+	u16 gap_count;
+	u16 duplicate_count;
+	gap gaps[gap_count];
+	u32 duplicates[duplicate_count];
+}
+
+struct skipped {
+	u16 stream;
+	u16 sequence;
+}
+
+struct forward_tsn {
+	u32     tsn;
+	skipped streams[remaining / 4];
+}
+
+struct chunk {
+	chunk_kind type;
+	u8         flags;
+	u16        length [min = 4];
+	variant body[length - 4] switch (type) {
+		case chunk_kind.data:          data        data;
+		case chunk_kind.init, chunk_kind.init_ack:
+		                               init        init;
+		case chunk_kind.sack:          sack        sack;
+		case chunk_kind.heartbeat, chunk_kind.heartbeat_ack:
+		                               setting     info;
+		case chunk_kind.abort, chunk_kind.error:
+		                               cause       causes[remaining];
+		case chunk_kind.shutdown:      u32         acknowledged;
+		case chunk_kind.cookie_echo:   u8          cookie[length - 4];
+		case chunk_kind.shutdown_ack, chunk_kind.cookie_ack,
+		     chunk_kind.shutdown_complete:
+		                               nothing     empty;
+		case chunk_kind.ecne, chunk_kind.cwr:
+		                               u32         lowest_tsn;
+		case chunk_kind.forward_tsn:   forward_tsn forward;
+		default:                       u8          unknown[length - 4];
+	}
+	u8 padding[min(align_up(length, 4) - length, remaining)];
+}
+
+struct packet {
+	authenticated whole {
+		u16 source;
+		u16 destination;
+		u32 tag;
+		checksum u8 crc[4] covers(whole) is crc32c [self_as = 0, endian = little];
+		chunk       chunks[remaining];
+	}
+}

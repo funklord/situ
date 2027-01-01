@@ -311,11 +311,13 @@ def test_an_opaque_arm_is_declined_by_all_four() -> None:
 #: and headers.
 #: And 252, 340 and 335 with `example/pci` (26.2060): the headers and the
 #: capabilities of a PCI function.
+#: And 265, 342 and 345 with `example/sctp` (26.2062): a packet's
+#: chunks, parameters and causes, one of which holds a chunk as `opaque`.
 ARM_SHAPES = {
-	("scalar", "not-struct", ""):                252,
-	("no-scalar", "struct", "fixed"):            340,
-	("no-scalar", "struct", "unmeasurable"):     335,
-	("no-scalar", "not-struct", ""):              2,
+	("scalar", "not-struct", ""):                265,
+	("no-scalar", "struct", "fixed"):            342,
+	("no-scalar", "struct", "unmeasurable"):     345,
+	("no-scalar", "not-struct", ""):              3,
 }
 
 #: `example/fat` added 1 scalar arm, its table's sixteen-bit run, 4 fixed,
@@ -398,10 +400,11 @@ ARM_SHAPES = {
 #: same blindness `delimited_arm` and `separated_arm` have to each other --
 #: so what distinguishes them is a test about the span, not this count.
 
-#: The whole of the last cell, by path. One an author wrote, and the condition
+#: The whole of the last cell, by path. Two an author wrote, and the condition
 #: that declines it is written about the *other* fact. The varint beside it is
 #: read before that branch is asked (26.1792).
-DECLINED_ARMS = ("dated.size.<since:size>", "nl_message.body.rest")
+DECLINED_ARMS = ("cause.detail.chunk", "dated.size.<since:size>",
+                 "nl_message.body.rest")
 
 
 def _arm_shapes() -> tuple[dict[tuple[str, str, str], int], list[str]]:

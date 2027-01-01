@@ -8286,6 +8286,25 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2062 SCTP, three levels of things padded to four bytes
+
+Status:  settled 2027-01-01
+
+`example/sctp` is RFC 9260: a packet of chunks, a chunk of parameters or
+causes, a cause of parameters, each giving its length without the padding
+behind it. The last parameter of a chunk leaves its padding to the chunk, so
+the padding of every level is `u8 padding[min(align_up(length, 4) - length,
+remaining)]`, and a chunk's contents end at its length and not at the next one.
+
+`test_sctp_reads_as_tshark_does.py` draws 300 packets with chunks of every
+kind the schema types, and compares 49 of tshark's fields in order. It reads
+tshark's PDML: the JSON puts fields of one name side by side, so parameters of
+two kinds in one chunk changed places.
+
+The checksum is what asked for 26.2061. What could not be had from C, C++ and
+Rust is a record in a run that is itself an arm, `cause causes[remaining]`
+under ABORT and ERROR: they check it and hand out none of it.
+
 ### 26.2061 A checksum is stored in an order of its own
 
 Status:  settled 2027-01-01

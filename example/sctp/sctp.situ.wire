@@ -1,0 +1,262 @@
+# situ wire signature v4
+# schema: sctp.situ
+#
+# What the bytes mean, and nothing about what they cost. Committed and
+# checked so that a change here is a change somebody reviews.
+#
+# One line per member: where it starts, how wide it is, and every
+# constraint a sender has to satisfy or a receiver may rely on.
+# Positions are byte offsets, or byte:bit off a boundary; `~` marks one
+# the data decides rather than the schema.
+#
+# A construct whose contract is a list rather than an extent -- a
+# variant's arms, a tlv region's grammar, an indexed region's offset
+# table, the bytes a tag covers -- states it on `name what: value`
+# lines below the members, one line per entry so that a diff names the
+# entry that moved.
+
+bit_order msb_first
+endian big
+target buffer
+
+kernel crc32c : polynomial(width = 32, poly = 0x1EDC6F41, init = 0xFFFFFFFF, xorout = 0xFFFFFFFF, reflect)
+
+enum chunk_kind : u8 unknown=pass
+  data=0 init=1 init_ack=2 sack=3 heartbeat=4 heartbeat_ack=5 abort=6 shutdown=7 shutdown_ack=8 error=9 cookie_echo=10 cookie_ack=11 ecne=12 cwr=13 shutdown_complete=14 forward_tsn=192
+
+enum setting_kind : u16 unknown=pass
+  heartbeat_info=1 ipv4_address=5 ipv6_address=6 state_cookie=7 unrecognized=8 cookie_preservative=9 host_name=11 supported_addresses=12 ecn_capable=32768 supported_extensions=32776 forward_tsn_supported=49152
+
+enum cause_kind : u16 unknown=pass
+  invalid_stream=1 missing_parameter=2 stale_cookie=3 out_of_resource=4 unresolvable_address=5 unrecognized_chunk=6 invalid_parameter=7 unrecognized_params=8 no_user_data=9 cookie_in_shutdown=10 restart_new_addresses=11 user_abort=12 protocol_violation=13
+
+struct bad_stream size=4
+  @0x0000   2         u16        stream  big
+  @0x0002   2         u16        <reserved0>  big preserve
+
+struct cause size=4..
+  @0x0000   2         cause_kind code  big
+  @0x0002   2         u16        length  big min=4
+  @0x0004   0..65531  variant    detail  sized-by=length-4
+  ~         0..       u8         padding  sized-by=min(align_up(length,4)-length,remaining)
+  detail switch: code
+  detail case 1: stream bad_stream -
+  detail case 2: missing missing -
+  detail case 3: microseconds u32 4  big
+  detail case 5: address setting -
+  detail case 6: chunk opaque 0..65531  sized-by=length-4
+  detail case 8: parameters setting -  sized-by=remaining
+  detail case 9: tsn u32 4  big
+  detail case 11: addresses setting -  sized-by=remaining
+  detail case default: bytes u8 0..65531  sized-by=length-4
+  detail.address.value switch: type
+  detail.address.value case 5: v4 u8 4  big
+  detail.address.value case 6: v6 u8 16  big
+  detail.address.value case 9: milliseconds u32 4  big
+  detail.address.value case 12: families u16 0..65530  sized-by=(length-4)/2
+  detail.address.value case 32776: chunks chunk_kind 0..65531  sized-by=length-4
+  detail.address.value case default: bytes u8 0..65531  sized-by=length-4
+  detail.parameters[].value switch: type
+  detail.parameters[].value case 5: v4 u8 4  big
+  detail.parameters[].value case 6: v6 u8 16  big
+  detail.parameters[].value case 9: milliseconds u32 4  big
+  detail.parameters[].value case 12: families u16 0..65530  sized-by=(length-4)/2
+  detail.parameters[].value case 32776: chunks chunk_kind 0..65531  sized-by=length-4
+  detail.parameters[].value case default: bytes u8 0..65531  sized-by=length-4
+  detail.addresses[].value switch: type
+  detail.addresses[].value case 5: v4 u8 4  big
+  detail.addresses[].value case 6: v6 u8 16  big
+  detail.addresses[].value case 9: milliseconds u32 4  big
+  detail.addresses[].value case 12: families u16 0..65530  sized-by=(length-4)/2
+  detail.addresses[].value case 32776: chunks chunk_kind 0..65531  sized-by=length-4
+  detail.addresses[].value case default: bytes u8 0..65531  sized-by=length-4
+
+struct chunk size=4..
+  @0x0000   1         chunk_kind type
+  @0x0001   1         u8         flags
+  @0x0002   2         u16        length  big min=4
+  @0x0004   0..65531  variant    body  sized-by=length-4
+  ~         0..       u8         padding  sized-by=min(align_up(length,4)-length,remaining)
+  body switch: type
+  body case 0: data data -
+  body case 1,2: init init -
+  body case 3: sack sack -
+  body case 4,5: info setting -
+  body case 6,9: causes cause -  sized-by=remaining
+  body case 7: acknowledged u32 4  big
+  body case 8,11,14: empty nothing -
+  body case 10: cookie u8 0..65531  sized-by=length-4
+  body case 12,13: lowest_tsn u32 4  big
+  body case 192: forward forward_tsn -
+  body case default: unknown u8 0..65531  sized-by=length-4
+  body.init.parameters[].value switch: type
+  body.init.parameters[].value case 5: v4 u8 4  big
+  body.init.parameters[].value case 6: v6 u8 16  big
+  body.init.parameters[].value case 9: milliseconds u32 4  big
+  body.init.parameters[].value case 12: families u16 0..65530  sized-by=(length-4)/2
+  body.init.parameters[].value case 32776: chunks chunk_kind 0..65531  sized-by=length-4
+  body.init.parameters[].value case default: bytes u8 0..65531  sized-by=length-4
+  body.info.value switch: type
+  body.info.value case 5: v4 u8 4  big
+  body.info.value case 6: v6 u8 16  big
+  body.info.value case 9: milliseconds u32 4  big
+  body.info.value case 12: families u16 0..65530  sized-by=(length-4)/2
+  body.info.value case 32776: chunks chunk_kind 0..65531  sized-by=length-4
+  body.info.value case default: bytes u8 0..65531  sized-by=length-4
+  body.causes[].detail switch: code
+  body.causes[].detail case 1: stream bad_stream -
+  body.causes[].detail case 2: missing missing -
+  body.causes[].detail case 3: microseconds u32 4  big
+  body.causes[].detail case 5: address setting -
+  body.causes[].detail case 6: chunk opaque 0..65531  sized-by=length-4
+  body.causes[].detail case 8: parameters setting -  sized-by=remaining
+  body.causes[].detail case 9: tsn u32 4  big
+  body.causes[].detail case 11: addresses setting -  sized-by=remaining
+  body.causes[].detail case default: bytes u8 0..65531  sized-by=length-4
+  body.causes[].detail.address.value switch: type
+  body.causes[].detail.address.value case 5: v4 u8 4  big
+  body.causes[].detail.address.value case 6: v6 u8 16  big
+  body.causes[].detail.address.value case 9: milliseconds u32 4  big
+  body.causes[].detail.address.value case 12: families u16 0..65530  sized-by=(length-4)/2
+  body.causes[].detail.address.value case 32776: chunks chunk_kind 0..65531  sized-by=length-4
+  body.causes[].detail.address.value case default: bytes u8 0..65531  sized-by=length-4
+  body.causes[].detail.parameters[].value switch: type
+  body.causes[].detail.parameters[].value case 5: v4 u8 4  big
+  body.causes[].detail.parameters[].value case 6: v6 u8 16  big
+  body.causes[].detail.parameters[].value case 9: milliseconds u32 4  big
+  body.causes[].detail.parameters[].value case 12: families u16 0..65530  sized-by=(length-4)/2
+  body.causes[].detail.parameters[].value case 32776: chunks chunk_kind 0..65531  sized-by=length-4
+  body.causes[].detail.parameters[].value case default: bytes u8 0..65531  sized-by=length-4
+  body.causes[].detail.addresses[].value switch: type
+  body.causes[].detail.addresses[].value case 5: v4 u8 4  big
+  body.causes[].detail.addresses[].value case 6: v6 u8 16  big
+  body.causes[].detail.addresses[].value case 9: milliseconds u32 4  big
+  body.causes[].detail.addresses[].value case 12: families u16 0..65530  sized-by=(length-4)/2
+  body.causes[].detail.addresses[].value case 32776: chunks chunk_kind 0..65531  sized-by=length-4
+  body.causes[].detail.addresses[].value case default: bytes u8 0..65531  sized-by=length-4
+
+struct data size=12..
+  @0x0000   4         u32        tsn  big
+  @0x0004   2         u16        stream  big
+  @0x0006   2         u16        sequence  big
+  @0x0008   4         u32        protocol  big
+  @0x000c   0..       u8         payload  sized-by=remaining
+
+struct forward_tsn size=4..
+  @0x0000   4         u32        tsn  big
+  @0x0004   0..       skipped    streams  sized-by=remaining/4
+
+struct gap size=4
+  @0x0000   2         u16        first  big
+  @0x0002   2         u16        last  big
+
+struct init size=16..
+  @0x0000   4         u32        tag  big min=1
+  @0x0004   4         u32        window  big min=1500
+  @0x0008   2         u16        streams_out  big min=1
+  @0x000a   2         u16        streams_in  big min=1
+  @0x000c   4         u32        tsn  big
+  @0x0010   0..       setting    parameters  sized-by=remaining
+  parameters[].value switch: type
+  parameters[].value case 5: v4 u8 4  big
+  parameters[].value case 6: v6 u8 16  big
+  parameters[].value case 9: milliseconds u32 4  big
+  parameters[].value case 12: families u16 0..65530  sized-by=(length-4)/2
+  parameters[].value case 32776: chunks chunk_kind 0..65531  sized-by=length-4
+  parameters[].value case default: bytes u8 0..65531  sized-by=length-4
+
+struct missing size=4..8589934594
+  @0x0000   4         u32        count  big
+  @0x0004   0..8589934590 setting_kind types  sized-by=count
+
+struct nothing size=0
+
+struct packet size=12..
+  @0x0000   2         u16        source  big
+  @0x0002   2         u16        destination  big
+  @0x0004   4         u32        tag  big
+  @0x0008   4         u8         crc  codec=crc32c sum-order=little self_as=0
+  @0x000c   0..       chunk      chunks  sized-by=remaining
+  chunks[].body switch: type
+  chunks[].body case 0: data data -
+  chunks[].body case 1,2: init init -
+  chunks[].body case 3: sack sack -
+  chunks[].body case 4,5: info setting -
+  chunks[].body case 6,9: causes cause -  sized-by=remaining
+  chunks[].body case 7: acknowledged u32 4  big
+  chunks[].body case 8,11,14: empty nothing -
+  chunks[].body case 10: cookie u8 0..65531  sized-by=length-4
+  chunks[].body case 12,13: lowest_tsn u32 4  big
+  chunks[].body case 192: forward forward_tsn -
+  chunks[].body case default: unknown u8 0..65531  sized-by=length-4
+  chunks[].body.init.parameters[].value switch: type
+  chunks[].body.init.parameters[].value case 5: v4 u8 4  big
+  chunks[].body.init.parameters[].value case 6: v6 u8 16  big
+  chunks[].body.init.parameters[].value case 9: milliseconds u32 4  big
+  chunks[].body.init.parameters[].value case 12: families u16 0..65530  sized-by=(length-4)/2
+  chunks[].body.init.parameters[].value case 32776: chunks chunk_kind 0..65531  sized-by=length-4
+  chunks[].body.init.parameters[].value case default: bytes u8 0..65531  sized-by=length-4
+  chunks[].body.info.value switch: type
+  chunks[].body.info.value case 5: v4 u8 4  big
+  chunks[].body.info.value case 6: v6 u8 16  big
+  chunks[].body.info.value case 9: milliseconds u32 4  big
+  chunks[].body.info.value case 12: families u16 0..65530  sized-by=(length-4)/2
+  chunks[].body.info.value case 32776: chunks chunk_kind 0..65531  sized-by=length-4
+  chunks[].body.info.value case default: bytes u8 0..65531  sized-by=length-4
+  chunks[].body.causes[].detail switch: code
+  chunks[].body.causes[].detail case 1: stream bad_stream -
+  chunks[].body.causes[].detail case 2: missing missing -
+  chunks[].body.causes[].detail case 3: microseconds u32 4  big
+  chunks[].body.causes[].detail case 5: address setting -
+  chunks[].body.causes[].detail case 6: chunk opaque 0..65531  sized-by=length-4
+  chunks[].body.causes[].detail case 8: parameters setting -  sized-by=remaining
+  chunks[].body.causes[].detail case 9: tsn u32 4  big
+  chunks[].body.causes[].detail case 11: addresses setting -  sized-by=remaining
+  chunks[].body.causes[].detail case default: bytes u8 0..65531  sized-by=length-4
+  chunks[].body.causes[].detail.address.value switch: type
+  chunks[].body.causes[].detail.address.value case 5: v4 u8 4  big
+  chunks[].body.causes[].detail.address.value case 6: v6 u8 16  big
+  chunks[].body.causes[].detail.address.value case 9: milliseconds u32 4  big
+  chunks[].body.causes[].detail.address.value case 12: families u16 0..65530  sized-by=(length-4)/2
+  chunks[].body.causes[].detail.address.value case 32776: chunks chunk_kind 0..65531  sized-by=length-4
+  chunks[].body.causes[].detail.address.value case default: bytes u8 0..65531  sized-by=length-4
+  chunks[].body.causes[].detail.parameters[].value switch: type
+  chunks[].body.causes[].detail.parameters[].value case 5: v4 u8 4  big
+  chunks[].body.causes[].detail.parameters[].value case 6: v6 u8 16  big
+  chunks[].body.causes[].detail.parameters[].value case 9: milliseconds u32 4  big
+  chunks[].body.causes[].detail.parameters[].value case 12: families u16 0..65530  sized-by=(length-4)/2
+  chunks[].body.causes[].detail.parameters[].value case 32776: chunks chunk_kind 0..65531  sized-by=length-4
+  chunks[].body.causes[].detail.parameters[].value case default: bytes u8 0..65531  sized-by=length-4
+  chunks[].body.causes[].detail.addresses[].value switch: type
+  chunks[].body.causes[].detail.addresses[].value case 5: v4 u8 4  big
+  chunks[].body.causes[].detail.addresses[].value case 6: v6 u8 16  big
+  chunks[].body.causes[].detail.addresses[].value case 9: milliseconds u32 4  big
+  chunks[].body.causes[].detail.addresses[].value case 12: families u16 0..65530  sized-by=(length-4)/2
+  chunks[].body.causes[].detail.addresses[].value case 32776: chunks chunk_kind 0..65531  sized-by=length-4
+  chunks[].body.causes[].detail.addresses[].value case default: bytes u8 0..65531  sized-by=length-4
+  crc covers: chunks chunks[] chunks[].body chunks[].body.acknowledged chunks[].body.causes chunks[].body.causes[] chunks[].body.causes[].code chunks[].body.causes[].detail chunks[].body.causes[].detail.address chunks[].body.causes[].detail.address.length chunks[].body.causes[].detail.address.padding chunks[].body.causes[].detail.address.type chunks[].body.causes[].detail.address.value chunks[].body.causes[].detail.address.value.bytes chunks[].body.causes[].detail.address.value.chunks chunks[].body.causes[].detail.address.value.families chunks[].body.causes[].detail.address.value.milliseconds chunks[].body.causes[].detail.address.value.v4 chunks[].body.causes[].detail.address.value.v6 chunks[].body.causes[].detail.addresses chunks[].body.causes[].detail.addresses[] chunks[].body.causes[].detail.addresses[].length chunks[].body.causes[].detail.addresses[].padding chunks[].body.causes[].detail.addresses[].type chunks[].body.causes[].detail.addresses[].value chunks[].body.causes[].detail.addresses[].value.bytes chunks[].body.causes[].detail.addresses[].value.chunks chunks[].body.causes[].detail.addresses[].value.families chunks[].body.causes[].detail.addresses[].value.milliseconds chunks[].body.causes[].detail.addresses[].value.v4 chunks[].body.causes[].detail.addresses[].value.v6 chunks[].body.causes[].detail.bytes chunks[].body.causes[].detail.chunk chunks[].body.causes[].detail.microseconds chunks[].body.causes[].detail.missing chunks[].body.causes[].detail.missing.count chunks[].body.causes[].detail.missing.types chunks[].body.causes[].detail.parameters chunks[].body.causes[].detail.parameters[] chunks[].body.causes[].detail.parameters[].length chunks[].body.causes[].detail.parameters[].padding chunks[].body.causes[].detail.parameters[].type chunks[].body.causes[].detail.parameters[].value chunks[].body.causes[].detail.parameters[].value.bytes chunks[].body.causes[].detail.parameters[].value.chunks chunks[].body.causes[].detail.parameters[].value.families chunks[].body.causes[].detail.parameters[].value.milliseconds chunks[].body.causes[].detail.parameters[].value.v4 chunks[].body.causes[].detail.parameters[].value.v6 chunks[].body.causes[].detail.stream chunks[].body.causes[].detail.stream.<reserved0> chunks[].body.causes[].detail.stream.stream chunks[].body.causes[].detail.tsn chunks[].body.causes[].length chunks[].body.causes[].padding chunks[].body.cookie chunks[].body.data chunks[].body.data.payload chunks[].body.data.protocol chunks[].body.data.sequence chunks[].body.data.stream chunks[].body.data.tsn chunks[].body.empty chunks[].body.forward chunks[].body.forward.streams chunks[].body.forward.streams[] chunks[].body.forward.streams[].sequence chunks[].body.forward.streams[].stream chunks[].body.forward.tsn chunks[].body.info chunks[].body.info.length chunks[].body.info.padding chunks[].body.info.type chunks[].body.info.value chunks[].body.info.value.bytes chunks[].body.info.value.chunks chunks[].body.info.value.families chunks[].body.info.value.milliseconds chunks[].body.info.value.v4 chunks[].body.info.value.v6 chunks[].body.init chunks[].body.init.parameters chunks[].body.init.parameters[] chunks[].body.init.parameters[].length chunks[].body.init.parameters[].padding chunks[].body.init.parameters[].type chunks[].body.init.parameters[].value chunks[].body.init.parameters[].value.bytes chunks[].body.init.parameters[].value.chunks chunks[].body.init.parameters[].value.families chunks[].body.init.parameters[].value.milliseconds chunks[].body.init.parameters[].value.v4 chunks[].body.init.parameters[].value.v6 chunks[].body.init.streams_in chunks[].body.init.streams_out chunks[].body.init.tag chunks[].body.init.tsn chunks[].body.init.window chunks[].body.lowest_tsn chunks[].body.sack chunks[].body.sack.acknowledged chunks[].body.sack.duplicate_count chunks[].body.sack.duplicates chunks[].body.sack.gap_count chunks[].body.sack.gaps chunks[].body.sack.gaps[] chunks[].body.sack.gaps[].first chunks[].body.sack.gaps[].last chunks[].body.sack.window chunks[].body.unknown chunks[].flags chunks[].length chunks[].padding chunks[].type destination source tag whole
+
+struct sack size=12..524292
+  @0x0000   4         u32        acknowledged  big
+  @0x0004   4         u32        window  big
+  @0x0008   2         u16        gap_count  big
+  @0x000a   2         u16        duplicate_count  big
+  @0x000c   0..262140 gap        gaps  sized-by=gap_count
+  ~         0..262140 u32        duplicates  sized-by=duplicate_count
+
+struct setting size=4..
+  @0x0000   2         setting_kind type  big
+  @0x0002   2         u16        length  big min=4
+  @0x0004   0..65531  variant    value  sized-by=length-4
+  ~         0..       u8         padding  sized-by=min(align_up(length,4)-length,remaining)
+  value switch: type
+  value case 5: v4 u8 4  big
+  value case 6: v6 u8 16  big
+  value case 9: milliseconds u32 4  big
+  value case 12: families u16 0..65530  sized-by=(length-4)/2
+  value case 32776: chunks chunk_kind 0..65531  sized-by=length-4
+  value case default: bytes u8 0..65531  sized-by=length-4
+
+struct skipped size=4
+  @0x0000   2         u16        stream  big
+  @0x0002   2         u16        sequence  big

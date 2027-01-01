@@ -12,6 +12,7 @@ of every file: regenerate when you take one.
 
 ## Since 1.26
 
+- New: `example/sctp`, SCTP as tshark reads it (26.2062).
 - New: `[endian = little]` on a `checksum` or `tag` a codec computes, for a sum
   stored in another order than the numbers around it (26.2061).
 - Mended: a checksum of three bytes compiles in C, C++ and Rust (26.2061).
