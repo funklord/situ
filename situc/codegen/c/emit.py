@@ -57,7 +57,8 @@ from situc.names import (UnknownName, constants_written, c_spelling, element_val
                          expand_calls, filled,
                          with_elements, with_index, with_sums, grouped,
                          sheltered,
-                         over_fields, render_delimiter, wide_shifts)
+                         over_fields, render_delimiter, truths_joined,
+                         wide_shifts)
 from situc.propagate import Resolved
 from situc.invariant import derived as derived_by
 from situc.invariant import expression as invariant_expression
@@ -11210,6 +11211,7 @@ class Emitter:
 		counted = tallies.parts(source)
 		if counted is not None:
 			return self._tally_call(struct, *counted, held)
+		source = truths_joined(source)
 		if bounded:
 			source = exact.sized(self.resolved, struct, source)
 		def in_held(text: str | None) -> str | None:

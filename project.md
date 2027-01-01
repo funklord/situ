@@ -8286,6 +8286,14 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2077 A named value's `&&` is `&&` in C too
+
+Status:  settled 2027-01-01
+
+clang warns of `(a == 0) & (b == 2)` in C as in C++, under `-Wall`, although
+both are an `int` there. 26.2065 had left C out; it is written by the same
+function now. `example/pci` is the one schema of the corpus it changes.
+
 ### 26.2076 No builder of a struct alone for `covers(after)`
 
 Status:  settled 2027-01-01

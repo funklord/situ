@@ -12,6 +12,8 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- Mended: in C as in C++, a named value's `&&` is written `&&`, for clang
+  (26.2077).
 - Mended: the builder of a struct with a `covers(after)` checksum stored the sum
   of nothing, and did not compile in Rust. There is none now (26.2076).
 - Mended: `mypy` refused generated Python where a member placed by `at` has the

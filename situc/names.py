@@ -417,7 +417,8 @@ def asked_as_truths(source: str) -> str:
 def truths_joined(source: str) -> str:
 	"""`(a == 0) & (b == 2)` as `&&`, and `|` as `||`, which is what
 	`ast.let_plain` writes for a named value's: the same 1 or 0, and no
-	`&` between two C++ `bool`s, which clang warns of (26.2065)."""
+	`&` between two C++ `bool`s, or two comparisons of C, which clang warns
+	of (26.2065, 26.2077)."""
 	if not re.search(r"(?<!&)&(?!&)|(?<!\|)\|(?!\|)", source):
 		return source
 	from situc.unparse import expr_to_source
