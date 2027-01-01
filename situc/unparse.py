@@ -749,8 +749,8 @@ def _attrs_to_source(attrs: tuple[ast.Attr, ...]) -> str:
 def expr_to_source(expr: ast.Expr, *, explicit: bool = False) -> str:
 	"""An expression as situ source.
 
-	`explicit` parenthesises every operator, and exists because this text is
-	not only read back by situ. `layout` carries a `while` predicate and a
+	`explicit` parenthesises every operator but a chain of one `&&` or `||`,
+	and exists because this text is not only read back by situ. `layout` carries a `while` predicate and a
 	computed size as *source*, and each backend rewrites the leaf names and
 	hands the rest to a host compiler -- which reparses it under its own
 	precedence table.
@@ -865,7 +865,13 @@ def _expr(expr: ast.Expr, parent_binding: int, explicit: bool = False,
 
 	if isinstance(expr, ast.Binary):
 		binding  = _BINDING[expr.op]
-		left     = _expr(expr.left, binding, explicit)
+		# A chain of `&&` or of `||` means the same in every host however it
+		# is grouped, and is written flat: nested, a hundred terms were a
+		# hundred parentheses deep, past what Python reads, and mypy took
+		# twice as long for each (26.2083).
+		chained  = expr.op in ("&&", "||") \
+			and isinstance(expr.left, ast.Binary) and expr.left.op == expr.op
+		left     = _expr(expr.left, binding, explicit, wrap=not chained)
 		# The right operand of a left-associative operator needs a parenthesis
 		# at equal binding, or `a - (b - c)` would reparse as `(a - b) - c`.
 		right    = _expr(expr.right, binding + 1, explicit)

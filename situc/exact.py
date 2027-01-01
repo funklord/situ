@@ -573,8 +573,11 @@ class Exact:
 		op = expr.op
 		left, right = self.value(expr.left), self.value(expr.right)
 		if op in LOGICAL:
-			return Value(f"({self._truth(left, expr.left)} {op} "
-			             f"{self._truth(right, expr.right)})", "int", 0, 1)
+			held = self._truth(left, expr.left)
+			if _chained(expr):
+				held = held[1:-1]
+			return Value(f"({held} {op} {self._truth(right, expr.right)})",
+			             "int", 0, 1)
 		if op in COMPARISONS:
 			return self._compared(op, left, right)
 		if op in ("<<", ">>"):
@@ -1093,7 +1096,10 @@ def _rust_text(expr: ast.Expr, kind: str, spans: Spans,
 		if isinstance(node, ast.CharLiteral):
 			return f"{node.code}{typed_by}"
 		if isinstance(node, ast.Binary) and node.op in LOGICAL:
-			return f"({truth(node.left)} {node.op} {truth(node.right)})"
+			before = truth(node.left)
+			if _chained(node):
+				before = before[1:-1]
+			return f"({before} {node.op} {truth(node.right)})"
 		if isinstance(node, ast.Unary) and node.op == "!":
 			return f"(!{truth(node.operand)})"
 		if isinstance(node, ast.Binary):
@@ -1214,6 +1220,12 @@ def _stated_most(stated: Interval | None, held: Value) -> int:
 	if stated is None or stated.hi is None:
 		return held.high
 	return min(held.high, stated.hi)
+
+
+def _chained(expr: ast.Binary) -> bool:
+	"""Whether `expr` is one more term of a chain of `&&` or of `||`, whose
+	parentheses say nothing. clang reads 256 deep and no more (26.2083)."""
+	return isinstance(expr.left, ast.Binary) and expr.left.op == expr.op
 
 
 def wrapped(text: str) -> bool:

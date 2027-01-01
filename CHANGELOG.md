@@ -12,6 +12,10 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- Mended: a rule of ninety or more terms joined by `&&` or `||` ended `situc`
+  with a traceback, and one of 256 was more than clang reads. Chains are
+  written flat in every language, which mypy also checks at once where it took
+  minutes (26.2083).
 - Mended: `situc gen-tests` compares an `opaque` member as its bytes in every
   language, where in C it did not compile; and a number past 2^63 - 1, or the
   least `i64`, draws no warning in the C and C++ suites (26.2082).

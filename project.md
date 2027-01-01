@@ -8286,6 +8286,35 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2083 A rule of many terms is written flat, and followed
+
+Status:  settled 2027-01-02
+
+`test_the_generated_python_type_checks` ran past ten minutes on
+`example/mqtt5` in a loaded gate. Two and a half of its own were mypy's, in
+one `if`: `((id != 17) && (id != 18)) && ...`, the seventeen properties a
+CONNACK may have. mypy reads a flat `a and b and c` at once and a chain
+nested to the left in twice the time for each term.
+
+The nesting was ours. `expr_to_source(explicit=True)` puts every operator in
+parentheses, since the hosts disagree about precedence, and a chain of one
+`&&` or of one `||` needs none: it says the same however it is grouped. It is
+flat now, and so are `exact.py`'s C, C++ and Rust. Asking for longer chains
+then found what the nesting had cost already:
+
+- **Ninety terms ended `situc` with a RecursionError** for Python: the text
+  was parsed again, and `parse_expr` took a frame for each of the ten levels
+  of precedence at each parenthesis. It climbs precedence now, one frame.
+- **256 terms is what clang reads**, and 200 what Python does.
+- A chain is a tree as deep as it is long, which each pass follows: a command
+  has 6000 frames, and says what it cannot follow rather than tracing back.
+
+Three hundred terms are generated, compiled and answered alike in the test;
+1500 were tried by hand, in each language and by clang.
+
+Rejected: making the tree of a chain a list. Every pass over an expression
+knows two operands, and 6000 frames is some thousands of terms.
+
 ### 26.2082 Vector suites over drawn schemas
 
 Status:  settled 2027-01-02

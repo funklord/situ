@@ -799,6 +799,9 @@ PRECEDENCE: tuple[tuple[str, ...], ...] = (
 	("*", "/", "%"),
 )
 
+#: The level of each operator of PRECEDENCE.
+BINDS = {op: level for level, ops in enumerate(PRECEDENCE) for op in ops}
+
 UNARY_OPS = ("-", "~", "!")
 
 # The operators whose operands C's precedence makes a trap of: each binds
@@ -4531,13 +4534,15 @@ class Parser:
 	# -- expressions ----------------------------------------------------
 
 	def parse_expr(self, level: int = 0) -> ast.Expr:
-		if level >= len(PRECEDENCE):
-			return self.parse_unary()
-
-		left = self.parse_expr(level + 1)
-		while self.current.is_symbol(*PRECEDENCE[level]):
+		"""What binds at `level` or tighter, by precedence climbing: a frame
+		for each parenthesis and not one for each level in it (26.2083)."""
+		left = self.parse_unary()
+		while self.current.kind is TokenKind.SYMBOL:
+			held = BINDS.get(self.current.text, -1)
+			if held < level:
+				break
 			op    = self.advance()
-			right = self.parse_expr(level + 1)
+			right = self.parse_expr(held + 1)
 			if op.text in BITWISE:
 				self._refuse_bare_comparison(op, left, right)
 			left  = ast.Binary(left.span.to(right.span), op.text, left, right)

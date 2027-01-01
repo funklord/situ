@@ -2410,6 +2410,10 @@ def _attach_log(level: str) -> None:
 		logger.addHandler(handler)
 
 
+#: Frames a command may use, which is what the longest rule is bounded by.
+EXPRESSION_DEPTH = 6000
+
+
 def main(argv: list[str] | None = None) -> int:
 	args = build_parser().parse_args(argv)
 	# The program owns the output; the library only names its loggers.
@@ -2453,8 +2457,16 @@ def main(argv: list[str] | None = None) -> int:
 	if handler is None:
 		raise AssertionError(f"unhandled command {args.command}")
 
+	# A rule of some hundred alternatives is a tree as deep as it has terms,
+	# and each pass over it follows that (26.2083).
+	before = sys.getrecursionlimit()
+	sys.setrecursionlimit(max(before, EXPRESSION_DEPTH))
 	try:
 		return handler(args)
+	except RecursionError:
+		print("situc: an expression of this schema nests deeper, or has more"
+		      " terms, than situc follows", file=sys.stderr)
+		return 1
 	except SituError as exc:
 		_report(args, [exc.diagnostic])
 		return 1
@@ -2466,6 +2478,8 @@ def main(argv: list[str] | None = None) -> int:
 			raise
 		print(f"situc: {exc.filename}: {exc.strerror}", file=sys.stderr)
 		return 1
+	finally:
+		sys.setrecursionlimit(before)
 
 
 if __name__ == "__main__":
