@@ -43,8 +43,8 @@ from test_walker_c import (VERDICT, _build_driver, c_verdict,	# noqa: E402
 from walker import report				# noqa: E402
 from walker.image import Image, _string_at, load			# noqa: E402
 from walker.vm import VmError				# noqa: E402
-from walker.walk import (Refused, _evaluate, acquire,	# noqa: E402
-                         struct_extent)
+from walker.walk import (Refused, Unplaceable, _evaluate,	# noqa: E402
+                         acquire, struct_extent)
 
 HEAD = "target buffer;\nendian big;\nbit_order msb_first;\n"
 
@@ -748,7 +748,11 @@ def _read_alike(text: str, messages: list[bytes], where: Path,
 				# to break: `row r[] until ";" max 3` was as long as it liked
 				# (26.2048).
 				layout = promised.structs[struct].layout
-				taken  = struct_extent(acquire(loaded, message, index)) * 8
+				try:
+					taken = struct_extent(acquire(loaded, message, index)) * 8
+				except Unplaceable:
+					# The image alone does not say: an argument was handed.
+					taken = layout.size_bits
 				assert layout.size_bits <= taken and (
 					layout.size_max_bits is None
 					or taken < layout.size_max_bits + 8), \
