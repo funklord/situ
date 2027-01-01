@@ -1647,13 +1647,14 @@ def test_the_two_descriptions_overlap_enough_to_be_a_differential() -> None:
 	# `example/stun` (26.2021) 95, the same day, 3506 of 3508;
 	# `example/squashfs` (26.2022) 96, the same day, 3593 of 3595;
 	# `example/tga` (26.2026) 97, the same day, 3642 of 3644;
-	# `example/gitdelta` (26.2028) 98, the same day, 3655 of 3657.
-	assert len(SCHEMAS) == 98, (
+	# `example/gitdelta` (26.2028) 98, the same day, 3655 of 3657;
+	# `example/msgpack` (26.2031) 99, the same day, 3701 of 3703.
+	assert len(SCHEMAS) == 99, (
 		f"the corpus holds {len(SCHEMAS)} schemas and the floors below were "
-		f"measured over 98; re-measure and re-pin both")
+		f"measured over 99; re-measure and re-pin both")
 
-	assert both >= 3649, (
-		f"the differential compares {both} members, down from 3655; "
+	assert both >= 3695, (
+		f"the differential compares {both} members, down from 3701; "
 		f"C asks about {asked} and the walker renders {walked}")
 	assert both * 1000 >= asked * 998, (
 		f"only {1000 * both // asked / 10}% of what C asks is compared, "

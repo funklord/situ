@@ -1,0 +1,256 @@
+# situ wire signature v4
+# schema: msgpack.situ
+#
+# What the bytes mean, and nothing about what they cost. Committed and
+# checked so that a change here is a change somebody reviews.
+#
+# One line per member: where it starts, how wide it is, and every
+# constraint a sender has to satisfy or a receiver may rely on.
+# Positions are byte offsets, or byte:bit off a boundary; `~` marks one
+# the data decides rather than the schema.
+#
+# A construct whose contract is a list rather than an extent -- a
+# variant's arms, a tlv region's grammar, an indexed region's offset
+# table, the bytes a tag covers -- states it on `name what: value`
+# lines below the members, one line per entry so that a diff names the
+# entry that moved.
+
+bit_order msb_first
+endian big
+target buffer
+
+struct bytes_16 size=2..65537
+  @0x0000   2         u16        length  big
+  @0x0002   0..65535  u8         bytes  sized-by=length
+
+struct bytes_32 size=4..4294967299
+  @0x0000   4         u32        length  big
+  @0x0004   0..4294967295 u8         bytes  sized-by=length
+
+struct bytes_8 size=1..256
+  @0x0000   1         u8         length
+  @0x0001   0..255    u8         bytes  sized-by=length
+
+struct extension size=1..4294967296
+  parameter -         u32        size [stream]
+  @0x0000   1         i8         type
+  @0x0001   0..4294967295 variant    data  sized-by=size
+  data switch: type
+  data case -1: when_it_was stamp -  args size=size
+  data case default: bytes u8 0..4294967295  sized-by=size
+  data.when_it_was.form switch: size
+  data.when_it_was.form case 4: seconds u32 4  big time=s@unix
+  data.when_it_was.form case 8: fine stamp_64 -
+  data.when_it_was.form case 12: late stamp_96 -
+  data.when_it_was.form case default: error
+
+struct extension_16 size=3..4294967298
+  @0x0000   2         u16        length  big
+  @0x0002   1..4294967296 extension  of  args size=length
+  of.data switch: type
+  of.data case -1: when_it_was stamp -  args size=size
+  of.data case default: bytes u8 0..4294967295  sized-by=size
+  of.data.when_it_was.form switch: size
+  of.data.when_it_was.form case 4: seconds u32 4  big time=s@unix
+  of.data.when_it_was.form case 8: fine stamp_64 -
+  of.data.when_it_was.form case 12: late stamp_96 -
+  of.data.when_it_was.form case default: error
+
+struct extension_32 size=5..4294967300
+  @0x0000   4         u32        length  big
+  @0x0004   1..4294967296 extension  of  args size=length
+  of.data switch: type
+  of.data case -1: when_it_was stamp -  args size=size
+  of.data case default: bytes u8 0..4294967295  sized-by=size
+  of.data.when_it_was.form switch: size
+  of.data.when_it_was.form case 4: seconds u32 4  big time=s@unix
+  of.data.when_it_was.form case 8: fine stamp_64 -
+  of.data.when_it_was.form case 12: late stamp_96 -
+  of.data.when_it_was.form case default: error
+
+struct extension_8 size=2..4294967297
+  @0x0000   1         u8         length
+  @0x0001   1..4294967296 extension  of  args size=length
+  of.data switch: type
+  of.data case -1: when_it_was stamp -  args size=size
+  of.data case default: bytes u8 0..4294967295  sized-by=size
+  of.data.when_it_was.form switch: size
+  of.data.when_it_was.form case 4: seconds u32 4  big time=s@unix
+  of.data.when_it_was.form case 8: fine stamp_64 -
+  of.data.when_it_was.form case 12: late stamp_96 -
+  of.data.when_it_was.form case default: error
+
+struct few_items size=0.. depth=64
+  parameter -         u8         count [stream]
+  @0x0000   0..       item       items  sized-by=count
+  items[].body switch: lead
+  items[].body case 0..127,192,194,195,224..255: itself nothing -
+  items[].body case 128..143: few_pairs few_pairs -  args count=lead&15
+  items[].body case 144..159: few_items few_items -  args count=lead&15
+  items[].body case 160..191: short_text u8 0..31  sized-by=lead&31
+  items[].body case 196: bytes_8 bytes_8 -
+  items[].body case 197: bytes_16 bytes_16 -
+  items[].body case 198: bytes_32 bytes_32 -
+  items[].body case 199: extension_8 extension_8 -
+  items[].body case 200: extension_16 extension_16 -
+  items[].body case 201: extension_32 extension_32 -
+  items[].body case 202: single f32 4  big
+  items[].body case 203: double f64 8  big
+  items[].body case 204: unsigned_8 u8 1
+  items[].body case 205: unsigned_16 u16 2  big
+  items[].body case 206: unsigned_32 u32 4  big
+  items[].body case 207: unsigned_64 u64 8  big
+  items[].body case 208: signed_8 i8 1
+  items[].body case 209: signed_16 i16 2  big
+  items[].body case 210: signed_32 i32 4  big
+  items[].body case 211: signed_64 i64 8  big
+  items[].body case 212..216: fixed_extension extension -  args size=1<<(lead+4&7)
+  items[].body case 217: text_8 bytes_8 -
+  items[].body case 218: text_16 bytes_16 -
+  items[].body case 219: text_32 bytes_32 -
+  items[].body case 220: items_16 items_16 -
+  items[].body case 221: items_32 items_32 -
+  items[].body case 222: pairs_16 pairs_16 -
+  items[].body case 223: pairs_32 pairs_32 -
+  items[].body case default: error
+  items[].body.extension_8.of.data switch: type
+  items[].body.extension_8.of.data case -1: when_it_was stamp -  args size=size
+  items[].body.extension_8.of.data case default: bytes u8 0..4294967295  sized-by=size
+  items[].body.extension_8.of.data.when_it_was.form switch: size
+  items[].body.extension_8.of.data.when_it_was.form case 4: seconds u32 4  big time=s@unix
+  items[].body.extension_8.of.data.when_it_was.form case 8: fine stamp_64 -
+  items[].body.extension_8.of.data.when_it_was.form case 12: late stamp_96 -
+  items[].body.extension_8.of.data.when_it_was.form case default: error
+  items[].body.extension_16.of.data switch: type
+  items[].body.extension_16.of.data case -1: when_it_was stamp -  args size=size
+  items[].body.extension_16.of.data case default: bytes u8 0..4294967295  sized-by=size
+  items[].body.extension_16.of.data.when_it_was.form switch: size
+  items[].body.extension_16.of.data.when_it_was.form case 4: seconds u32 4  big time=s@unix
+  items[].body.extension_16.of.data.when_it_was.form case 8: fine stamp_64 -
+  items[].body.extension_16.of.data.when_it_was.form case 12: late stamp_96 -
+  items[].body.extension_16.of.data.when_it_was.form case default: error
+  items[].body.extension_32.of.data switch: type
+  items[].body.extension_32.of.data case -1: when_it_was stamp -  args size=size
+  items[].body.extension_32.of.data case default: bytes u8 0..4294967295  sized-by=size
+  items[].body.extension_32.of.data.when_it_was.form switch: size
+  items[].body.extension_32.of.data.when_it_was.form case 4: seconds u32 4  big time=s@unix
+  items[].body.extension_32.of.data.when_it_was.form case 8: fine stamp_64 -
+  items[].body.extension_32.of.data.when_it_was.form case 12: late stamp_96 -
+  items[].body.extension_32.of.data.when_it_was.form case default: error
+  items[].body.fixed_extension.data switch: type
+  items[].body.fixed_extension.data case -1: when_it_was stamp -  args size=size
+  items[].body.fixed_extension.data case default: bytes u8 0..4294967295  sized-by=size
+  items[].body.fixed_extension.data.when_it_was.form switch: size
+  items[].body.fixed_extension.data.when_it_was.form case 4: seconds u32 4  big time=s@unix
+  items[].body.fixed_extension.data.when_it_was.form case 8: fine stamp_64 -
+  items[].body.fixed_extension.data.when_it_was.form case 12: late stamp_96 -
+  items[].body.fixed_extension.data.when_it_was.form case default: error
+
+struct few_pairs size=0.. depth=64
+  parameter -         u8         count [stream]
+  @0x0000   0..       pair       pairs  sized-by=count
+
+struct item size=1.. depth=64
+  @0x0000   1         u8         lead
+  @0x0001   0..       variant    body
+  body switch: lead
+  body case 0..127,192,194,195,224..255: itself nothing -
+  body case 128..143: few_pairs few_pairs -  args count=lead&15
+  body case 144..159: few_items few_items -  args count=lead&15
+  body case 160..191: short_text u8 0..31  sized-by=lead&31
+  body case 196: bytes_8 bytes_8 -
+  body case 197: bytes_16 bytes_16 -
+  body case 198: bytes_32 bytes_32 -
+  body case 199: extension_8 extension_8 -
+  body case 200: extension_16 extension_16 -
+  body case 201: extension_32 extension_32 -
+  body case 202: single f32 4  big
+  body case 203: double f64 8  big
+  body case 204: unsigned_8 u8 1
+  body case 205: unsigned_16 u16 2  big
+  body case 206: unsigned_32 u32 4  big
+  body case 207: unsigned_64 u64 8  big
+  body case 208: signed_8 i8 1
+  body case 209: signed_16 i16 2  big
+  body case 210: signed_32 i32 4  big
+  body case 211: signed_64 i64 8  big
+  body case 212..216: fixed_extension extension -  args size=1<<(lead+4&7)
+  body case 217: text_8 bytes_8 -
+  body case 218: text_16 bytes_16 -
+  body case 219: text_32 bytes_32 -
+  body case 220: items_16 items_16 -
+  body case 221: items_32 items_32 -
+  body case 222: pairs_16 pairs_16 -
+  body case 223: pairs_32 pairs_32 -
+  body case default: error
+  body.extension_8.of.data switch: type
+  body.extension_8.of.data case -1: when_it_was stamp -  args size=size
+  body.extension_8.of.data case default: bytes u8 0..4294967295  sized-by=size
+  body.extension_8.of.data.when_it_was.form switch: size
+  body.extension_8.of.data.when_it_was.form case 4: seconds u32 4  big time=s@unix
+  body.extension_8.of.data.when_it_was.form case 8: fine stamp_64 -
+  body.extension_8.of.data.when_it_was.form case 12: late stamp_96 -
+  body.extension_8.of.data.when_it_was.form case default: error
+  body.extension_16.of.data switch: type
+  body.extension_16.of.data case -1: when_it_was stamp -  args size=size
+  body.extension_16.of.data case default: bytes u8 0..4294967295  sized-by=size
+  body.extension_16.of.data.when_it_was.form switch: size
+  body.extension_16.of.data.when_it_was.form case 4: seconds u32 4  big time=s@unix
+  body.extension_16.of.data.when_it_was.form case 8: fine stamp_64 -
+  body.extension_16.of.data.when_it_was.form case 12: late stamp_96 -
+  body.extension_16.of.data.when_it_was.form case default: error
+  body.extension_32.of.data switch: type
+  body.extension_32.of.data case -1: when_it_was stamp -  args size=size
+  body.extension_32.of.data case default: bytes u8 0..4294967295  sized-by=size
+  body.extension_32.of.data.when_it_was.form switch: size
+  body.extension_32.of.data.when_it_was.form case 4: seconds u32 4  big time=s@unix
+  body.extension_32.of.data.when_it_was.form case 8: fine stamp_64 -
+  body.extension_32.of.data.when_it_was.form case 12: late stamp_96 -
+  body.extension_32.of.data.when_it_was.form case default: error
+  body.fixed_extension.data switch: type
+  body.fixed_extension.data case -1: when_it_was stamp -  args size=size
+  body.fixed_extension.data case default: bytes u8 0..4294967295  sized-by=size
+  body.fixed_extension.data.when_it_was.form switch: size
+  body.fixed_extension.data.when_it_was.form case 4: seconds u32 4  big time=s@unix
+  body.fixed_extension.data.when_it_was.form case 8: fine stamp_64 -
+  body.fixed_extension.data.when_it_was.form case 12: late stamp_96 -
+  body.fixed_extension.data.when_it_was.form case default: error
+
+struct items_16 size=2.. depth=64
+  @0x0000   2         u16        count  big
+  @0x0002   0..       item       items  sized-by=count
+
+struct items_32 size=4.. depth=64
+  @0x0000   4         u32        count  big
+  @0x0004   0..       item       items  sized-by=count
+
+struct nothing size=0
+
+struct pair size=0.. depth=64
+  @0x0000   0..       item       key
+  ~         0..       item       value
+
+struct pairs_16 size=2.. depth=64
+  @0x0000   2         u16        count  big
+  @0x0002   0..       pair       pairs  sized-by=count
+
+struct pairs_32 size=4.. depth=64
+  @0x0000   4         u32        count  big
+  @0x0004   0..       pair       pairs  sized-by=count
+
+struct stamp size=4..12
+  parameter -         u32        size [stream]
+  @0x0000   4..12     variant    form
+  form switch: size
+  form case 4: seconds u32 4  big time=s@unix
+  form case 8: fine stamp_64 -
+  form case 12: late stamp_96 -
+  form case default: error
+
+struct stamp_64 size=8
+  @0x0000   8         u64        both  big
+  stamp_64 refuses: nanoseconds when stamp_64.nanoseconds > 999999999
+
+struct stamp_96 size=12
+  @0x0000   4         u32        nanoseconds  big max=999999999
+  @0x0004   8         i64        seconds  big time=s@unix

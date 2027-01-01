@@ -229,6 +229,7 @@ RUST_CENSUS = {
 	# stands, and the blocks of an index, behind the same test.
 	"squashfs.situ": 16,
 	"tga.situ": 5,
+	"msgpack.situ": 7,
 	"stun.situ": 4,
 	"keystore.situ": 2,
 	"message.situ": 2,

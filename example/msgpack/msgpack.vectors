@@ -1,0 +1,32 @@
+# Golden vectors for the MessagePack worked example: the values the
+# specification's examples are made of, written by the msgpack library, which
+# test_msgpack_reads_as_its_library_does.py asks of many more.
+
+# {"compact": True, "schema": 0}, the specification's own.
+item compact_schema 82 A7 63 6F 6D 70 61 63 74 C3 A6 73 63 68 65 6D 61 00
+	lead = 0x82
+	body.few_pairs.pairs[0].key.body.short_text = 63 6F 6D 70 61 63 74
+	body.few_pairs.pairs[1].key.lead = 0xA6
+	body.few_pairs.pairs[1].value.lead = 0
+
+# [[1, -33], "a"], once with a count that could be shorter.
+item nested DC 00 02 92 01 D0 DF A1 61
+	body.items_16.count = 2
+	body.items_16.items[0].body.few_items.items[1].body.signed_8 = -33
+	body.items_16.items[1].body.short_text = 61
+
+# -32, which is its own byte, and -33, which is not.
+item least_in_a_byte E0
+	lead = 0xE0
+
+item one_less D0 DF
+	body.signed_8 = -33
+
+item text A3 61 62 63
+	body.short_text = 61 62 63
+
+# 2001-09-09 01:46:40 and one nanosecond.
+item timestamp D7 FF 00 00 00 04 3B 9A CA 00
+	body.fixed_extension.type = -1
+	body.fixed_extension.data.when_it_was.form.fine.seconds = 1000000000
+	body.fixed_extension.data.when_it_was.form.fine.nanoseconds = 1

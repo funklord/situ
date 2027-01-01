@@ -12,6 +12,8 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- `example/msgpack` is a MessagePack value, held to the msgpack library both
+  ways. (26.2031)
 - Rust: a struct's argument that shifts a literal, `held(size = 1 << k)`,
   compiles (26.2030). It was refused by `rustc`.
 - `required` in C, C++ and Rust names the whole need where a length or a

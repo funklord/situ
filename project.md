@@ -8282,6 +8282,29 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2031 `example/msgpack`: one value, and the values it holds
+
+Status:  settled 2027-01-01
+
+MessagePack, as Redis, Neovim and fluentd send it, from the specification of
+2017: a lead byte that is a small number, or a kind and a length together,
+or a kind whose length follows in one, two or four bytes. It is the format
+`case` with ranges (26.2029) was for, `case 0x90 .. 0x9f:`, and the first
+example whose every element is of the same recursive struct: an array of
+values and a map of pairs of them, to sixty-four deep.
+
+**Held to the msgpack library both ways**, in
+`test_msgpack_reads_as_its_library_does.py`: what it packs is read to the
+values it was given, extension types and the three timestamps among them,
+and of messages cut short and changed the reader takes what the library
+takes. Three faults it found in `situc` are 26.2030's.
+
+- **A run of values cannot stand in an arm itself** (26.1326's limit), so
+  the short array and map are structs of a run, `few_items`, which take
+  their count from the lead as an argument.
+- **Left to whoever reads**: whether text is UTF-8, which the specification
+  leaves to them too, and what an application's own extension types hold.
+
 ### 26.2030 Three things a recursive format with masks in hex found
 
 Status:  settled 2027-01-01

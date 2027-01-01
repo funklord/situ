@@ -304,10 +304,13 @@ def test_an_opaque_arm_is_declined_by_all_four() -> None:
 #: none, and the run-length packets.
 #: And 230, 317 and 312 with `example/gitdelta` (26.2028): a copy's
 #: seven bytes, and what stands where one is not.
+#: And 243, 320 and 329 with `example/msgpack` (26.2031): a
+#: number at each width and a short text; what its first byte is the whole
+#: of; and bytes, arrays, maps and extensions by a length at each width.
 ARM_SHAPES = {
-	("scalar", "not-struct", ""):                230,
-	("no-scalar", "struct", "fixed"):            317,
-	("no-scalar", "struct", "unmeasurable"):     312,
+	("scalar", "not-struct", ""):                243,
+	("no-scalar", "struct", "fixed"):            320,
+	("no-scalar", "struct", "unmeasurable"):     329,
 	("no-scalar", "not-struct", ""):              2,
 }
 

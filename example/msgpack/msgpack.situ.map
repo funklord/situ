@@ -1,0 +1,389 @@
+# situ capability map v1
+# schema: msgpack.situ
+# core:   offset size align repr atomic
+#
+# Core axes are always shown. Any other axis appears only where it has
+# been weakened below its strongest value.
+#
+# Offsets are byte values, or byte:bit where a field does not start on
+# a byte boundary. Sizes are bytes unless suffixed with `bit`.
+#
+# A struct's size is a bare number where it is fixed, `min..max` where
+# it is bounded, and `min..` where nothing bounds it.
+
+struct bytes_16 size=2..65537 mutate=Shifting repr=ValueConverted atomic=NonAtomic
+  bytes_16.length                        offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  bytes_16.bytes                         offset=AbsoluteStatic(0x02) size=Bounded(0, 65535) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+
+struct bytes_32 size=4..4294967299 mutate=Shifting repr=ValueConverted atomic=NonAtomic
+  bytes_32.length                        offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  bytes_32.bytes                         offset=AbsoluteStatic(0x04) size=Bounded(0, 4294967295) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+
+struct bytes_8 size=1..256 mutate=Shifting atomic=NonAtomic
+  bytes_8.length                         offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  bytes_8.bytes                          offset=AbsoluteStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+
+struct extension size=1..4294967296 mutate=Shifting repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
+  extension.size                         parameter
+  extension.type                         offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  extension.data                         offset=AbsoluteStatic(0x01) size=Bounded(0, 4294967295) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  extension.data.when_it_was             offset=AbsoluteStatic(0x01) size=Bounded(4, 12) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  extension.data.when_it_was.size        parameter
+  extension.data.when_it_was.form        offset=AbsoluteStatic(0x01) size=Bounded(4, 12) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  extension.data.when_it_was.form.seconds offset=AbsoluteStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  extension.data.when_it_was.form.fine   offset=AbsoluteStatic(0x01) size=Fixed(8) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  extension.data.when_it_was.form.fine.both offset=AbsoluteStatic(0x01) size=Fixed(8) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  extension.data.when_it_was.form.late   offset=AbsoluteStatic(0x01) size=Fixed(12) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  extension.data.when_it_was.form.late.nanoseconds offset=AbsoluteStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  extension.data.when_it_was.form.late.seconds offset=AbsoluteStatic(0x05) size=Fixed(8) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  extension.data.bytes                   offset=AbsoluteStatic(0x01) size=Bounded(0, 4294967295) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+
+struct extension_16 size=3..4294967298 mutate=Shifting repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
+  extension_16.length                    offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  extension_16.of                        offset=AbsoluteStatic(0x02) size=Bounded(1, 4294967296) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  extension_16.of.size                   parameter
+  extension_16.of.type                   offset=AbsoluteStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  extension_16.of.data                   offset=AbsoluteStatic(0x03) size=Bounded(0, 4294967295) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  extension_16.of.data.when_it_was       offset=AbsoluteStatic(0x03) size=Bounded(4, 12) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  extension_16.of.data.when_it_was.size  parameter
+  extension_16.of.data.when_it_was.form  offset=AbsoluteStatic(0x03) size=Bounded(4, 12) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  extension_16.of.data.when_it_was.form.seconds offset=AbsoluteStatic(0x03) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  extension_16.of.data.when_it_was.form.fine offset=AbsoluteStatic(0x03) size=Fixed(8) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  extension_16.of.data.when_it_was.form.fine.both offset=AbsoluteStatic(0x03) size=Fixed(8) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  extension_16.of.data.when_it_was.form.late offset=AbsoluteStatic(0x03) size=Fixed(12) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  extension_16.of.data.when_it_was.form.late.nanoseconds offset=AbsoluteStatic(0x03) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  extension_16.of.data.when_it_was.form.late.seconds offset=AbsoluteStatic(0x07) size=Fixed(8) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  extension_16.of.data.bytes             offset=AbsoluteStatic(0x03) size=Bounded(0, 4294967295) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+
+struct extension_32 size=5..4294967300 mutate=Shifting repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
+  extension_32.length                    offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  extension_32.of                        offset=AbsoluteStatic(0x04) size=Bounded(1, 4294967296) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  extension_32.of.size                   parameter
+  extension_32.of.type                   offset=AbsoluteStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord
+  extension_32.of.data                   offset=AbsoluteStatic(0x05) size=Bounded(0, 4294967295) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  extension_32.of.data.when_it_was       offset=AbsoluteStatic(0x05) size=Bounded(4, 12) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  extension_32.of.data.when_it_was.size  parameter
+  extension_32.of.data.when_it_was.form  offset=AbsoluteStatic(0x05) size=Bounded(4, 12) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  extension_32.of.data.when_it_was.form.seconds offset=AbsoluteStatic(0x05) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  extension_32.of.data.when_it_was.form.fine offset=AbsoluteStatic(0x05) size=Fixed(8) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  extension_32.of.data.when_it_was.form.fine.both offset=AbsoluteStatic(0x05) size=Fixed(8) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  extension_32.of.data.when_it_was.form.late offset=AbsoluteStatic(0x05) size=Fixed(12) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  extension_32.of.data.when_it_was.form.late.nanoseconds offset=AbsoluteStatic(0x05) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  extension_32.of.data.when_it_was.form.late.seconds offset=AbsoluteStatic(0x09) size=Fixed(8) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  extension_32.of.data.bytes             offset=AbsoluteStatic(0x05) size=Bounded(0, 4294967295) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+
+struct extension_8 size=2..4294967297 mutate=Shifting repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
+  extension_8.length                     offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  extension_8.of                         offset=AbsoluteStatic(0x01) size=Bounded(1, 4294967296) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  extension_8.of.size                    parameter
+  extension_8.of.type                    offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  extension_8.of.data                    offset=AbsoluteStatic(0x02) size=Bounded(0, 4294967295) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  extension_8.of.data.when_it_was        offset=AbsoluteStatic(0x02) size=Bounded(4, 12) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  extension_8.of.data.when_it_was.size   parameter
+  extension_8.of.data.when_it_was.form   offset=AbsoluteStatic(0x02) size=Bounded(4, 12) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  extension_8.of.data.when_it_was.form.seconds offset=AbsoluteStatic(0x02) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  extension_8.of.data.when_it_was.form.fine offset=AbsoluteStatic(0x02) size=Fixed(8) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  extension_8.of.data.when_it_was.form.fine.both offset=AbsoluteStatic(0x02) size=Fixed(8) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  extension_8.of.data.when_it_was.form.late offset=AbsoluteStatic(0x02) size=Fixed(12) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  extension_8.of.data.when_it_was.form.late.nanoseconds offset=AbsoluteStatic(0x02) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  extension_8.of.data.when_it_was.form.late.seconds offset=AbsoluteStatic(0x06) size=Fixed(8) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  extension_8.of.data.bytes              offset=AbsoluteStatic(0x02) size=Bounded(0, 4294967295) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+
+struct few_items size=0.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
+  few_items.count                        parameter
+  few_items.items                        offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
+  few_items.items[]                      offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
+  few_items.items[].lead                 offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  few_items.items[].body                 offset=FrameStatic(0x01) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
+  few_items.items[].body.itself          offset=FrameStatic(0x01) size=Fixed(0) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic
+  few_items.items[].body.few_pairs       offset=FrameStatic(0x01) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  few_items.items[].body.few_pairs.count parameter
+  few_items.items[].body.few_pairs.pairs offset=FrameStatic(0x01) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  few_items.items[].body.few_pairs.pairs[] offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  few_items.items[].body.few_pairs.pairs[].key offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  few_items.items[].body.few_pairs.pairs[].value offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  few_items.items[].body.few_items       offset=FrameStatic(0x01) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  few_items.items[].body.short_text      offset=FrameStatic(0x01) size=Bounded(0, 31) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  few_items.items[].body.bytes_8         offset=FrameStatic(0x01) size=Bounded(1, 256) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  few_items.items[].body.bytes_8.length  offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  few_items.items[].body.bytes_8.bytes   offset=FrameStatic(0x02) size=Bounded(0, 255) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  few_items.items[].body.bytes_16        offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  few_items.items[].body.bytes_16.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  few_items.items[].body.bytes_16.bytes  offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  few_items.items[].body.bytes_32        offset=FrameStatic(0x01) size=Bounded(4, 4294967299) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  few_items.items[].body.bytes_32.length offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  few_items.items[].body.bytes_32.bytes  offset=FrameStatic(0x05) size=Bounded(0, 4294967295) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  few_items.items[].body.extension_8     offset=FrameStatic(0x01) size=Bounded(2, 4294967297) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  few_items.items[].body.extension_8.length offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  few_items.items[].body.extension_8.of  offset=FrameStatic(0x02) size=Bounded(1, 4294967296) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  few_items.items[].body.extension_8.of.size parameter
+  few_items.items[].body.extension_8.of.type offset=FrameStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  few_items.items[].body.extension_8.of.data offset=FrameStatic(0x03) size=Bounded(0, 4294967295) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  few_items.items[].body.extension_8.of.data.when_it_was offset=FrameStatic(0x03) size=Bounded(4, 12) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  few_items.items[].body.extension_8.of.data.when_it_was.size parameter
+  few_items.items[].body.extension_8.of.data.when_it_was.form offset=FrameStatic(0x03) size=Bounded(4, 12) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  few_items.items[].body.extension_8.of.data.when_it_was.form.seconds offset=FrameStatic(0x03) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  few_items.items[].body.extension_8.of.data.when_it_was.form.fine offset=FrameStatic(0x03) size=Fixed(8) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  few_items.items[].body.extension_8.of.data.when_it_was.form.fine.both offset=FrameStatic(0x03) size=Fixed(8) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  few_items.items[].body.extension_8.of.data.when_it_was.form.late offset=FrameStatic(0x03) size=Fixed(12) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  few_items.items[].body.extension_8.of.data.when_it_was.form.late.nanoseconds offset=FrameStatic(0x03) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  few_items.items[].body.extension_8.of.data.when_it_was.form.late.seconds offset=FrameStatic(0x07) size=Fixed(8) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  few_items.items[].body.extension_8.of.data.bytes offset=FrameStatic(0x03) size=Bounded(0, 4294967295) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  few_items.items[].body.extension_16    offset=FrameStatic(0x01) size=Bounded(3, 4294967298) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  few_items.items[].body.extension_16.length offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  few_items.items[].body.extension_16.of offset=FrameStatic(0x03) size=Bounded(1, 4294967296) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  few_items.items[].body.extension_16.of.size parameter
+  few_items.items[].body.extension_16.of.type offset=FrameStatic(0x03) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  few_items.items[].body.extension_16.of.data offset=FrameStatic(0x04) size=Bounded(0, 4294967295) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  few_items.items[].body.extension_16.of.data.when_it_was offset=FrameStatic(0x04) size=Bounded(4, 12) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  few_items.items[].body.extension_16.of.data.when_it_was.size parameter
+  few_items.items[].body.extension_16.of.data.when_it_was.form offset=FrameStatic(0x04) size=Bounded(4, 12) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  few_items.items[].body.extension_16.of.data.when_it_was.form.seconds offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  few_items.items[].body.extension_16.of.data.when_it_was.form.fine offset=FrameStatic(0x04) size=Fixed(8) align=Aligned(4) repr=ValueConverted atomic=NonAtomic
+  few_items.items[].body.extension_16.of.data.when_it_was.form.fine.both offset=FrameStatic(0x04) size=Fixed(8) align=Aligned(4) repr=ValueConverted atomic=NonAtomic
+  few_items.items[].body.extension_16.of.data.when_it_was.form.late offset=FrameStatic(0x04) size=Fixed(12) align=Aligned(4) repr=ValueConverted atomic=NonAtomic
+  few_items.items[].body.extension_16.of.data.when_it_was.form.late.nanoseconds offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  few_items.items[].body.extension_16.of.data.when_it_was.form.late.seconds offset=FrameStatic(0x08) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  few_items.items[].body.extension_16.of.data.bytes offset=FrameStatic(0x04) size=Bounded(0, 4294967295) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  few_items.items[].body.extension_32    offset=FrameStatic(0x01) size=Bounded(5, 4294967300) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  few_items.items[].body.extension_32.length offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  few_items.items[].body.extension_32.of offset=FrameStatic(0x05) size=Bounded(1, 4294967296) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  few_items.items[].body.extension_32.of.size parameter
+  few_items.items[].body.extension_32.of.type offset=FrameStatic(0x05) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  few_items.items[].body.extension_32.of.data offset=FrameStatic(0x06) size=Bounded(0, 4294967295) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  few_items.items[].body.extension_32.of.data.when_it_was offset=FrameStatic(0x06) size=Bounded(4, 12) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  few_items.items[].body.extension_32.of.data.when_it_was.size parameter
+  few_items.items[].body.extension_32.of.data.when_it_was.form offset=FrameStatic(0x06) size=Bounded(4, 12) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  few_items.items[].body.extension_32.of.data.when_it_was.form.seconds offset=FrameStatic(0x06) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  few_items.items[].body.extension_32.of.data.when_it_was.form.fine offset=FrameStatic(0x06) size=Fixed(8) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  few_items.items[].body.extension_32.of.data.when_it_was.form.fine.both offset=FrameStatic(0x06) size=Fixed(8) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  few_items.items[].body.extension_32.of.data.when_it_was.form.late offset=FrameStatic(0x06) size=Fixed(12) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  few_items.items[].body.extension_32.of.data.when_it_was.form.late.nanoseconds offset=FrameStatic(0x06) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  few_items.items[].body.extension_32.of.data.when_it_was.form.late.seconds offset=FrameStatic(0x0A) size=Fixed(8) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  few_items.items[].body.extension_32.of.data.bytes offset=FrameStatic(0x06) size=Bounded(0, 4294967295) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  few_items.items[].body.single          offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  few_items.items[].body.double          offset=FrameStatic(0x01) size=Fixed(8) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  few_items.items[].body.unsigned_8      offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  few_items.items[].body.unsigned_16     offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  few_items.items[].body.unsigned_32     offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  few_items.items[].body.unsigned_64     offset=FrameStatic(0x01) size=Fixed(8) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  few_items.items[].body.signed_8        offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  few_items.items[].body.signed_16       offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  few_items.items[].body.signed_32       offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  few_items.items[].body.signed_64       offset=FrameStatic(0x01) size=Fixed(8) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  few_items.items[].body.fixed_extension offset=FrameStatic(0x01) size=Bounded(1, 4294967296) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  few_items.items[].body.fixed_extension.size parameter
+  few_items.items[].body.fixed_extension.type offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  few_items.items[].body.fixed_extension.data offset=FrameStatic(0x02) size=Bounded(0, 4294967295) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  few_items.items[].body.fixed_extension.data.when_it_was offset=FrameStatic(0x02) size=Bounded(4, 12) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  few_items.items[].body.fixed_extension.data.when_it_was.size parameter
+  few_items.items[].body.fixed_extension.data.when_it_was.form offset=FrameStatic(0x02) size=Bounded(4, 12) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  few_items.items[].body.fixed_extension.data.when_it_was.form.seconds offset=FrameStatic(0x02) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  few_items.items[].body.fixed_extension.data.when_it_was.form.fine offset=FrameStatic(0x02) size=Fixed(8) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  few_items.items[].body.fixed_extension.data.when_it_was.form.fine.both offset=FrameStatic(0x02) size=Fixed(8) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  few_items.items[].body.fixed_extension.data.when_it_was.form.late offset=FrameStatic(0x02) size=Fixed(12) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  few_items.items[].body.fixed_extension.data.when_it_was.form.late.nanoseconds offset=FrameStatic(0x02) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  few_items.items[].body.fixed_extension.data.when_it_was.form.late.seconds offset=FrameStatic(0x06) size=Fixed(8) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  few_items.items[].body.fixed_extension.data.bytes offset=FrameStatic(0x02) size=Bounded(0, 4294967295) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  few_items.items[].body.text_8          offset=FrameStatic(0x01) size=Bounded(1, 256) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  few_items.items[].body.text_8.length   offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  few_items.items[].body.text_8.bytes    offset=FrameStatic(0x02) size=Bounded(0, 255) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  few_items.items[].body.text_16         offset=FrameStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  few_items.items[].body.text_16.length  offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  few_items.items[].body.text_16.bytes   offset=FrameStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  few_items.items[].body.text_32         offset=FrameStatic(0x01) size=Bounded(4, 4294967299) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  few_items.items[].body.text_32.length  offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  few_items.items[].body.text_32.bytes   offset=FrameStatic(0x05) size=Bounded(0, 4294967295) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  few_items.items[].body.items_16        offset=FrameStatic(0x01) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting
+  few_items.items[].body.items_16.count  offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  few_items.items[].body.items_16.items  offset=FrameStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
+  few_items.items[].body.items_32        offset=FrameStatic(0x01) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting
+  few_items.items[].body.items_32.count  offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  few_items.items[].body.items_32.items  offset=FrameStatic(0x05) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
+  few_items.items[].body.pairs_16        offset=FrameStatic(0x01) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  few_items.items[].body.pairs_16.count  offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  few_items.items[].body.pairs_16.pairs  offset=FrameStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  few_items.items[].body.pairs_16.pairs[] offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  few_items.items[].body.pairs_16.pairs[].key offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  few_items.items[].body.pairs_16.pairs[].value offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  few_items.items[].body.pairs_32        offset=FrameStatic(0x01) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  few_items.items[].body.pairs_32.count  offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  few_items.items[].body.pairs_32.pairs  offset=FrameStatic(0x05) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  few_items.items[].body.pairs_32.pairs[] offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  few_items.items[].body.pairs_32.pairs[].key offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  few_items.items[].body.pairs_32.pairs[].value offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+
+struct few_pairs size=0.. access=Sequential mutate=Shifting address=Unstable atomic=NonAtomic
+  few_pairs.count                        parameter
+  few_pairs.pairs                        offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  few_pairs.pairs[]                      offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  few_pairs.pairs[].key                  offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  few_pairs.pairs[].value                offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+
+struct item size=1.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
+  item.lead                              offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  item.body                              offset=AbsoluteStatic(0x01) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
+  item.body.itself                       offset=AbsoluteStatic(0x01) size=Fixed(0) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic
+  item.body.few_pairs                    offset=AbsoluteStatic(0x01) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  item.body.few_pairs.count              parameter
+  item.body.few_pairs.pairs              offset=AbsoluteStatic(0x01) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  item.body.few_pairs.pairs[]            offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  item.body.few_pairs.pairs[].key        offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  item.body.few_pairs.pairs[].value      offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  item.body.few_items                    offset=AbsoluteStatic(0x01) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  item.body.short_text                   offset=AbsoluteStatic(0x01) size=Bounded(0, 31) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  item.body.bytes_8                      offset=AbsoluteStatic(0x01) size=Bounded(1, 256) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  item.body.bytes_8.length               offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  item.body.bytes_8.bytes                offset=AbsoluteStatic(0x02) size=Bounded(0, 255) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  item.body.bytes_16                     offset=AbsoluteStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  item.body.bytes_16.length              offset=AbsoluteStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  item.body.bytes_16.bytes               offset=AbsoluteStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  item.body.bytes_32                     offset=AbsoluteStatic(0x01) size=Bounded(4, 4294967299) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  item.body.bytes_32.length              offset=AbsoluteStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  item.body.bytes_32.bytes               offset=AbsoluteStatic(0x05) size=Bounded(0, 4294967295) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  item.body.extension_8                  offset=AbsoluteStatic(0x01) size=Bounded(2, 4294967297) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  item.body.extension_8.length           offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  item.body.extension_8.of               offset=AbsoluteStatic(0x02) size=Bounded(1, 4294967296) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  item.body.extension_8.of.size          parameter
+  item.body.extension_8.of.type          offset=AbsoluteStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  item.body.extension_8.of.data          offset=AbsoluteStatic(0x03) size=Bounded(0, 4294967295) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  item.body.extension_8.of.data.when_it_was offset=AbsoluteStatic(0x03) size=Bounded(4, 12) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  item.body.extension_8.of.data.when_it_was.size parameter
+  item.body.extension_8.of.data.when_it_was.form offset=AbsoluteStatic(0x03) size=Bounded(4, 12) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  item.body.extension_8.of.data.when_it_was.form.seconds offset=AbsoluteStatic(0x03) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  item.body.extension_8.of.data.when_it_was.form.fine offset=AbsoluteStatic(0x03) size=Fixed(8) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  item.body.extension_8.of.data.when_it_was.form.fine.both offset=AbsoluteStatic(0x03) size=Fixed(8) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  item.body.extension_8.of.data.when_it_was.form.late offset=AbsoluteStatic(0x03) size=Fixed(12) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  item.body.extension_8.of.data.when_it_was.form.late.nanoseconds offset=AbsoluteStatic(0x03) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  item.body.extension_8.of.data.when_it_was.form.late.seconds offset=AbsoluteStatic(0x07) size=Fixed(8) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  item.body.extension_8.of.data.bytes    offset=AbsoluteStatic(0x03) size=Bounded(0, 4294967295) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  item.body.extension_16                 offset=AbsoluteStatic(0x01) size=Bounded(3, 4294967298) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  item.body.extension_16.length          offset=AbsoluteStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  item.body.extension_16.of              offset=AbsoluteStatic(0x03) size=Bounded(1, 4294967296) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  item.body.extension_16.of.size         parameter
+  item.body.extension_16.of.type         offset=AbsoluteStatic(0x03) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  item.body.extension_16.of.data         offset=AbsoluteStatic(0x04) size=Bounded(0, 4294967295) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  item.body.extension_16.of.data.when_it_was offset=AbsoluteStatic(0x04) size=Bounded(4, 12) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  item.body.extension_16.of.data.when_it_was.size parameter
+  item.body.extension_16.of.data.when_it_was.form offset=AbsoluteStatic(0x04) size=Bounded(4, 12) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  item.body.extension_16.of.data.when_it_was.form.seconds offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  item.body.extension_16.of.data.when_it_was.form.fine offset=AbsoluteStatic(0x04) size=Fixed(8) align=Aligned(4) repr=ValueConverted atomic=NonAtomic
+  item.body.extension_16.of.data.when_it_was.form.fine.both offset=AbsoluteStatic(0x04) size=Fixed(8) align=Aligned(4) repr=ValueConverted atomic=NonAtomic
+  item.body.extension_16.of.data.when_it_was.form.late offset=AbsoluteStatic(0x04) size=Fixed(12) align=Aligned(4) repr=ValueConverted atomic=NonAtomic
+  item.body.extension_16.of.data.when_it_was.form.late.nanoseconds offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  item.body.extension_16.of.data.when_it_was.form.late.seconds offset=AbsoluteStatic(0x08) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  item.body.extension_16.of.data.bytes   offset=AbsoluteStatic(0x04) size=Bounded(0, 4294967295) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  item.body.extension_32                 offset=AbsoluteStatic(0x01) size=Bounded(5, 4294967300) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  item.body.extension_32.length          offset=AbsoluteStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  item.body.extension_32.of              offset=AbsoluteStatic(0x05) size=Bounded(1, 4294967296) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  item.body.extension_32.of.size         parameter
+  item.body.extension_32.of.type         offset=AbsoluteStatic(0x05) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  item.body.extension_32.of.data         offset=AbsoluteStatic(0x06) size=Bounded(0, 4294967295) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  item.body.extension_32.of.data.when_it_was offset=AbsoluteStatic(0x06) size=Bounded(4, 12) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  item.body.extension_32.of.data.when_it_was.size parameter
+  item.body.extension_32.of.data.when_it_was.form offset=AbsoluteStatic(0x06) size=Bounded(4, 12) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  item.body.extension_32.of.data.when_it_was.form.seconds offset=AbsoluteStatic(0x06) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  item.body.extension_32.of.data.when_it_was.form.fine offset=AbsoluteStatic(0x06) size=Fixed(8) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  item.body.extension_32.of.data.when_it_was.form.fine.both offset=AbsoluteStatic(0x06) size=Fixed(8) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  item.body.extension_32.of.data.when_it_was.form.late offset=AbsoluteStatic(0x06) size=Fixed(12) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  item.body.extension_32.of.data.when_it_was.form.late.nanoseconds offset=AbsoluteStatic(0x06) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  item.body.extension_32.of.data.when_it_was.form.late.seconds offset=AbsoluteStatic(0x0A) size=Fixed(8) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  item.body.extension_32.of.data.bytes   offset=AbsoluteStatic(0x06) size=Bounded(0, 4294967295) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  item.body.single                       offset=AbsoluteStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  item.body.double                       offset=AbsoluteStatic(0x01) size=Fixed(8) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  item.body.unsigned_8                   offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  item.body.unsigned_16                  offset=AbsoluteStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  item.body.unsigned_32                  offset=AbsoluteStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  item.body.unsigned_64                  offset=AbsoluteStatic(0x01) size=Fixed(8) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  item.body.signed_8                     offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  item.body.signed_16                    offset=AbsoluteStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  item.body.signed_32                    offset=AbsoluteStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  item.body.signed_64                    offset=AbsoluteStatic(0x01) size=Fixed(8) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  item.body.fixed_extension              offset=AbsoluteStatic(0x01) size=Bounded(1, 4294967296) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  item.body.fixed_extension.size         parameter
+  item.body.fixed_extension.type         offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  item.body.fixed_extension.data         offset=AbsoluteStatic(0x02) size=Bounded(0, 4294967295) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  item.body.fixed_extension.data.when_it_was offset=AbsoluteStatic(0x02) size=Bounded(4, 12) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  item.body.fixed_extension.data.when_it_was.size parameter
+  item.body.fixed_extension.data.when_it_was.form offset=AbsoluteStatic(0x02) size=Bounded(4, 12) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  item.body.fixed_extension.data.when_it_was.form.seconds offset=AbsoluteStatic(0x02) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  item.body.fixed_extension.data.when_it_was.form.fine offset=AbsoluteStatic(0x02) size=Fixed(8) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  item.body.fixed_extension.data.when_it_was.form.fine.both offset=AbsoluteStatic(0x02) size=Fixed(8) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  item.body.fixed_extension.data.when_it_was.form.late offset=AbsoluteStatic(0x02) size=Fixed(12) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  item.body.fixed_extension.data.when_it_was.form.late.nanoseconds offset=AbsoluteStatic(0x02) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  item.body.fixed_extension.data.when_it_was.form.late.seconds offset=AbsoluteStatic(0x06) size=Fixed(8) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  item.body.fixed_extension.data.bytes   offset=AbsoluteStatic(0x02) size=Bounded(0, 4294967295) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  item.body.text_8                       offset=AbsoluteStatic(0x01) size=Bounded(1, 256) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  item.body.text_8.length                offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  item.body.text_8.bytes                 offset=AbsoluteStatic(0x02) size=Bounded(0, 255) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  item.body.text_16                      offset=AbsoluteStatic(0x01) size=Bounded(2, 65537) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  item.body.text_16.length               offset=AbsoluteStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  item.body.text_16.bytes                offset=AbsoluteStatic(0x03) size=Bounded(0, 65535) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  item.body.text_32                      offset=AbsoluteStatic(0x01) size=Bounded(4, 4294967299) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  item.body.text_32.length               offset=AbsoluteStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  item.body.text_32.bytes                offset=AbsoluteStatic(0x05) size=Bounded(0, 4294967295) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  item.body.items_16                     offset=AbsoluteStatic(0x01) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting
+  item.body.items_16.count               offset=AbsoluteStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  item.body.items_16.items               offset=AbsoluteStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
+  item.body.items_32                     offset=AbsoluteStatic(0x01) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting
+  item.body.items_32.count               offset=AbsoluteStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  item.body.items_32.items               offset=AbsoluteStatic(0x05) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
+  item.body.pairs_16                     offset=AbsoluteStatic(0x01) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  item.body.pairs_16.count               offset=AbsoluteStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  item.body.pairs_16.pairs               offset=AbsoluteStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  item.body.pairs_16.pairs[]             offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  item.body.pairs_16.pairs[].key         offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  item.body.pairs_16.pairs[].value       offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  item.body.pairs_32                     offset=AbsoluteStatic(0x01) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  item.body.pairs_32.count               offset=AbsoluteStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  item.body.pairs_32.pairs               offset=AbsoluteStatic(0x05) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  item.body.pairs_32.pairs[]             offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  item.body.pairs_32.pairs[].key         offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  item.body.pairs_32.pairs[].value       offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+
+struct items_16 size=2.. access=Sequential mutate=Shifting repr=ValueConverted atomic=NonAtomic
+  items_16.count                         offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  items_16.items                         offset=AbsoluteStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
+
+struct items_32 size=4.. access=Sequential mutate=Shifting repr=ValueConverted atomic=NonAtomic
+  items_32.count                         offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  items_32.items                         offset=AbsoluteStatic(0x04) size=Unbounded align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
+
+struct nothing size=0
+
+struct pair size=0.. access=Sequential mutate=Shifting address=Unstable atomic=NonAtomic
+  pair.key                               offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  pair.value                             offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+
+struct pairs_16 size=2.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  pairs_16.count                         offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  pairs_16.pairs                         offset=AbsoluteStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  pairs_16.pairs[]                       offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  pairs_16.pairs[].key                   offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  pairs_16.pairs[].value                 offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+
+struct pairs_32 size=4.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  pairs_32.count                         offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  pairs_32.pairs                         offset=AbsoluteStatic(0x04) size=Unbounded align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  pairs_32.pairs[]                       offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  pairs_32.pairs[].key                   offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  pairs_32.pairs[].value                 offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+
+struct stamp size=4..12 mutate=Shifting repr=ValueConverted atomic=NonAtomic
+  stamp.size                             parameter
+  stamp.form                             offset=AbsoluteStatic(0x00) size=Bounded(4, 12) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  stamp.form.seconds                     offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  stamp.form.fine                        offset=AbsoluteStatic(0x00) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=NonAtomic
+  stamp.form.fine.both                   offset=AbsoluteStatic(0x00) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  stamp.form.late                        offset=AbsoluteStatic(0x00) size=Fixed(12) align=Aligned(8) repr=ValueConverted atomic=NonAtomic
+  stamp.form.late.nanoseconds            offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  stamp.form.late.seconds                offset=AbsoluteStatic(0x04) size=Fixed(8) align=Aligned(4) repr=ValueConverted atomic=NonAtomic
+
+struct stamp_64 size=8 repr=ValueConverted
+  stamp_64.both                          offset=AbsoluteStatic(0x00) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  stamp_64.seconds                       let u64 = both & 0x3ffffffff
+  stamp_64.nanoseconds                   let u32 = both >> 34
+
+struct stamp_96 size=12 repr=ValueConverted atomic=NonAtomic
+  stamp_96.nanoseconds                   offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  stamp_96.seconds                       offset=AbsoluteStatic(0x04) size=Fixed(8) align=Aligned(4) repr=ValueConverted atomic=NonAtomic

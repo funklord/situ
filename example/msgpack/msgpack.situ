@@ -1,0 +1,109 @@
+// MessagePack: one value, and the values it holds.
+//
+// SOURCE. The specification of 2017 (github.com/msgpack/msgpack, spec.md),
+// with its timestamp extension.
+//
+// WHY THIS ONE. One byte says everything: what the value is, and often the
+// value itself or how long it is. 0xa0 to 0xbf are 32 lengths of a text, 0xe0
+// to 0xff the numbers -32 to -1. So an arm is chosen by a range of bytes, and
+// what it holds is as long as the low bits of the byte that chose it.
+
+target buffer;
+endian big;
+bit_order msb_first;
+
+struct nothing { }
+
+struct bytes_8  { u8  length; u8 bytes[length]; }
+struct bytes_16 { u16 length; u8 bytes[length]; }
+struct bytes_32 { u32 length; u8 bytes[length]; }
+
+struct few_items [depth = 64] { parameter u8 count [stream]; item items[count]; }
+struct items_16 [depth = 64] { u16 count; item items[count]; }
+struct items_32 [depth = 64] { u32 count; item items[count]; }
+
+struct pair     [depth = 64] { item key; item value; }
+struct few_pairs [depth = 64] { parameter u8 count [stream]; pair pairs[count]; }
+struct pairs_16 [depth = 64] { u16 count; pair pairs[count]; }
+struct pairs_32 [depth = 64] { u32 count; pair pairs[count]; }
+
+// Nanoseconds over seconds, in one number: 30 bits and 34.
+struct stamp_64 {
+	u64 both;
+	let u64 seconds = both & 0x3ffffffff;
+	let u32 nanoseconds = both >> 34;
+}
+when stamp_64.nanoseconds > 999999999
+	refuse nanoseconds "a second has a thousand million nanoseconds";
+
+struct stamp_96 {
+	u32 nanoseconds [max = 999999999];
+	i64 seconds     [time = s, epoch = unix];
+}
+
+struct stamp {
+	parameter u32 size [stream];
+	variant form switch (size) {
+		case 4:  u32      seconds [time = s, epoch = unix];
+		case 8:  stamp_64 fine;
+		case 12: stamp_96 late;
+		default: error;
+	}
+}
+
+// Types below zero are the specification's own, of which there is one.
+struct extension {
+	parameter u32 size [stream];
+	i8 type;
+	variant data[size] switch (type) {
+		case -1: stamp(size = size) when_it_was;
+		default: u8 bytes[size];
+	}
+}
+
+struct extension_8  { u8  length; extension(size = length) of; }
+struct extension_16 { u16 length; extension(size = length) of; }
+struct extension_32 { u32 length; extension(size = length) of; }
+
+// `[depth]` is the bound situ asks of a cycle, in structs: item to array and
+// back is two a level.
+struct item [depth = 64] {
+	u8 lead;
+	variant body switch (lead) {
+		// -32 to 127, nil, false and true: the byte is the value.
+		case 0 .. 0x7f, 0xe0 .. 0xff, 0xc0, 0xc2, 0xc3: nothing itself;
+		case 0x80 .. 0x8f: few_pairs(count = lead & 15) few_pairs;
+		case 0x90 .. 0x9f: few_items(count = lead & 15) few_items;
+		case 0xa0 .. 0xbf: u8   short_text[lead & 31];
+		case 0xc4:         bytes_8  bytes_8;
+		case 0xc5:         bytes_16 bytes_16;
+		case 0xc6:         bytes_32 bytes_32;
+		case 0xc7:         extension_8  extension_8;
+		case 0xc8:         extension_16 extension_16;
+		case 0xc9:         extension_32 extension_32;
+		case 0xca:         f32 single;
+		case 0xcb:         f64 double;
+		case 0xcc:         u8  unsigned_8;
+		case 0xcd:         u16 unsigned_16;
+		case 0xce:         u32 unsigned_32;
+		case 0xcf:         u64 unsigned_64;
+		case 0xd0:         i8  signed_8;
+		case 0xd1:         i16 signed_16;
+		case 0xd2:         i32 signed_32;
+		case 0xd3:         i64 signed_64;
+		// 1, 2, 4, 8 and 16 bytes.
+		case 0xd4 .. 0xd8:
+			extension(size = 1 << (lead + 4 & 7)) fixed_extension;
+		case 0xd9:         bytes_8  text_8;
+		case 0xda:         bytes_16 text_16;
+		case 0xdb:         bytes_32 text_32;
+		case 0xdc:         items_16 items_16;
+		case 0xdd:         items_32 items_32;
+		case 0xde:         pairs_16 pairs_16;
+		case 0xdf:         pairs_32 pairs_32;
+		default:           error;	// 0xc1, which never was one
+	}
+}
+
+require size(stamp_64) == 8;
+require size(stamp_96) == 12;
