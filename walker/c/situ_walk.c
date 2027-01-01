@@ -12976,7 +12976,7 @@ static situ_walk_err eval_parts(const situ_walk_image *image, uint32_t at,
 			const uint32_t count = (uint32_t)image->code[pc + 1u]
 			                     | (uint32_t)image->code[pc + 2u] << 8;
 			const uint8_t *table = image->code + pc + 3u;
-			const int64_t  at    = stack[depth - 1u];
+			const int64_t  index = stack[depth - 1u];
 			uint32_t       found = 0;
 
 			if (each > 4u
@@ -12984,10 +12984,11 @@ static situ_walk_err eval_parts(const situ_walk_image *image, uint32_t at,
 			       > image->code_len) {
 				return SITU_WALK_MALFORMED;
 			}
-			if (big[depth - 1u] == 0 && at >= 0 && at < (int64_t)count) {
+			if (big[depth - 1u] == 0 && index >= 0
+			    && index < (int64_t)count) {
 				for (uint32_t i = each; i != 0u; i--) {
 					found = found << 8
-					      | table[(uint32_t)at * each + i - 1u];
+					      | table[(uint32_t)index * each + i - 1u];
 				}
 			}
 			big[depth - 1u]   = 0;
