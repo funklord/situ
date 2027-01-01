@@ -43,12 +43,15 @@ SCHEMAS = ("dtls", "gzip", "hpack", "ipv6ext", "keystore", "mqtt", "pcap",
 
 def _answered(said: str) -> set[tuple[str, str]]:
 	"""(struct, member) for each line, with neither the write replay, which
-	is a section of its own, nor `required()`, which no walker answers."""
+	is a section of its own, nor `required()`, which no walker answers, nor
+	`messages`, which is no member: `test_drawn_rules_are_judged_alike` asks
+	the walkers for what those are."""
 	found, where = set(), ""
 	for line in re.split(r"(?m)^-- write ", said)[0].splitlines():
 		if line.startswith("-- "):
 			where = line[3:]
-		elif " " in line and not line.startswith("required()"):
+		elif " " in line and not line.startswith(
+				("required()", "messages ")):
 			found.add((where, line.split(" ", 1)[0]))
 	return found
 

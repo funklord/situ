@@ -537,13 +537,13 @@ _BUILT = tempfile.TemporaryDirectory(prefix="situ-walker-c-")
 
 
 @functools.cache
-def _walker_object() -> Path:
-	"""The walker compiled once in a process: four seconds of every driver's
-	five, and a test that draws schemas builds hundreds."""
+def _walker_object(flags: tuple[str, ...]) -> Path:
+	"""The walker compiled once in a process with these `flags`, four seconds
+	of every driver's five; a test that draws schemas builds hundreds."""
 	assert COMPILER is not None
-	held  = Path(_BUILT.name) / "situ_walk.o"
+	held  = Path(tempfile.mkdtemp(dir=_BUILT.name)) / "situ_walk.o"
 	built = subprocess.run(
-		[COMPILER, *WARNINGS, "-c", str(WALKER / "situ_walk.c"),
+		[COMPILER, *flags, "-c", str(WALKER / "situ_walk.c"),
 		 "-o", str(held)], capture_output=True, text=True)
 	assert built.returncode == 0, built.stderr
 	return held
@@ -569,7 +569,7 @@ def _build_driver(tmp_path: Path, blob: bytes, ask: str) -> Path:
 	assert COMPILER is not None
 	built = subprocess.run(
 		[COMPILER, *WARNINGS, f"-I{WALKER}", str(tmp_path / "drive.c"),
-		 str(_walker_object()), "-o", str(tmp_path / "drive")],
+		 str(_walker_object(tuple(WARNINGS))), "-o", str(tmp_path / "drive")],
 		capture_output=True, text=True)
 	assert built.returncode == 0, built.stderr
 	return tmp_path / "drive"
@@ -2623,7 +2623,7 @@ def test_a_truncated_image_is_malformed_rather_than_read(
 	# leaves a status code to explain a build (invariant 115).
 	built = subprocess.run(
 		[COMPILER, *WARNINGS, f"-I{WALKER}", str(tmp_path / "drive.c"),
-		 str(_walker_object()), "-o", str(tmp_path / "drive")],
+		 str(_walker_object(tuple(WARNINGS))), "-o", str(tmp_path / "drive")],
 		capture_output=True, text=True)
 	assert built.returncode == 0, built.stderr
 
@@ -3630,7 +3630,7 @@ def test_both_walkers_place_a_run_by_its_argument(tmp_path: Path) -> None:
 	assert COMPILER is not None
 	built = subprocess.run(
 		[COMPILER, *WARNINGS, f"-I{WALKER}", str(tmp_path / "drive.c"),
-		 str(_walker_object()), "-o", str(tmp_path / "drive")],
+		 str(_walker_object(tuple(WARNINGS))), "-o", str(tmp_path / "drive")],
 		capture_output=True, text=True)
 	assert built.returncode == 0, built.stderr
 
@@ -3772,7 +3772,7 @@ def test_an_argument_belongs_to_the_struct_it_was_supplied_for(
 	assert COMPILER is not None
 	built = subprocess.run(
 		[COMPILER, *WARNINGS, f"-I{WALKER}", str(tmp_path / "drive.c"),
-		 str(_walker_object()), "-o", str(tmp_path / "drive")],
+		 str(_walker_object(tuple(WARNINGS))), "-o", str(tmp_path / "drive")],
 		capture_output=True, text=True)
 	assert built.returncode == 0, built.stderr
 

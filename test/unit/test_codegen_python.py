@@ -23,6 +23,7 @@ from situc.diagnostics import SituError
 from situc.codegen.c import generate as generate_c
 from situc.codegen.python import generate as generate_py
 from situc.codegen.python import frame as frame_py
+from situc.codegen.python.emit import future_apart
 # The framed set is a property of the schema rather than of a language,
 # so it has one definition and the C module is where it lives.
 from situc.codegen.c.frame import framed_structs
@@ -2101,7 +2102,9 @@ def test_every_generated_module_type_checks(tmp_path: Path) -> None:
 		parsed   = load_schema(schema)
 		resolved = resolve(parsed, solve(parsed))
 		(tmp_path / f"{schema.stem}.py").write_text(
-			generate_py(parsed, resolved, schema.stem).module, encoding="ascii")
+			future_apart({"m": generate_py(parsed, resolved,
+			                               schema.stem).module})["m"],
+			encoding="ascii")
 
 	checked = subprocess.run(
 		[sys.executable, "-m", "mypy", "--strict", "--no-pretty",
