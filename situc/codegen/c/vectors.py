@@ -493,12 +493,15 @@ def an_arm(resolved: ResolvedSchema, struct: str, path: str) -> bool:
 	arm that is not there and so is fallible in C, C++ and Rust: gzip's
 	`header_crc.crc16` was the first vector to name a scalar one (26.1183).
 	A `[since]` member's getter refuses an older message and is the same
-	(26.1893)."""
+	(26.1893), behind a run as well, whose elements' members are no entries
+	of this struct (26.2080)."""
 	path   = element_step(path)[0]
 	member = resolved.find(f"{struct}.{path}")
+	stated = written(resolved, f"{struct}.{path}")
+	if stated is not None and stated.placement.since is not None:
+		return True
 	if member is not None and (
-			member.placement.since is not None
-			or written(resolved, f"{struct}.{path}") is not member):
+			member.placement.since is not None or stated is not member):
 		return True
 	if "." not in path:
 		return False

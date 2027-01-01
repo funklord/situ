@@ -8286,6 +8286,15 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2080 A vector states a later version's member behind a run
+
+Status:  settled 2027-01-01
+
+`table.each[0].body.firmware.major`, of SMBIOS, is a `[since]` member, whose
+getter can refuse, and the Rust suite compared it with a plain number: no
+entry of the message's own struct has that path, and only those were asked
+(26.1893). The struct that holds it is asked now.
+
 ### 26.2079 Two more names a generated file needs for itself
 
 Status:  settled 2027-01-01

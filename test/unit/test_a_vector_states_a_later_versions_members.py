@@ -114,6 +114,33 @@ def test_the_other_suites_run(tmp_path: Path, target: str) -> None:
 	run(_written(tmp_path), out)
 
 
+@pytest.mark.parametrize("target", ["python", "cpp", "rust", "c"])
+def test_one_behind_a_run_is_compared(tmp_path: Path, target: str) -> None:
+	"""SMBIOS's `table.each[0].body.firmware.major` (26.2080)."""
+	needed = {"cpp": suites.CXX, "rust": suites.RUSTC, "python": sys.executable,
+	          "c": CC}[target]
+	if needed is None:
+		pytest.skip(f"no compiler for {target}")
+	schema = _written(tmp_path)
+	schema.write_text(SCHEMA + "struct many { u8 m; s each[m]; }\n",
+	                  encoding="ascii")
+	schema.with_suffix(".vectors").write_text(
+		"\n".join([f"many two 02 {BYTES} 01",
+		           *(f"\teach[0].{path} = {SAID[path]}" for path in (
+		               "a", "neg", "k", "one.x", "n")), ""]),
+		encoding="ascii")
+	out = tmp_path / "out"
+	if target == "c":
+		done = _c_suite(schema, out)
+		assert done.returncode == 0, done.stdout
+		return
+	out.mkdir()
+	{"python": suites.test_the_python_vector_suite_runs,
+	 "cpp": suites.test_the_cpp_vector_suite_builds_and_runs,
+	 "rust": suites.test_the_rust_vector_suite_builds_and_runs}[target](
+		schema, out)
+
+
 def test_verify_reads_every_one(tmp_path: Path) -> None:
 	schema = _written(tmp_path)
 	done = subprocess.run(
