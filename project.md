@@ -8280,6 +8280,15 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2001 An arm a tag covers takes an argument
+
+Status:  settled 2027-01-01
+
+`many(count = count) plain;` in a variant inside an `authenticated` region was refused as a shape not built yet,
+while every backend built it: `arms_of`, which lists the members an argument may be handed to, looked at the struct's
+own variants and not at those of what a tag covers. Kafka's batch is the shape, its count beside the variant and a
+CRC over both. Six readers agree over three shapes of it.
+
 ### 26.200 One source line, two answers, and the editor picked one
 
 Moved to `doc/decision/26.200-one-source-line-two-answers-and-the-editor-picked-one.md`.

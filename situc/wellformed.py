@@ -6542,8 +6542,10 @@ def _transparent_members(struct: ast.StructDecl) -> list[ast.Member]:
 
 
 def arms_of(struct: ast.StructDecl) -> list[ast.Member]:
-	"""The member each arm of the struct's own variants holds (0068 step 4)."""
-	return [arm.member for member in struct.members
+	"""The member each arm of the struct's own variants holds (0068 step 4),
+	those in what a tag covers among them (26.2001)."""
+	return [arm.member
+	        for member in (*struct.members, *_transparent_members(struct))
 	        if isinstance(member, ast.Variant)
 	        for arm in member.arms if arm.member is not None]
 
