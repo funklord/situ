@@ -10975,6 +10975,28 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.2000 An Android program's classes, place by place
+
+Status:  settled 2027-01-01
+
+`example/dex` is what every Android app carries. It is here for what no other example asks as much of: nothing
+stands where the thing that names it does. A class's data, a method's code and that code's lines are each at an
+offset counted from the file's first byte, so a line is reached through five structs in five places.
+
+- **Held to `dexdump` of the SDK's build tools.** An app of 5.3 MB gives 102,442 lines of classes, methods, code,
+  handlers and line numbers and 31,636 of annotations, every one equal; `validate` in C takes 0.08 s over it. The
+  test builds its own class with d8 where the tools are, and reads the committed vectors where not.
+- **It found 26.1995, 26.1997 and 26.1998**: a named value over a varint, a length by how far a signed number is from
+  zero, and a run of varints as many as arithmetic says.
+- **Limits are handed down as parameters.** A `when` does not read a member placed by `at`, so the tables are told
+  how many strings and types there are, and each rule stands in its own table.
+- **A varint is no arm by itself**, so a step that is one number holds it in a struct of one member.
+- **Half of it was never held against the dissector.** A struct that takes an argument is listed by the walker only
+  with one, and the comparison handed it none: no row of such a struct was compared, in any schema. It hands both
+  zero now, what a preference nobody set is. 88% of what the dissector shows is compared where 80 was, and the
+  1,663 answers more all agree.
+- **Left out**: version 041, many files in one container, and what the instructions' code units mean.
+
 ### 26.1999 A sum covers no varint that is broken
 
 Status:  settled 2027-01-01

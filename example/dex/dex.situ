@@ -1,0 +1,342 @@
+// DEX: an Android program's classes, as `d8` writes and the phone loads them.
+//
+// SOURCE. "Dalvik executable format", source.android.com, cited by the names
+// of its items. The steps of a method's lines are its `debug_info_item`.
+//
+//   header_item      string_id_item    type_id_item      proto_id_item
+//   field_id_item    method_id_item    class_def_item    map_list
+//   class_data_item  code_item         debug_info_item   annotation_item
+//
+// WHY THIS ONE. Every table is somewhere else, and so is what its entries
+// name: a class's data, a method's code, that code's lines. Each place counts
+// from the file's first byte, so what a class holds is reached through five
+// structs that stand in five places, and zero is the place of what is not
+// there. A method's handlers are counted by a signed number: as many as it is
+// from zero, and one more for everything where it is not positive.
+//
+// WHICH SUBSET. Versions 035 to 040, of one file. 041 puts many in one
+// container, with a longer header. Instructions are code units here: which
+// are an operand is the instruction set's. Call sites and method handles are
+// in `map`, and nowhere the header says.
+//
+// A NUMBER ONE TOO GREAT. `..._more` is a `uleb128p1`: one more than what it
+// names, so that zero is nothing. And a field's or a method's `step` is how
+// far its number is past that of the one before it, the first from zero.
+
+target file;
+endian little;
+bit_order msb_first;
+
+varint_type uleb { encoding = leb128;  max_bits = 32; }
+varint_type sleb { encoding = sleb128; max_bits = 32; }
+
+struct nothing { }
+
+// ---- the tables the header places ------------------------------------------
+
+// string_data_item: its length is in UTF-16 units, and its bytes end at a
+// zero, which a zero in the text is not written as.
+struct text {
+	uleb units;
+	u8   bytes[] until "\x00";
+}
+struct string_id {
+	u32  place;
+	text said at place from dex;
+}
+struct string_ids {
+	parameter u32 count [stream];
+	string_id each[count];
+}
+
+struct type_id { u32 descriptor; }
+struct type_ids {
+	parameter u32 count [stream];
+	parameter u32 strings;
+	type_id each[count];
+}
+when any(one in type_ids.each: one.descriptor >= type_ids.strings)
+	refuse no_such_string "a type's descriptor is past the strings";
+
+struct type_list { u32 count; u16 types[count]; }
+struct placed_types {
+	parameter u32 place [stream];
+	type_list listed at place from dex;
+}
+
+struct proto_id {
+	u32 shorty;
+	u32 returned;
+	u32 place;
+	variant parameters switch (place) {
+	case 0:  nothing none;
+	default: placed_types(place = place) some;
+	}
+}
+struct proto_ids {
+	parameter u32 count [stream];
+	proto_id each[count];
+}
+
+// A field or a method: `type` is a field's type, and a method's prototype.
+struct member_id { u16 class; u16 type; u32 name; }
+struct member_ids {
+	parameter u32 count [stream];
+	parameter u32 types;
+	parameter u32 strings;
+	member_id each[count];
+}
+when any(one in member_ids.each: one.class >= member_ids.types)
+	refuse no_such_class "a member's class is past the types";
+when any(one in member_ids.each: one.name >= member_ids.strings)
+	refuse no_such_name "a member's name is past the strings";
+
+// ---- a method's code --------------------------------------------------------
+
+// A range of code units and where, from `handlers`' first byte, the handler
+// of what is thrown in it is.
+struct try_item { u32 start; u16 count; u16 handler; }
+
+struct typed_handler { uleb type; uleb address; }
+struct handler {
+	sleb size;
+	typed_handler each[max(size, -size)];
+	uleb catch_all[size <= 0];
+}
+struct handlers { uleb count; handler each[count]; }
+
+// What a step of a method's lines does: to the address, to the line, or to
+// the locals a debugger shows. From 10 a step moves both at once, and emits
+// a line, as its own number says.
+struct number         { uleb value; }
+struct difference     { sleb value; }
+struct local          { uleb register; uleb name_more; uleb type_more; }
+struct local_extended {
+	uleb register;
+	uleb name_more;
+	uleb type_more;
+	uleb signature_more;
+}
+struct debug_step {
+	u8 kind;
+	variant said switch (kind) {
+	case 1:  number         advance_address;
+	case 2:  difference     advance_line;
+	case 3:  local          start_local;
+	case 4:  local_extended start_local_extended;
+	case 5:  number         end_local;
+	case 6:  number         restart_local;
+	case 9:  number         set_file_more;
+	default: nothing        itself;
+	}
+}
+struct debug_info {
+	uleb line;
+	uleb parameters;
+	uleb parameter_names_more[parameters];
+	debug_step steps[] while (kind != 0);	// to the one that is zero
+}
+struct placed_debug_info {
+	parameter u32 place [stream];
+	debug_info body at place from dex;
+}
+
+struct code {
+	u16 registers;
+	u16 ins;
+	u16 outs;
+	u16 tries_size;
+	u32 debug_place;
+	u32 units;
+	u16 instructions[units];
+	u16 padding[(tries_size != 0) * (units & 1)];
+	try_item tries[tries_size];
+	variant caught switch (tries_size) {
+	case 0:  nothing  uncaught;
+	default: handlers listed;
+	}
+	variant described switch (debug_place) {
+	case 0:  nothing no_lines;
+	default: placed_debug_info(place = debug_place) lines;
+	}
+}
+struct placed_code {
+	parameter u32 place [stream];
+	code body at place from dex;
+}
+
+// ---- a class ----------------------------------------------------------------
+
+struct field { uleb step; uleb access; }
+struct method {
+	uleb step;
+	uleb access;
+	uleb place;
+	variant implemented switch (place) {
+	case 0:  nothing none;
+	default: placed_code(place = place) some;
+	}
+}
+struct class_data {
+	uleb statics;
+	uleb instances;
+	uleb directs;
+	uleb virtuals;
+	field  static_fields[statics];
+	field  instance_fields[instances];
+	method direct_methods[directs];
+	method virtual_methods[virtuals];
+}
+struct placed_class_data {
+	parameter u32 place [stream];
+	class_data body at place from dex;
+}
+
+// encoded_value: `argument` is one less than the bytes of a number, and the
+// value itself of a boolean.
+struct value [limit = 32] {
+	u3 argument;
+	u5 kind;
+	variant held switch (kind) {
+	case 0x1C: array      listed;
+	case 0x1D: annotation described;
+	case 0x1E: nothing    null;
+	case 0x1F: nothing    boolean;
+	default:   u8         bytes[argument + 1];
+	}
+}
+struct array      [limit = 32] { uleb count; value each[count]; }
+struct element    [limit = 32] { uleb name; value held; }
+struct annotation [limit = 32] { uleb type; uleb count; element each[count]; }
+struct placed_array {
+	parameter u32 place [stream];
+	array body at place from dex;
+}
+
+// ---- what is annotated ------------------------------------------------------
+
+struct annotation_item { u8 visibility; annotation said; }
+struct annotation_ref  { u32 place; annotation_item held at place from dex; }
+struct annotation_set  { u32 count; annotation_ref each[count]; }
+struct placed_set {
+	parameter u32 place [stream];
+	annotation_set body at place from dex;
+}
+struct set_ref {
+	u32 place;
+	variant held switch (place) {
+	case 0:  nothing none;
+	default: placed_set(place = place) some;
+	}
+}
+struct set_refs { u32 count; set_ref each[count]; }
+
+struct member_annotations {
+	u32 member;
+	u32 place;
+	annotation_set held at place from dex;
+}
+struct parameter_annotations {
+	u32 method;
+	u32 place;
+	set_refs held at place from dex;
+}
+struct annotations {
+	u32 class_place;
+	u32 fields;
+	u32 methods;
+	u32 parameters;
+	member_annotations    of_fields[fields];
+	member_annotations    of_methods[methods];
+	parameter_annotations of_parameters[parameters];
+	variant of_class switch (class_place) {
+	case 0:  nothing none;
+	default: placed_set(place = class_place) some;
+	}
+}
+struct placed_annotations {
+	parameter u32 place [stream];
+	annotations body at place from dex;
+}
+
+// ---- the classes, and the file ----------------------------------------------
+
+struct class_def {
+	u32 class;
+	u32 access;
+	u32 superclass;		// 0xFFFFFFFF where it has none
+	u32 interfaces_place;
+	u32 source_file;	// 0xFFFFFFFF where it is not said
+	u32 annotations_place;
+	u32 data_place;
+	u32 values_place;
+	variant interfaces switch (interfaces_place) {
+	case 0:  nothing no_interfaces;
+	default: placed_types(place = interfaces_place) some_interfaces;
+	}
+	variant annotated switch (annotations_place) {
+	case 0:  nothing no_annotations;
+	default: placed_annotations(place = annotations_place) some_annotations;
+	}
+	variant data switch (data_place) {
+	case 0:  nothing no_data;
+	default: placed_class_data(place = data_place) some_data;
+	}
+	variant values switch (values_place) {
+	case 0:  nothing no_values;
+	default: placed_array(place = values_place) some_values;
+	}
+}
+struct class_defs {
+	parameter u32 count [stream];
+	parameter u32 types;
+	class_def each[count];
+}
+when any(one in class_defs.each: one.class >= class_defs.types)
+	refuse no_such_type "a class is past the types";
+
+struct map_item { u16 type; u16 unused; u32 count; u32 place; }
+struct map_list { u32 count; map_item each[count]; }
+
+struct dex {
+	u8  magic[4]   [must_eq = "dex\n"];
+	u8  version[4];		// three digits and a zero
+	u32 adler32;		// of all behind it
+	u8  signature[20];	// SHA-1, of all behind it
+	u32 file_size;
+	u32 header_size [must_eq = 0x70];
+	u32 endian_tag  [must_eq = 0x12345678];
+	u32 link_size;
+	u32 link_place;
+	u32 map_place;
+	u32 string_count;
+	u32 string_place;
+	u32 type_count  [max = 65536];
+	u32 type_place;
+	u32 proto_count [max = 65536];
+	u32 proto_place;
+	u32 field_count;
+	u32 field_place;
+	u32 method_count;
+	u32 method_place;
+	u32 class_count;
+	u32 class_place;
+	u32 data_size;
+	u32 data_place;
+	map_list map at map_place;
+	string_ids(count = string_count) strings at string_place;
+	type_ids(count = type_count, strings = string_count) types
+		at type_place;
+	proto_ids(count = proto_count) protos at proto_place;
+	member_ids(count = field_count, types = type_count,
+	           strings = string_count) fields at field_place;
+	member_ids(count = method_count, types = type_count,
+	           strings = string_count) methods at method_place;
+	class_defs(count = class_count, types = type_count) classes
+		at class_place;
+}
+
+identify dex(d: dex) {
+	sufficient d.magic;
+	supporting extension "dex";
+}

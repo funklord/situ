@@ -1,0 +1,669 @@
+# situ wire signature v4
+# schema: dex.situ
+#
+# What the bytes mean, and nothing about what they cost. Committed and
+# checked so that a change here is a change somebody reviews.
+#
+# One line per member: where it starts, how wide it is, and every
+# constraint a sender has to satisfy or a receiver may rely on.
+# Positions are byte offsets, or byte:bit off a boundary; `~` marks one
+# the data decides rather than the schema.
+#
+# A construct whose contract is a list rather than an extent -- a
+# variant's arms, a tlv region's grammar, an indexed region's offset
+# table, the bytes a tag covers -- states it on `name what: value`
+# lines below the members, one line per entry so that a diff names the
+# entry that moved.
+
+bit_order msb_first
+endian little
+target file
+
+varint uleb : leb128 bits=32 bytes=5
+
+varint sleb : sleb128 bits=32 bytes=5
+
+struct annotation size=2.. depth=unstated
+  @0x0000   1..5      uleb       type  varint=uleb
+  ~         1..5      uleb       count  varint=uleb
+  ~         0..       element    each  sized-by=count
+
+struct annotation_item size=3..
+  @0x0000   1         u8         visibility
+  @0x0001   2..       annotation said  little
+
+struct annotation_ref size=4
+  parameter -         u64        dex_start [stream]
+  @0x0000   4         u32        place  little
+  ~         3..       annotation_item held  little at=dex_start+place
+
+struct annotation_set size=4..17179869184
+  parameter -         u64        dex_start [stream]
+  @0x0000   4         u32        count  little
+  @0x0004   0..17179869180 annotation_ref each  args dex_start=dex_start sized-by=count
+
+struct annotations size=16..103079215096
+  parameter -         u64        dex_start [stream]
+  @0x0000   4         u32        class_place  little
+  @0x0004   4         u32        fields  little
+  @0x0008   4         u32        methods  little
+  @0x000c   4         u32        parameters  little
+  @0x0010   0..34359738360 member_annotations of_fields  args dex_start=dex_start sized-by=fields
+  ~         0..34359738360 member_annotations of_methods  args dex_start=dex_start sized-by=methods
+  ~         0..34359738360 parameter_annotations of_parameters  args dex_start=dex_start sized-by=parameters
+  ~         0         variant    of_class
+  of_parameters[].held.each[].held switch: place
+  of_parameters[].held.each[].held case 0: none nothing -
+  of_parameters[].held.each[].held case default: some placed_set -  args place=place args dex_start=dex_start
+  of_class switch: class_place
+  of_class case 0: none nothing -
+  of_class case default: some placed_set -  args place=class_place args dex_start=dex_start
+
+struct array size=1.. depth=unstated
+  @0x0000   1..5      uleb       count  varint=uleb
+  ~         0..       value      each  sized-by=count
+
+struct class_data size=4..214748364770
+  parameter -         u64        dex_start [stream]
+  @0x0000   1..5      uleb       statics  varint=uleb
+  ~         1..5      uleb       instances  varint=uleb
+  ~         1..5      uleb       directs  varint=uleb
+  ~         1..5      uleb       virtuals  varint=uleb
+  ~         0..42949672950 field      static_fields  sized-by=statics
+  ~         0..42949672950 field      instance_fields  sized-by=instances
+  ~         0..64424509425 method     direct_methods  args dex_start=dex_start sized-by=directs
+  ~         0..64424509425 method     virtual_methods  args dex_start=dex_start sized-by=virtuals
+  direct_methods[].implemented switch: place
+  direct_methods[].implemented case 0: none nothing -
+  direct_methods[].implemented case default: some placed_code -  args place=place args dex_start=dex_start
+  direct_methods[].implemented.some.body.caught switch: tries_size
+  direct_methods[].implemented.some.body.caught case 0: uncaught nothing -
+  direct_methods[].implemented.some.body.caught case default: listed handlers -
+  direct_methods[].implemented.some.body.described switch: debug_place
+  direct_methods[].implemented.some.body.described case 0: no_lines nothing -
+  direct_methods[].implemented.some.body.described case default: lines placed_debug_info -  args place=debug_place args dex_start=dex_start
+  direct_methods[].implemented.some.body.described.lines.body.steps[].said switch: kind
+  direct_methods[].implemented.some.body.described.lines.body.steps[].said case 1: advance_address number -
+  direct_methods[].implemented.some.body.described.lines.body.steps[].said case 2: advance_line difference -
+  direct_methods[].implemented.some.body.described.lines.body.steps[].said case 3: start_local local -
+  direct_methods[].implemented.some.body.described.lines.body.steps[].said case 4: start_local_extended local_extended -
+  direct_methods[].implemented.some.body.described.lines.body.steps[].said case 5: end_local number -
+  direct_methods[].implemented.some.body.described.lines.body.steps[].said case 6: restart_local number -
+  direct_methods[].implemented.some.body.described.lines.body.steps[].said case 9: set_file_more number -
+  direct_methods[].implemented.some.body.described.lines.body.steps[].said case default: itself nothing -
+  virtual_methods[].implemented switch: place
+  virtual_methods[].implemented case 0: none nothing -
+  virtual_methods[].implemented case default: some placed_code -  args place=place args dex_start=dex_start
+  virtual_methods[].implemented.some.body.caught switch: tries_size
+  virtual_methods[].implemented.some.body.caught case 0: uncaught nothing -
+  virtual_methods[].implemented.some.body.caught case default: listed handlers -
+  virtual_methods[].implemented.some.body.described switch: debug_place
+  virtual_methods[].implemented.some.body.described case 0: no_lines nothing -
+  virtual_methods[].implemented.some.body.described case default: lines placed_debug_info -  args place=debug_place args dex_start=dex_start
+  virtual_methods[].implemented.some.body.described.lines.body.steps[].said switch: kind
+  virtual_methods[].implemented.some.body.described.lines.body.steps[].said case 1: advance_address number -
+  virtual_methods[].implemented.some.body.described.lines.body.steps[].said case 2: advance_line difference -
+  virtual_methods[].implemented.some.body.described.lines.body.steps[].said case 3: start_local local -
+  virtual_methods[].implemented.some.body.described.lines.body.steps[].said case 4: start_local_extended local_extended -
+  virtual_methods[].implemented.some.body.described.lines.body.steps[].said case 5: end_local number -
+  virtual_methods[].implemented.some.body.described.lines.body.steps[].said case 6: restart_local number -
+  virtual_methods[].implemented.some.body.described.lines.body.steps[].said case 9: set_file_more number -
+  virtual_methods[].implemented.some.body.described.lines.body.steps[].said case default: itself nothing -
+
+struct class_def size=32
+  parameter -         u64        dex_start [stream]
+  @0x0000   4         u32        class  little
+  @0x0004   4         u32        access  little
+  @0x0008   4         u32        superclass  little
+  @0x000c   4         u32        interfaces_place  little
+  @0x0010   4         u32        source_file  little
+  @0x0014   4         u32        annotations_place  little
+  @0x0018   4         u32        data_place  little
+  @0x001c   4         u32        values_place  little
+  @0x0020   0         variant    interfaces
+  @0x0020   0         variant    annotated
+  @0x0020   0         variant    data
+  @0x0020   0         variant    values
+  interfaces switch: interfaces_place
+  interfaces case 0: no_interfaces nothing -
+  interfaces case default: some_interfaces placed_types -  args place=interfaces_place args dex_start=dex_start
+  annotated switch: annotations_place
+  annotated case 0: no_annotations nothing -
+  annotated case default: some_annotations placed_annotations -  args place=annotations_place args dex_start=dex_start
+  annotated.some_annotations.body.of_parameters[].held.each[].held switch: place
+  annotated.some_annotations.body.of_parameters[].held.each[].held case 0: none nothing -
+  annotated.some_annotations.body.of_parameters[].held.each[].held case default: some placed_set -  args place=place args dex_start=dex_start
+  annotated.some_annotations.body.of_class switch: class_place
+  annotated.some_annotations.body.of_class case 0: none nothing -
+  annotated.some_annotations.body.of_class case default: some placed_set -  args place=class_place args dex_start=dex_start
+  data switch: data_place
+  data case 0: no_data nothing -
+  data case default: some_data placed_class_data -  args place=data_place args dex_start=dex_start
+  data.some_data.body.direct_methods[].implemented switch: place
+  data.some_data.body.direct_methods[].implemented case 0: none nothing -
+  data.some_data.body.direct_methods[].implemented case default: some placed_code -  args place=place args dex_start=dex_start
+  data.some_data.body.direct_methods[].implemented.some.body.caught switch: tries_size
+  data.some_data.body.direct_methods[].implemented.some.body.caught case 0: uncaught nothing -
+  data.some_data.body.direct_methods[].implemented.some.body.caught case default: listed handlers -
+  data.some_data.body.direct_methods[].implemented.some.body.described switch: debug_place
+  data.some_data.body.direct_methods[].implemented.some.body.described case 0: no_lines nothing -
+  data.some_data.body.direct_methods[].implemented.some.body.described case default: lines placed_debug_info -  args place=debug_place args dex_start=dex_start
+  data.some_data.body.direct_methods[].implemented.some.body.described.lines.body.steps[].said switch: kind
+  data.some_data.body.direct_methods[].implemented.some.body.described.lines.body.steps[].said case 1: advance_address number -
+  data.some_data.body.direct_methods[].implemented.some.body.described.lines.body.steps[].said case 2: advance_line difference -
+  data.some_data.body.direct_methods[].implemented.some.body.described.lines.body.steps[].said case 3: start_local local -
+  data.some_data.body.direct_methods[].implemented.some.body.described.lines.body.steps[].said case 4: start_local_extended local_extended -
+  data.some_data.body.direct_methods[].implemented.some.body.described.lines.body.steps[].said case 5: end_local number -
+  data.some_data.body.direct_methods[].implemented.some.body.described.lines.body.steps[].said case 6: restart_local number -
+  data.some_data.body.direct_methods[].implemented.some.body.described.lines.body.steps[].said case 9: set_file_more number -
+  data.some_data.body.direct_methods[].implemented.some.body.described.lines.body.steps[].said case default: itself nothing -
+  data.some_data.body.virtual_methods[].implemented switch: place
+  data.some_data.body.virtual_methods[].implemented case 0: none nothing -
+  data.some_data.body.virtual_methods[].implemented case default: some placed_code -  args place=place args dex_start=dex_start
+  data.some_data.body.virtual_methods[].implemented.some.body.caught switch: tries_size
+  data.some_data.body.virtual_methods[].implemented.some.body.caught case 0: uncaught nothing -
+  data.some_data.body.virtual_methods[].implemented.some.body.caught case default: listed handlers -
+  data.some_data.body.virtual_methods[].implemented.some.body.described switch: debug_place
+  data.some_data.body.virtual_methods[].implemented.some.body.described case 0: no_lines nothing -
+  data.some_data.body.virtual_methods[].implemented.some.body.described case default: lines placed_debug_info -  args place=debug_place args dex_start=dex_start
+  data.some_data.body.virtual_methods[].implemented.some.body.described.lines.body.steps[].said switch: kind
+  data.some_data.body.virtual_methods[].implemented.some.body.described.lines.body.steps[].said case 1: advance_address number -
+  data.some_data.body.virtual_methods[].implemented.some.body.described.lines.body.steps[].said case 2: advance_line difference -
+  data.some_data.body.virtual_methods[].implemented.some.body.described.lines.body.steps[].said case 3: start_local local -
+  data.some_data.body.virtual_methods[].implemented.some.body.described.lines.body.steps[].said case 4: start_local_extended local_extended -
+  data.some_data.body.virtual_methods[].implemented.some.body.described.lines.body.steps[].said case 5: end_local number -
+  data.some_data.body.virtual_methods[].implemented.some.body.described.lines.body.steps[].said case 6: restart_local number -
+  data.some_data.body.virtual_methods[].implemented.some.body.described.lines.body.steps[].said case 9: set_file_more number -
+  data.some_data.body.virtual_methods[].implemented.some.body.described.lines.body.steps[].said case default: itself nothing -
+  values switch: values_place
+  values case 0: no_values nothing -
+  values case default: some_values placed_array -  args place=values_place args dex_start=dex_start
+
+struct class_defs size=0..137438953440
+  parameter -         u64        dex_start [stream]
+  parameter -         u32        count [stream]
+  parameter -         u32        types
+  @0x0000   0..137438953440 class_def  each  args dex_start=dex_start sized-by=count
+  each[].interfaces switch: interfaces_place
+  each[].interfaces case 0: no_interfaces nothing -
+  each[].interfaces case default: some_interfaces placed_types -  args place=interfaces_place args dex_start=dex_start
+  each[].annotated switch: annotations_place
+  each[].annotated case 0: no_annotations nothing -
+  each[].annotated case default: some_annotations placed_annotations -  args place=annotations_place args dex_start=dex_start
+  each[].annotated.some_annotations.body.of_parameters[].held.each[].held switch: place
+  each[].annotated.some_annotations.body.of_parameters[].held.each[].held case 0: none nothing -
+  each[].annotated.some_annotations.body.of_parameters[].held.each[].held case default: some placed_set -  args place=place args dex_start=dex_start
+  each[].annotated.some_annotations.body.of_class switch: class_place
+  each[].annotated.some_annotations.body.of_class case 0: none nothing -
+  each[].annotated.some_annotations.body.of_class case default: some placed_set -  args place=class_place args dex_start=dex_start
+  each[].data switch: data_place
+  each[].data case 0: no_data nothing -
+  each[].data case default: some_data placed_class_data -  args place=data_place args dex_start=dex_start
+  each[].data.some_data.body.direct_methods[].implemented switch: place
+  each[].data.some_data.body.direct_methods[].implemented case 0: none nothing -
+  each[].data.some_data.body.direct_methods[].implemented case default: some placed_code -  args place=place args dex_start=dex_start
+  each[].data.some_data.body.direct_methods[].implemented.some.body.caught switch: tries_size
+  each[].data.some_data.body.direct_methods[].implemented.some.body.caught case 0: uncaught nothing -
+  each[].data.some_data.body.direct_methods[].implemented.some.body.caught case default: listed handlers -
+  each[].data.some_data.body.direct_methods[].implemented.some.body.described switch: debug_place
+  each[].data.some_data.body.direct_methods[].implemented.some.body.described case 0: no_lines nothing -
+  each[].data.some_data.body.direct_methods[].implemented.some.body.described case default: lines placed_debug_info -  args place=debug_place args dex_start=dex_start
+  each[].data.some_data.body.direct_methods[].implemented.some.body.described.lines.body.steps[].said switch: kind
+  each[].data.some_data.body.direct_methods[].implemented.some.body.described.lines.body.steps[].said case 1: advance_address number -
+  each[].data.some_data.body.direct_methods[].implemented.some.body.described.lines.body.steps[].said case 2: advance_line difference -
+  each[].data.some_data.body.direct_methods[].implemented.some.body.described.lines.body.steps[].said case 3: start_local local -
+  each[].data.some_data.body.direct_methods[].implemented.some.body.described.lines.body.steps[].said case 4: start_local_extended local_extended -
+  each[].data.some_data.body.direct_methods[].implemented.some.body.described.lines.body.steps[].said case 5: end_local number -
+  each[].data.some_data.body.direct_methods[].implemented.some.body.described.lines.body.steps[].said case 6: restart_local number -
+  each[].data.some_data.body.direct_methods[].implemented.some.body.described.lines.body.steps[].said case 9: set_file_more number -
+  each[].data.some_data.body.direct_methods[].implemented.some.body.described.lines.body.steps[].said case default: itself nothing -
+  each[].data.some_data.body.virtual_methods[].implemented switch: place
+  each[].data.some_data.body.virtual_methods[].implemented case 0: none nothing -
+  each[].data.some_data.body.virtual_methods[].implemented case default: some placed_code -  args place=place args dex_start=dex_start
+  each[].data.some_data.body.virtual_methods[].implemented.some.body.caught switch: tries_size
+  each[].data.some_data.body.virtual_methods[].implemented.some.body.caught case 0: uncaught nothing -
+  each[].data.some_data.body.virtual_methods[].implemented.some.body.caught case default: listed handlers -
+  each[].data.some_data.body.virtual_methods[].implemented.some.body.described switch: debug_place
+  each[].data.some_data.body.virtual_methods[].implemented.some.body.described case 0: no_lines nothing -
+  each[].data.some_data.body.virtual_methods[].implemented.some.body.described case default: lines placed_debug_info -  args place=debug_place args dex_start=dex_start
+  each[].data.some_data.body.virtual_methods[].implemented.some.body.described.lines.body.steps[].said switch: kind
+  each[].data.some_data.body.virtual_methods[].implemented.some.body.described.lines.body.steps[].said case 1: advance_address number -
+  each[].data.some_data.body.virtual_methods[].implemented.some.body.described.lines.body.steps[].said case 2: advance_line difference -
+  each[].data.some_data.body.virtual_methods[].implemented.some.body.described.lines.body.steps[].said case 3: start_local local -
+  each[].data.some_data.body.virtual_methods[].implemented.some.body.described.lines.body.steps[].said case 4: start_local_extended local_extended -
+  each[].data.some_data.body.virtual_methods[].implemented.some.body.described.lines.body.steps[].said case 5: end_local number -
+  each[].data.some_data.body.virtual_methods[].implemented.some.body.described.lines.body.steps[].said case 6: restart_local number -
+  each[].data.some_data.body.virtual_methods[].implemented.some.body.described.lines.body.steps[].said case 9: set_file_more number -
+  each[].data.some_data.body.virtual_methods[].implemented.some.body.described.lines.body.steps[].said case default: itself nothing -
+  each[].values switch: values_place
+  each[].values case 0: no_values nothing -
+  each[].values case default: some_values placed_array -  args place=values_place args dex_start=dex_start
+  class_defs refuses: no_such_type when any(one in class_defs.each: one.class >= class_defs.types)
+
+struct code size=16..92233720398613053443
+  parameter -         u64        dex_start [stream]
+  @0x0000   2         u16        registers  little
+  @0x0002   2         u16        ins  little
+  @0x0004   2         u16        outs  little
+  @0x0006   2         u16        tries_size  little
+  @0x0008   4         u32        debug_place  little
+  @0x000c   4         u32        units  little
+  @0x0010   0..8589934590 u16        instructions  sized-by=units
+  ~         0..2      u16        padding  sized-by=(tries_size!=0)*(units&1)
+  ~         0..524280 try_item   tries  sized-by=tries_size
+  ~         0..92233720390022594555 variant    caught
+  ~         0         variant    described
+  caught switch: tries_size
+  caught case 0: uncaught nothing -
+  caught case default: listed handlers -
+  described switch: debug_place
+  described case 0: no_lines nothing -
+  described case default: lines placed_debug_info -  args place=debug_place args dex_start=dex_start
+  described.lines.body.steps[].said switch: kind
+  described.lines.body.steps[].said case 1: advance_address number -
+  described.lines.body.steps[].said case 2: advance_line difference -
+  described.lines.body.steps[].said case 3: start_local local -
+  described.lines.body.steps[].said case 4: start_local_extended local_extended -
+  described.lines.body.steps[].said case 5: end_local number -
+  described.lines.body.steps[].said case 6: restart_local number -
+  described.lines.body.steps[].said case 9: set_file_more number -
+  described.lines.body.steps[].said case default: itself nothing -
+
+struct debug_info size=3..
+  @0x0000   1..5      uleb       line  varint=uleb
+  ~         1..5      uleb       parameters  varint=uleb
+  ~         0..21474836475 uleb       parameter_names_more  sized-by=parameters varint=uleb
+  ~         1..       debug_step steps  while=kind!=0
+  steps[].said switch: kind
+  steps[].said case 1: advance_address number -
+  steps[].said case 2: advance_line difference -
+  steps[].said case 3: start_local local -
+  steps[].said case 4: start_local_extended local_extended -
+  steps[].said case 5: end_local number -
+  steps[].said case 6: restart_local number -
+  steps[].said case 9: set_file_more number -
+  steps[].said case default: itself nothing -
+
+struct debug_step size=1..21
+  @0x0000   1         u8         kind
+  @0x0001   0..20     variant    said
+  said switch: kind
+  said case 1: advance_address number -
+  said case 2: advance_line difference -
+  said case 3: start_local local -
+  said case 4: start_local_extended local_extended -
+  said case 5: end_local number -
+  said case 6: restart_local number -
+  said case 9: set_file_more number -
+  said case default: itself nothing -
+
+struct dex size=112
+  @0x0000   4         u8         magic  little must_eq="dex\n"
+  @0x0004   4         u8         version  little
+  @0x0008   4         u32        adler32  little
+  @0x000c   20        u8         signature  little
+  @0x0020   4         u32        file_size  little
+  @0x0024   4         u32        header_size  little must_eq=112
+  @0x0028   4         u32        endian_tag  little must_eq=305419896
+  @0x002c   4         u32        link_size  little
+  @0x0030   4         u32        link_place  little
+  @0x0034   4         u32        map_place  little
+  @0x0038   4         u32        string_count  little
+  @0x003c   4         u32        string_place  little
+  @0x0040   4         u32        type_count  little max=65536
+  @0x0044   4         u32        type_place  little
+  @0x0048   4         u32        proto_count  little max=65536
+  @0x004c   4         u32        proto_place  little
+  @0x0050   4         u32        field_count  little
+  @0x0054   4         u32        field_place  little
+  @0x0058   4         u32        method_count  little
+  @0x005c   4         u32        method_place  little
+  @0x0060   4         u32        class_count  little
+  @0x0064   4         u32        class_place  little
+  @0x0068   4         u32        data_size  little
+  @0x006c   4         u32        data_place  little
+  ~         4..51539607544 map_list   map  little at=map_place
+  ~         0..17179869180 string_ids strings  args count=string_count args dex_start=offset(dex) at=string_place
+  ~         0..17179869180 type_ids   types  args count=type_count args strings=string_count at=type_place
+  ~         0..51539607540 proto_ids  protos  args count=proto_count args dex_start=offset(dex) at=proto_place
+  ~         0..34359738360 member_ids fields  args count=field_count args types=type_count args strings=string_count at=field_place
+  ~         0..34359738360 member_ids methods  args count=method_count args types=type_count args strings=string_count at=method_place
+  ~         0..137438953440 class_defs classes  args count=class_count args types=type_count args dex_start=offset(dex) at=class_place
+  protos.each[].parameters switch: place
+  protos.each[].parameters case 0: none nothing -
+  protos.each[].parameters case default: some placed_types -  args place=place args dex_start=dex_start
+  classes.each[].interfaces switch: interfaces_place
+  classes.each[].interfaces case 0: no_interfaces nothing -
+  classes.each[].interfaces case default: some_interfaces placed_types -  args place=interfaces_place args dex_start=dex_start
+  classes.each[].annotated switch: annotations_place
+  classes.each[].annotated case 0: no_annotations nothing -
+  classes.each[].annotated case default: some_annotations placed_annotations -  args place=annotations_place args dex_start=dex_start
+  classes.each[].annotated.some_annotations.body.of_parameters[].held.each[].held switch: place
+  classes.each[].annotated.some_annotations.body.of_parameters[].held.each[].held case 0: none nothing -
+  classes.each[].annotated.some_annotations.body.of_parameters[].held.each[].held case default: some placed_set -  args place=place args dex_start=dex_start
+  classes.each[].annotated.some_annotations.body.of_class switch: class_place
+  classes.each[].annotated.some_annotations.body.of_class case 0: none nothing -
+  classes.each[].annotated.some_annotations.body.of_class case default: some placed_set -  args place=class_place args dex_start=dex_start
+  classes.each[].data switch: data_place
+  classes.each[].data case 0: no_data nothing -
+  classes.each[].data case default: some_data placed_class_data -  args place=data_place args dex_start=dex_start
+  classes.each[].data.some_data.body.direct_methods[].implemented switch: place
+  classes.each[].data.some_data.body.direct_methods[].implemented case 0: none nothing -
+  classes.each[].data.some_data.body.direct_methods[].implemented case default: some placed_code -  args place=place args dex_start=dex_start
+  classes.each[].data.some_data.body.direct_methods[].implemented.some.body.caught switch: tries_size
+  classes.each[].data.some_data.body.direct_methods[].implemented.some.body.caught case 0: uncaught nothing -
+  classes.each[].data.some_data.body.direct_methods[].implemented.some.body.caught case default: listed handlers -
+  classes.each[].data.some_data.body.direct_methods[].implemented.some.body.described switch: debug_place
+  classes.each[].data.some_data.body.direct_methods[].implemented.some.body.described case 0: no_lines nothing -
+  classes.each[].data.some_data.body.direct_methods[].implemented.some.body.described case default: lines placed_debug_info -  args place=debug_place args dex_start=dex_start
+  classes.each[].data.some_data.body.direct_methods[].implemented.some.body.described.lines.body.steps[].said switch: kind
+  classes.each[].data.some_data.body.direct_methods[].implemented.some.body.described.lines.body.steps[].said case 1: advance_address number -
+  classes.each[].data.some_data.body.direct_methods[].implemented.some.body.described.lines.body.steps[].said case 2: advance_line difference -
+  classes.each[].data.some_data.body.direct_methods[].implemented.some.body.described.lines.body.steps[].said case 3: start_local local -
+  classes.each[].data.some_data.body.direct_methods[].implemented.some.body.described.lines.body.steps[].said case 4: start_local_extended local_extended -
+  classes.each[].data.some_data.body.direct_methods[].implemented.some.body.described.lines.body.steps[].said case 5: end_local number -
+  classes.each[].data.some_data.body.direct_methods[].implemented.some.body.described.lines.body.steps[].said case 6: restart_local number -
+  classes.each[].data.some_data.body.direct_methods[].implemented.some.body.described.lines.body.steps[].said case 9: set_file_more number -
+  classes.each[].data.some_data.body.direct_methods[].implemented.some.body.described.lines.body.steps[].said case default: itself nothing -
+  classes.each[].data.some_data.body.virtual_methods[].implemented switch: place
+  classes.each[].data.some_data.body.virtual_methods[].implemented case 0: none nothing -
+  classes.each[].data.some_data.body.virtual_methods[].implemented case default: some placed_code -  args place=place args dex_start=dex_start
+  classes.each[].data.some_data.body.virtual_methods[].implemented.some.body.caught switch: tries_size
+  classes.each[].data.some_data.body.virtual_methods[].implemented.some.body.caught case 0: uncaught nothing -
+  classes.each[].data.some_data.body.virtual_methods[].implemented.some.body.caught case default: listed handlers -
+  classes.each[].data.some_data.body.virtual_methods[].implemented.some.body.described switch: debug_place
+  classes.each[].data.some_data.body.virtual_methods[].implemented.some.body.described case 0: no_lines nothing -
+  classes.each[].data.some_data.body.virtual_methods[].implemented.some.body.described case default: lines placed_debug_info -  args place=debug_place args dex_start=dex_start
+  classes.each[].data.some_data.body.virtual_methods[].implemented.some.body.described.lines.body.steps[].said switch: kind
+  classes.each[].data.some_data.body.virtual_methods[].implemented.some.body.described.lines.body.steps[].said case 1: advance_address number -
+  classes.each[].data.some_data.body.virtual_methods[].implemented.some.body.described.lines.body.steps[].said case 2: advance_line difference -
+  classes.each[].data.some_data.body.virtual_methods[].implemented.some.body.described.lines.body.steps[].said case 3: start_local local -
+  classes.each[].data.some_data.body.virtual_methods[].implemented.some.body.described.lines.body.steps[].said case 4: start_local_extended local_extended -
+  classes.each[].data.some_data.body.virtual_methods[].implemented.some.body.described.lines.body.steps[].said case 5: end_local number -
+  classes.each[].data.some_data.body.virtual_methods[].implemented.some.body.described.lines.body.steps[].said case 6: restart_local number -
+  classes.each[].data.some_data.body.virtual_methods[].implemented.some.body.described.lines.body.steps[].said case 9: set_file_more number -
+  classes.each[].data.some_data.body.virtual_methods[].implemented.some.body.described.lines.body.steps[].said case default: itself nothing -
+  classes.each[].values switch: values_place
+  classes.each[].values case 0: no_values nothing -
+  classes.each[].values case default: some_values placed_array -  args place=values_place args dex_start=dex_start
+
+struct difference size=1..5
+  @0x0000   1..5      sleb       value  varint=sleb
+
+struct element size=1.. depth=unstated
+  @0x0000   1..5      uleb       name  varint=uleb
+  ~         0..       value      held
+
+struct field size=2..10
+  @0x0000   1..5      uleb       step  varint=uleb
+  ~         1..5      uleb       access  varint=uleb
+
+struct handler size=1..21474836490
+  @0x0000   1..5      sleb       size  varint=sleb
+  ~         0..21474836480 typed_handler each  sized-by=max(size,-size)
+  ~         0..5      uleb       catch_all  sized-by=size<=0 varint=uleb
+
+struct handlers size=1..92233720390022594555
+  @0x0000   1..5      uleb       count  varint=uleb
+  ~         0..92233720390022594550 handler    each  sized-by=count
+
+struct local size=3..15
+  @0x0000   1..5      uleb       register  varint=uleb
+  ~         1..5      uleb       name_more  varint=uleb
+  ~         1..5      uleb       type_more  varint=uleb
+
+struct local_extended size=4..20
+  @0x0000   1..5      uleb       register  varint=uleb
+  ~         1..5      uleb       name_more  varint=uleb
+  ~         1..5      uleb       type_more  varint=uleb
+  ~         1..5      uleb       signature_more  varint=uleb
+
+struct map_item size=12
+  @0x0000   2         u16        type  little
+  @0x0002   2         u16        unused  little
+  @0x0004   4         u32        count  little
+  @0x0008   4         u32        place  little
+
+struct map_list size=4..51539607544
+  @0x0000   4         u32        count  little
+  @0x0004   0..51539607540 map_item   each  sized-by=count
+
+struct member_annotations size=8
+  parameter -         u64        dex_start [stream]
+  @0x0000   4         u32        member  little
+  @0x0004   4         u32        place  little
+  ~         4..17179869184 annotation_set held  args dex_start=dex_start little at=dex_start+place
+
+struct member_id size=8
+  @0x0000   2         u16        class  little
+  @0x0002   2         u16        type  little
+  @0x0004   4         u32        name  little
+
+struct member_ids size=0..34359738360
+  parameter -         u32        count [stream]
+  parameter -         u32        types
+  parameter -         u32        strings
+  @0x0000   0..34359738360 member_id  each  sized-by=count
+  member_ids refuses: no_such_class when any(one in member_ids.each: one.class >= member_ids.types)
+  member_ids refuses: no_such_name when any(one in member_ids.each: one.name >= member_ids.strings)
+
+struct method size=3..15
+  parameter -         u64        dex_start [stream]
+  @0x0000   1..5      uleb       step  varint=uleb
+  ~         1..5      uleb       access  varint=uleb
+  ~         1..5      uleb       place  varint=uleb
+  ~         0         variant    implemented
+  implemented switch: place
+  implemented case 0: none nothing -
+  implemented case default: some placed_code -  args place=place args dex_start=dex_start
+  implemented.some.body.caught switch: tries_size
+  implemented.some.body.caught case 0: uncaught nothing -
+  implemented.some.body.caught case default: listed handlers -
+  implemented.some.body.described switch: debug_place
+  implemented.some.body.described case 0: no_lines nothing -
+  implemented.some.body.described case default: lines placed_debug_info -  args place=debug_place args dex_start=dex_start
+  implemented.some.body.described.lines.body.steps[].said switch: kind
+  implemented.some.body.described.lines.body.steps[].said case 1: advance_address number -
+  implemented.some.body.described.lines.body.steps[].said case 2: advance_line difference -
+  implemented.some.body.described.lines.body.steps[].said case 3: start_local local -
+  implemented.some.body.described.lines.body.steps[].said case 4: start_local_extended local_extended -
+  implemented.some.body.described.lines.body.steps[].said case 5: end_local number -
+  implemented.some.body.described.lines.body.steps[].said case 6: restart_local number -
+  implemented.some.body.described.lines.body.steps[].said case 9: set_file_more number -
+  implemented.some.body.described.lines.body.steps[].said case default: itself nothing -
+
+struct nothing size=0
+
+struct number size=1..5
+  @0x0000   1..5      uleb       value  varint=uleb
+
+struct parameter_annotations size=8
+  parameter -         u64        dex_start [stream]
+  @0x0000   4         u32        method  little
+  @0x0004   4         u32        place  little
+  ~         4..17179869184 set_refs   held  args dex_start=dex_start little at=dex_start+place
+  held.each[].held switch: place
+  held.each[].held case 0: none nothing -
+  held.each[].held case default: some placed_set -  args place=place args dex_start=dex_start
+
+struct placed_annotations size=0
+  parameter -         u64        dex_start [stream]
+  parameter -         u32        place [stream]
+  ~         16..103079215096 annotations body  args dex_start=dex_start little at=dex_start+place
+  body.of_parameters[].held.each[].held switch: place
+  body.of_parameters[].held.each[].held case 0: none nothing -
+  body.of_parameters[].held.each[].held case default: some placed_set -  args place=place args dex_start=dex_start
+  body.of_class switch: class_place
+  body.of_class case 0: none nothing -
+  body.of_class case default: some placed_set -  args place=class_place args dex_start=dex_start
+
+struct placed_array size=0
+  parameter -         u64        dex_start [stream]
+  parameter -         u32        place [stream]
+  ~         1..       array      body  at=dex_start+place
+
+struct placed_class_data size=0
+  parameter -         u64        dex_start [stream]
+  parameter -         u32        place [stream]
+  ~         4..214748364770 class_data body  args dex_start=dex_start little at=dex_start+place
+  body.direct_methods[].implemented switch: place
+  body.direct_methods[].implemented case 0: none nothing -
+  body.direct_methods[].implemented case default: some placed_code -  args place=place args dex_start=dex_start
+  body.direct_methods[].implemented.some.body.caught switch: tries_size
+  body.direct_methods[].implemented.some.body.caught case 0: uncaught nothing -
+  body.direct_methods[].implemented.some.body.caught case default: listed handlers -
+  body.direct_methods[].implemented.some.body.described switch: debug_place
+  body.direct_methods[].implemented.some.body.described case 0: no_lines nothing -
+  body.direct_methods[].implemented.some.body.described case default: lines placed_debug_info -  args place=debug_place args dex_start=dex_start
+  body.direct_methods[].implemented.some.body.described.lines.body.steps[].said switch: kind
+  body.direct_methods[].implemented.some.body.described.lines.body.steps[].said case 1: advance_address number -
+  body.direct_methods[].implemented.some.body.described.lines.body.steps[].said case 2: advance_line difference -
+  body.direct_methods[].implemented.some.body.described.lines.body.steps[].said case 3: start_local local -
+  body.direct_methods[].implemented.some.body.described.lines.body.steps[].said case 4: start_local_extended local_extended -
+  body.direct_methods[].implemented.some.body.described.lines.body.steps[].said case 5: end_local number -
+  body.direct_methods[].implemented.some.body.described.lines.body.steps[].said case 6: restart_local number -
+  body.direct_methods[].implemented.some.body.described.lines.body.steps[].said case 9: set_file_more number -
+  body.direct_methods[].implemented.some.body.described.lines.body.steps[].said case default: itself nothing -
+  body.virtual_methods[].implemented switch: place
+  body.virtual_methods[].implemented case 0: none nothing -
+  body.virtual_methods[].implemented case default: some placed_code -  args place=place args dex_start=dex_start
+  body.virtual_methods[].implemented.some.body.caught switch: tries_size
+  body.virtual_methods[].implemented.some.body.caught case 0: uncaught nothing -
+  body.virtual_methods[].implemented.some.body.caught case default: listed handlers -
+  body.virtual_methods[].implemented.some.body.described switch: debug_place
+  body.virtual_methods[].implemented.some.body.described case 0: no_lines nothing -
+  body.virtual_methods[].implemented.some.body.described case default: lines placed_debug_info -  args place=debug_place args dex_start=dex_start
+  body.virtual_methods[].implemented.some.body.described.lines.body.steps[].said switch: kind
+  body.virtual_methods[].implemented.some.body.described.lines.body.steps[].said case 1: advance_address number -
+  body.virtual_methods[].implemented.some.body.described.lines.body.steps[].said case 2: advance_line difference -
+  body.virtual_methods[].implemented.some.body.described.lines.body.steps[].said case 3: start_local local -
+  body.virtual_methods[].implemented.some.body.described.lines.body.steps[].said case 4: start_local_extended local_extended -
+  body.virtual_methods[].implemented.some.body.described.lines.body.steps[].said case 5: end_local number -
+  body.virtual_methods[].implemented.some.body.described.lines.body.steps[].said case 6: restart_local number -
+  body.virtual_methods[].implemented.some.body.described.lines.body.steps[].said case 9: set_file_more number -
+  body.virtual_methods[].implemented.some.body.described.lines.body.steps[].said case default: itself nothing -
+
+struct placed_code size=0
+  parameter -         u64        dex_start [stream]
+  parameter -         u32        place [stream]
+  ~         16..92233720398613053443 code       body  args dex_start=dex_start little at=dex_start+place
+  body.caught switch: tries_size
+  body.caught case 0: uncaught nothing -
+  body.caught case default: listed handlers -
+  body.described switch: debug_place
+  body.described case 0: no_lines nothing -
+  body.described case default: lines placed_debug_info -  args place=debug_place args dex_start=dex_start
+  body.described.lines.body.steps[].said switch: kind
+  body.described.lines.body.steps[].said case 1: advance_address number -
+  body.described.lines.body.steps[].said case 2: advance_line difference -
+  body.described.lines.body.steps[].said case 3: start_local local -
+  body.described.lines.body.steps[].said case 4: start_local_extended local_extended -
+  body.described.lines.body.steps[].said case 5: end_local number -
+  body.described.lines.body.steps[].said case 6: restart_local number -
+  body.described.lines.body.steps[].said case 9: set_file_more number -
+  body.described.lines.body.steps[].said case default: itself nothing -
+
+struct placed_debug_info size=0
+  parameter -         u64        dex_start [stream]
+  parameter -         u32        place [stream]
+  ~         3..       debug_info body  little at=dex_start+place
+  body.steps[].said switch: kind
+  body.steps[].said case 1: advance_address number -
+  body.steps[].said case 2: advance_line difference -
+  body.steps[].said case 3: start_local local -
+  body.steps[].said case 4: start_local_extended local_extended -
+  body.steps[].said case 5: end_local number -
+  body.steps[].said case 6: restart_local number -
+  body.steps[].said case 9: set_file_more number -
+  body.steps[].said case default: itself nothing -
+
+struct placed_set size=0
+  parameter -         u64        dex_start [stream]
+  parameter -         u32        place [stream]
+  ~         4..17179869184 annotation_set body  args dex_start=dex_start little at=dex_start+place
+
+struct placed_types size=0
+  parameter -         u64        dex_start [stream]
+  parameter -         u32        place [stream]
+  ~         4..8589934594 type_list  listed  little at=dex_start+place
+
+struct proto_id size=12
+  parameter -         u64        dex_start [stream]
+  @0x0000   4         u32        shorty  little
+  @0x0004   4         u32        returned  little
+  @0x0008   4         u32        place  little
+  @0x000c   0         variant    parameters
+  parameters switch: place
+  parameters case 0: none nothing -
+  parameters case default: some placed_types -  args place=place args dex_start=dex_start
+
+struct proto_ids size=0..51539607540
+  parameter -         u64        dex_start [stream]
+  parameter -         u32        count [stream]
+  @0x0000   0..51539607540 proto_id   each  args dex_start=dex_start sized-by=count
+  each[].parameters switch: place
+  each[].parameters case 0: none nothing -
+  each[].parameters case default: some placed_types -  args place=place args dex_start=dex_start
+
+struct set_ref size=4
+  parameter -         u64        dex_start [stream]
+  @0x0000   4         u32        place  little
+  @0x0004   0         variant    held
+  held switch: place
+  held case 0: none nothing -
+  held case default: some placed_set -  args place=place args dex_start=dex_start
+
+struct set_refs size=4..17179869184
+  parameter -         u64        dex_start [stream]
+  @0x0000   4         u32        count  little
+  @0x0004   0..17179869180 set_ref    each  args dex_start=dex_start sized-by=count
+  each[].held switch: place
+  each[].held case 0: none nothing -
+  each[].held case default: some placed_set -  args place=place args dex_start=dex_start
+
+struct string_id size=4
+  parameter -         u64        dex_start [stream]
+  @0x0000   4         u32        place  little
+  ~         2..       text       said  little at=dex_start+place
+
+struct string_ids size=0..17179869180
+  parameter -         u64        dex_start [stream]
+  parameter -         u32        count [stream]
+  @0x0000   0..17179869180 string_id  each  args dex_start=dex_start sized-by=count
+
+struct text size=2..
+  @0x0000   1..5      uleb       units  varint=uleb
+  ~         until:00  u8         bytes
+
+struct try_item size=8
+  @0x0000   4         u32        start  little
+  @0x0004   2         u16        count  little
+  @0x0006   2         u16        handler  little
+
+struct type_id size=4
+  @0x0000   4         u32        descriptor  little
+
+struct type_ids size=0..17179869180
+  parameter -         u32        count [stream]
+  parameter -         u32        strings
+  @0x0000   0..17179869180 type_id    each  sized-by=count
+  type_ids refuses: no_such_string when any(one in type_ids.each: one.descriptor >= type_ids.strings)
+
+struct type_list size=4..8589934594
+  @0x0000   4         u32        count  little
+  @0x0004   0..8589934590 u16        types  sized-by=count
+
+struct typed_handler size=2..10
+  @0x0000   1..5      uleb       type  varint=uleb
+  ~         1..5      uleb       address  varint=uleb
+
+struct value size=1.. depth=unstated
+  @0x0000   3bit      u3         argument  msb_first
+  @0x0000:3 5bit      u5         kind  msb_first
+  @0x0001   0..       variant    held
+  held switch: kind
+  held case 28: listed array -
+  held case 29: described annotation -
+  held case 30: null nothing -
+  held case 31: boolean nothing -
+  held case default: bytes u8 1..8  sized-by=argument+1

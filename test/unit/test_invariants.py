@@ -288,10 +288,13 @@ def test_an_opaque_arm_is_declined_by_all_four() -> None:
 #: `nothing` and a run of ranges, and seven that something else sizes.
 #: And 264 and 289 with `example/xz` (26.1994): a chunk that is the last and
 #: padding between streams; a header's facts, three chunks and a stream.
+#: And 204, 286 and 299 with `example/dex` (26.2000): an annotation's bytes;
+#: the steps of a method's lines and what is not there; what is somewhere
+#: else, and a value's array or annotation.
 ARM_SHAPES = {
-	("scalar", "not-struct", ""):                203,
-	("no-scalar", "struct", "fixed"):            264,
-	("no-scalar", "struct", "unmeasurable"):     289,
+	("scalar", "not-struct", ""):                204,
+	("no-scalar", "struct", "fixed"):            286,
+	("no-scalar", "struct", "unmeasurable"):     299,
 	("no-scalar", "not-struct", ""):              2,
 }
 

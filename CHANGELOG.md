@@ -12,6 +12,8 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- `example/dex` is the .dex file of an Android program, from its header to the
+  lines of a method. (26.2000)
 - **A member behind several lengths is found by one walk**, in C, C++, Rust and
   Python, and its `_offset` names only what stands after the last length before
   it. A struct of many length-prefixed strings is smaller and faster to read:

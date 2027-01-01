@@ -222,6 +222,9 @@ RUST_CENSUS = {
 	# Read 2027-01-01 (26.1994): `len() - at` behind `len() < at`, a stream's
 	# header and footer, a block's check and an arm's own struct.
 	"xz.situ": 9,
+	# And (26.2000): `at > len - n` behind `n > len`, for each table and each
+	# thing that stands where an offset says, and the two in a value.
+	"dex.situ": 20,
 	"keystore.situ": 2,
 	"message.situ": 2,
 	"modbus.situ": 22,
