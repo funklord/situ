@@ -1816,6 +1816,12 @@ def rewritten(decl: ast.StructDecl,
 	inside a region of the struct and not in the struct."""
 	members = list(decl.members)
 	named   = [getattr(member, "name", None) for member in members]
+	# A reserved one has the map's name for it, by its place among them: in
+	# `example/xz` a length goes before the padding that is its frame's rest.
+	padding = [at for at, member in enumerate(members)
+	           if isinstance(member, ast.Reserved)]
+	for count, place in enumerate(padding):
+		named[place] = f"<reserved{count}>"
 	name    = item.subject.split(".", 1)[1]
 	if name not in named:
 		return None
