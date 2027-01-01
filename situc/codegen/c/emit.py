@@ -10373,10 +10373,7 @@ class Emitter:
 				ident(self.prefix, struct.name,
 				      c_name(self._local(struct, placement)), "delim"),
 				tuple(placement.delimiters))
-			walk = self._record_prologue(
-				base, tuple(placement.delimiters), syms, extent,
-				record_open(placement),
-				traverse.element_lead(self.resolved.structs, placement))
+			walk = self._record_prologue(base, placement, syms, extent)
 
 		local  = c_name(self._local(struct, placement))
 		kind   = ident(self.prefix, struct.name, local, "index_t")
@@ -11231,9 +11228,8 @@ class Emitter:
 			                      signs)),
 			c_spelling), "INT64_C({})", "((int64_t){})"), signs)
 
-	def _record_prologue(self, base: str, delims: tuple[bytes, ...],
-			syms: list[str], extent: str, open_end: bool,
-			lead: tuple[int, ...] = ()) -> list[str]:
+	def _record_prologue(self, base: str, placement: Placement,
+			syms: list[str], extent: str) -> list[str]:
 		"""The head of a record run's loop, shared with its index.
 
 		The `while` run's equivalent is `_walk_prologue`; the difference is
@@ -11246,10 +11242,13 @@ class Emitter:
 		-- so an element in the frame's last bytes is walked: guarding the
 		loop by the terminator's own room dropped one shorter than it.
 		"""
-		simple = record_simple(delims, open_end)
-		guard  = f"at + {len(delims[0])}u <= view.limit" if simple \
+		delims   = tuple(placement.delimiters)
+		open_end = record_open(placement)
+		lead     = traverse.element_lead(self.resolved.structs, placement)
+		simple   = record_simple(delims, open_end)
+		guard    = f"at + {len(delims[0])}u <= view.limit" if simple \
 			else "at < view.limit"
-		return [
+		return traverse.capped_walk([
 			f"\tuint32_t at = {base};",
 			"\tuint32_t n  = 0u;",
 			"",
@@ -11283,7 +11282,10 @@ class Emitter:
 			"\t\t\t * running past the limit was never in this frame. */",
 			"\t\t\tbreak;",
 			"\t\t}",
-		]
+		], placement, "uint32_t at = ",
+			"const uint32_t run_end = at + situ_min_u32(CAPu,"
+			" situ_remaining_u32(view.limit, at));",
+			"view.limit", "run_end")
 
 	@staticmethod
 	def _record_match(delims: tuple[bytes, ...], syms: list[str],
@@ -11401,8 +11403,7 @@ class Emitter:
 		reached = self._reaching_call(struct, placement)
 
 		syms, tables = self._record_symbols(sym, delims)
-		lead  = traverse.element_lead(self.resolved.structs, placement)
-		walk = self._record_prologue(base, delims, syms, extent, open_, lead)
+		walk = self._record_prologue(base, placement, syms, extent)
 		at_body = [
 			"{",
 			*walk,
@@ -11415,9 +11416,8 @@ class Emitter:
 			"\treturn SITU_ERR_BOUNDS;",
 			"}",
 		]
-		from_ = self._record_prologue("start", delims, syms,
-		                              deeper if deep else extent, open_,
-		                              lead)
+		from_ = self._record_prologue("start", placement, syms,
+		                              deeper if deep else extent)
 		spans = [
 			f"static inline uint32_t {span}_from"
 			+ (f"_at(situ_view_t view, uint32_t start, uint32_t depth{reach})"
@@ -11433,8 +11433,9 @@ class Emitter:
 			   "\t * Where the run ran out of buffer instead there is none to",
 			   "\t * count. */"] if placement.delimiter_consumed else
 			  ["\t/* `before`: the terminator is the next member's. */"]),
-			*self._record_took(delims, syms, placement.delimiter_consumed,
-			                   open_),
+			*traverse.capped_tests(
+				self._record_took(delims, syms, placement.delimiter_consumed,
+				                  open_), placement, "view.limit", "run_end"),
 			"\treturn at - start;",
 			"}",
 		]
@@ -13780,9 +13781,7 @@ class Emitter:
 			delims = tuple(member.delimiters)
 			open_  = record_open(member)
 			syms, tables = self._record_symbols("terminator", delims)
-			prologue = self._record_prologue(
-				base, delims, syms, extent, open_,
-				traverse.element_lead(self.resolved.structs, member))
+			prologue = self._record_prologue(base, member, syms, extent)
 			body = [
 				*[f"\t{line}" for line in tables],
 				*(["\tint found = 0;"] if ended else []),
@@ -13795,8 +13794,9 @@ class Emitter:
 				*(["\tif (!found) {",
 				   "\t\treturn SITU_ERR_CONSTRAINT;",
 				   "\t}"] if ended else
-				  self._record_took(delims, syms, member.delimiter_consumed,
-				                    open_)),
+				  traverse.capped_tests(
+					  self._record_took(delims, syms, member.delimiter_consumed,
+					                    open_), member, "view.limit", "run_end")),
 			]
 		body.append("\t(void)n;")
 		if tail:
@@ -22294,9 +22294,7 @@ class Emitter:
 			syms, tables = self._record_symbols("terminator", delims)
 			head = [
 				*[f"\t{line}" for line in tables],
-				*self._record_prologue(
-					base, delims, syms, extent, record_open(placement),
-					traverse.element_lead(self.resolved.structs, placement)),
+				*self._record_prologue(base, placement, syms, extent),
 			]
 		else:
 			to_end = placement.sized_by == "remaining"

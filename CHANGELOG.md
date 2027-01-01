@@ -12,6 +12,9 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- Mended: a run of records ended by a terminator, `row r[] until ";" max 6`,
+  went on past its `max`, and so past the size the map and `SITU_X_SIZE_MAX`
+  state. Regenerate. (26.2048)
 - New example: `mpa`, the frames of an `.mp3` or `.mp2`, held to ffprobe.
   (26.2042)
 - Mended: a `when` that reads a member of a variant's arm read that of a nested

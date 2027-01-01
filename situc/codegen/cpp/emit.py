@@ -3651,7 +3651,7 @@ class Emitter:
 		lead = traverse.element_lead(self.resolved.structs, placement)
 
 		def walk_from(base: str, depth: str | None = None) -> list[str]:
-			return [
+			return traverse.capped_walk([
 			self._record_decl(placement, "\t\t"),
 			f"\t\tstd::uint32_t at = {base};",
 			"\t\tstd::uint32_t n  = 0;",
@@ -3677,7 +3677,9 @@ class Emitter:
 			"\t\t\t\t * one running past the limit was never in this frame. */",
 			"\t\t\t\tbreak;",
 			"\t\t\t}",
-			]
+			], placement, "std::uint32_t at = ",
+				"const std::uint32_t run_end = at + situ_min_u32(CAPu, situ_remaining_u32(raw_.limit, at));",
+				"raw_.limit", "run_end")
 
 		walk  = walk_from(start)
 		from_ = walk_from("start", "depth" if deep else None)
@@ -3697,7 +3699,8 @@ class Emitter:
 			   "\t\t * out of buffer instead there is none to count. */"]
 			  if placement.delimiter_consumed else
 			  ["\t\t/* `before`: the terminator is the next member's. */"]),
-			*self._record_took(placement, "\t\t"),
+			*traverse.capped_tests(self._record_took(placement, "\t\t"),
+			                       placement, "raw_.limit", "run_end"),
 			"\t\treturn at - start;",
 			"\t}",
 		]
@@ -6528,7 +6531,7 @@ class Emitter:
 				"\t\t\t}",
 				*self._record_took(member, "\t\t\t"),
 			]
-		return [
+		return traverse.capped_walk([
 			*head,
 			f"\t\t\tstd::uint32_t at = {base};",
 			"\t\t\tstd::uint32_t n  = 0;",
@@ -6563,7 +6566,10 @@ class Emitter:
 				"\t\t\t\treturn ::situ::rt::err::bounds;",
 				"\t\t\t}",
 			]),
-		]
+		], member, "std::uint32_t at = ",
+			"const std::uint32_t run_end = at + situ_min_u32(CAPu,"
+			" situ_remaining_u32(raw_.limit, at));",
+			"raw_.limit", "run_end")
 
 	def _arm_run_walk(self, struct: ResolvedStruct, member: Placement,
 			base: str, tail: int = 0) -> list[str] | None:
@@ -17519,7 +17525,7 @@ class Emitter:
 				return []
 			head = [f"\t\t\tconst std::uint32_t total = {count};",
 			        f"\t\t\twhile (n < total && {more}) {{"]
-		return [
+		return traverse.capped_walk([
 			f"\t\t/* {placement.path}: each `{element.name}` the run holds,",
 			"\t\t * through its own validator. A refusal names the run",
 			"\t\t * or the variant it is an arm of (26.789, 26.790). */",
@@ -17563,7 +17569,10 @@ class Emitter:
 			"\t\t\t}",
 			"\t\t\t(void)n;",
 			"\t\t}",
-		]
+		], placement, "std::uint32_t at = ",
+			"const std::uint32_t run_end = at + situ_min_u32(CAPu,"
+			" situ_remaining_u32(raw_.limit, at));",
+			limit, "run_end")
 
 	def _is_arm_struct(self, placement: Placement) -> bool:
 		"""Whether an arm is one struct rather than a run of them.

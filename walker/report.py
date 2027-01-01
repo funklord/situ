@@ -3579,15 +3579,17 @@ def _run_elements(view: View, index: int, start_bits: int | None = None
 				image.constraints.get(index, ()))
 			room = len(delims[0]) if len(delims) == 1 \
 				and (not open_end or len(delims[0]) == 1) else 1
-			while at + room <= view.limit:
+			cap = image.delimiter_rules.get(index, (NONE, NONE, NONE))[2]
+			end = view.limit if cap == NONE else min(view.limit, at + cap)
+			while at + room <= end:
 				past = element_lead(image, view.buffer, element, at,
 				                    view.limit)
-				if any(at + past + len(one) <= view.limit
+				if any(at + past + len(one) <= end
 				       and view.buffer[at + past:at + past + len(one)] == one
 				       for one in delims):
 					break
 				size = measure(at)
-				if size <= 0 or at + size > view.limit:
+				if size <= 0 or at + size > end:
 					break
 				found.append((at, size))
 				at += size

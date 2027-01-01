@@ -3506,14 +3506,18 @@ def _record_run_walk(view: View, index: int,
 	view  = View(view.image, view.buffer, view.struct, view.at,
 	             _arm_limit(view, index, start), view.args, view.sizes)
 
+	# `until D max N` ends within N bytes, as a scan does (26.2048).
+	cap   = view.image.delimiter_rules.get(index, (NONE, NONE, NONE))[2]
+	end   = view.limit if cap == NONE else min(view.limit, start + cap)
+
 	def stands(here: int) -> int:
 		"""The length of the longest terminator standing at `here`, or 0:
 		a byte scan's rule, so `\r\n` is the run's where `\r` matches too."""
 		return max((len(one) for one in delims
-		            if here + len(one) <= view.limit
+		            if here + len(one) <= end
 		            and view.buffer[here:here + len(one)] == one), default=0)
 
-	while at + room <= view.limit:
+	while at + room <= end:
 		past = element_lead(view.image, view.buffer, element, at, view.limit)
 		if stands(at + past):
 			at += past
@@ -3529,7 +3533,7 @@ def _record_run_walk(view: View, index: int,
 			raise
 		except Refused:
 			break
-		if extent <= 0 or at + extent > view.limit:
+		if extent <= 0 or at + extent > end:
 			break
 		at    += extent
 		count += 1

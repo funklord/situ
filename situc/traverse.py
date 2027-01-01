@@ -2457,6 +2457,43 @@ def must_end(placement: "Placement") -> bool:
 	return must_be_terminated(placement)
 
 
+def capped_tests(lines: list[str], placement: "Placement", frame: str,
+		run: str) -> list[str]:
+	"""What a walk over a run of records `until D max N` asks of the frame, asked
+	of the run's own end where it has a cap: whether another element may
+	start, a terminator stands and an element fits. An element is still
+	given the frame to be measured in."""
+	if placement.delimiter_cap is None or not placement.delimiters:
+		return lines
+	return [line.replace(frame, run) if "size > " in line
+	        or line.lstrip("\t").startswith("while ")
+	        or f"<= {frame}" in line else line for line in lines]
+
+
+def capped_walk(lines: list[str], placement: "Placement", starts: str,
+		declared: str, frame: str, run: str) -> list[str]:
+	"""A walk over a run of records `until D max N`, which ends within N bytes,
+	terminator and all, as a scan does (26.2048).
+
+	After the line that `starts` the walk comes the run's own end, as
+	`declared`, CAP being N; and what follows asks for the `run`'s where it
+	asked for the `frame`'s. Each walk of the run is put through this, so its
+	count, its span and whether it ended are one answer: `SITU_X_SIZE_MAX`
+	was short of messages all six readers took.
+	"""
+	if placement.delimiter_cap is None or not placement.delimiters:
+		return lines
+	made: list[str] = []
+	for line in lines:
+		made.append(line)
+		bare = line.lstrip("\t")
+		if bare.startswith(starts):
+			made.append(line[:len(line) - len(bare)] + declared.replace(
+				"CAP", str(placement.delimiter_cap)))
+	assert len(made) == len(lines) + 1, (placement.path, lines)
+	return capped_tests(made, placement, frame, run)
+
+
 def asks_its_end(placement: "Placement") -> bool:
 	"""Whether `validate` asks how a run ended: by its own rule, or -- for
 	`| end` -- by that or at exactly the frame's end.

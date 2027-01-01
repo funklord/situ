@@ -8659,7 +8659,7 @@ class Emitter:
 		deep = descends(self.resolved.structs, struct, placement.type_name or "")
 
 		def walk_from(from_: str, depth: str | None = None) -> list[str]:
-			return [
+			return traverse.capped_walk([
 			f"\t\tlet mut at = {from_};",
 			"\t\tlet mut n  = 0usize;",
 			"",
@@ -8675,7 +8675,9 @@ class Emitter:
 			"\t\t\t\t// one past the end was never in this frame.",
 			"\t\t\t\tbreak;",
 			"\t\t\t}",
-			]
+			], placement, "let mut at = ",
+				"let run_end = at + usize::min(CAP, situ_rt::remaining(self.bytes.len(), at));",
+				"self.bytes.len()", "run_end")
 
 		walk = walk_from(start)
 		spans = [
@@ -8688,7 +8690,8 @@ class Emitter:
 			"\t\t\tn  += 1;",
 			"\t\t}",
 			"\t\tlet _ = n;",
-			*self._record_took(placement, "\t\t"),
+			*traverse.capped_tests(self._record_took(placement, "\t\t"),
+			                       placement, "self.bytes.len()", "run_end"),
 			"\t\tat - start",
 			"\t}",
 		]
@@ -12044,7 +12047,7 @@ class Emitter:
 			        f"\t\twhile n < total && {more} {{"]
 		size = (f"{inner}::SIZE" if element.layout.is_fixed_size
 		        else "element.extent()")
-		body = [
+		body = traverse.capped_walk([
 			f"\t\tlet mut at = {self._unparen(base)};",
 			"\t\tlet mut n  = 0usize;",
 			*head,
@@ -12073,7 +12076,10 @@ class Emitter:
 			*step,
 			"\t\t}",
 			"\t\tlet _ = n;",
-		]
+		], placement, "let mut at = ",
+			"let run_end = at + usize::min(CAP,"
+			" situ_rt::remaining(self.bytes.len(), at));",
+			limit, "run_end")
 		return [
 			f"\t\t// {placement.path}: each `{element.name}` the run holds,",
 			"\t\t// through its own validator. A refusal names the run",
@@ -12128,7 +12134,7 @@ class Emitter:
 				"\t\t\t}",
 				*self._record_took(member, "\t\t\t"),
 			]
-		return [
+		return traverse.capped_walk([
 			f"\t\t\tlet mut at = {self._unparen(base)};",
 			"\t\t\tlet mut n  = 0usize;",
 			*(["\t\t\tlet mut found = false;"] if ended else []),
@@ -12157,7 +12163,10 @@ class Emitter:
 				"\t\t\t\treturn Err(Error::Bounds);",
 				"\t\t\t}",
 			]),
-		]
+		], member, "let mut at = ",
+			"let run_end = at + usize::min(CAP,"
+			" situ_rt::remaining(self.bytes.len(), at));",
+			"self.bytes.len()", "run_end")
 
 	def _arm_run_walk(self, struct: ResolvedStruct, member: Placement,
 			base: str, tail: int = 0) -> list[str] | None:

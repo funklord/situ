@@ -8286,6 +8286,32 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2048 `max N` bounds a run of records, as it bounds a run of bytes
+
+Status:  settled 2027-01-01
+
+`u8 name[] until " " max 16` ends its scan sixteen bytes on, and the bound
+is how a schema says that a missing terminator is not looked for through the
+whole frame. `row r[] until ";" max 6` was taken in the same words, and its
+bound went to the map, to `SITU_X_SIZE_MAX` and to the index a
+`--materialize` build allocates. No reader asked it: a run of ten rows was
+accepted by all six, past the size a caller had sized a buffer by. Found by
+holding what the map promises against the messages the readers accept, over
+generated schemas; the six agreed with each other, so no comparison between
+them could see it.
+
+The run ends within N bytes now, terminator and all, as a scan does: in its
+count, its span, whether it ended, what `validate` asks of its elements, and
+the dissector. An element that does not fit in what is left of them is not
+the run's. Each backend's walks are put through one function,
+`traverse.capped_walk`, which gives the run its own end and asks that where
+the walk asked the frame's; the walkers read the cap from the delimiter row
+that carried it already. An element is still measured against the frame, so
+one that `remaining` decides is as it was.
+
+The generator of drawn schemas writes `max` on such a run now, and each
+message a walker accepts is held to the size the map states for it.
+
 ### 26.2047 What a `when` may name
 
 Status:  settled 2027-01-01

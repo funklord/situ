@@ -8755,7 +8755,7 @@ class Emitter:
 			return ["", f"\t# {placement.path}: this backend cannot resolve"
 			        " where the run starts."]
 
-		walked = [
+		walked = traverse.capped_walk([
 			"",
 			(f"\tdef _{name}_walk_from(self, start: int)"
 			 " -> _situ_list[int]:" if not deep else
@@ -8789,14 +8789,15 @@ class Emitter:
 			 + self._record_took("at", delims, placement.delimiter_consumed,
 			                     simple) + ")"),
 			"\t\treturn starts",
-		]
+		], placement, "at     = ",
+			"_run_end = min(self._len, at + CAP)", "self._len", "_run_end")
 		spans = [] if not deep or self._cursor(struct) is None else [
 			"",
 			f"\tdef {name}_span_from_at(self, at: int, depth: int) -> int:",
 			f"\t\treturn self._{name}_walk_from_at(at, depth)[-1] - at",
 		]
 		marked = self._marked_copy(struct, walked)
-		ended = [
+		ended = traverse.capped_walk([
 			"",
 			f"\tdef _{name}_ended(self) -> bool:",
 			'\t\t"""Whether the terminator stands where the walk ends: a frame'
@@ -8816,7 +8817,8 @@ class Emitter:
 			"\t\t\tat += size",
 			*(["\t\t\tn  += 1"] if each else []),
 			"\t\treturn False",
-		] if must_be_terminated(placement) else []
+		], placement, "at = ",
+			"_run_end = min(self._len, at + CAP)", "self._len", "_run_end") if must_be_terminated(placement) else []
 		return [
 			*walked,
 			*marked,
@@ -11415,7 +11417,7 @@ class Emitter:
 			# that run for every element (26.1218).
 			head = [f"\t\t_{local}_total = {count}",
 			        f"\t\twhile {n} < _{local}_total and {more}:"]
-		return [
+		return traverse.capped_walk([
 			f"\t\t# {placement.path}: each `{element.name}` the run holds,",
 			"\t\t# through its own validator. A refusal names the run",
 			"\t\t# or the variant it is an arm of (26.789, 26.790).",
@@ -11437,7 +11439,8 @@ class Emitter:
 			f" _{local}_size)",
 			f"\t\t\t{held}.{self._child_validate(struct, element.name)}",
 			*step,
-		]
+		], placement, f"{at} = ",
+			f"{at}_end = min({end}, {at} + CAP)", end, f"{at}_end")
 
 	def _arm_ended_walk(self, struct: ResolvedStruct, member: Placement,
 			base: str, tail: int, spans: bool = False) -> list[str] | None:
@@ -11486,7 +11489,7 @@ class Emitter:
 				"\t\t\t\t\tbreak",
 			]
 			after = []
-		return [
+		return traverse.capped_walk([
 			f"\t\t\t{at} = {base}",
 			f"\t\t\t{n} = 0",
 			*([f"\t\t\t{at}_ended = False"] if ended else []),
@@ -11519,7 +11522,8 @@ class Emitter:
 				f"\t\t\tif self._len - {at} < {tail}:",
 				f"\t\t\t\traise BoundsError({why})"]),
 			]),
-		]
+		], member, f"{at} = ",
+			f"{at}_end = min(self._len, {at} + CAP)", "self._len", f"{at}_end")
 
 	def _arm_run_walk(self, struct: ResolvedStruct, member: Placement,
 			base: str, tail: int = 0) -> list[str] | None:

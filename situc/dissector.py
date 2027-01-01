@@ -6888,13 +6888,19 @@ def _record_walk(resolved: ResolvedSchema, placement: Placement,
 	past = ([f"\t\tlocal past = situ_skip(tvb, at, {{"
 	         + ", ".join(str(one) for one in lead) + "})"] if lead else [])
 	flag, unended_raise = unended if unended is not None else ("", "")
+	# `until D max N` ends within N bytes (26.2048): a terminator past them is
+	# not this run's, which `unended` says.
+	cap = placement.delimiter_cap
 	return [
 		*([f"\tlocal {flag} = false"] if flag else []),
+		*([f"\tlocal run_end = at + {cap}"] if cap is not None else []),
 		"\twhile at < tvb:len() do",
 		*past,
 		f"\t\tlocal took = situ_stands(tvb, at{' + past' if lead else ''},"
 		f" {_terminators(placement)})",
-		"\t\tif took > 0 then",
+		"\t\tif took > 0" + ("" if cap is None else
+		                  f" and at{' + past' if lead else ''} + took <= run_end")
+		+ " then",
 		*(["\t\t\tat = at + past"] if lead else []),
 		*(["\t\t\tat = at + took"] if placement.delimiter_consumed else
 		  ["\t\t\t-- `before`: the terminator is the next member's"]),
@@ -6906,6 +6912,8 @@ def _record_walk(resolved: ResolvedSchema, placement: Placement,
 		# readers do not ask how it ended (`asks_its_end`): id3's frames
 		# stop at the tag's padding.
 		*_stop_short(resolved, element, traverse.asks_its_end(placement)),
+		*(["\t\tif at + size > run_end then break end"]
+		  if cap is not None else []),
 		*([f"\t\t{dissect}"] if dissect else []),
 		"\t\tat = at + size",
 		*_next_index(placement, "\t\t"),

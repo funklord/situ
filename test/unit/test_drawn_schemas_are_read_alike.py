@@ -36,13 +36,15 @@ from situc.layout import solve				# noqa: E402
 from situc.pack import pack				# noqa: E402
 from situc.parser import parse_text			# noqa: E402
 from situc.resolve import resolve			# noqa: E402
+from situc.versions import described			# noqa: E402
 from test_a_message_older_than_a_run import _sections	# noqa: E402
 from test_walker_c import (VERDICT, _build_driver, c_verdict,	# noqa: E402
                            image_for, python_verdict)
 from walker import report				# noqa: E402
 from walker.image import Image, _string_at, load			# noqa: E402
 from walker.vm import VmError				# noqa: E402
-from walker.walk import Refused, _evaluate, acquire	# noqa: E402
+from walker.walk import (Refused, _evaluate, acquire,	# noqa: E402
+                         struct_extent)
 
 HEAD = "target buffer;\nendian big;\nbit_order msb_first;\n"
 
@@ -523,7 +525,8 @@ def _schema(choose: random.Random) -> str:
 				asks   = choose.choice(["== 1", "!= 0", "< 3"])
 				members.append({
 					11: f"{of} {field}[{number()}];",
-					12: f'{of} {field}[] until ";"{more};',
+					12: f'{of} {field}[] until ";"{more}'
+					    f"{' max 6' if cap else ''};",
 					13: f"{of} {field}[] while ({choose.choice(reads)} {asks})"
 					    f"{cap};" if reads else f"{of} {field};",
 					14: f"{of} {field} at {number()}{counted()};",
@@ -612,7 +615,8 @@ def _rules(text: str, choose: random.Random) -> str:
 		more = f'when {rule} refuse r{at} "{at}";\n'
 		try:
 			held = parse_text(HEAD + text + "".join(drawn) + more)
-			differ.generate(held, resolve(held, solve(held)), "python")
+			differ.generate(*described(held, resolve(held, solve(held))),
+			                "python")
 		except SituError:
 			continue
 		drawn.append(more)
@@ -657,7 +661,9 @@ def _read_alike(text: str, messages: list[bytes], where: Path,
 	schema = where / "unit.situ"
 	schema.write_text(HEAD + text, encoding="ascii")
 	parsed = parse_text(HEAD + text)
-	shapes = list(resolve(parsed, solve(parsed)).structs)
+	solved = resolve(parsed, solve(parsed))
+	shapes = list(solved.structs)
+	promised = described(parsed, solved)[1]
 	try:
 		four = fourway.build(where, schema)
 	except (SituError, fourway.BuildFailed) as error:
@@ -712,6 +718,16 @@ def _read_alike(text: str, messages: list[bytes], where: Path,
 					[one.name for one in traverse.messages(parsed, struct)])
 				assert held == [one for one in stated if one in judged], \
 					(text, message.hex(), struct, held, stated)
+			if verdict == "0":
+				# What the map promises of its size, which the readers agreed
+				# to break: `row r[] until ";" max 3` was as long as it liked
+				# (26.2048).
+				layout = promised.structs[struct].layout
+				taken  = struct_extent(acquire(loaded, message, index)) * 8
+				assert layout.size_bits <= taken and (
+					layout.size_max_bits is None
+					or taken < layout.size_max_bits + 8), \
+					(text, message.hex(), struct, taken // 8)
 			own = _sections(said["python"]).get(struct)
 			if at >= 4 or own is None:
 				continue

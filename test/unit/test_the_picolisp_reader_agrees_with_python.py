@@ -1256,11 +1256,13 @@ def test_a_drawn_schema_reads_as_python(seed: int, tmp_path: Path) -> None:
 	read as Python reads them: PicoLisp's `[remaining]` run placed by `at`
 	read nothing until such a draw (26.1596)."""
 	import test_drawn_schemas_are_read_alike as drawn
+	from situc.codegen.python import generate as generate_py
 	from situc.diagnostics import SituError
 	text = drawn.HEAD + drawn._schema(random.Random(seed))
 	try:
 		parsed = parse_text(text)
-		resolve(parsed, solve(parsed))
+		# A label at a dynamic place is refused as the code is made (26.916).
+		generate_py(*described(parsed, resolve(parsed, solve(parsed))), "drawn")
 	except SituError:
 		pytest.skip("not a schema: most of what is drawn says so by name")
 	schema = tmp_path / "drawn.situ"

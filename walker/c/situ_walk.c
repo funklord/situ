@@ -4156,6 +4156,17 @@ static uint32_t element_lead(const situ_walk_image *image, uint32_t type,
  * kinds it reads. */
 static int must_be_terminated_at(const situ_walk_image *image, uint32_t index);
 
+/* Where the elements of a run that starts at `at` end, whose delimiter rows
+ * are `rules`, and its terminator: N bytes on for `until D max N`, as a scan
+ * does (26.2048), and otherwise with the frame. */
+static uint32_t run_end(const uint8_t *rules, uint32_t at, uint32_t len)
+{
+	const uint32_t cap = rules == NULL ? SITU_WALK_NONE
+	                                   : u32_at(rules + 12);
+
+	return cap < len - at ? at + cap : len;
+}
+
 /* A run of records that ENDS at a terminator, `T x[] until "D"` (8.6.3):
  * how many records it holds and how far it reaches.
  *
@@ -4252,13 +4263,14 @@ static situ_walk_err record_run_walk(const situ_walk_image *image,
 
 	const element_run run = elements_of(image, message, len, shape, index,
 	                                    depth, held.type_struct, handed);
+	const uint32_t    end = run_end(rules, at, len);
 
-	while (room <= len - at) {
+	while (room <= end - at) {
 		uint32_t       extent = 0u;
 		const uint32_t past   = element_lead(image, held.type_struct,
 		                                     message, len, at);
 
-		if (terminator_at(image, rules, alts, message, len, at + past)
+		if (terminator_at(image, rules, alts, message, end, at + past)
 		    != 0u) {
 			at += past;
 			break;
@@ -4275,7 +4287,7 @@ static situ_walk_err record_run_walk(const situ_walk_image *image,
 		if (err == SITU_WALK_UNSUPPORTED) {
 			return err;
 		}
-		if (err != SITU_WALK_OK || extent == 0u || extent > len - at) {
+		if (err != SITU_WALK_OK || extent == 0u || extent > end - at) {
 			break;
 		}
 		at += extent;
@@ -4283,7 +4295,7 @@ static situ_walk_err record_run_walk(const situ_walk_image *image,
 	}
 
 	*count = n;
-	*took  = terminator_at(image, rules, alts, message, len, at);
+	*took  = terminator_at(image, rules, alts, message, end, at);
 	/* `before` leaves the terminator to the next member; whether it stood
 	 * there is still the run's answer. */
 	*bytes = (at - start) + (consumed_out ? *took : 0u);
@@ -9999,6 +10011,7 @@ static situ_walk_err run_elements_walk(const situ_walk_image *image,
 	uint32_t n  = 0u;
 	const element_run run = elements_of(image, message, len, shape, index,
 	                                    depth, held.type_struct, handed);
+	const uint32_t    end = at > len ? len : run_end(rules, at, len);
 
 	while (element_starts(&run, at)) {
 		uint32_t extent = 0u;
@@ -10007,13 +10020,13 @@ static situ_walk_err run_elements_walk(const situ_walk_image *image,
 			break;
 		}
 		if (rules != NULL) {
-			if (room > len - at) {
+			if (room > end - at) {
 				break;
 			}
 			const uint32_t past = element_lead(image, held.type_struct,
 			                                   message, len, at);
 
-			if (terminator_at(image, rules, alts, message, len, at + past)
+			if (terminator_at(image, rules, alts, message, end, at + past)
 			    != 0u) {
 				at += past;
 				break;
@@ -10039,7 +10052,7 @@ static situ_walk_err run_elements_walk(const situ_walk_image *image,
 				break;
 			}
 		}
-		if (extent > len - at || (extent == 0u && !passes_empty(&run, n))) {
+		if (extent > end - at || (extent == 0u && !passes_empty(&run, n))) {
 			break;
 		}
 
