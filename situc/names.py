@@ -944,6 +944,12 @@ def rust_spelling(name: str, args: list[str]) -> str:
 		return (f"situ_rt::lookup(&[{', '.join(args[1:])}],"
 		        f" {unwrap_parens(args[0])})")
 	if name in ("situ_div0", "situ_mod0"):
+		if not re.search(r"[A-Za-z]", args[0]):
+			# A literal has no type of its own to call a method on either,
+			# and takes the divisor's (26.2041).
+			sign = "/" if name == "situ_div0" else "%"
+			return (f"(match {unwrap_parens(args[1])}"
+			        f" {{ 0 => 0, by => {args[0]} {sign} by }})")
 		op = "checked_div" if name == "situ_div0" else "checked_rem"
 		return f"({args[0]}).{op}({unwrap_parens(args[1])}).unwrap_or(0)"
 	if name in ("situ_shl0", "situ_shr0"):

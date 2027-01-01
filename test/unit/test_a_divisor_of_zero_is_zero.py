@@ -22,6 +22,7 @@ import fourway
 from situc.diagnostics import SituError, Source
 from situc.layout import solve
 from situc.parser import parse
+from test_drawn_schemas_are_read_alike import _read_alike
 from test_the_picolisp_reader_agrees_with_python import _reads_as_python
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -125,3 +126,18 @@ def test_what_takes_no_bytes_does_not_fill_a_frame(element: str,
 		return
 	with pytest.raises(SituError, match = "takes no bytes, so no number"):
 		asked("remaining")
+
+
+@pytest.mark.skipif(not fourway.COMPLETE, reason="needs gcc, g++ and rustc")
+def test_a_literal_is_divided(tmp_path: Path) -> None:
+	"""Rust's had no type to divide in and did not compile (26.2041)."""
+	messages = [bytes([by]) + bytes(size)
+	            for by in (0, 1, 2, 3, 5, 12, 200) for size in (0, 9, 30, 60)]
+	assert _read_alike(
+		"struct q { u8 by; u8 d[12 / (by + 1)]; u8 e[13 % (by + 1)];"
+		" let u8 f = 12 / (by + 1); u8 g[f]; u8 h[12 / max(by, 1)]; }\n"
+		"struct r { u8 by; u8 d[(2 * 6) / (by + 1)]; u16 v;"
+		" let u32 w = 100 % (v + 1); u8 g[w & 3]; let i32 z = 7 / (by - 3); }\n"
+		"struct t { u8 by; variant o switch (9 % (by + 1))"
+		" { case 1: u8 a; default: u16 b; } u8 c[1] at 8 / (by + 1); }\n",
+		messages, tmp_path) > 50

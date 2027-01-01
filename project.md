@@ -8286,6 +8286,16 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2041 Rust divides a literal
+
+Status:  settled 2027-01-01
+
+`u8 d[12 / (by + 1)]` was `(12).checked_div(...)` in Rust, and a literal has no
+type to call a method on, so the module did not compile. A `match` on the
+divisor gives the literal the divisor's type. Found by a named value that
+divided by `max(by, 1)`; a shift of a literal was mended for the same reason in
+26.1642.
+
 ### 26.2038 A table of numbers is a constant, and is read by an index
 
 Status:  settled 2027-01-01

@@ -12,6 +12,8 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- Mended: Rust for a size such as `12 / (n + 1)` or `9 % (n + 1)`, a literal
+  divided by a field, did not compile. (26.2041)
 - New: `const dlc = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 20, 24, 32, 48, 64 };`
   is a table, and `dlc[code]` a number of it wherever one is computed, 0 where
   it has none at that index. C and Rust call a new function of the runtime,
