@@ -55,6 +55,17 @@ FOUND = {
 	"two numbers in digits":
 		"struct s { hex u8 a[2]; hex u8 b[2]; }\n"
 		'when s.a == s.b note r "x";',
+	"an enum by position":
+		"enum c : u8 { a = 0, b = 1, default = pass }\n"
+		"struct e { u8 w; c v; }\nstruct s { u8 t; u8 x; e m[t]; }\n"
+		'when s.m[1].v == s.m[0].v refuse r "x";',
+	"an enum in an arm, each and by position":
+		"enum c : u8 { a = 0, b = 1, default = pass }\n"
+		"struct q { u8 z; c v; }\nstruct e { u8 w; variant o switch (w & 1)"
+		" { case 1: q a; default: u8 b; } }\n"
+		"struct s { u8 t; u8 x; e m[t]; }\n"
+		'when any(i in s.m: i.o.a.v == c.b) refuse r "x";\n'
+		'when any(i in s.m: i.w == s.m[0].o.a.v) warn q "x";',
 	"two varints by position, one after an own one":
 		VARINT + "struct e { uvar v; u8 w; }\n"
 		"struct s { u8 t; uvar z; e m[t]; }\n"
@@ -124,6 +135,17 @@ def _rules(text: str, choose: random.Random, most: int = 6) -> str:
 		for member in declared[struct].members:
 			if isinstance(member, ast.Let):
 				found.append(f"{path}.{member.name}")
+			if isinstance(member, ast.Variant) and deep < 2:
+				# One step into an arm, which is as far as a rule reads.
+				found += [
+					f"{path}.{member.name}.{arm.member.name}.{one.name}"
+					for arm in member.arms
+					if isinstance(arm.member, ast.Field)
+					and arm.member.array is None
+					and arm.member.type_ref.name in declared
+					for one in declared[arm.member.type_ref.name].members
+					if isinstance(one, ast.Field) and one.array is None
+					and one.type_ref.name not in declared]
 			if not isinstance(member, ast.Field) or member.array is not None:
 				continue
 			of = member.type_ref.name

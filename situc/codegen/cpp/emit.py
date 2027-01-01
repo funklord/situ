@@ -15693,8 +15693,11 @@ class Emitter:
 		return f"{name}_view" if found.framed else name
 
 	def _read_through(self, found: "traverse.Positional", view: str) -> str:
-		"""A member as a rule reads one of its own struct, over `view`."""
-		return self._over_fields(found.holder, found.member.name).replace(
+		"""A member as a rule reads one of its own struct, over `view`: an
+		enum's is its bytes, which `raw_` are of this struct (26.2012)."""
+		read = self._over_fields(found.holder, found.member.name).replace(
+			"::situ::rt::view::raw()", f"{view}.raw()")
+		return re.sub(r"\braw_\b", f"{view}.raw()", read).replace(
 			"this->", f"{view}.")
 
 	def _read_type(self, member: Placement) -> str:
@@ -15760,10 +15763,8 @@ class Emitter:
 				"\t\t\t\t}",
 			]
 		else:
-			read  = self._over_fields(
-				found.element, found.member.name).replace("this->", "element.")
 			taken = [
-				f"\t\t\t\t{name} = static_cast<{kind}>({read});",
+				f"\t\t\t\t{name} = static_cast<{kind}>({self._read_through(found, 'element')});",
 				"\t\t\t\tfound = true;",
 			]
 		return [
