@@ -1400,3 +1400,18 @@ def test_members_are_paired_by_name_not_by_position() -> None:
 	assert not moved, detail(found)
 	assert "whole replaced by whole_sum, whole_rest over the same bits" \
 		in detail(found), detail(found)
+
+
+def test_an_arm_nobody_reads_is_not_an_arm_refused() -> None:
+	"""`opaque` was printed as `error`, and where the variant states its size
+	no other line moved: a message refused and one passed unread were one
+	signature (26.2032)."""
+	refused, passed = [
+		"struct s { u8 k; variant v[k] switch (k) "
+		f"{{ case 1: u8 a; default: {word}; }} }}"
+		for word in ("error", "opaque")]
+	assert "v case default: opaque" in signature(passed)
+	assert "v case default: error" in signature(refused)
+	assert kinds(verdict(refused, passed)) == {"forward"}
+	assert kinds(verdict(passed, refused)) == {"backward"}
+	assert not verdict(passed, passed).findings

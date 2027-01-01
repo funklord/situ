@@ -8282,6 +8282,24 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2032 A signature says which arm is passed unread
+
+Status:  settled 2027-01-01
+
+`situc wire` printed `case N: error` for `case N: opaque;` too. Without a
+stated size the extents beside it tell the two apart; with one,
+`variant value[length]`, nothing did, so a build that began to refuse what it
+had passed had the signature of the one before it. It is the proxy `Arm`'s
+own comment warns of, in the one place that still asked for the member.
+
+It prints `opaque`, and the two are compared as a known tag's `form` is: one
+to the other narrows or widens what is accepted, and no byte reads as
+something else. A signature written before this said `error` of both, which
+no comparison can tell from a real `error`; it is reported once, as
+compatible, with that said beside it. Rejected: taking the difference out in
+silence, as for the facts of 26.1810, since those were absent in the old
+file and this was stated wrongly.
+
 ### 26.2031 `example/msgpack`: one value, and the values it holds
 
 Status:  settled 2027-01-01

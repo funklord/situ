@@ -12,6 +12,9 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- `situc wire` says `opaque` for an arm that is passed unread; it said
+  `error`. A committed signature with such an arm is one line behind, and
+  `wire --check` reports it as compatible (26.2032).
 - `example/msgpack` is a MessagePack value, held to the msgpack library both
   ways. (26.2031)
 - Rust: a struct's argument that shifts a literal, `held(size = 1 << k)`,

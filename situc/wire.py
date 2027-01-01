@@ -1080,8 +1080,10 @@ def _arms(struct: ResolvedStruct, placement: Placement, env: Env,
 		if arm.member is None:
 			# `default: error` selects nothing, and that is a wire fact in its
 			# own right: a discriminant with no arm is a message this build
-			# refuses rather than one it reads short.
-			lines.append(f"  {label} case {value}: error")
+			# refuses rather than one it reads short. `opaque` selects nothing
+			# either and is its opposite, which said `error` too until 26.2032.
+			lines.append(f"  {label} case {value}:"
+			             f" {'opaque' if arm.opaque else 'error'}")
 			continue
 
 		named  = arm.member.rpartition(".")[2]
@@ -3042,6 +3044,16 @@ def _compare_arm(struct: str, key: str, was: str,
 	"""An arm whose name's type and width are what they were, by its facts
 	as a member is. None where more than those moved."""
 	old, new = _words(was), _words(now)
+	if " case " in f" {key}" and {was, now} == {"error", "opaque"}:
+		# A `form` gained or dropped: nothing reads as another thing.
+		return [Finding(
+			"forward", struct,
+			f"`{key}` error -> opaque; a message it refused is passed with "
+			"its bytes unread (a signature from before situc 1.26 said "
+			"`error` of both)") if now == "opaque" else Finding(
+			"backward", struct,
+			f"`{key}` opaque -> error; a message it passed unread is "
+			"refused")]
 	if " case " not in f" {key}" or min(len(old), len(new)) < 3 \
 			or old[1] != new[1]:
 		return None
