@@ -1,0 +1,189 @@
+# situ wire signature v4
+# schema: xz.situ
+#
+# What the bytes mean, and nothing about what they cost. Committed and
+# checked so that a change here is a change somebody reviews.
+#
+# One line per member: where it starts, how wide it is, and every
+# constraint a sender has to satisfy or a receiver may rely on.
+# Positions are byte offsets, or byte:bit off a boundary; `~` marks one
+# the data decides rather than the schema.
+#
+# A construct whose contract is a list rather than an extent -- a
+# variant's arms, a tlv region's grammar, an indexed region's offset
+# table, the bytes a tag covers -- states it on `name what: value`
+# lines below the members, one line per entry so that a diff names the
+# entry that moved.
+
+bit_order lsb_first
+endian little
+target file
+
+varint vli : leb128 bits=63 bytes=9 minimal
+
+kernel crc32 : polynomial(width = 32, poly = 0x04C11DB7, init = 0xFFFFFFFF, xorout = 0xFFFFFFFF, reflect)
+
+enum check_id : u4 unknown=error
+  none=0 crc32=1 crc64=4 sha256=10
+
+enum filter_kind : u8 unknown=pass
+  delta=3 x86=4 powerpc=5 ia64=6 arm=7 armthumb=8 sparc=9 arm64=10 riscv=11 lzma2=33
+
+struct block size=9..
+  parameter -         u8         check_kind [stream]
+  @0x0000   8..1024   block_header head  little
+  ~         1..       chunk      chunks  while=control!=0
+  ~         0..3      u8         <pad>  pad-to=4 must_be_zero
+  ~         0..44     u8         check  sized-by=(check_kind==1)*4+(check_kind==4)*8+(check_kind==10)*32
+  head.facts switch: size
+  head.facts case default: said block_facts -
+  chunks[].held switch: (((control != 0) + (control > 2)) + (control >= 0x80)) + (control >= 0xC0)
+  chunks[].held case 0: end nothing -
+  chunks[].held case 1: plain stored -
+  chunks[].held case 2: error
+  chunks[].held case 3: continued packed -  args renewed=0
+  chunks[].held case default: renewed packed -  args renewed=1
+  head.header_crc covers: head.facts head.facts.said head.facts.said.<reserved0> head.facts.said.<reserved1> head.facts.said.compressed head.facts.said.filters head.facts.said.filters[] head.facts.said.filters[].id head.facts.said.filters[].properties head.facts.said.filters[].size head.facts.said.filters_less_one head.facts.said.has_compressed head.facts.said.has_uncompressed head.facts.said.uncompressed head.size head.whole
+  block refuses: no_dictionary when block.chunks[0].control >= 2 && block.chunks[0].control < 0xE0
+
+struct block_facts size=3..
+  @0x0000   2bit      u2         filters_less_one  lsb_first
+  @0x0000:2 4bit      u4         <reserved0>  lsb_first must_be_zero
+  @0x0000:6 1bit      u1         has_compressed  lsb_first
+  @0x0000:7 1bit      u1         has_uncompressed  lsb_first
+  @0x0001   0..9      vli        compressed  sized-by=has_compressed varint=vli
+  ~         0..9      vli        uncompressed  sized-by=has_uncompressed varint=vli
+  ~         2..36893488147419103300 filter     filters  little sized-by=filters_less_one+1
+  ~         0..       u8         <reserved1>  sized-by=remaining must_be_zero
+  block_facts refuses: filter_chain when count(f in block_facts.filters: f.id == filter_kind.lzma2) != 1 || block_facts.filters_less_one > 0 && block_facts.filters[0].id == filter_kind.lzma2 || block_facts.filters_less_one > 1 && block_facts.filters[1].id == filter_kind.lzma2 || block_facts.filters_less_one > 2 && block_facts.filters[2].id == filter_kind.lzma2
+
+struct block_header size=8..1024
+  @0x0000   1         u8         size  min=1
+  @0x0001   3..1019   variant    facts  sized-by=size*4-1
+  ~         4         u8         header_crc  codec=crc32
+  facts switch: size
+  facts case default: said block_facts -
+  header_crc covers: facts facts.said facts.said.<reserved0> facts.said.<reserved1> facts.said.compressed facts.said.filters facts.said.filters[] facts.said.filters[].id facts.said.filters[].properties facts.said.filters[].size facts.said.filters_less_one facts.said.has_compressed facts.said.has_uncompressed facts.said.uncompressed size whole
+
+struct chunk size=1..65796
+  @0x0000   1         u8         control
+  @0x0001   0..65795  variant    held
+  held switch: (((control != 0) + (control > 2)) + (control >= 0x80)) + (control >= 0xC0)
+  held case 0: end nothing -
+  held case 1: plain stored -
+  held case 2: error
+  held case 3: continued packed -  args renewed=0
+  held case default: renewed packed -  args renewed=1
+
+struct coder size=1
+  @0x0000   1         u8         properties  max=224
+
+struct filter size=2..9223372036854775825
+  @0x0000   1..9      vli        id  varint=vli max=4611686018427387903
+  ~         1..9      vli        size  varint=vli
+  ~         0..9223372036854775807 u8         properties  sized-by=size
+
+struct index size=6..166020696663385964543
+  @0x0000   1         u8         indicator  must_eq=0
+  @0x0001   1..9      vli        count  varint=vli
+  ~         0..166020696663385964526 record     records  sized-by=count
+  ~         0..3      u8         <pad>  pad-to=4 must_be_zero
+  ~         4         u8         index_crc  codec=crc32
+  index_crc covers: <pad> count indicator records records[] records[].uncompressed records[].unpadded whole
+
+struct nothing size=0
+
+struct packed size=5..65795
+  parameter -         u8         renewed [stream]
+  @0x0000   2         u16        low  big
+  @0x0002   2         u16        size_less_one  big
+  @0x0004   0..255    coder      begun  sized-by=renewed
+  ~         1..65536  u8         data  sized-by=size_less_one+1
+
+struct padding size=4
+  @0x0000   4         u8         <reserved0>  little must_be_zero
+
+struct piece size=4..
+  @0x0000   1         u8         first  peek
+  @0x0000   4..       variant    held
+  held switch: first
+  held case 0: zeros padding -
+  held case default: one stream -
+  held.one.blocks[].head.facts switch: size
+  held.one.blocks[].head.facts case default: said block_facts -
+  held.one.blocks[].chunks[].held switch: (((control != 0) + (control > 2)) + (control >= 0x80)) + (control >= 0xC0)
+  held.one.blocks[].chunks[].held case 0: end nothing -
+  held.one.blocks[].chunks[].held case 1: plain stored -
+  held.one.blocks[].chunks[].held case 2: error
+  held.one.blocks[].chunks[].held case 3: continued packed -  args renewed=0
+  held.one.blocks[].chunks[].held case default: renewed packed -  args renewed=1
+  held.one.head.flags_crc covers: held.one.head.flags held.one.head.flags.<reserved0> held.one.head.flags.check held.one.head.flags.zero held.one.head.said
+  held.one.blocks[].head.header_crc covers: held.one.blocks[].head.facts held.one.blocks[].head.facts.said held.one.blocks[].head.facts.said.<reserved0> held.one.blocks[].head.facts.said.<reserved1> held.one.blocks[].head.facts.said.compressed held.one.blocks[].head.facts.said.filters held.one.blocks[].head.facts.said.filters[] held.one.blocks[].head.facts.said.filters[].id held.one.blocks[].head.facts.said.filters[].properties held.one.blocks[].head.facts.said.filters[].size held.one.blocks[].head.facts.said.filters_less_one held.one.blocks[].head.facts.said.has_compressed held.one.blocks[].head.facts.said.has_uncompressed held.one.blocks[].head.facts.said.uncompressed held.one.blocks[].head.size held.one.blocks[].head.whole
+  held.one.listed.index_crc covers: held.one.listed.<pad> held.one.listed.count held.one.listed.indicator held.one.listed.records held.one.listed.records[] held.one.listed.records[].uncompressed held.one.listed.records[].unpadded held.one.listed.whole
+  held.one.foot.footer_crc covers: held.one.foot.backward_size held.one.foot.flags held.one.foot.flags.<reserved0> held.one.foot.flags.check held.one.foot.flags.zero held.one.foot.said
+
+struct record size=2..18
+  @0x0000   1..9      vli        unpadded  varint=vli min=5
+  ~         1..9      vli        uncompressed  varint=vli
+
+struct stored size=3..65538
+  @0x0000   2         u16        size_less_one  big
+  @0x0002   1..65536  u8         data  sized-by=size_less_one+1
+
+struct stream size=30..
+  @0x0000   12        stream_header head  little
+  @0x000c   before:00 block      blocks  args check_kind=head.flags.check
+  ~         6..166020696663385964543 index      listed  little
+  ~         12        stream_footer foot  little
+  blocks[].head.facts switch: size
+  blocks[].head.facts case default: said block_facts -
+  blocks[].chunks[].held switch: (((control != 0) + (control > 2)) + (control >= 0x80)) + (control >= 0xC0)
+  blocks[].chunks[].held case 0: end nothing -
+  blocks[].chunks[].held case 1: plain stored -
+  blocks[].chunks[].held case 2: error
+  blocks[].chunks[].held case 3: continued packed -  args renewed=0
+  blocks[].chunks[].held case default: renewed packed -  args renewed=1
+  head.flags_crc covers: head.flags head.flags.<reserved0> head.flags.check head.flags.zero head.said
+  blocks[].head.header_crc covers: blocks[].head.facts blocks[].head.facts.said blocks[].head.facts.said.<reserved0> blocks[].head.facts.said.<reserved1> blocks[].head.facts.said.compressed blocks[].head.facts.said.filters blocks[].head.facts.said.filters[] blocks[].head.facts.said.filters[].id blocks[].head.facts.said.filters[].properties blocks[].head.facts.said.filters[].size blocks[].head.facts.said.filters_less_one blocks[].head.facts.said.has_compressed blocks[].head.facts.said.has_uncompressed blocks[].head.facts.said.uncompressed blocks[].head.size blocks[].head.whole
+  listed.index_crc covers: listed.<pad> listed.count listed.indicator listed.records listed.records[] listed.records[].uncompressed listed.records[].unpadded listed.whole
+  foot.footer_crc covers: foot.backward_size foot.flags foot.flags.<reserved0> foot.flags.check foot.flags.zero foot.said
+  stream refuses: other_check when stream.foot.flags.check != stream.head.flags.check
+  stream refuses: other_count when stream.listed.count != count(stream.blocks)
+  stream refuses: other_size when size(stream.listed) != (stream.foot.backward_size + 1) * 4
+
+struct stream_flags size=2
+  @0x0000   1         u8         zero  must_eq=0
+  @0x0001   4bit      check_id   check  lsb_first
+  @0x0001:4 4bit      u4         <reserved0>  lsb_first must_be_zero
+
+struct stream_footer size=12
+  @0x0000   4         u8         footer_crc  codec=crc32
+  @0x0004   4         u32        backward_size  little
+  @0x0008   2         stream_flags flags  little
+  @0x000a   2         u8         magic  little must_eq="YZ"
+  footer_crc covers: backward_size flags flags.<reserved0> flags.check flags.zero said
+
+struct stream_header size=12
+  @0x0000   6         u8         magic  little must_eq="\xFD7zXZ\0"
+  @0x0006   2         stream_flags flags  little
+  @0x0008   4         u8         flags_crc  codec=crc32
+  flags_crc covers: flags flags.<reserved0> flags.check flags.zero said
+
+struct xz_file size=0..
+  @0x0000   0..       piece      pieces  sized-by=remaining
+  pieces[].held switch: first
+  pieces[].held case 0: zeros padding -
+  pieces[].held case default: one stream -
+  pieces[].held.one.blocks[].head.facts switch: size
+  pieces[].held.one.blocks[].head.facts case default: said block_facts -
+  pieces[].held.one.blocks[].chunks[].held switch: (((control != 0) + (control > 2)) + (control >= 0x80)) + (control >= 0xC0)
+  pieces[].held.one.blocks[].chunks[].held case 0: end nothing -
+  pieces[].held.one.blocks[].chunks[].held case 1: plain stored -
+  pieces[].held.one.blocks[].chunks[].held case 2: error
+  pieces[].held.one.blocks[].chunks[].held case 3: continued packed -  args renewed=0
+  pieces[].held.one.blocks[].chunks[].held case default: renewed packed -  args renewed=1
+  pieces[].held.one.head.flags_crc covers: pieces[].held.one.head.flags pieces[].held.one.head.flags.<reserved0> pieces[].held.one.head.flags.check pieces[].held.one.head.flags.zero pieces[].held.one.head.said
+  pieces[].held.one.blocks[].head.header_crc covers: pieces[].held.one.blocks[].head.facts pieces[].held.one.blocks[].head.facts.said pieces[].held.one.blocks[].head.facts.said.<reserved0> pieces[].held.one.blocks[].head.facts.said.<reserved1> pieces[].held.one.blocks[].head.facts.said.compressed pieces[].held.one.blocks[].head.facts.said.filters pieces[].held.one.blocks[].head.facts.said.filters[] pieces[].held.one.blocks[].head.facts.said.filters[].id pieces[].held.one.blocks[].head.facts.said.filters[].properties pieces[].held.one.blocks[].head.facts.said.filters[].size pieces[].held.one.blocks[].head.facts.said.filters_less_one pieces[].held.one.blocks[].head.facts.said.has_compressed pieces[].held.one.blocks[].head.facts.said.has_uncompressed pieces[].held.one.blocks[].head.facts.said.uncompressed pieces[].held.one.blocks[].head.size pieces[].held.one.blocks[].head.whole
+  pieces[].held.one.listed.index_crc covers: pieces[].held.one.listed.<pad> pieces[].held.one.listed.count pieces[].held.one.listed.indicator pieces[].held.one.listed.records pieces[].held.one.listed.records[] pieces[].held.one.listed.records[].uncompressed pieces[].held.one.listed.records[].unpadded pieces[].held.one.listed.whole
+  pieces[].held.one.foot.footer_crc covers: pieces[].held.one.foot.backward_size pieces[].held.one.foot.flags pieces[].held.one.foot.flags.<reserved0> pieces[].held.one.foot.flags.check pieces[].held.one.foot.flags.zero pieces[].held.one.foot.said
+  xz_file refuses: no_stream when count(xz_file.pieces) == 0 || xz_file.pieces[0].first == 0

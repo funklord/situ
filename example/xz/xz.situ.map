@@ -1,0 +1,426 @@
+# situ capability map v1
+# schema: xz.situ
+# core:   offset size align repr atomic
+#
+# Core axes are always shown. Any other axis appears only where it has
+# been weakened below its strongest value.
+#
+# Offsets are byte values, or byte:bit where a field does not start on
+# a byte boundary. Sizes are bytes unless suffixed with `bit`.
+#
+# A struct's size is a bare number where it is fixed, `min..max` where
+# it is bounded, and `min..` where nothing bounds it.
+
+# codecs. `trusted` means the properties are declared and
+# unverified: run `situc gen-codec-tests` to falsify a lying one.
+codec crc32 derived expansion=+4 seekable=linear granularity=block systematic deterministic
+
+struct block size=9.. access=Sequential mutate=Immutable address=Unstable repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+  block.check_kind                       parameter
+  block.head                             offset=AbsoluteStatic(0x00) size=Bounded(8, 1024) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Immutable address=Unstable auth=Covered(head.header_crc) effect=EffectOnWrite
+  block.head.whole                       offset=AbsoluteStatic(0x00) size=Bounded(4, 1020) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting auth=Covered(head.header_crc) effect=EffectOnWrite
+  block.head.size                        offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord auth=Covered(head.header_crc) effect=EffectOnWrite
+  block.head.facts                       offset=AbsoluteStatic(0x01) size=Bounded(3, 1019) align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable auth=Covered(head.header_crc) effect=EffectOnWrite
+  block.head.facts.said                  offset=AbsoluteStatic(0x01) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable auth=Covered(head.header_crc) effect=EffectOnWrite
+  block.head.facts.said.filters_less_one offset=AbsoluteStatic(0x01) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(head.header_crc) effect=EffectOnWrite
+  block.head.facts.said.<reserved0>      offset=AbsoluteStatic(0x01:2) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(head.header_crc) effect=EffectOnWrite
+  block.head.facts.said.has_compressed   offset=AbsoluteStatic(0x01:6) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(head.header_crc) effect=EffectOnWrite
+  block.head.facts.said.has_uncompressed offset=AbsoluteStatic(0x01:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(head.header_crc) effect=EffectOnWrite
+  block.head.facts.said.compressed       offset=AbsoluteStatic(0x02) size=Bounded(0, 9) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=InPlaceSlack auth=Covered(head.header_crc) effect=EffectOnWrite
+  block.head.facts.said.uncompressed     offset=Dynamic size=Bounded(0, 9) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=InPlaceSlack address=Unstable auth=Covered(head.header_crc) effect=EffectOnWrite
+  block.head.facts.said.filters          offset=Dynamic size=Bounded(2, 36893488147419103300) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable auth=Covered(head.header_crc) effect=EffectOnWrite
+  block.head.facts.said.filters[]        offset=FrameStatic(0x00) size=Bounded(2, 9223372036854775825) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable auth=Covered(head.header_crc) effect=EffectOnWrite
+  block.head.facts.said.filters[].id     offset=FrameStatic(0x00) size=Bounded(1, 9) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=FrameStable auth=Covered(head.header_crc) effect=EffectOnWrite
+  block.head.facts.said.filters[].size   offset=Dynamic size=Bounded(1, 9) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=Unstable auth=Covered(head.header_crc) effect=EffectOnWrite
+  block.head.facts.said.filters[].properties offset=Dynamic size=Bounded(0, 9223372036854775807) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable auth=Covered(head.header_crc) effect=EffectOnWrite
+  block.head.facts.said.<reserved1>      offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable auth=Covered(head.header_crc) effect=EffectOnWrite
+  block.head.header_crc                  offset=Dynamic size=Fixed(4) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Immutable address=Unstable effect=EffectOnWrite
+  block.chunks                           offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
+  block.chunks[]                         offset=FrameStatic(0x00) size=Bounded(1, 65796) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
+  block.chunks[].control                 offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  block.chunks[].held                    offset=FrameStatic(0x01) size=Bounded(0, 65795) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  block.chunks[].held.end                offset=FrameStatic(0x01) size=Fixed(0) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  block.chunks[].held.plain              offset=FrameStatic(0x01) size=Bounded(3, 65538) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
+  block.chunks[].held.plain.size_less_one offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  block.chunks[].held.plain.data         offset=FrameStatic(0x03) size=Bounded(1, 65536) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable effect=EffectOnWrite
+  block.chunks[].held.continued          offset=FrameStatic(0x01) size=Bounded(5, 65795) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  block.chunks[].held.continued.renewed  parameter
+  block.chunks[].held.continued.low      offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  block.chunks[].held.continued.size_less_one offset=FrameStatic(0x03) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  block.chunks[].held.continued.begun    offset=FrameStatic(0x05) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
+  block.chunks[].held.continued.begun[]  offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  block.chunks[].held.continued.begun[].properties offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  block.chunks[].held.continued.data     offset=Dynamic size=Bounded(1, 65536) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
+  block.chunks[].held.renewed            offset=FrameStatic(0x01) size=Bounded(5, 65795) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  block.chunks[].held.renewed.renewed    parameter
+  block.chunks[].held.renewed.low        offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  block.chunks[].held.renewed.size_less_one offset=FrameStatic(0x03) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  block.chunks[].held.renewed.begun      offset=FrameStatic(0x05) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
+  block.chunks[].held.renewed.begun[]    offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  block.chunks[].held.renewed.begun[].properties offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  block.chunks[].held.renewed.data       offset=Dynamic size=Bounded(1, 65536) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
+  block.<pad>                            offset=Dynamic size=Bounded(0, 3) align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
+  block.check                            offset=Dynamic size=Bounded(0, 44) align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
+
+struct block_facts size=3.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+  block_facts.filters_less_one           offset=AbsoluteStatic(0x00) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+  block_facts.<reserved0>                offset=AbsoluteStatic(0x00:2) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+  block_facts.has_compressed             offset=AbsoluteStatic(0x00:6) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+  block_facts.has_uncompressed           offset=AbsoluteStatic(0x00:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+  block_facts.compressed                 offset=AbsoluteStatic(0x01) size=Bounded(0, 9) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=InPlaceSlack effect=EffectOnWrite
+  block_facts.uncompressed               offset=Dynamic size=Bounded(0, 9) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=InPlaceSlack address=Unstable effect=EffectOnWrite
+  block_facts.filters                    offset=Dynamic size=Bounded(2, 36893488147419103300) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
+  block_facts.filters[]                  offset=FrameStatic(0x00) size=Bounded(2, 9223372036854775825) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
+  block_facts.filters[].id               offset=FrameStatic(0x00) size=Bounded(1, 9) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=FrameStable effect=EffectOnWrite
+  block_facts.filters[].size             offset=Dynamic size=Bounded(1, 9) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=Unstable effect=EffectOnWrite
+  block_facts.filters[].properties       offset=Dynamic size=Bounded(0, 9223372036854775807) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  block_facts.<reserved1>                offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
+
+struct block_header size=8..1024 access=Sequential mutate=Immutable address=Unstable repr=ValueConverted atomic=NonAtomic auth=Covered(header_crc) effect=EffectOnWrite
+  block_header.whole                     offset=AbsoluteStatic(0x00) size=Bounded(4, 1020) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting auth=Covered(header_crc) effect=EffectOnWrite
+  block_header.size                      offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord auth=Covered(header_crc) effect=EffectOnWrite
+  block_header.facts                     offset=AbsoluteStatic(0x01) size=Bounded(3, 1019) align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable auth=Covered(header_crc) effect=EffectOnWrite
+  block_header.facts.said                offset=AbsoluteStatic(0x01) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable auth=Covered(header_crc) effect=EffectOnWrite
+  block_header.facts.said.filters_less_one offset=AbsoluteStatic(0x01) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(header_crc) effect=EffectOnWrite
+  block_header.facts.said.<reserved0>    offset=AbsoluteStatic(0x01:2) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(header_crc) effect=EffectOnWrite
+  block_header.facts.said.has_compressed offset=AbsoluteStatic(0x01:6) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(header_crc) effect=EffectOnWrite
+  block_header.facts.said.has_uncompressed offset=AbsoluteStatic(0x01:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(header_crc) effect=EffectOnWrite
+  block_header.facts.said.compressed     offset=AbsoluteStatic(0x02) size=Bounded(0, 9) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=InPlaceSlack auth=Covered(header_crc) effect=EffectOnWrite
+  block_header.facts.said.uncompressed   offset=Dynamic size=Bounded(0, 9) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=InPlaceSlack address=Unstable auth=Covered(header_crc) effect=EffectOnWrite
+  block_header.facts.said.filters        offset=Dynamic size=Bounded(2, 36893488147419103300) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable auth=Covered(header_crc) effect=EffectOnWrite
+  block_header.facts.said.filters[]      offset=FrameStatic(0x00) size=Bounded(2, 9223372036854775825) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable auth=Covered(header_crc) effect=EffectOnWrite
+  block_header.facts.said.filters[].id   offset=FrameStatic(0x00) size=Bounded(1, 9) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=FrameStable auth=Covered(header_crc) effect=EffectOnWrite
+  block_header.facts.said.filters[].size offset=Dynamic size=Bounded(1, 9) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=Unstable auth=Covered(header_crc) effect=EffectOnWrite
+  block_header.facts.said.filters[].properties offset=Dynamic size=Bounded(0, 9223372036854775807) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable auth=Covered(header_crc) effect=EffectOnWrite
+  block_header.facts.said.<reserved1>    offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable auth=Covered(header_crc) effect=EffectOnWrite
+  block_header.header_crc                offset=Dynamic size=Fixed(4) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Immutable address=Unstable effect=EffectOnWrite
+
+struct chunk size=1..65796 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+  chunk.control                          offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
+  chunk.held                             offset=AbsoluteStatic(0x01) size=Bounded(0, 65795) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  chunk.held.end                         offset=AbsoluteStatic(0x01) size=Fixed(0) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
+  chunk.held.plain                       offset=AbsoluteStatic(0x01) size=Bounded(3, 65538) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting effect=EffectOnWrite
+  chunk.held.plain.size_less_one         offset=AbsoluteStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+  chunk.held.plain.data                  offset=AbsoluteStatic(0x03) size=Bounded(1, 65536) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting effect=EffectOnWrite
+  chunk.held.continued                   offset=AbsoluteStatic(0x01) size=Bounded(5, 65795) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  chunk.held.continued.renewed           parameter
+  chunk.held.continued.low               offset=AbsoluteStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+  chunk.held.continued.size_less_one     offset=AbsoluteStatic(0x03) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+  chunk.held.continued.begun             offset=AbsoluteStatic(0x05) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnWrite
+  chunk.held.continued.begun[]           offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
+  chunk.held.continued.begun[].properties offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
+  chunk.held.continued.data              offset=Dynamic size=Bounded(1, 65536) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
+  chunk.held.renewed                     offset=AbsoluteStatic(0x01) size=Bounded(5, 65795) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  chunk.held.renewed.renewed             parameter
+  chunk.held.renewed.low                 offset=AbsoluteStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+  chunk.held.renewed.size_less_one       offset=AbsoluteStatic(0x03) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+  chunk.held.renewed.begun               offset=AbsoluteStatic(0x05) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnWrite
+  chunk.held.renewed.begun[]             offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
+  chunk.held.renewed.begun[].properties  offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
+  chunk.held.renewed.data                offset=Dynamic size=Bounded(1, 65536) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
+  chunk.kind                             let u8 = (control != 0) + (control > 2) + (control >= 0x80) + (control >= 0xC0)
+
+struct coder size=1 effect=EffectOnWrite
+  coder.properties                       offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
+
+struct filter size=2..9223372036854775825 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+  filter.id                              offset=AbsoluteStatic(0x00) size=Bounded(1, 9) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack effect=EffectOnWrite
+  filter.size                            offset=Dynamic size=Bounded(1, 9) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=Unstable effect=EffectOnWrite
+  filter.properties                      offset=Dynamic size=Bounded(0, 9223372036854775807) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+
+struct index size=6..166020696663385964543 access=Sequential mutate=Immutable address=Unstable repr=ValueConverted atomic=NonAtomic auth=Covered(index_crc) effect=EffectOnWrite
+  index.whole                            offset=AbsoluteStatic(0x00) size=Bounded(2, 166020696663385964539) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting auth=Covered(index_crc) effect=EffectOnWrite
+  index.indicator                        offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord auth=Covered(index_crc) effect=EffectOnWrite
+  index.count                            offset=AbsoluteStatic(0x01) size=Bounded(1, 9) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack auth=Covered(index_crc) effect=EffectOnWrite
+  index.records                          offset=Dynamic size=Bounded(0, 166020696663385964526) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable auth=Covered(index_crc) effect=EffectOnWrite
+  index.records[]                        offset=FrameStatic(0x00) size=Bounded(2, 18) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable auth=Covered(index_crc) effect=EffectOnWrite
+  index.records[].unpadded               offset=FrameStatic(0x00) size=Bounded(1, 9) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=FrameStable auth=Covered(index_crc) effect=EffectOnWrite
+  index.records[].uncompressed           offset=Dynamic size=Bounded(1, 9) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=Unstable auth=Covered(index_crc) effect=EffectOnWrite
+  index.<pad>                            offset=Dynamic size=Bounded(0, 3) align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=Shifting address=Unstable auth=Covered(index_crc) effect=EffectOnWrite
+  index.index_crc                        offset=Dynamic size=Fixed(4) align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Immutable address=Unstable effect=EffectOnWrite
+
+struct nothing size=0
+
+struct packed size=5..65795 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+  packed.renewed                         parameter
+  packed.low                             offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  packed.size_less_one                   offset=AbsoluteStatic(0x02) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  packed.begun                           offset=AbsoluteStatic(0x04) size=Bounded(0, 255) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnWrite
+  packed.begun[]                         offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
+  packed.begun[].properties              offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
+  packed.data                            offset=Dynamic size=Bounded(1, 65536) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
+
+struct padding size=4 atomic=NonAtomic effect=EffectOnWrite
+  padding.<reserved0>                    offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
+
+struct piece size=4.. access=Sequential mutate=Immutable address=Unstable repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+  piece.first                            offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
+  piece.held                             offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
+  piece.held.zeros                       offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
+  piece.held.zeros.<reserved0>           offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
+  piece.held.one                         offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Immutable address=Unstable auth=Covered(held.one.head.flags_crc, held.one.blocks[].head.header_crc, held.one.listed.index_crc, held.one.foot.footer_crc) effect=EffectOnWrite
+  piece.held.one.head                    offset=AbsoluteStatic(0x00) size=Fixed(12) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Immutable auth=Covered(held.one.head.flags_crc) effect=EffectOnWrite
+  piece.held.one.head.magic              offset=AbsoluteStatic(0x00) size=Fixed(6) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
+  piece.held.one.head.said               offset=AbsoluteStatic(0x06) size=Fixed(2) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic auth=Covered(held.one.head.flags_crc) effect=EffectOnWrite
+  piece.held.one.head.flags              offset=AbsoluteStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(held.one.head.flags_crc) effect=EffectOnWrite
+  piece.held.one.head.flags.zero         offset=AbsoluteStatic(0x06) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord auth=Covered(held.one.head.flags_crc) effect=EffectOnWrite
+  piece.held.one.head.flags.check        offset=AbsoluteStatic(0x07) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(held.one.head.flags_crc) effect=EffectOnWrite
+  piece.held.one.head.flags.<reserved0>  offset=AbsoluteStatic(0x07:4) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(held.one.head.flags_crc) effect=EffectOnWrite
+  piece.held.one.head.flags_crc          offset=AbsoluteStatic(0x08) size=Fixed(4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Immutable effect=EffectOnWrite
+  piece.held.one.blocks                  offset=AbsoluteStatic(0x0C) size=Unbounded align=Aligned(4) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
+  piece.held.one.blocks[]                offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Immutable address=Unstable auth=Covered(held.one.blocks[].head.header_crc) effect=EffectOnWrite
+  piece.held.one.blocks[].check_kind     parameter
+  piece.held.one.blocks[].head           offset=FrameStatic(0x00) size=Bounded(8, 1024) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Immutable address=Unstable auth=Covered(held.one.blocks[].head.header_crc) effect=EffectOnWrite
+  piece.held.one.blocks[].head.whole     offset=FrameStatic(0x00) size=Bounded(4, 1020) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting auth=Covered(held.one.blocks[].head.header_crc) effect=EffectOnWrite
+  piece.held.one.blocks[].head.size      offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord auth=Covered(held.one.blocks[].head.header_crc) effect=EffectOnWrite
+  piece.held.one.blocks[].head.facts     offset=FrameStatic(0x01) size=Bounded(3, 1019) align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable auth=Covered(held.one.blocks[].head.header_crc) effect=EffectOnWrite
+  piece.held.one.blocks[].head.facts.said offset=FrameStatic(0x01) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable auth=Covered(held.one.blocks[].head.header_crc) effect=EffectOnWrite
+  piece.held.one.blocks[].head.facts.said.filters_less_one offset=FrameStatic(0x01) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(held.one.blocks[].head.header_crc) effect=EffectOnWrite
+  piece.held.one.blocks[].head.facts.said.<reserved0> offset=FrameStatic(0x01:2) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(held.one.blocks[].head.header_crc) effect=EffectOnWrite
+  piece.held.one.blocks[].head.facts.said.has_compressed offset=FrameStatic(0x01:6) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(held.one.blocks[].head.header_crc) effect=EffectOnWrite
+  piece.held.one.blocks[].head.facts.said.has_uncompressed offset=FrameStatic(0x01:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(held.one.blocks[].head.header_crc) effect=EffectOnWrite
+  piece.held.one.blocks[].head.facts.said.compressed offset=FrameStatic(0x02) size=Bounded(0, 9) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=InPlaceSlack auth=Covered(held.one.blocks[].head.header_crc) effect=EffectOnWrite
+  piece.held.one.blocks[].head.facts.said.uncompressed offset=Dynamic size=Bounded(0, 9) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=InPlaceSlack address=Unstable auth=Covered(held.one.blocks[].head.header_crc) effect=EffectOnWrite
+  piece.held.one.blocks[].head.facts.said.filters offset=Dynamic size=Bounded(2, 36893488147419103300) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable auth=Covered(held.one.blocks[].head.header_crc) effect=EffectOnWrite
+  piece.held.one.blocks[].head.facts.said.filters[] offset=FrameStatic(0x00) size=Bounded(2, 9223372036854775825) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable auth=Covered(held.one.blocks[].head.header_crc) effect=EffectOnWrite
+  piece.held.one.blocks[].head.facts.said.filters[].id offset=FrameStatic(0x00) size=Bounded(1, 9) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=FrameStable auth=Covered(held.one.blocks[].head.header_crc) effect=EffectOnWrite
+  piece.held.one.blocks[].head.facts.said.filters[].size offset=Dynamic size=Bounded(1, 9) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=Unstable auth=Covered(held.one.blocks[].head.header_crc) effect=EffectOnWrite
+  piece.held.one.blocks[].head.facts.said.filters[].properties offset=Dynamic size=Bounded(0, 9223372036854775807) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable auth=Covered(held.one.blocks[].head.header_crc) effect=EffectOnWrite
+  piece.held.one.blocks[].head.facts.said.<reserved1> offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable auth=Covered(held.one.blocks[].head.header_crc) effect=EffectOnWrite
+  piece.held.one.blocks[].head.header_crc offset=Dynamic size=Fixed(4) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Immutable address=Unstable effect=EffectOnWrite
+  piece.held.one.blocks[].chunks         offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
+  piece.held.one.blocks[].chunks[]       offset=FrameStatic(0x00) size=Bounded(1, 65796) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
+  piece.held.one.blocks[].chunks[].control offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  piece.held.one.blocks[].chunks[].held  offset=FrameStatic(0x01) size=Bounded(0, 65795) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  piece.held.one.blocks[].chunks[].held.end offset=FrameStatic(0x01) size=Fixed(0) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  piece.held.one.blocks[].chunks[].held.plain offset=FrameStatic(0x01) size=Bounded(3, 65538) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
+  piece.held.one.blocks[].chunks[].held.plain.size_less_one offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  piece.held.one.blocks[].chunks[].held.plain.data offset=FrameStatic(0x03) size=Bounded(1, 65536) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable effect=EffectOnWrite
+  piece.held.one.blocks[].chunks[].held.continued offset=FrameStatic(0x01) size=Bounded(5, 65795) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  piece.held.one.blocks[].chunks[].held.continued.renewed parameter
+  piece.held.one.blocks[].chunks[].held.continued.low offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  piece.held.one.blocks[].chunks[].held.continued.size_less_one offset=FrameStatic(0x03) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  piece.held.one.blocks[].chunks[].held.continued.begun offset=FrameStatic(0x05) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
+  piece.held.one.blocks[].chunks[].held.continued.begun[] offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  piece.held.one.blocks[].chunks[].held.continued.begun[].properties offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  piece.held.one.blocks[].chunks[].held.continued.data offset=Dynamic size=Bounded(1, 65536) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
+  piece.held.one.blocks[].chunks[].held.renewed offset=FrameStatic(0x01) size=Bounded(5, 65795) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  piece.held.one.blocks[].chunks[].held.renewed.renewed parameter
+  piece.held.one.blocks[].chunks[].held.renewed.low offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  piece.held.one.blocks[].chunks[].held.renewed.size_less_one offset=FrameStatic(0x03) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  piece.held.one.blocks[].chunks[].held.renewed.begun offset=FrameStatic(0x05) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
+  piece.held.one.blocks[].chunks[].held.renewed.begun[] offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  piece.held.one.blocks[].chunks[].held.renewed.begun[].properties offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  piece.held.one.blocks[].chunks[].held.renewed.data offset=Dynamic size=Bounded(1, 65536) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
+  piece.held.one.blocks[].<pad>          offset=Dynamic size=Bounded(0, 3) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
+  piece.held.one.blocks[].check          offset=Dynamic size=Bounded(0, 44) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
+  piece.held.one.listed                  offset=Scanned size=Bounded(6, 166020696663385964543) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Immutable address=Unstable auth=Covered(held.one.listed.index_crc) effect=EffectOnWrite
+  piece.held.one.listed.whole            offset=FrameStatic(0x00) size=Bounded(2, 166020696663385964539) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable auth=Covered(held.one.listed.index_crc) effect=EffectOnWrite
+  piece.held.one.listed.indicator        offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable auth=Covered(held.one.listed.index_crc) effect=EffectOnWrite
+  piece.held.one.listed.count            offset=FrameStatic(0x01) size=Bounded(1, 9) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=FrameStable auth=Covered(held.one.listed.index_crc) effect=EffectOnWrite
+  piece.held.one.listed.records          offset=Dynamic size=Bounded(0, 166020696663385964526) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable auth=Covered(held.one.listed.index_crc) effect=EffectOnWrite
+  piece.held.one.listed.records[]        offset=FrameStatic(0x00) size=Bounded(2, 18) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable auth=Covered(held.one.listed.index_crc) effect=EffectOnWrite
+  piece.held.one.listed.records[].unpadded offset=FrameStatic(0x00) size=Bounded(1, 9) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=FrameStable auth=Covered(held.one.listed.index_crc) effect=EffectOnWrite
+  piece.held.one.listed.records[].uncompressed offset=Dynamic size=Bounded(1, 9) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=Unstable auth=Covered(held.one.listed.index_crc) effect=EffectOnWrite
+  piece.held.one.listed.<pad>            offset=Dynamic size=Bounded(0, 3) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable auth=Covered(held.one.listed.index_crc) effect=EffectOnWrite
+  piece.held.one.listed.index_crc        offset=Dynamic size=Fixed(4) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Immutable address=Unstable effect=EffectOnWrite
+  piece.held.one.foot                    offset=Scanned size=Fixed(12) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Immutable address=Unstable auth=Covered(held.one.foot.footer_crc) effect=EffectOnWrite
+  piece.held.one.foot.footer_crc         offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Immutable address=FrameStable effect=EffectOnWrite
+  piece.held.one.foot.said               offset=FrameStatic(0x04) size=Fixed(6) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic address=FrameStable auth=Covered(held.one.foot.footer_crc) effect=EffectOnWrite
+  piece.held.one.foot.backward_size      offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=FrameStable auth=Covered(held.one.foot.footer_crc) effect=EffectOnWrite
+  piece.held.one.foot.flags              offset=FrameStatic(0x08) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=FrameStable auth=Covered(held.one.foot.footer_crc) effect=EffectOnWrite
+  piece.held.one.foot.flags.zero         offset=FrameStatic(0x08) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable auth=Covered(held.one.foot.footer_crc) effect=EffectOnWrite
+  piece.held.one.foot.flags.check        offset=FrameStatic(0x09) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable auth=Covered(held.one.foot.footer_crc) effect=EffectOnWrite
+  piece.held.one.foot.flags.<reserved0>  offset=FrameStatic(0x09:4) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable auth=Covered(held.one.foot.footer_crc) effect=EffectOnWrite
+  piece.held.one.foot.magic              offset=FrameStatic(0x0A) size=Fixed(2) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+
+struct record size=2..18 mutate=InPlaceSlack address=Unstable repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+  record.unpadded                        offset=AbsoluteStatic(0x00) size=Bounded(1, 9) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack effect=EffectOnWrite
+  record.uncompressed                    offset=Dynamic size=Bounded(1, 9) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=Unstable effect=EffectOnWrite
+
+struct stored size=3..65538 mutate=Shifting repr=ValueConverted effect=EffectOnWrite
+  stored.size_less_one                   offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord effect=EffectOnWrite
+  stored.data                            offset=AbsoluteStatic(0x02) size=Bounded(1, 65536) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting effect=EffectOnWrite
+
+struct stream size=30.. access=Sequential mutate=Immutable address=Unstable repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+  stream.head                            offset=AbsoluteStatic(0x00) size=Fixed(12) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Immutable auth=Covered(head.flags_crc) effect=EffectOnWrite
+  stream.head.magic                      offset=AbsoluteStatic(0x00) size=Fixed(6) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
+  stream.head.said                       offset=AbsoluteStatic(0x06) size=Fixed(2) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic auth=Covered(head.flags_crc) effect=EffectOnWrite
+  stream.head.flags                      offset=AbsoluteStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(head.flags_crc) effect=EffectOnWrite
+  stream.head.flags.zero                 offset=AbsoluteStatic(0x06) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord auth=Covered(head.flags_crc) effect=EffectOnWrite
+  stream.head.flags.check                offset=AbsoluteStatic(0x07) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(head.flags_crc) effect=EffectOnWrite
+  stream.head.flags.<reserved0>          offset=AbsoluteStatic(0x07:4) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(head.flags_crc) effect=EffectOnWrite
+  stream.head.flags_crc                  offset=AbsoluteStatic(0x08) size=Fixed(4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Immutable effect=EffectOnWrite
+  stream.blocks                          offset=AbsoluteStatic(0x0C) size=Unbounded align=Aligned(4) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
+  stream.blocks[]                        offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Immutable address=Unstable auth=Covered(blocks[].head.header_crc) effect=EffectOnWrite
+  stream.blocks[].check_kind             parameter
+  stream.blocks[].head                   offset=FrameStatic(0x00) size=Bounded(8, 1024) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Immutable address=Unstable auth=Covered(blocks[].head.header_crc) effect=EffectOnWrite
+  stream.blocks[].head.whole             offset=FrameStatic(0x00) size=Bounded(4, 1020) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting auth=Covered(blocks[].head.header_crc) effect=EffectOnWrite
+  stream.blocks[].head.size              offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord auth=Covered(blocks[].head.header_crc) effect=EffectOnWrite
+  stream.blocks[].head.facts             offset=FrameStatic(0x01) size=Bounded(3, 1019) align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable auth=Covered(blocks[].head.header_crc) effect=EffectOnWrite
+  stream.blocks[].head.facts.said        offset=FrameStatic(0x01) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable auth=Covered(blocks[].head.header_crc) effect=EffectOnWrite
+  stream.blocks[].head.facts.said.filters_less_one offset=FrameStatic(0x01) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(blocks[].head.header_crc) effect=EffectOnWrite
+  stream.blocks[].head.facts.said.<reserved0> offset=FrameStatic(0x01:2) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(blocks[].head.header_crc) effect=EffectOnWrite
+  stream.blocks[].head.facts.said.has_compressed offset=FrameStatic(0x01:6) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(blocks[].head.header_crc) effect=EffectOnWrite
+  stream.blocks[].head.facts.said.has_uncompressed offset=FrameStatic(0x01:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(blocks[].head.header_crc) effect=EffectOnWrite
+  stream.blocks[].head.facts.said.compressed offset=FrameStatic(0x02) size=Bounded(0, 9) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=InPlaceSlack auth=Covered(blocks[].head.header_crc) effect=EffectOnWrite
+  stream.blocks[].head.facts.said.uncompressed offset=Dynamic size=Bounded(0, 9) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=InPlaceSlack address=Unstable auth=Covered(blocks[].head.header_crc) effect=EffectOnWrite
+  stream.blocks[].head.facts.said.filters offset=Dynamic size=Bounded(2, 36893488147419103300) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable auth=Covered(blocks[].head.header_crc) effect=EffectOnWrite
+  stream.blocks[].head.facts.said.filters[] offset=FrameStatic(0x00) size=Bounded(2, 9223372036854775825) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable auth=Covered(blocks[].head.header_crc) effect=EffectOnWrite
+  stream.blocks[].head.facts.said.filters[].id offset=FrameStatic(0x00) size=Bounded(1, 9) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=FrameStable auth=Covered(blocks[].head.header_crc) effect=EffectOnWrite
+  stream.blocks[].head.facts.said.filters[].size offset=Dynamic size=Bounded(1, 9) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=Unstable auth=Covered(blocks[].head.header_crc) effect=EffectOnWrite
+  stream.blocks[].head.facts.said.filters[].properties offset=Dynamic size=Bounded(0, 9223372036854775807) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable auth=Covered(blocks[].head.header_crc) effect=EffectOnWrite
+  stream.blocks[].head.facts.said.<reserved1> offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable auth=Covered(blocks[].head.header_crc) effect=EffectOnWrite
+  stream.blocks[].head.header_crc        offset=Dynamic size=Fixed(4) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Immutable address=Unstable effect=EffectOnWrite
+  stream.blocks[].chunks                 offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
+  stream.blocks[].chunks[]               offset=FrameStatic(0x00) size=Bounded(1, 65796) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
+  stream.blocks[].chunks[].control       offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  stream.blocks[].chunks[].held          offset=FrameStatic(0x01) size=Bounded(0, 65795) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  stream.blocks[].chunks[].held.end      offset=FrameStatic(0x01) size=Fixed(0) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  stream.blocks[].chunks[].held.plain    offset=FrameStatic(0x01) size=Bounded(3, 65538) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
+  stream.blocks[].chunks[].held.plain.size_less_one offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  stream.blocks[].chunks[].held.plain.data offset=FrameStatic(0x03) size=Bounded(1, 65536) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable effect=EffectOnWrite
+  stream.blocks[].chunks[].held.continued offset=FrameStatic(0x01) size=Bounded(5, 65795) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  stream.blocks[].chunks[].held.continued.renewed parameter
+  stream.blocks[].chunks[].held.continued.low offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  stream.blocks[].chunks[].held.continued.size_less_one offset=FrameStatic(0x03) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  stream.blocks[].chunks[].held.continued.begun offset=FrameStatic(0x05) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
+  stream.blocks[].chunks[].held.continued.begun[] offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  stream.blocks[].chunks[].held.continued.begun[].properties offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  stream.blocks[].chunks[].held.continued.data offset=Dynamic size=Bounded(1, 65536) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
+  stream.blocks[].chunks[].held.renewed  offset=FrameStatic(0x01) size=Bounded(5, 65795) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  stream.blocks[].chunks[].held.renewed.renewed parameter
+  stream.blocks[].chunks[].held.renewed.low offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  stream.blocks[].chunks[].held.renewed.size_less_one offset=FrameStatic(0x03) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  stream.blocks[].chunks[].held.renewed.begun offset=FrameStatic(0x05) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
+  stream.blocks[].chunks[].held.renewed.begun[] offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  stream.blocks[].chunks[].held.renewed.begun[].properties offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  stream.blocks[].chunks[].held.renewed.data offset=Dynamic size=Bounded(1, 65536) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
+  stream.blocks[].<pad>                  offset=Dynamic size=Bounded(0, 3) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
+  stream.blocks[].check                  offset=Dynamic size=Bounded(0, 44) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
+  stream.listed                          offset=Scanned size=Bounded(6, 166020696663385964543) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Immutable address=Unstable auth=Covered(listed.index_crc) effect=EffectOnWrite
+  stream.listed.whole                    offset=FrameStatic(0x00) size=Bounded(2, 166020696663385964539) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable auth=Covered(listed.index_crc) effect=EffectOnWrite
+  stream.listed.indicator                offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable auth=Covered(listed.index_crc) effect=EffectOnWrite
+  stream.listed.count                    offset=FrameStatic(0x01) size=Bounded(1, 9) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=FrameStable auth=Covered(listed.index_crc) effect=EffectOnWrite
+  stream.listed.records                  offset=Scanned size=Bounded(0, 166020696663385964526) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable auth=Covered(listed.index_crc) effect=EffectOnWrite
+  stream.listed.records[]                offset=FrameStatic(0x00) size=Bounded(2, 18) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable auth=Covered(listed.index_crc) effect=EffectOnWrite
+  stream.listed.records[].unpadded       offset=FrameStatic(0x00) size=Bounded(1, 9) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=FrameStable auth=Covered(listed.index_crc) effect=EffectOnWrite
+  stream.listed.records[].uncompressed   offset=Scanned size=Bounded(1, 9) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=InPlaceSlack address=Unstable auth=Covered(listed.index_crc) effect=EffectOnWrite
+  stream.listed.<pad>                    offset=Scanned size=Bounded(0, 3) align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential mutate=Shifting address=Unstable auth=Covered(listed.index_crc) effect=EffectOnWrite
+  stream.listed.index_crc                offset=Scanned size=Fixed(4) align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Immutable address=Unstable effect=EffectOnWrite
+  stream.foot                            offset=Scanned size=Fixed(12) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Immutable address=Unstable auth=Covered(foot.footer_crc) effect=EffectOnWrite
+  stream.foot.footer_crc                 offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Immutable address=FrameStable effect=EffectOnWrite
+  stream.foot.said                       offset=FrameStatic(0x04) size=Fixed(6) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic address=FrameStable auth=Covered(foot.footer_crc) effect=EffectOnWrite
+  stream.foot.backward_size              offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=FrameStable auth=Covered(foot.footer_crc) effect=EffectOnWrite
+  stream.foot.flags                      offset=FrameStatic(0x08) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=FrameStable auth=Covered(foot.footer_crc) effect=EffectOnWrite
+  stream.foot.flags.zero                 offset=FrameStatic(0x08) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable auth=Covered(foot.footer_crc) effect=EffectOnWrite
+  stream.foot.flags.check                offset=FrameStatic(0x09) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable auth=Covered(foot.footer_crc) effect=EffectOnWrite
+  stream.foot.flags.<reserved0>          offset=FrameStatic(0x09:4) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable auth=Covered(foot.footer_crc) effect=EffectOnWrite
+  stream.foot.magic                      offset=FrameStatic(0x0A) size=Fixed(2) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+
+struct stream_flags size=2 repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+  stream_flags.zero                      offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
+  stream_flags.check                     offset=AbsoluteStatic(0x01) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+  stream_flags.<reserved0>               offset=AbsoluteStatic(0x01:4) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+
+struct stream_footer size=12 mutate=Immutable repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+  stream_footer.footer_crc               offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Immutable effect=EffectOnWrite
+  stream_footer.said                     offset=AbsoluteStatic(0x04) size=Fixed(6) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic auth=Covered(footer_crc) effect=EffectOnWrite
+  stream_footer.backward_size            offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord auth=Covered(footer_crc) effect=EffectOnWrite
+  stream_footer.flags                    offset=AbsoluteStatic(0x08) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=NonAtomic auth=Covered(footer_crc) effect=EffectOnWrite
+  stream_footer.flags.zero               offset=AbsoluteStatic(0x08) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord auth=Covered(footer_crc) effect=EffectOnWrite
+  stream_footer.flags.check              offset=AbsoluteStatic(0x09) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(footer_crc) effect=EffectOnWrite
+  stream_footer.flags.<reserved0>        offset=AbsoluteStatic(0x09:4) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(footer_crc) effect=EffectOnWrite
+  stream_footer.magic                    offset=AbsoluteStatic(0x0A) size=Fixed(2) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
+
+struct stream_header size=12 mutate=Immutable repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+  stream_header.magic                    offset=AbsoluteStatic(0x00) size=Fixed(6) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
+  stream_header.said                     offset=AbsoluteStatic(0x06) size=Fixed(2) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic auth=Covered(flags_crc) effect=EffectOnWrite
+  stream_header.flags                    offset=AbsoluteStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(flags_crc) effect=EffectOnWrite
+  stream_header.flags.zero               offset=AbsoluteStatic(0x06) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord auth=Covered(flags_crc) effect=EffectOnWrite
+  stream_header.flags.check              offset=AbsoluteStatic(0x07) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(flags_crc) effect=EffectOnWrite
+  stream_header.flags.<reserved0>        offset=AbsoluteStatic(0x07:4) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(flags_crc) effect=EffectOnWrite
+  stream_header.flags_crc                offset=AbsoluteStatic(0x08) size=Fixed(4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Immutable effect=EffectOnWrite
+
+struct xz_file size=0.. access=Sequential mutate=Immutable address=Unstable repr=ValueConverted atomic=NonAtomic effect=EffectOnWrite
+  xz_file.pieces                         offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
+  xz_file.pieces[]                       offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Immutable address=Unstable auth=Covered(pieces[].held.one.head.flags_crc, pieces[].held.one.blocks[].head.header_crc, pieces[].held.one.listed.index_crc, pieces[].held.one.foot.footer_crc) effect=EffectOnWrite
+  xz_file.pieces[].first                 offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord effect=EffectOnWrite
+  xz_file.pieces[].held                  offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
+  xz_file.pieces[].held.zeros            offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
+  xz_file.pieces[].held.zeros.<reserved0> offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
+  xz_file.pieces[].held.one              offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Immutable address=Unstable auth=Covered(pieces[].held.one.head.flags_crc, pieces[].held.one.blocks[].head.header_crc, pieces[].held.one.listed.index_crc, pieces[].held.one.foot.footer_crc) effect=EffectOnWrite
+  xz_file.pieces[].held.one.head         offset=FrameStatic(0x00) size=Fixed(12) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Immutable auth=Covered(pieces[].held.one.head.flags_crc) effect=EffectOnWrite
+  xz_file.pieces[].held.one.head.magic   offset=FrameStatic(0x00) size=Fixed(6) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic effect=EffectOnWrite
+  xz_file.pieces[].held.one.head.said    offset=FrameStatic(0x06) size=Fixed(2) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic auth=Covered(pieces[].held.one.head.flags_crc) effect=EffectOnWrite
+  xz_file.pieces[].held.one.head.flags   offset=FrameStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(pieces[].held.one.head.flags_crc) effect=EffectOnWrite
+  xz_file.pieces[].held.one.head.flags.zero offset=FrameStatic(0x06) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord auth=Covered(pieces[].held.one.head.flags_crc) effect=EffectOnWrite
+  xz_file.pieces[].held.one.head.flags.check offset=FrameStatic(0x07) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(pieces[].held.one.head.flags_crc) effect=EffectOnWrite
+  xz_file.pieces[].held.one.head.flags.<reserved0> offset=FrameStatic(0x07:4) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(pieces[].held.one.head.flags_crc) effect=EffectOnWrite
+  xz_file.pieces[].held.one.head.flags_crc offset=FrameStatic(0x08) size=Fixed(4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Immutable effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks       offset=FrameStatic(0x0C) size=Unbounded align=Aligned(4) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[]     offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Immutable address=Unstable auth=Covered(pieces[].held.one.blocks[].head.header_crc) effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[].check_kind parameter
+  xz_file.pieces[].held.one.blocks[].head offset=FrameStatic(0x00) size=Bounded(8, 1024) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Immutable address=Unstable auth=Covered(pieces[].held.one.blocks[].head.header_crc) effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[].head.whole offset=FrameStatic(0x00) size=Bounded(4, 1020) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting auth=Covered(pieces[].held.one.blocks[].head.header_crc) effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[].head.size offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord auth=Covered(pieces[].held.one.blocks[].head.header_crc) effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[].head.facts offset=FrameStatic(0x01) size=Bounded(3, 1019) align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable auth=Covered(pieces[].held.one.blocks[].head.header_crc) effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[].head.facts.said offset=FrameStatic(0x01) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable auth=Covered(pieces[].held.one.blocks[].head.header_crc) effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[].head.facts.said.filters_less_one offset=FrameStatic(0x01) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(pieces[].held.one.blocks[].head.header_crc) effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[].head.facts.said.<reserved0> offset=FrameStatic(0x01:2) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(pieces[].held.one.blocks[].head.header_crc) effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[].head.facts.said.has_compressed offset=FrameStatic(0x01:6) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(pieces[].held.one.blocks[].head.header_crc) effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[].head.facts.said.has_uncompressed offset=FrameStatic(0x01:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(pieces[].held.one.blocks[].head.header_crc) effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[].head.facts.said.compressed offset=FrameStatic(0x02) size=Bounded(0, 9) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=InPlaceSlack auth=Covered(pieces[].held.one.blocks[].head.header_crc) effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[].head.facts.said.uncompressed offset=Dynamic size=Bounded(0, 9) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=InPlaceSlack address=Unstable auth=Covered(pieces[].held.one.blocks[].head.header_crc) effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[].head.facts.said.filters offset=Dynamic size=Bounded(2, 36893488147419103300) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable auth=Covered(pieces[].held.one.blocks[].head.header_crc) effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[].head.facts.said.filters[] offset=FrameStatic(0x00) size=Bounded(2, 9223372036854775825) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable auth=Covered(pieces[].held.one.blocks[].head.header_crc) effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[].head.facts.said.filters[].id offset=FrameStatic(0x00) size=Bounded(1, 9) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=FrameStable auth=Covered(pieces[].held.one.blocks[].head.header_crc) effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[].head.facts.said.filters[].size offset=Dynamic size=Bounded(1, 9) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=Unstable auth=Covered(pieces[].held.one.blocks[].head.header_crc) effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[].head.facts.said.filters[].properties offset=Dynamic size=Bounded(0, 9223372036854775807) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable auth=Covered(pieces[].held.one.blocks[].head.header_crc) effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[].head.facts.said.<reserved1> offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable auth=Covered(pieces[].held.one.blocks[].head.header_crc) effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[].head.header_crc offset=Dynamic size=Fixed(4) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Immutable address=Unstable effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[].chunks offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[].chunks[] offset=FrameStatic(0x00) size=Bounded(1, 65796) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[].chunks[].control offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[].chunks[].held offset=FrameStatic(0x01) size=Bounded(0, 65795) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[].chunks[].held.end offset=FrameStatic(0x01) size=Fixed(0) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[].chunks[].held.plain offset=FrameStatic(0x01) size=Bounded(3, 65538) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[].chunks[].held.plain.size_less_one offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[].chunks[].held.plain.data offset=FrameStatic(0x03) size=Bounded(1, 65536) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[].chunks[].held.continued offset=FrameStatic(0x01) size=Bounded(5, 65795) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[].chunks[].held.continued.renewed parameter
+  xz_file.pieces[].held.one.blocks[].chunks[].held.continued.low offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[].chunks[].held.continued.size_less_one offset=FrameStatic(0x03) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[].chunks[].held.continued.begun offset=FrameStatic(0x05) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[].chunks[].held.continued.begun[] offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[].chunks[].held.continued.begun[].properties offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[].chunks[].held.continued.data offset=Dynamic size=Bounded(1, 65536) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[].chunks[].held.renewed offset=FrameStatic(0x01) size=Bounded(5, 65795) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[].chunks[].held.renewed.renewed parameter
+  xz_file.pieces[].held.one.blocks[].chunks[].held.renewed.low offset=FrameStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[].chunks[].held.renewed.size_less_one offset=FrameStatic(0x03) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[].chunks[].held.renewed.begun offset=FrameStatic(0x05) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[].chunks[].held.renewed.begun[] offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[].chunks[].held.renewed.begun[].properties offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[].chunks[].held.renewed.data offset=Dynamic size=Bounded(1, 65536) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[].<pad> offset=Dynamic size=Bounded(0, 3) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
+  xz_file.pieces[].held.one.blocks[].check offset=Dynamic size=Bounded(0, 44) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable effect=EffectOnWrite
+  xz_file.pieces[].held.one.listed       offset=Scanned size=Bounded(6, 166020696663385964543) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Immutable address=Unstable auth=Covered(pieces[].held.one.listed.index_crc) effect=EffectOnWrite
+  xz_file.pieces[].held.one.listed.whole offset=FrameStatic(0x00) size=Bounded(2, 166020696663385964539) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable auth=Covered(pieces[].held.one.listed.index_crc) effect=EffectOnWrite
+  xz_file.pieces[].held.one.listed.indicator offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable auth=Covered(pieces[].held.one.listed.index_crc) effect=EffectOnWrite
+  xz_file.pieces[].held.one.listed.count offset=FrameStatic(0x01) size=Bounded(1, 9) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=FrameStable auth=Covered(pieces[].held.one.listed.index_crc) effect=EffectOnWrite
+  xz_file.pieces[].held.one.listed.records offset=Dynamic size=Bounded(0, 166020696663385964526) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable auth=Covered(pieces[].held.one.listed.index_crc) effect=EffectOnWrite
+  xz_file.pieces[].held.one.listed.records[] offset=FrameStatic(0x00) size=Bounded(2, 18) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable auth=Covered(pieces[].held.one.listed.index_crc) effect=EffectOnWrite
+  xz_file.pieces[].held.one.listed.records[].unpadded offset=FrameStatic(0x00) size=Bounded(1, 9) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=FrameStable auth=Covered(pieces[].held.one.listed.index_crc) effect=EffectOnWrite
+  xz_file.pieces[].held.one.listed.records[].uncompressed offset=Dynamic size=Bounded(1, 9) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=Unstable auth=Covered(pieces[].held.one.listed.index_crc) effect=EffectOnWrite
+  xz_file.pieces[].held.one.listed.<pad> offset=Dynamic size=Bounded(0, 3) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable auth=Covered(pieces[].held.one.listed.index_crc) effect=EffectOnWrite
+  xz_file.pieces[].held.one.listed.index_crc offset=Dynamic size=Fixed(4) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Immutable address=Unstable effect=EffectOnWrite
+  xz_file.pieces[].held.one.foot         offset=Scanned size=Fixed(12) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Immutable address=Unstable auth=Covered(pieces[].held.one.foot.footer_crc) effect=EffectOnWrite
+  xz_file.pieces[].held.one.foot.footer_crc offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Immutable address=FrameStable effect=EffectOnWrite
+  xz_file.pieces[].held.one.foot.said    offset=FrameStatic(0x04) size=Fixed(6) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic address=FrameStable auth=Covered(pieces[].held.one.foot.footer_crc) effect=EffectOnWrite
+  xz_file.pieces[].held.one.foot.backward_size offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=FrameStable auth=Covered(pieces[].held.one.foot.footer_crc) effect=EffectOnWrite
+  xz_file.pieces[].held.one.foot.flags   offset=FrameStatic(0x08) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=FrameStable auth=Covered(pieces[].held.one.foot.footer_crc) effect=EffectOnWrite
+  xz_file.pieces[].held.one.foot.flags.zero offset=FrameStatic(0x08) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable auth=Covered(pieces[].held.one.foot.footer_crc) effect=EffectOnWrite
+  xz_file.pieces[].held.one.foot.flags.check offset=FrameStatic(0x09) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable auth=Covered(pieces[].held.one.foot.footer_crc) effect=EffectOnWrite
+  xz_file.pieces[].held.one.foot.flags.<reserved0> offset=FrameStatic(0x09:4) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable auth=Covered(pieces[].held.one.foot.footer_crc) effect=EffectOnWrite
+  xz_file.pieces[].held.one.foot.magic   offset=FrameStatic(0x0A) size=Fixed(2) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic address=FrameStable effect=EffectOnWrite

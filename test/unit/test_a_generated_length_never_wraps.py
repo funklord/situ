@@ -219,6 +219,9 @@ RUST_CENSUS = {
 	"classfile.situ": 7,
 	# And (26.1984): the four INDEXes `cff` holds, each asked twice.
 	"cff.situ": 8,
+	# Read 2027-01-01 (26.1994): `len() - at` behind `len() < at`, a stream's
+	# header and footer, a block's check and an arm's own struct.
+	"xz.situ": 9,
 	"keystore.situ": 2,
 	"message.situ": 2,
 	"modbus.situ": 22,

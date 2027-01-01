@@ -92,7 +92,7 @@ SCHEMAS		:= test/schema/header.situ test/schema/edges.situ \
 		   example/ogg/ogg.situ \
 		   example/mqtt/mqtt.situ example/mqtt5/mqtt5.situ \
 		   example/quic/quic.situ \
-		   example/x509/x509.situ \
+		   example/x509/x509.situ example/xz/xz.situ \
 		   example/netlink/netlink.situ \
 		   example/ntp/ntp.situ \
 		   example/packet/packet.situ example/pes/pes.situ example/pickle/pickle.situ \

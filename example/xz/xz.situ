@@ -1,0 +1,239 @@
+// XZ: what `xz` writes, down to the chunks of its LZMA2 data.
+//
+// SOURCE. "The .xz File Format", version 1.2.1 (tukaani.org), cited by
+// section. LZMA2's chunks, which 5.3.1 leaves to the code, are as liblzma's
+// `lzma2_decoder.c` reads them.
+//
+//   2.1.1  the stream's header        2.1.2  its footer
+//   2.2    padding between streams    3      a block
+//   4      the index                  5.3    the filters
+//
+// WHY THIS ONE. Debian's packages, release tarballs and many a kernel are
+// packed in it. Blocks follow each other until a byte that would be a header's
+// size is zero and begins the index; the check behind a block has the width
+// a nibble of the stream's header chose, and a header says its own length and
+// what of itself is there. And how long a block's data is need not be said
+// anywhere before the index: the chunks in it say, one by one.
+//
+// WHICH SUBSET. All that lies on a byte. What the chunks unpack to is the
+// decoder's, and so is the check, which is of the unpacked bytes. And the
+// sizes a block's header and its record in the index state are left to it as
+// well: each is of one block, and the rules here ask of all of them at once.
+
+target file;
+endian little;
+bit_order lsb_first;
+
+// 1.2: seven bits to a byte, 63 at most, and no longer than need be.
+varint_type vli { encoding = leb128; max_bits = 63; minimal; }
+
+codec crc32 {
+	kernel = polynomial(width = 32, poly = 0x04C11DB7, init = 0xFFFFFFFF,
+	                    xorout = 0xFFFFFFFF, reflect);
+}
+impl crc32 derived;
+
+// 2.1.1.2. The rest are reserved, with sizes set aside for them.
+enum check_id : u4 {
+	none    = 0,
+	crc32   = 1,
+	crc64   = 4,
+	sha256  = 10,
+	default = error,
+}
+
+struct stream_flags {
+	u8       zero   [must_eq = 0];
+	check_id check;
+	reserved u4     [must_be_zero];
+}
+
+// ---- 2.1: the ends of a stream --------------------------------------------
+
+struct stream_header {
+	u8 magic[6] [must_eq = "\xfd7zXZ\x00"];
+	authenticated said {
+		stream_flags flags;
+	}
+	checksum u8 flags_crc[4] covers(said) is crc32;
+}
+
+// `backward_size` is the index' in words, less one, which is how a reader
+// that starts at the end finds it.
+struct stream_footer {
+	checksum u8 footer_crc[4] covers(said) is crc32;
+	authenticated said {
+		u32          backward_size;
+		stream_flags flags;
+	}
+	u8 magic[2] [must_eq = "YZ"];
+}
+
+// ---- 3.1: a block's header ------------------------------------------------
+
+enum filter_kind : u8 {
+	delta    = 0x03,
+	x86      = 0x04,
+	powerpc  = 0x05,
+	ia64     = 0x06,
+	arm      = 0x07,
+	armthumb = 0x08,
+	sparc    = 0x09,
+	arm64    = 0x0A,
+	riscv    = 0x0B,
+	lzma2    = 0x21,
+	default  = pass,
+}
+
+// 3.1.5. From 2^62 on an identifier is never written.
+struct filter {
+	vli id    [max = 0x3FFFFFFFFFFFFFFF];
+	vli size;
+	u8  properties[size];
+}
+
+// What the header holds between its first byte and its CRC, zeros behind
+// what it needs: the sizes are each there or not.
+struct block_facts {
+	u2       filters_less_one;
+	reserved u4  [must_be_zero];
+	u1       has_compressed;
+	u1       has_uncompressed;
+	vli      compressed[has_compressed];
+	vli      uncompressed[has_uncompressed];
+	filter   filters[filters_less_one + 1];
+	reserved u8[remaining]  [must_be_zero];
+}
+
+struct block_header {
+	authenticated whole {
+		u8 size [min = 1];		// in words, less one
+		variant facts[size * 4 - 1] switch (size) {
+		default: block_facts said;
+		}
+	}
+	checksum u8 header_crc[4] covers(whole) is crc32;
+}
+
+// ---- 5.3.1: LZMA2 ---------------------------------------------------------
+
+struct nothing { }
+
+struct stored {
+	u16 size_less_one [endian = big];
+	u8  data[size_less_one + 1];
+}
+
+// lc, lp and pb in one byte: `(pb * 5 + lp) * 9 + lc`.
+struct coder {
+	u8 properties [max = 224];
+}
+
+// The low 16 bits of the unpacked size, the packed size, and the coder's
+// properties where the control byte says they are new.
+struct packed {
+	parameter u8 renewed [stream];
+	u16   low           [endian = big];
+	u16   size_less_one [endian = big];
+	coder begun[renewed];
+	u8    data[size_less_one + 1];
+}
+
+// 0 ends the block's data, 1 and 2 are bytes as they are, the first with a
+// new dictionary, and from 0x80 on they are LZMA's: bits 5 and 6 say what is
+// begun anew, nothing, the state, the properties too, the dictionary too.
+struct chunk {
+	u8  control;
+	let u8 kind = (control != 0) + (control > 2) + (control >= 0x80)
+		+ (control >= 0xC0);
+	variant held switch (kind) {
+	case 0: nothing            end;
+	case 1: stored             plain;
+	case 2: error;
+	case 3: packed(renewed = 0) continued;
+	default: packed(renewed = 1) renewed;
+	}
+}
+
+// ---- 3: a block -----------------------------------------------------------
+
+struct block {
+	parameter u8 check_kind [stream];
+	block_header head;
+	chunk        chunks[] while (control != 0);
+	pad_to(4);
+	u8           check[(check_kind == check_id.crc32) * 4
+	                   + (check_kind == check_id.crc64) * 8
+	                   + (check_kind == check_id.sha256) * 32];
+}
+
+// ---- 4: the index ---------------------------------------------------------
+
+// A block's size without its padding, and its unpacked size.
+struct record {
+	vli unpadded     [min = 5];
+	vli uncompressed;
+}
+
+struct index {
+	authenticated whole {
+		u8     indicator [must_eq = 0];
+		vli    count;
+		record records[count];
+		pad_to(4);
+	}
+	checksum u8 index_crc[4] covers(whole) is crc32;
+}
+
+// ---- 2: a stream, and a file of them --------------------------------------
+
+// The byte that would be the next block's header size is the index' first, and
+// zero: `before` ends the blocks there and leaves it to the index.
+struct stream {
+	stream_header                         head;
+	block(check_kind = head.flags.check)  blocks[] before "\x00";
+	index                                 listed;
+	stream_footer                         foot;
+}
+
+// 2.2: streams one after another, and zeros between them, four at a time.
+struct padding {
+	reserved u8[4] [must_be_zero];
+}
+
+struct piece {
+	peek u8 first;
+	variant held switch (first) {
+	case 0:  padding zeros;
+	default: stream  one;
+	}
+}
+
+struct xz_file {
+	piece pieces[remaining];
+}
+
+// 5.3.1: LZMA2 is the last filter of a chain and never another.
+when count(f in block_facts.filters: f.id == filter_kind.lzma2) != 1
+		|| block_facts.filters_less_one > 0
+			&& block_facts.filters[0].id == filter_kind.lzma2
+		|| block_facts.filters_less_one > 1
+			&& block_facts.filters[1].id == filter_kind.lzma2
+		|| block_facts.filters_less_one > 2
+			&& block_facts.filters[2].id == filter_kind.lzma2
+	refuse filter_chain "a chain of filters ends with LZMA2";
+when block.chunks[0].control >= 2 && block.chunks[0].control < 0xE0
+	refuse no_dictionary "a block's first chunk begins a dictionary";
+when stream.listed.count != count(stream.blocks)
+	refuse other_count "the index has not one record for each block";
+when size(stream.listed) != (stream.foot.backward_size + 1) * 4
+	refuse other_size "the index is not as long as the footer says";
+when stream.foot.flags.check != stream.head.flags.check
+	refuse other_check "the footer's flags are not the header's";
+when count(xz_file.pieces) == 0 || xz_file.pieces[0].first == 0
+	refuse no_stream "a file begins with a stream";
+
+require size(stream_header) == 12;
+require size(stream_footer) == 12;
+require max_size(block_header, 1024);
+require offset(stream_footer.backward_size) == 4;

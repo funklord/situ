@@ -286,10 +286,12 @@ def test_an_opaque_arm_is_declined_by_all_four() -> None:
 #: its struct says and a byte; and 203, 262 and 284 with `example/cff`
 #: (26.1984): seven that are a number or a run of them, three that are
 #: `nothing` and a run of ranges, and seven that something else sizes.
+#: And 264 and 289 with `example/xz` (26.1994): a chunk that is the last and
+#: padding between streams; a header's facts, three chunks and a stream.
 ARM_SHAPES = {
 	("scalar", "not-struct", ""):                203,
-	("no-scalar", "struct", "fixed"):            262,
-	("no-scalar", "struct", "unmeasurable"):     284,
+	("no-scalar", "struct", "fixed"):            264,
+	("no-scalar", "struct", "unmeasurable"):     289,
 	("no-scalar", "not-struct", ""):              2,
 }
 

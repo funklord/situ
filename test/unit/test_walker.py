@@ -1617,13 +1617,14 @@ def test_the_two_descriptions_overlap_enough_to_be_a_differential() -> None:
 	# measured 2026-12-28, 2804 of 2806, 27 of them its own; OpenType,
 	# TZif and gettext (26.1923) 89, measured 2026-12-30, 3179 of 3181;
 	# `example/classfile` (26.1979) 90, measured 2026-12-31, 3259 of 3261;
-	# `example/cff` (26.1984) 91, measured 2026-12-31, 3314 of 3316.
-	assert len(SCHEMAS) == 91, (
+	# `example/cff` (26.1984) 91, measured 2026-12-31, 3314 of 3316;
+	# `example/xz` (26.1994) 92, measured 2027-01-01, 3353 of 3355.
+	assert len(SCHEMAS) == 92, (
 		f"the corpus holds {len(SCHEMAS)} schemas and the floors below were "
-		f"measured over 91; re-measure and re-pin both")
+		f"measured over 92; re-measure and re-pin both")
 
-	assert both >= 3310, (
-		f"the differential compares {both} members, down from 3314; "
+	assert both >= 3350, (
+		f"the differential compares {both} members, down from 3353; "
 		f"C asks about {asked} and the walker renders {walked}")
 	assert both * 1000 >= asked * 998, (
 		f"only {1000 * both // asked / 10}% of what C asks is compared, "

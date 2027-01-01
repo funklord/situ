@@ -1367,6 +1367,8 @@ UNORACLED = {
 	             "--json reads them in test_gpt_reads_as_sfdisk_reads_it",
 	"gif":       "identify places every frame of Pillow's and "
 	             "ImageMagick's files in test_gif_reads_as_identify_reads_it",
+	"xz":        "xz --list gives each block its place, sizes and filters in "
+	             "test_xz_reads_as_xz_lists",
 	"cff":       "fontTools gives each operand its value and each glyph its "
 	             "name in test_cff_reads_as_fonttools_reads_it",
 	"classfile": "javap gives each constant of this machine's classes its "

@@ -10987,6 +10987,7 @@ it counts, and a random frame through it found the walkers and C apart.
   follows, so the span came out whole. They ask it what `validate` asks.
 - **C's `validate` and its span took `vli n[2]` in any spelling**, a run the schema counts: the test that every one
   is in the frame was written for it alone (26.1679), and the spelling was asked beside the two others.
+
 ### 26.1998 A run of varints as many as arithmetic says
 
 Status:  settled 2027-01-01
@@ -11053,6 +11054,24 @@ and the two now ask the same thing. A varint cut short reads as 0, as in a size.
 count is a signed LEB128 whose sign says whether there is a last handler for everything.
 
 - A run of varints, and one placed by `at`, stay refused: neither is one number at the name's place.
+
+### 26.1994 An .xz file, down to its chunks
+
+Status:  settled 2027-01-01
+
+`example/xz` is what a Debian package's data, a release tarball and many a kernel image are packed in, and asks
+for what no other example does at once: a run of blocks that ends where the next byte would be a header's size and is zero, a check behind
+each block whose width a nibble of the stream's header chose, and data with no length anywhere before it but in
+its own chunks. Written from the format's own document, section by section, and held to `xz --list` over 23
+files, stream by stream and block by block; what it refuses of 600 damaged ones, `xz -t` refuses.
+
+- **It found 26.1991, 26.1992, 26.1993 and 26.1999** on the way: a CRC over a run of records with `minimal`
+  numbers, a rule over a run a delimiter ends, vectors that could not look into a run, and a sum over a broken count.
+- **Its rules are the format's**, those that ask one thing of all blocks: a chain ends with LZMA2, a block begins
+  with a dictionary, as many records as blocks, an index as long as the footer says, two headers that agree.
+- **Two are left to the decoder**, since a rule asks one question of every element: that a block's header states
+  its chunks' size, and that its record in the index does.
+- **A stream has no `required`** (26.930): whether a run ended `before` a byte turns on bytes a prefix may lack.
 
 ### 26.1993 A vector states what an element of a run holds
 

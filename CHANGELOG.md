@@ -63,6 +63,7 @@ of every file: regenerate when you take one.
   languages did. (26.1999)
 - **The walkers refuse a checksum over a varint that is cut short or spelled too
   long**, as the languages do. (26.1999)
+- `example/xz` is the .xz file, down to the chunks of its LZMA2 data. (26.1994)
 - **A length is worked out from whole numbers**: `u8 pad[(n + 1) & 7]`, `(a + b)
   / 4`, `n % 5 + 1` and `n > 3000000000` held `n` to 2^31 - 1 first, so a message
   with a greater one was read at other offsets than the walkers', and one cut
