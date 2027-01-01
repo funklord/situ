@@ -401,6 +401,19 @@ def compared(expr: ast.Expr, asked: bool = False) -> ast.Expr:
 	return expr
 
 
+def asked_as_truths(source: str) -> str:
+	"""`compared` of an expression's source: `flag && kind < 2` with the flag
+	compared with zero, since Rust's `&&` takes no number and Python's gives
+	one back (26.2059). The source itself where nothing in it is one."""
+	if "&&" not in source and "||" not in source and "!" not in source:
+		return source
+	from situc.unparse import expr_to_source
+
+	said = parsed(source)
+	told = compared(said)
+	return source if told is said else expr_to_source(told, explicit=True)
+
+
 def low_bits(node: ast.Expr,
 		number: Callable[[ast.Expr], int | None]) -> tuple[ast.Expr, int] | None:
 	"""What a mask, or a remainder by a power of two, keeps the low bits of,

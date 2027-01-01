@@ -8286,6 +8286,27 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2059 A number asked as a truth, and the truth as a number
+
+Status:  settled 2027-01-01
+
+`switch (flag && kind < 2)` did not compile in Rust, whose `&&` takes no
+number, and neither did a `case 0, 1` or a range of cases over any
+comparison. A size, a count and a rule had each been given their own mend
+(26.1786, 26.1882); a switch had it only where the truth is added to
+something.
+
+Python compiled and answered wrongly. Its `and` gives back one of its
+operands, so `b && c` with `c` 3 was 3: `case 1` was not chosen, `u8 q[(b &&
+c) * 2]` was six bytes for two, a struct placed `at b && c` stood at 3, and a
+`let` or an argument took it along. C, C++ and both walkers read 1. The
+drawn schemas never saw it, since none joined two bare numbers outside a
+rule; they do now, in a switch, a `let` and an argument.
+
+`names.asked_as_truths` writes the comparison with zero into the expression
+before either language sees it. Python is asked only where the truth is used
+as a number, so a rule `when flag && n > 2` is generated as before.
+
 ### 26.2058 An `at` names what is there
 
 Status:  settled 2027-01-01

@@ -48,7 +48,7 @@ from situc.layout import (
 )
 from situc.names import (
 	constants_written,
-	UnknownName, element_value, expand_calls, filled, is_truth, over_fields, parsed,
+	UnknownName, asked_as_truths, counts_a_truth, element_value, expand_calls, filled, is_truth, over_fields, parsed,
 	python_spelling, with_elements, with_index, with_sums, sheltered,
 	render_delimiter, translate_operators,
 )
@@ -2278,7 +2278,7 @@ class Emitter:
 				room  = self._framed(struct, placement,
 				                     f"self._len - ({start})")
 				extra = {"remaining": f"max(0, {room})"}
-			value  = (self._over_fields(struct, source, held, extra=extra)
+			value  = (self._over_fields(struct, asked_as_truths(source), held, extra=extra)
 			          if bounds is None else
 			          f"max({bounds[0]}, min({bounds[1]},"
 			          f" {self._over_fields(struct, exact.handed(self.resolved, struct, source), held, bounded=True, extra=extra)}))")
@@ -6889,7 +6889,8 @@ class Emitter:
 		rather than hiding -- the other three carry a frame and nothing else.
 		"""
 		name   = py_name(local_name(struct, placement))
-		offset = self._over_fields(struct, placement.located or "", "self")
+		offset = self._over_fields(
+			struct, asked_as_truths(placement.located or ""), "self")
 		if placement.located_from_self:
 			# Counted from this struct's start, which is the view's place in
 			# the message (26.1600).
@@ -8187,7 +8188,7 @@ class Emitter:
 			start = start.replace("self.", f"{held}.")
 			extra = {**(extra or {}),
 			         "remaining": f"max(0, {held}._len - ({start}))"}
-		text = self._over_fields(struct, source, held, bounded, extra)
+		text = self._over_fields(struct, asked_as_truths(source), held, bounded, extra)
 		if variant.discriminant_written is not None:
 			return traverse.numbered(
 				variant, text, lambda part: self._over_fields(
@@ -8244,6 +8245,9 @@ class Emitter:
 		counted = tallies.parts(source)
 		if counted is not None:
 			return self._tally_call(struct, *counted, held)
+		if bounded or ("&&" in source or "||" in source) \
+				and counts_a_truth(parsed(source)):
+			source = asked_as_truths(source)
 		if bounded:
 			source = exact.sized(self.resolved, struct, source)
 		def in_held(text: str | None) -> str | None:
@@ -12061,7 +12065,7 @@ class Emitter:
 	def _stated_size(self, struct: ResolvedStruct, source: str) -> str:
 		"""A variant's own size: whole where 64 bits hold it, and over the
 		bounded numbers the other three compute with where not (26.1536)."""
-		return self._over_fields(struct, source, "self",
+		return self._over_fields(struct, asked_as_truths(source), "self",
 		                         bounded=not traverse.stays_whole(struct, source))
 
 	def _variant_length(self, struct: ResolvedStruct, placement: Placement,
@@ -12537,8 +12541,8 @@ class Emitter:
 			whole = not leaf_bounded and traverse.stays_whole(
 				struct, placement.size_expr)
 			try:
-				counted = self._over_fields(struct, placement.size_expr
-				                            if whole else exact.counted(
+				counted = self._over_fields(struct, asked_as_truths(
+				                            placement.size_expr) if whole else exact.counted(
 				                                self.resolved, struct, placement),
 				                            "self", bounded=not whole,
 				                            extra=self._remaining_from(struct, placement))
@@ -12603,7 +12607,8 @@ class Emitter:
 			room = self._framed(struct, placement,
 			                    f"self._len - ({start})")
 			if placement.tail_source is not None:
-				left = self._over_fields(struct, placement.tail_source, "self")
+				left = self._over_fields(
+					struct, asked_as_truths(placement.tail_source), "self")
 				return (f"max(0, {room} - {placement.tail_bytes}"
 				        f" - ({left}))")
 			# Held at zero, as C's `situ_remaining_u32` and Rust's
@@ -12688,8 +12693,8 @@ class Emitter:
 				# `bounded` holds each leaf to `LEAF_MAX`; the caller
 				# clamps the sum. No stride multiplication, unlike the
 				# length path: this is elements, not bytes.
-				return (self._over_fields(struct, placement.size_expr,
-				                          "self", bounded=leaf_bounded,
+				return (self._over_fields(
+				struct, asked_as_truths(placement.size_expr), "self", bounded=leaf_bounded,
 				                          extra=self._remaining_from(struct, placement)), True)
 			except UnknownName:
 				return (None, False)
@@ -13014,7 +13019,8 @@ class Emitter:
 		owner   = py_name(struct.name)
 		cond    = self._over_fields(held.element, held.condition, "follow_e")
 		last    = self._over_fields(held.element, held.condition, "follow_last")
-		where   = self._over_fields(held.element, held.offset, "follow_last")
+		where   = self._over_fields(
+			held.element, asked_as_truths(held.offset), "follow_last")
 		going   = self._over_fields(held.element,
 		                            held.run.repeat_while or "0 != 0",
 		                            "follow_last")
@@ -14929,7 +14935,8 @@ class Emitter:
 			# AttributeError (26.967). The struct is taken over those bytes,
 			# where the message places them.
 			if placement.located is not None and inner is not None:
-				offset = self._over_fields(struct, placement.located, "self")
+				offset = self._over_fields(
+					struct, asked_as_truths(placement.located), "self")
 				if placement.located_from_self:
 					offset = f"self._at + ({offset})"
 				held   = py_name(inner.name)

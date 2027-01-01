@@ -47,7 +47,7 @@ from situc.layout import (
 )
 from situc.names import (
 	constants_written,
-	EACH_TOKEN, counts_a_truth, element_value, filled, is_truth, parsed, with_elements, with_index, with_sums, sheltered, UnknownName, expand_calls, guard_divisions, over_fields,
+	EACH_TOKEN, asked_as_truths, counts_a_truth, element_value, filled, is_truth, parsed, with_elements, with_index, with_sums, sheltered, UnknownName, expand_calls, guard_divisions, over_fields,
 	render_delimiter, rust_spelling, unwrap_parens,
 )
 from situc.propagate import Resolved
@@ -7526,6 +7526,9 @@ class Emitter:
 			assert start is not None, variant.path
 			extra = {**(extra or {}), "remaining":
 			         f"situ_rt::remaining(self.bytes.len(), {start})"}
+		# `flag && kind < 2`: a number asked as a truth, which here is no
+		# `bool` (26.2059).
+		source = asked_as_truths(source)
 		if source and counts_a_truth(parsed(source)):
 			# A comparison computed with is a number, as in a size, and it
 			# may compare a `u64`.
@@ -7534,9 +7537,24 @@ class Emitter:
 			text = self._rule_text(struct, source, extra)
 			if is_truth(parsed(source)):
 				text = f"u32::from({text})"
-		return traverse.numbered(variant, _literals_closed(text),
-		                         lambda part: _literals_closed(
-			self._rule_text(struct, part, extra, wide=True)))
+
+		def one_part(said: ast.Expr) -> str:
+			"""`(k < 2) == 0`, or a range's two ends, each with its left the
+			number it is there, as above."""
+			assert isinstance(said, ast.Binary)
+			if said.op in ("&&", "||"):
+				return (f"({one_part(said.left)}) {said.op} "
+				        f"({one_part(said.right)})")
+			if not (is_truth(said.left) or counts_a_truth(said.left)):
+				return self._rule_text(struct, expr_to_source(
+					said, explicit=True), extra, wide=True)
+			left = self._rule_text(struct, asked_as_truths(
+				expr_to_source(said.left, explicit=True)), extra, True)
+			return f"({left}) {said.op} {expr_to_source(said.right)}"
+
+		return traverse.numbered(
+			variant, _literals_closed(text),
+			lambda part: _literals_closed(one_part(parsed(part))))
 
 	def _matches_methods(self, struct: ResolvedStruct) -> list[str]:
 		"""`matches(s.f, g)` in a `when` (26.1493): a method per run and
@@ -17251,6 +17269,7 @@ def _nots_as_comparisons(source: str, number: bool) -> str:
 		return node
 
 	return expr_to_source(asked(parsed(source)), explicit=True)
+
 
 
 def _mark_comparisons(source: str, boolean: bool = False) -> str:

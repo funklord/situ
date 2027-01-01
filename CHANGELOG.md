@@ -15,6 +15,9 @@ of every file: regenerate when you take one.
 - Refused, by name: a dotted name in an `at` that leads to no member, `at
   k.nosuch` of a number `k` or `at h.off` past a variant's arm. The first was
   read as `k` and the second crashed `situc` (26.2058).
+- Mended: `a && b` of bare numbers, used as a number: Python read `b`, not 1,
+  in a `switch`, a size, an `at`, a `let` and an argument, and placed what
+  follows by it. Rust's switch on one did not compile (26.2059).
 - Mended: builders, edit and owned forms of schemas drawn at random compile in
   all four languages: a table or `switch (remaining)` choosing an arm, two
   arms that select no member, an empty struct's builder, and others (26.2057).

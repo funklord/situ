@@ -166,6 +166,22 @@ FOUND = {
 		"struct s0 { uvar m2; }\n"
 		'struct s1 { u8 m0[] until ";"; s0 m1; u8 m2[m1.m2]; }\n'
 		"struct s2 { s1 h; }\n", "0100ff"),
+	"numbers asked as truths, and the truth as a number (26.2059)": (
+		"struct none { }\nstruct in { u8 f; u8 g; }\n"
+		"struct ar { parameter u8 n [stream]; u8 h [max = n * 100]; }\n"
+		"struct s0 { u1 b; u7 c; u8 k; variant v switch (b && k < 2)"
+		" { case 0: none x; default: u8 y; } u8 z; }\n"
+		"struct s1 { u1 b; u7 c; u8 k; variant v switch (b && c)"
+		" { case 0, 1: none x; default: u8 y; } u8 z; }\n"
+		"struct s2 { u1 b; u7 c; u8 k; variant v switch ((k < 2) + (c > 3))"
+		" { case 0, 2: none x; default: u8 y; } u8 z; }\n"
+		"struct s3 { u1 b; u7 c; u8 k; variant v switch (c && k)"
+		" { case 1: none x; default: u8 y; } u8 z [max = 9]; }\n"
+		"struct s4 { u1 b; u7 c; u8 k; u8 q[(b && c) * 2]; u8 z; }\n"
+		"struct s5 { u1 b; u7 c; u8 k; in q at b && c; u8 z; }\n"
+		"struct s6 { u1 b; u7 c; u8 k; ar(n = b && k) r;"
+		" let u8 w = (k || c) + 1; u8 t[w]; u8 z; }\n",
+		"8303070203040506"),
 }
 
 #: What a run hands each of its elements a number of their own: one that may
@@ -228,7 +244,11 @@ def _schema(choose: random.Random) -> str:
 				f"few[{read}]", f"few[{read} + 1]", f"few[{read} & 7]"])
 
 		def use(struct: str) -> str:
-			return f"{struct}(k = {number()})" if struct in argued else struct
+			if struct not in argued:
+				return struct
+			handed = number()
+			return f"{struct}(k = {handed})" if choose.random() < .9 else \
+				f"{struct}(k = {handed} && {number()})"
 
 		def counted() -> str:
 			"""Where `at` counts from: the message, this struct, or the
@@ -250,7 +270,8 @@ def _schema(choose: random.Random) -> str:
 				f"let u8 l{field} = ({read} & 3) + 1;",
 				f"let u64 l{field} = {read} >> 1;",
 				f"let i32 w{field} = {bare} - 2; let u32 l{field} = {read} % 6;",
-				f"let u8 l{field} = {bare} > 1;"]))
+				f"let u8 l{field} = {bare} > 1;",
+				f"let u8 l{field} = ({bare} && {read}) + 1;"]))
 			held.append(f"l{field}")
 			return f"l{field}"
 
@@ -290,7 +311,11 @@ def _schema(choose: random.Random) -> str:
 						(f"({left} >= 2 != 0) * 2 + ({right} & 1)", False),
 						(f"({left} != 0) * ({right} < 9) == 1", True),
 						(f"{left} > 1 == {right} > 1", True),
-						(f"({left} & 3) + ({right} > {left})", False)])
+						(f"({left} & 3) + ({right} > {left})", False),
+						# Numbers asked as truths (26.2059).
+						(f"{left} && {right} < 9", True),
+						(f"({left} && {right}) + ({right} || {left})", False),
+						(f"!{left} || {right} && {left}", True)])
 				# A run of records in an arm, and what follows it (26.1877).
 				run = choose.choice(["", "", "", "[2]", f"[{number()}]",
 				                     '[] until ";"'])
