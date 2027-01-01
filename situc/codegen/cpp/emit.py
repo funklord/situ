@@ -13476,6 +13476,10 @@ class Emitter:
 			          f" {placement.size_bits}))")
 		elif width == 1:
 			stored = "std::uint32_t{raw().base[crc_at]}"
+		elif width not in (2, 4, 8):
+			stored = ("static_cast<std::uint32_t>(situ_bits_get_"
+			          f"{'lsb' if order == 'le' else 'msb'}("
+			          f"raw().base + crc_at, 0, {width * 8}))")
 		else:
 			stored = f"{read_word(order, width)}(raw().base + crc_at)"
 		spanning = covered_bit_span(struct, placement) is not None

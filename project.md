@@ -8286,6 +8286,31 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2061 A checksum is stored in an order of its own
+
+Status:  settled 2027-01-01
+
+SCTP sends its CRC-32C low byte first in a packet whose every other number
+goes high byte first. So do iSCSI and NVMe over TCP their digests, PPP its
+frame check sequence and InfiniBand its invariant CRC. The sum was stored in
+the order its struct is in, `[endian]` was refused on it, and such a format
+had to be left at `u8 crc[4]` with nothing to compute it.
+
+`checksum u8 crc[4] covers(whole) is crc32c [self_as = 0, endian = little];`
+says it. The placement carried the order of the codec's output apart from the
+member's already, which has none, so every reader, builder, walker image and
+dissector takes it from where they took the struct's. The wire signature
+states `sum-order=little` where a schema says so and nowhere else, so no
+committed signature moves, and a changed one is a break. `from(marker)` is
+refused here, as is an order on a tag no codec computes.
+
+A sum of three bytes, OpenPGP's CRC-24 and Bluetooth's, was read by
+`situ_get_be24` in C and C++ and as a `u24` in Rust, and there is none of
+these. They are read as bits are. The builders refuse such a tag by name, as
+before.
+
+Found by writing `example/sctp`.
+
 ### 26.2060 PCI configuration space, the registers of every card
 
 Status:  settled 2027-01-01

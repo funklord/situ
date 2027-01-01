@@ -712,6 +712,9 @@ def _constraints(placement: Placement, env: Env) -> list[str]:
 		facts.append(f"codec={placement.codec}")
 	if placement.tag_codec is not None:
 		facts.append(f"codec={placement.tag_codec}")
+		if any(attr.name == "endian" for attr in placement.attrs) \
+				and placement.tag_codec_endian is not None:
+			facts.append(f"sum-order={placement.tag_codec_endian.value}")
 	# Which field seeds the nonce and which selects the key (0040) is what
 	# the region's bytes *mean* -- a receiver that disagrees about either
 	# cannot interoperate -- and both are enforced, which is this file's
@@ -2704,7 +2707,7 @@ def _order_shown(old_width: str, new_width: str, was: set[str],
 INTERPRETATION = (
 	"big", "little", "native", "msb_first", "lsb_first",
 	"radix=", "number=", "scaled", "peek", "sized-by=", "varint=", "codec=", "encoding=",
-	"nonce=", "key=", "pad-to=",
+	"nonce=", "key=", "pad-to=", "sum-order=",
 	"endian-from=", "quote=", "escape=", "trim=", "fold-case",
 	"nul_terminated",
 	# Where the bytes are, where the run stops, and what the checksum field

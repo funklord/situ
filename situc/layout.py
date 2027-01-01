@@ -2625,7 +2625,13 @@ class Solver:
 			# that goes in `tag_codec_endian` and this stays None.
 			endian        = None,
 			tag_codec     = member.codec,
-			tag_codec_endian = scope.endian if member.codec else None,
+			tag_codec_endian = (
+				# Its own, where the packet's is not it: SCTP and PPP send a
+				# CRC's low byte first among numbers that go high byte
+				# first (26.2061).
+				scope.narrow(tuple(attr for attr in member.attrs
+				                   if attr.name == "endian"), env).endian
+				if member.codec else None),
 			tag_codec_counts_bits = self._codec_counts_bits(member.codec),
 			bit_order     = scope.bit_order,
 			span          = member.span,

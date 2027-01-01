@@ -1874,6 +1874,10 @@ class Emitter:
 			          f" {placement.offset_bits}u, {placement.size_bits}u)")
 		elif width == 1:
 			stored = "(uint32_t)situ_base(view)[crc_at]"
+		elif width not in (2, 4, 8):
+			# Three bytes, OpenPGP's CRC-24 and Bluetooth's (26.2061).
+			stored = (f"(uint32_t)situ_bits_get_{'lsb' if order == 'le' else 'msb'}"
+			          f"(situ_base(view) + crc_at, 0u, {width * 8}u)")
 		else:
 			stored = f"situ_get_{order}{width * 8}(situ_base(view) + crc_at)"
 		where   = self._base_expression(struct, placement)

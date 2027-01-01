@@ -3193,8 +3193,6 @@ class Emitter:
 				or (placement.size_bits or 0) % BITS_PER_BYTE:
 			return lines
 		width = (placement.size_bits or 0) // BITS_PER_BYTE
-		read  = ("from_le_bytes" if placement.tag_codec_endian
-		         is ast.Endian.LITTLE else "from_be_bytes")
 		return lines + [
 			"",
 			f"\t/// {placement.tag_codec} over the bytes {name}_covered_in()"
@@ -3212,8 +3210,7 @@ class Emitter:
 			f"\t\tif at + {width} > self.bytes.len() {{",
 			"\t\t\treturn Err(Error::Bounds);",
 			"\t\t}",
-			f"\t\tlet held = u{width * 8}::{read}("
-			f"self.bytes[at..at + {width}].try_into().unwrap());",
+			_held_sum(width, placement),
 			"\t\tif u32::from(held) == want { Ok(()) } else"
 			" { Err(Error::Checksum) }",
 			"\t}",
@@ -3285,8 +3282,6 @@ class Emitter:
 		else:
 			compute = [f"\t\tOk(u32::from({codec}(&msg[at..at + n])))"]
 		width = (placement.size_bits or 0) // BITS_PER_BYTE
-		read  = ("from_le_bytes" if placement.tag_codec_endian
-		         is ast.Endian.LITTLE else "from_be_bytes")
 		return lines + [
 			"",
 			f"\t/// {placement.tag_codec} over the bytes {name}_covered_in()"
@@ -3304,8 +3299,7 @@ class Emitter:
 			f"\t\tif at + {width} > self.bytes.len() {{",
 			"\t\t\treturn Err(Error::Bounds);",
 			"\t\t}",
-			f"\t\tlet held = u{width * 8}::{read}("
-			f"self.bytes[at..at + {width}].try_into().unwrap());",
+			_held_sum(width, placement),
 			"\t\tif u32::from(held) == want { Ok(()) } else"
 			" { Err(Error::Checksum) }",
 			"\t}",
@@ -3415,8 +3409,6 @@ class Emitter:
 		# makes `compute` right and `check` wrong.
 		width  = (placement.size_bits or 0) // BITS_PER_BYTE
 		start  = self._offset_expression(struct, placement) or "0"
-		read   = ("from_le_bytes" if placement.tag_codec_endian
-		          is ast.Endian.LITTLE else "from_be_bytes")
 
 		spanning = covered_bit_span(struct, placement) is not None
 		msb     = ("false" if placement.bit_order is ast.BitOrder.LSB_FIRST
@@ -3459,8 +3451,7 @@ class Emitter:
 			 f" {placement.offset_bits}, {placement.size_bits}, {msb})"
 			 f" as {self._rust_type_for_bits(placement.size_bits or 8)};"
 			 if (placement.size_bits or 0) % BITS_PER_BYTE else
-			 f"\t\tlet held = u{width * 8}::{read}("
-			 f"self.bytes[at..at + {width}].try_into().unwrap());"),
+			 _held_sum(width, placement)),
 			# A stored zero is "no sum" where the codec says so (26.754).
 			(f"\t\tif held == 0 || u32::from(held) == want {{ Ok(()) }}"
 			 if zero_means_none(self.schema, placement.tag_codec)
@@ -17270,6 +17261,17 @@ def _nots_as_comparisons(source: str, number: bool) -> str:
 
 	return expr_to_source(asked(parsed(source)), explicit=True)
 
+
+
+def _held_sum(width: int, placement: Placement) -> str:
+	"""The line that reads a stored sum of `width` bytes at `at`: three are
+	no integer of the language's (26.2061)."""
+	little = placement.tag_codec_endian is ast.Endian.LITTLE
+	if width in (1, 2, 4, 8):
+		return (f"\t\tlet held = u{width * 8}::from_{'le' if little else 'be'}"
+		        f"_bytes(self.bytes[at..at + {width}].try_into().unwrap());")
+	return (f"\t\tlet held = situ_rt::read_bits(self.bytes, at * 8, {width * 8},"
+	        f" {'false' if little else 'true'}) as u32;")
 
 
 def _mark_comparisons(source: str, boolean: bool = False) -> str:

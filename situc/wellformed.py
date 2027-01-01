@@ -4665,6 +4665,13 @@ def _attribute_place(struct: ast.StructDecl, member: ast.Member,
 	# accepting that is how a schema ends up believing it swapped an interior
 	# it did not.
 	if attr.name == "endian":
+		if isinstance(member, ast.TagField) and member.codec is not None:
+			# What the codec computes is a number, and has an order.
+			if isinstance(attr.value, ast.Call):
+				return ("a scalar of more than one byte: what a `checksum` "
+				        "computes is stored in an order the schema names, "
+				        "`[endian = little]`")
+			return None
 		width = _declared_bits(member)
 		if width is not None and width > 8:
 			return None
