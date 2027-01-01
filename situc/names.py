@@ -519,7 +519,7 @@ def guard_divisions(source: str) -> str:
 	except Exception:
 		return source
 
-	moved = lifted = False
+	moved = False
 
 	def walk(node: ast.Expr) -> ast.Expr:
 		nonlocal moved
@@ -612,26 +612,26 @@ def guard_divisions(source: str) -> str:
 		return node
 
 	def lift(node: ast.Expr) -> ast.Expr:
-		nonlocal moved, lifted
+		nonlocal moved
 		# Every read in it is whole already (`exact.sized`).
 		if isinstance(node, ast.Call) and node.name == "situ_exact":
-			moved = lifted = True
+			moved = True
 			return node
 		if isinstance(node, ast.Call) and node.name == "situ_whole":
-			moved = lifted = True
+			moved = True
 			return ast.Call(node.span, "situ_exact", (apart(node.args[0]),))
 		if isinstance(node, ast.Call) and node.name == "situ_upto":
-			moved = lifted = True
+			moved = True
 			return ast.Call(node.span, node.name, (lift(node.args[0]),
 			                                       node.args[1]))
 		if whole(node) and reads(node) \
 				and not isinstance(node, (ast.NameRef, ast.Access)):
-			moved = lifted = True
+			moved = True
 			return ast.Call(node.span, "situ_bits", (node,))
 		low = low_bits(node, lambda one: one.value
 		               if isinstance(one, ast.IntLiteral) else None)
 		if low is not None:
-			moved = lifted = True
+			moved = True
 			kept, mask = low
 			return ast.Call(node.span, "situ_low", (ast.Binary(
 				node.span, "&", wrapping(kept),
@@ -646,11 +646,12 @@ def guard_divisions(source: str) -> str:
 			                tuple(lift(arg) for arg in node.args))
 		return node
 
-	# Every operator parenthesised where a subexpression was lifted, as the
-	# layout's own source is: the call stands where an operand stood, and
-	# Python's and Rust's tables are not situ's (`expr_to_source`).
+	# Every operator parenthesised, as the layout's own source is: the call
+	# stands where an operand stood, and Python's and Rust's tables are not
+	# situ's (`expr_to_source`). A division alone was written bare, and
+	# `((a / n > b) < a) + 1` chained in Python (26.2049).
 	guarded = lift(walk(expr))
-	return expr_to_source(guarded, explicit=lifted) if moved else source
+	return expr_to_source(guarded, explicit=True) if moved else source
 
 
 def _grouped(text: str) -> str:

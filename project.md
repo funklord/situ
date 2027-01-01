@@ -8286,6 +8286,23 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2049 A size beside a division keeps its groups
+
+Status:  settled 2027-01-01
+
+A layout's size is carried as source, each operator in parentheses, because
+Python's and Rust's tables are not situ's. Where it divides by a field the
+division is made a call that gives 0 for 0 (26.1581), and the text was then
+written again with only the parentheses C needs. So
+`u8 c[((a / max(b, 2) > b) < a) + 1]` reached Python as `x > b < a`, which
+it chains: `a = 1, b = 0` was one byte there and two everywhere else.
+
+It is written with all of them, as the rest is. What led to it was smaller:
+C and C++ for example/mpa, whose frame length divides, did not compile under
+`-Wall -Werror`, `4 + side & mask` being one of the things gcc asks to have
+spelled out. Four committed schemas' generated code gains parentheses, and
+none reads anything differently.
+
 ### 26.2048 `max N` bounds a run of records, as it bounds a run of bytes
 
 Status:  settled 2027-01-01

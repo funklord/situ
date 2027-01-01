@@ -12,6 +12,9 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- Mended: a size that divides by a field lost its parentheses in the generated
+  code: two comparisons beside the division were chained in Python, and C and
+  C++ warned under `-Wall`. Regenerate. (26.2049)
 - Mended: a run of records ended by a terminator, `row r[] until ";" max 6`,
   went on past its `max`, and so past the size the map and `SITU_X_SIZE_MAX`
   state. Regenerate. (26.2048)

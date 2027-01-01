@@ -141,3 +141,22 @@ def test_a_literal_is_divided(tmp_path: Path) -> None:
 		"struct t { u8 by; variant o switch (9 % (by + 1))"
 		" { case 1: u8 a; default: u16 b; } u8 c[1] at 8 / (by + 1); }\n",
 		messages, tmp_path) > 50
+
+
+#: Two comparisons in one size, which Python chains where nothing groups them:
+#: `a / b > b < a` is `(a / b > b) and (b < a)` there.
+CHAINED = """struct s {
+	u8 a;
+	u8 b;
+	u8 c[((a / max(b, 2) > b) < a) + 1];
+	u8 last;
+}
+"""
+
+
+@pytest.mark.skipif(not fourway.COMPLETE, reason="needs gcc, g++ and rustc")
+def test_a_division_keeps_the_groups_around_it(tmp_path: Path) -> None:
+	"""The size was written bare beside a division, so Python read one byte
+	where the others read two (26.2049)."""
+	assert _read_alike(CHAINED, [bytes([a, b, 5, 6, 7]) for a in range(5)
+	                             for b in range(3)], tmp_path) == 15
