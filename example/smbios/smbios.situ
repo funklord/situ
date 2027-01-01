@@ -327,3 +327,8 @@ struct entry_64 {
 	}
 	table table at place;
 }
+
+// Where a BIOS is searched for them, and where the older tables began.
+require size(legacy) == 15;
+require offset(entry_32.legacy) == 16;
+require offset(entry_64.place) == 16;

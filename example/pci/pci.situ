@@ -246,5 +246,12 @@ struct config {
 	u8       rest[remaining];
 }
 
+// The registers every card has where every card has them.
+require offset(config.class) == 11;
+require offset(config.header) == 16;
+require offset(config.capabilities) == 52;
+require offset(config.end) == 53;
+require size(msi_x) == 10;
+
 // What no slot holds reads as ones.
 when config.vendor == 0xffff refuse absent "no function answers here";

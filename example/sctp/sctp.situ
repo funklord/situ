@@ -192,3 +192,7 @@ struct packet {
 		chunk       chunks[remaining];
 	}
 }
+
+require offset(packet.crc) == 8;
+require offset(packet.chunks) == 12;
+require size(gap) == 4;
