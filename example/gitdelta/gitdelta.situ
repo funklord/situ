@@ -60,3 +60,6 @@ struct delta [fills_frame] {
 
 when any(i in delta.each: i.ends > delta.base_size)
 	refuse outside "a copy ends past the object it copies from";
+
+// The flags are one byte, and the offset begins behind it.
+require offset(instruction.at0) == 1;

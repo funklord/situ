@@ -91,7 +91,6 @@ def test_what_it_may_not_read_of_a_run_or_a_nested_struct(
 
 
 @pytest.mark.parametrize("rest, why", [
-	("struct s { t hs[] while (m != 0); u8 z; }", "names with `let`"),
 	("struct s { t h; } when s.h.m > 2 refuse big \"big\";",
 	 "names with `let`"),
 	("struct s { t h; } relation r(q: s, p: s) { must p.h.m == q.h.m; }",

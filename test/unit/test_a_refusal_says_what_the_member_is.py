@@ -54,6 +54,10 @@ CLAIMS: tuple[tuple[str, Claim], ...] = (
 	("holds a run of",
 	 lambda pl, res: pl.scalar is not None and (pl.array_count is not None
 	                                            or pl.element_bits != 8)),
+	# Structs of several lengths, side by side in an arm (26.2025).
+	("and no one length is theirs to hold the bytes to",
+	 lambda pl, res: pl.array_count is not None
+	 and pl.type_name in res.structs),
 	("is a run of",
 	 lambda pl, res: pl.element_bits != 8),
 	# A number whose width its value would have to say (26.1983).

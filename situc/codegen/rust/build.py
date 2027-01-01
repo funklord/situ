@@ -604,8 +604,10 @@ def _elided(struct: ResolvedStruct, part: Part) -> str:
 	return "<'_>" if _borrows(struct, part) else ""
 
 
-def _arm_values(struct: ResolvedStruct, part: Part) -> list[str]:
-	"""The enum a variant's arm travels in.
+def _arm_values(struct: ResolvedStruct, part: Part,
+		asked: bool) -> list[str]:
+	"""The enum a variant's arm travels in, and what its discriminant then
+	holds where that is `asked`.
 
 	Which case it is says what the discriminant holds, so a value cannot
 	say one arm and carry another's body.
@@ -626,6 +628,10 @@ def _arm_values(struct: ResolvedStruct, part: Part) -> list[str]:
 		                                         else ","))
 	lines.extend([
 		"}",
+	])
+	if not asked:
+		return lines
+	lines.extend([
 		"",
 		f"impl {held}{_elided(struct, part)} {{",
 		"\tfn situ_tag(&self) -> u64 {",
@@ -1392,7 +1398,10 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 				and reader._reaches_located(inner)
 		for part in parts:
 			if part.role == CHOSEN:
-				lines.extend(_arm_values(struct, part))
+				lines.extend(_arm_values(struct, part, any(
+					one.chooser is part or one.agrees is part
+					or one is part and part.agrees is not None
+					for one in _every(parts))))
 		lines.extend([
 			"",
 			f"/// Build a {struct.name} into `situ_out` and validate the result.",

@@ -535,10 +535,10 @@ def _alike(walked: str, compiled: str) -> bool:
 	if " [0]=" not in compiled and " count=" in compiled \
 			and walked.partition(" [0]=")[0] == compiled:
 		return True
-	said = [re.fullmatch(r"(.* count=)(\d+)", one)
-	        for one in (walked, compiled)]
-	return all(said) and said[0][1] == said[1][1] \
-		and all(int(one[2]) >= PAST for one in said)
+	said = [one.rpartition(" count=") for one in (walked, compiled)]
+	return said[0][0] == said[1][0] \
+		and all(colon and count.isdecimal() and int(count) >= PAST
+		        for _, colon, count in said)
 
 
 def _writes_agree(schema: Path, image: Image, resolved: ResolvedSchema,
