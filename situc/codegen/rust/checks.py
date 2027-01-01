@@ -361,12 +361,15 @@ def _spans(basename: str, schema: ast.Schema, resolved: ResolvedSchema,
 	reader = _impl_text(module, kind)
 	lines: list[str] = []
 	for one in obligations(schema, struct):
-		span = instance.covered_span(resolved, struct, one.local) if one.kind == "tag" else None
+		if one.kind != "tag":
+			continue
+		base = _baseline(resolved, struct, extent)
+		span = instance.covered_span(resolved, struct, one.local,
+		                             admitted=base is not None)
 		getter = _composed(f"{c_name(one.local)}_covered")
 		if span is None or f"fn {getter}(&self)" not in reader:
 			continue
 		begins, ends = span
-		base = _baseline(resolved, struct, extent) or []
 		label = f"{struct.name}.{one.local}"
 		test  = re.sub("_+", "_", f"{c_name(struct.name)}_{c_name(one.local)}_")
 		lines += [
@@ -374,7 +377,7 @@ def _spans(basename: str, schema: ast.Schema, resolved: ResolvedSchema,
 			f"\tfn {test}covers_what_it_claims() {{",
 			f"\t\t// `{label}` covers bytes {begins}..{ends} of named members.",
 			f"\t\tlet {'mut ' if base else ''}raw = [0u8; {extent}];",
-			*base,
+			*(base or []),
 			f"\t\tlet view = crate::{basename}::{kind}::new(&raw)",
 			f'\t\t\t.expect("{label}: the instance takes a view");',
 			f"\t\tlet (at, n) = view.{getter}()",

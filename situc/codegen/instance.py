@@ -566,7 +566,7 @@ def tag_writes(schema: "Schema", resolved: ResolvedSchema,
 
 
 def covered_span(resolved: ResolvedSchema, struct: ResolvedStruct,
-		tag: str) -> tuple[int, int] | None:
+		tag: str, admitted: bool = True) -> tuple[int, int] | None:
 	"""The bytes `tag` must cover, `[begins, ends)`, from the members the map
 	says it covers (26.1308), or None where there is no such range or no
 	`_covered` accessor for it. Every backend's span check bounds the
@@ -577,7 +577,12 @@ def covered_span(resolved: ResolvedSchema, struct: ResolvedStruct,
 	a nested struct behind a variable-length member -- which read as
 	absolute demanded a tag cover bytes 0..3 of a frame whose covered
 	region starts at 1. Nor a member of a run's element, whose offset is from
-	the element: a run at byte 1 was asked for from byte 0 (26.1806)."""
+	the element: a run at byte 1 was asked for from byte 0 (26.1806).
+
+	`admitted` says the check asks a message the schema admits. Where none
+	could be built it asks zeros, and there a length the data decides may be
+	less than the least the map has for it: `facts[size * 4 - 1]` behind a
+	`size [min = 1]`, three bytes by the map and none of zeros (26.2003)."""
 	from situc.traverse import covered_run, measured_from_a_moving_base
 	# Nor a member of a variant's arm: it is in the message only where the
 	# discriminant selects it, and the instance the check builds selects
@@ -592,6 +597,9 @@ def covered_span(resolved: ResolvedSchema, struct: ResolvedStruct,
 	         and not measured_from_a_moving_base(entry.placement)
 	         and "[]" not in entry.placement.path
 	         and entry.placement.size_bits
+	         and (admitted or entry.placement.array_count is not None
+	              or (entry.placement.sized_by is None
+	                  and entry.placement.size_expr is None))
 	         and entry.placement.kind != "authenticated"
 	         and not entry.placement.path.startswith(arms or ("\0",))]
 	if not known:

@@ -8280,6 +8280,16 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2003 The check of a covered span asks what zeros hold
+
+Status:  settled 2027-01-01
+
+Where no message a schema admits could be made for a struct, the generated check of what its tag covers asks a message
+of zeros, and there a length the data decides may be less than the least the map has for it. XZ's block header is
+`size [min = 1]` and then `facts[size * 4 - 1]`: three bytes by the map, none of zeros, and the check failed in C,
+C++, Rust and Python on code that was right. Such a member is left out of the span for a message of zeros and is in it
+for an admitted one. Only the checks of `xz` change over the corpus.
+
 ### 26.2002 PicoLisp reads zero where the frame is short of the struct that holds the number
 
 Status:  settled 2027-01-01

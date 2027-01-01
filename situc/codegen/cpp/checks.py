@@ -219,12 +219,15 @@ def _spans(schema: ast.Schema, resolved: ResolvedSchema,
 	body  = _class_text(header, struct)
 	lines: list[str] = []
 	for one in obligations(schema, struct):
-		span = instance.covered_span(resolved, struct, one.local) if one.kind == "tag" else None
+		if one.kind != "tag":
+			continue
+		base = _baseline(resolved, struct, extent)
+		span = instance.covered_span(resolved, struct, one.local,
+		                             admitted=base is not None)
 		name = bare_name(one.local)
 		if span is None or f" {name}_covered(std::uint32_t &offset" not in body:
 			continue
 		begins, ends = span
-		base = _baseline(resolved, struct, extent) or []
 		label = f"{struct.name}.{one.local}"
 		lines += [
 			f"/* `{label}` covers bytes {begins}..{ends} of named members. */",
@@ -232,7 +235,7 @@ def _spans(schema: ast.Schema, resolved: ResolvedSchema,
 			"_covers_what_it_claims(void)",
 			"{",
 			*_acquire(struct, extent, label),
-			*base,
+			*(base or []),
 			"\tstd::uint32_t offset = 0u;",
 			"\tstd::uint32_t len = 0u;",
 			f"\tif (view.{name}_covered(offset, len) != {OK}",

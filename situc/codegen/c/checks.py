@@ -3036,25 +3036,25 @@ def _span_check(suite: Suite, resolved: ResolvedSchema, struct: ResolvedStruct,
 	that whatever the expansion turns out to be. Mutation testing found a region
 	ending at its own start with nothing generated to notice.
 	"""
-	span = instance.covered_span(resolved, struct, tag)
-	if span is None:
-		return
-	begins, ends = span
-
 	# On an instance that satisfies the schema, not on a zeroed buffer. The
 	# span reaches to the end of what the region holds, and where that is a
 	# length the data decides, a zeroed instance decides a nonsense one: an
 	# IPv4 header with `ihl = 0` breaks `[min = 5]` and puts the end of the
 	# options twenty bytes before their start. A check has to ask about a
 	# message the schema admits.
-	baseline = _baseline(resolved, struct, extent) or []
+	baseline = _baseline(resolved, struct, extent)
+	span     = instance.covered_span(resolved, struct, tag,
+	                                 admitted=baseline is not None)
+	if span is None:
+		return
+	begins, ends = span
 
 	suite.add(
 		f"check_{c_name(struct.name)}_{c_name(tag)}_covers_what_it_claims",
 		[
 			*_acquire(struct, prefix, extent),
 			"",
-			*baseline,
+			*(baseline or []),
 			"",
 			"\tuint32_t offset = 0;",
 			"\tuint32_t len    = 0;",

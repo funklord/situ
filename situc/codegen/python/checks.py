@@ -219,20 +219,23 @@ def _spans(basename: str, schema: ast.Schema, resolved: ResolvedSchema,
 	                                 else f", {extent}") + ")")
 	lines: list[str] = []
 	for one in obligations(schema, struct):
-		span = instance.covered_span(resolved, struct, one.local) if one.kind == "tag" else None
+		if one.kind != "tag":
+			continue
+		base = _baseline(resolved, struct, extent)
+		span = instance.covered_span(resolved, struct, one.local,
+		                             admitted=base is not None)
 		name = py_name(one.local)
 		# Only where the class has the accessor: a sealed region's tag
 		# (edges' `sealed_self_sized`) is reached through its gate.
 		if span is None or f"def {name}_covered(self)" not in body:
 			continue
 		begins, ends = span
-		base = _baseline(resolved, struct, extent) or []
 		lines += [
 			f"\tdef test_{py_name(struct.name)}_{name}_covers_what_it_claims"
 			"(self) -> None:",
 			f'\t\t"""`{struct.name}.{one.local}` covers bytes {begins}..{ends}."""',
 			f"\t\traw = bytearray({extent})",
-			*base,
+			*(base or []),
 			"\t\tmsg = situ_runtime.Message(raw)",
 			f"\t\tview = {acquire}",
 			f"\t\tat, n = view.{name}_covered()",
