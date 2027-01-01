@@ -8280,6 +8280,28 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2009 A rule reads through what a run of bytes `[holds]`, and a varint there or in an arm
+
+Status:  settled 2027-01-01
+
+Kafka's record says how long it is and is a struct of those bytes, `u8 held[length] [holds = record_body]`; a batch
+says how far its records go. `when any(r in s.each: r.held.offset_delta > s.last)` compares the two, and was refused:
+"`held` is not one nested struct". A `when` of the struct's own reads it the same way, `s.held.a == 3`.
+
+- **It is the arm's reading** (26.1548, 26.1551) over another view: a comparison is true only where the struct is
+  there, so a run too short for one makes it false (26.2008's check), and `validate` refuses such a message before.
+  Each language opens the run's `_view` where it opened the arm. In the image the run stands in both places, variant
+  and arm, under kinds and a marker of their own (10, 11 and `ELEMENT_HOLDS`), so that a walker from before this
+  takes the run for no variant: the C walker of 1.25 declines both rules, asked with these images.
+- **A varint in an arm, or in what a run holds, is a number a rule reads**: 26.1552 refused it because each backend's
+  accessor means something else by it -- C's takes an out-parameter, C++'s hands the bytes consumed. A rule reads a
+  varint of its own struct by `_value`, and reads this one by that too.
+- **What the dissector asks**: a run at a place the schema fixes, and no varint in it. Kafka's lies behind a varint,
+  so its rule is among those the script names as not asked.
+- **Not done**: a `let` or a size through it, a run inside an arm or a region, and two steps, `s.held.inner.a`.
+
+Six readers agree on 50 messages and more of each of three schemas, and 18 messages' verdicts are worked out by hand.
+
 ### 26.2008 A run with too few bytes for what it `[holds]` opened a view
 
 Status:  settled 2027-01-01
@@ -8319,8 +8341,8 @@ varints inside. It is here for the sign: a key of -1 bytes is no key, which is n
 - **Held to tshark**, which takes a produce request apart into the same batches: every number of each, every record's
   key, value and headers, and the CRC32C. Six readers agree on 286 messages with a byte changed.
 - **It found 26.2001**: the records are in an arm that is told how many, inside what the CRC covers.
-- **Two rules it cannot state.** That a record's offset is within its batch's last, since a `when` does not read
-  through `[holds = record_body]` to the number; and nothing of a varint in an arm is read by one yet either.
+- **It found 26.2009** too: a record's offset is no further than its batch's last, and no rule read through
+  `[holds = record_body]` to the number.
 - **Left out**: the message sets before magic 2, which no broker writes since 0.11, and a compressed batch's records,
   which are its codec's to unpack.
 

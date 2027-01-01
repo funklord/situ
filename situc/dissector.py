@@ -4945,6 +4945,8 @@ def _through_arm(found: "traverse.Positional", name: str) -> list[str] | None:
 	for an arm at no static offset or of no fixed size."""
 	element = found.element
 	assert found.arm is not None
+	if found.framed:
+		return _through_held(found, name)
 	variant = next((one for one in element.layout.placements
 	                if one.path == found.arm.path.rsplit(".", 1)[0]), None)
 	arms = arm_members(element, variant) if variant is not None else []
@@ -4989,6 +4991,32 @@ def _through_arm(found: "traverse.Positional", name: str) -> list[str] | None:
 	return [
 		f"if {picked} and ({stated}) >= "
 		f"{need} and size >= {start + need} then",
+		f"\t{name} = {value}",
+		f"\t{name}_found = true",
+		"end",
+	]
+
+
+def _through_held(found: "traverse.Positional", name: str) -> list[str] | None:
+	"""The same of what a run of bytes holds (26.2009): there where the run is
+	inside `size` and enough for one of its struct. None where the run or the
+	member is at no place an expression can say, or the member is a varint,
+	which the run's end may cut."""
+	held = found.arm
+	assert held is not None
+	if held.offset_bits is None or held.offset_bits % BITS_PER_BYTE \
+			or found.member.varint is not None:
+		return None
+	start  = held.offset_bits // BITS_PER_BYTE
+	length = (str(held.array_count) if held.array_count is not None else
+	          _number_over(found.element, held.size_expr or held.sized_by or "",
+	                       "at", extra={"remaining": f"(size - {start})"}))
+	value  = _over_fields(found.holder, found.member.name, f"(at + {start})")
+	if length is None or value is None:
+		return None
+	return [
+		f"if ({length}) >= {found.holder.layout.size_bytes}"
+		f" and size >= {start} + ({length}) then",
 		f"\t{name} = {value}",
 		f"\t{name}_found = true",
 		"end",

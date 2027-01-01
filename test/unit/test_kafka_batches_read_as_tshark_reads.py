@@ -210,6 +210,20 @@ def test_what_is_refused(kafka: Any, name: str, at: int, value: int) -> None:
 		kafka.segment.at(kafka.Message(data), 0, len(data)).validate()
 
 
+def test_a_record_past_its_batchs_last_is_refused(kafka: Any) -> None:
+	"""The fourth record's offset is 3; the CRC is not what refuses it."""
+	for last, refused in ((3, False), (4, False), (2, True), (-1, True)):
+		data = bytearray(batch(SEGMENT[0][0]))
+		data[23:27] = struct.pack(">i", last)
+		data[17:21] = struct.pack(">I", crc32c(bytes(data[21:])))
+		whole = kafka.segment.at(kafka.Message(data), 0, len(data))
+		if refused:
+			with pytest.raises(kafka.ConstraintError, match="offset_past_last"):
+				whole.validate()
+		else:
+			whole.validate()
+
+
 def test_a_changed_byte_is_the_crcs(kafka: Any) -> None:
 	data = bytearray(batch(SEGMENT[0][0]))
 	data[-3] ^= 1

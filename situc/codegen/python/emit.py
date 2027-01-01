@@ -13266,7 +13266,7 @@ class Emitter:
 		"""C's (26.1551): the arm's property raises where another is there."""
 		found = read.found
 		assert found.arm is not None
-		arm  = py_name(local_name(struct, found.arm))
+		arm  = self._opener(struct, found)
 		what = ("`, whether it is there" if read.there
 		        else f".{found.member.name}`")
 		return [
@@ -13278,8 +13278,16 @@ class Emitter:
 			"\t\texcept (VersionError, BoundsError):",
 			"\t\t\treturn 0",
 			"\t\treturn " + ("int(arm is not None)" if read.there
-			                 else f"int(arm.{py_name(found.member.name)})"),
+			                 else f"int({self._over_fields(found.holder, found.member.name, 'arm')})"),
 		]
+
+	def _opener(self, struct: ResolvedStruct,
+			found: "traverse.Positional") -> str:
+		"""The property that opens what `found` is read through: the arm's own,
+		or the view of what a run of bytes holds (26.2009)."""
+		assert found.arm is not None
+		name = py_name(local_name(struct, found.arm))
+		return f"{name}_view" if found.framed else name
 
 	def _through_arms(self, rule: "traverse.RunRule") -> list[str]:
 		"""C's: a member of the element's own arm, through the arm's accessor,
@@ -13287,11 +13295,12 @@ class Emitter:
 		lines: list[str] = []
 		for at, found in enumerate(rule.inner):
 			assert found.arm is not None
-			arm = py_name(local_name(found.element, found.arm))
+			arm = self._opener(found.element, found)
 			lines += [
 				"\t\t\ttry:",
-				f"\t\t\t\t{traverse.INNER}{at} = int(_element.{arm}"
-				f".{py_name(found.member.name)})",
+				f"\t\t\t\t_arm{at} = _element.{arm}",
+				f"\t\t\t\t{traverse.INNER}{at} = int("
+				f"{self._over_fields(found.holder, found.member.name, f'_arm{at}')})",
 				f"\t\t\t\t{traverse.THERE}{at} = 1",
 				"\t\t\texcept (VersionError, BoundsError):",
 				f"\t\t\t\t{traverse.INNER}{at} = {traverse.THERE}{at} = 0",

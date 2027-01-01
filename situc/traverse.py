@@ -3770,6 +3770,12 @@ class Positional:
 	holder: ResolvedStruct
 	member: Placement
 
+	@property
+	def framed(self) -> bool:
+		"""Whether `arm` is no arm but a run of bytes that `[holds]` the
+		struct, which its view opens where they are enough for it (26.2009)."""
+		return self.arm is not None and holds_of(self.arm) is not None
+
 
 def positional(read: ast.Expr, struct: ResolvedStruct,
 		structs: dict[str, ResolvedStruct]) -> Positional | None:
@@ -3870,13 +3876,25 @@ def following(members: "Sequence[Placement]", index: int) -> Placement | None:
 def through_an_arm(node: ast.Expr, var: str, run: Placement,
 		element: ResolvedStruct,
 		structs: dict[str, ResolvedStruct]) -> Positional | None:
-	"""`var.variant.arm.member` as what it reads, or None."""
+	"""`var.variant.arm.member`, or `var.run.member` of what a run of bytes
+	`[holds]` (26.2009), as what it reads, or None."""
 	steps: list[str] = []
 	while isinstance(node, ast.Access):
 		steps.insert(0, node.name)
 		node = node.base
-	if not isinstance(node, ast.NameRef) or node.name != var \
-			or len(steps) != 3:
+	if not isinstance(node, ast.NameRef) or node.name != var:
+		return None
+	if len(steps) == 2:
+		held = next((one for one in own_members(element)
+		             if one.path == f"{element.name}.{steps[0]}"), None)
+		child = structs.get(holds_of(held) or "") if held is not None else None
+		if held is None or child is None:
+			return None
+		asked = next((one for one in child.layout.placements
+		              if one.path == f"{child.name}.{steps[1]}"), None)
+		return None if asked is None else \
+			Positional(run, -1, element, held, child, asked)
+	if len(steps) != 3:
 		return None
 	arm = next((one for one in element.layout.placements
 	            if one.name == steps[1] and one.type_name in structs
@@ -3889,7 +3907,8 @@ def through_an_arm(node: ast.Expr, var: str, run: Placement,
 	holder = structs[arm.type_name or ""]
 	member = next((one for one in holder.layout.placements
 	               if one.path == f"{holder.name}.{steps[2]}"), None)
-	return None if member is None or member.scalar is None \
+	return None if member is None \
+		or member.scalar is None and member.varint is None \
 		else Positional(run, -1, element, arm, holder, member)
 
 

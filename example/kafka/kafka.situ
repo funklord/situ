@@ -62,8 +62,14 @@ struct record {
 
 struct records [fills_frame] {
 	parameter u32 count [stream];
+	parameter i32 last [stream];
 	record each[count];
 }
+
+// A batch says how far its records go, and the next batch begins after that:
+// a record past it is at an offset another has.
+when any(r in records.each: r.held.offset_delta > records.last)
+	refuse offset_past_last "a record is no further than its batch's last";
 
 struct batch {
 	i64 base_offset;
@@ -87,7 +93,8 @@ struct batch {
 		i32        base_sequence;
 		i32        record_count [min = 0];
 		variant data[length - 49] switch (compression) {
-			case codec_kind.none: records(count = record_count) plain;
+			case codec_kind.none: records(count = record_count,
+			                             last = last_offset_delta) plain;
 			default:              u8 packed[remaining];
 		}
 	}

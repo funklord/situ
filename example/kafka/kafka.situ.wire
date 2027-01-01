@@ -50,9 +50,9 @@ struct batch size=61..2147483659
   @0x0039   4         i32        record_count  big min=0
   @0x003d   0..2147483598 variant    data  sized-by=length-49
   data switch: compression
-  data case 0: plain records -  args count=record_count
+  data case 0: plain records -  args count=record_count args last=last_offset_delta
   data case default: packed u8 0..  sized-by=remaining
-  crc covers: base_sequence base_timestamp compression control data data.packed data.plain data.plain.count data.plain.each data.plain.each[] data.plain.each[].held data.plain.each[].length has_delete_horizon last_offset_delta log_append_time max_timestamp producer_epoch producer_id record_count summed transactional unused unused_too
+  crc covers: base_sequence base_timestamp compression control data data.packed data.plain data.plain.count data.plain.each data.plain.each[] data.plain.each[].held data.plain.each[].length data.plain.last has_delete_horizon last_offset_delta log_append_time max_timestamp producer_epoch producer_id record_count summed transactional unused unused_too
 
 struct header size=2..4294967304
   @0x0000   1..5      varint     key_length  varint=varint min=0
@@ -78,12 +78,14 @@ struct record_body size=6..9223372054034645013
 
 struct records size=0..9223372051887161340
   parameter -         u32        count [stream]
+  parameter -         i32        last [stream]
   @0x0000   0..9223372051887161340 record     each  sized-by=count
+  records refuses: offset_past_last when any(r in records.each: r.held.offset_delta > records.last)
   records refuses: records_bytes_after when size(records) < remaining
 
 struct segment size=0..
   @0x0000   0..       batch      each  sized-by=remaining
   each[].data switch: compression
-  each[].data case 0: plain records -  args count=record_count
+  each[].data case 0: plain records -  args count=record_count args last=last_offset_delta
   each[].data case default: packed u8 0..  sized-by=remaining
-  each[].crc covers: each[].base_sequence each[].base_timestamp each[].compression each[].control each[].data each[].data.packed each[].data.plain each[].data.plain.count each[].data.plain.each each[].data.plain.each[] each[].data.plain.each[].held each[].data.plain.each[].length each[].has_delete_horizon each[].last_offset_delta each[].log_append_time each[].max_timestamp each[].producer_epoch each[].producer_id each[].record_count each[].summed each[].transactional each[].unused each[].unused_too
+  each[].crc covers: each[].base_sequence each[].base_timestamp each[].compression each[].control each[].data each[].data.packed each[].data.plain each[].data.plain.count each[].data.plain.each each[].data.plain.each[] each[].data.plain.each[].held each[].data.plain.each[].length each[].data.plain.last each[].has_delete_horizon each[].last_offset_delta each[].log_append_time each[].max_timestamp each[].producer_epoch each[].producer_id each[].record_count each[].summed each[].transactional each[].unused each[].unused_too

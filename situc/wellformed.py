@@ -2394,12 +2394,10 @@ def check_whens(schema: ast.Schema) -> None:
 						f"member of `{element.name}`",
 						held.span, label = "name a member of the element")
 				_no_float(*_step_through(structs, element, rest, held,
-				                         path), held, path, varints,
-				          _through_arm(element, rest))
+				                         path), held, path)
 				continue
 			reached = _step_through(structs, struct, field, held, path)
-			_no_float(*reached, held, path, varints,
-			          _through_arm(struct, field))
+			_no_float(*reached, held, path)
 			holder = _conditional_holder(*reached)
 			if holder is not None:
 				raise error(
@@ -3429,29 +3427,13 @@ def check_no_bound_of_a_later_version(schema: ast.Schema) -> None:
 					         "version or a later one"])
 
 
-def _through_arm(struct: ast.StructDecl, field: str) -> bool:
-	"""Whether `field` is `variant.arm.member` of `struct` (26.1548)."""
-	steps = field.split(".")
-	return len(steps) == 3 and isinstance(_find_member(struct, steps[0]),
-	                                      ast.Variant)
-
-
 def _no_float(holder: ast.StructDecl, name: str, held: ast.When,
-		path: str, varints: "set[str] | None" = None,
-		arm: bool = False) -> None:
+		path: str) -> None:
 	"""A rule computes in whole numbers, as section 10 says: a float there
 	was read four ways -- C, C++ and Rust truncated it to an integer, Python
 	divided it as a float and both walkers compared its bits (26.1553)."""
 	member = _find_member(holder, name) if name else None
 	scalar = member.type_ref.scalar if isinstance(member, ast.Field) else None
-	# Nor a varint through an arm: an arm's member is read through the arm's
-	# checked view, and a varint has no single getter there in the four;
-	# the build fell over on it (26.1551).
-	if arm and isinstance(member, ast.Field) \
-			and member.type_ref.name in (varints or set()):
-		raise error(f"`{held.name}` reads `{path}`, a varint inside an arm",
-		            held.span, label = "not read through an arm yet",
-		            notes = ["a fixed-width member of the arm's struct is"])
 	if scalar is not None and scalar.kind.name == "FLOAT":
 		raise error(f"`{held.name}` reads `{path}`, a floating-point number",
 		            held.span, label = "a rule computes in whole numbers",
@@ -3598,6 +3580,16 @@ def _stepped(structs: dict[str, ast.StructDecl], struct: ast.StructDecl,
 			and (not arm.arguments
 			     or _fixed_ahead(structs[arm.type_ref.name], last)) \
 			else None
+		if inner is not None and _outer_scalar(inner, last, structs):
+			return inner, last
+	# Or of the struct a run of bytes holds (26.2009), which is there where the
+	# bytes are enough for one: a record framed by its own length.
+	if len(through) == 1 and ("[]" in path or "[" not in path):
+		framed = next((one for one in _own_members(struct.members)
+		               if getattr(one, "name", None) == through[0]), None)
+		attr = _holds_name(framed) if framed is not None else None
+		inner = structs.get(attr.value.name) if attr is not None \
+			and isinstance(attr.value, ast.NameRef) else None
 		if inner is not None and _outer_scalar(inner, last, structs):
 			return inner, last
 	for step in through:

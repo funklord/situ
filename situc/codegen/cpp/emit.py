@@ -15656,10 +15656,10 @@ class Emitter:
 			when: ast.When) -> list[str]:
 		"""C's (26.1551)."""
 		found = read.found
-		assert found.arm is not None and found.member.scalar is not None
-		kind = "int" if read.there else self._number_type(found.member.scalar)
+		assert found.arm is not None
+		kind = "int" if read.there else self._read_type(found.member)
 		value = "1" if read.there else \
-			f"static_cast<{kind}>(arm.{bare_name(found.member.name)}())"
+			f"static_cast<{kind}>({self._read_through(found, 'arm')})"
 		return [
 			"",
 			f"\t/** `{found.arm.path}"
@@ -15668,11 +15668,30 @@ class Emitter:
 			f"\t[[nodiscard]] {kind} {bare_name(read.helper)}() const noexcept",
 			"\t{",
 			f"\t\t::{self.namespace}::{self._struct_class(found.holder.name)} arm;",
-			f"\t\treturn this->{bare_name(local_name(struct, found.arm))}(arm)"
+			f"\t\treturn this->{self._opener(struct, found)}(arm)"
 			" == ::situ::rt::err::ok",
 			f"\t\t\t? {value} : {kind}{{0}};",
 			"\t}",
 		]
+
+	def _opener(self, struct: ResolvedStruct,
+			found: "traverse.Positional") -> str:
+		"""The accessor that opens what `found` is read through: the arm's own,
+		or the view of what a run of bytes holds (26.2009)."""
+		assert found.arm is not None
+		name = bare_name(local_name(struct, found.arm))
+		return f"{name}_view" if found.framed else name
+
+	def _read_through(self, found: "traverse.Positional", view: str) -> str:
+		"""A member as a rule reads one of its own struct, over `view`."""
+		return self._over_fields(found.holder, found.member.name).replace(
+			"this->", f"{view}.")
+
+	def _read_type(self, member: Placement) -> str:
+		"""C's: a varint's is its value's."""
+		if member.scalar is not None:
+			return self._number_type(member.scalar)
+		return f"std::{'int' if member.varint_signed else 'uint'}64_t"
 
 	@staticmethod
 	def _number_type(scalar: ScalarType) -> str:
@@ -15687,18 +15706,18 @@ class Emitter:
 		accessor, and whether it was there (26.1548)."""
 		lines: list[str] = []
 		for at, found in enumerate(rule.inner):
-			assert found.arm is not None and found.member.scalar is not None
+			assert found.arm is not None
 			name = f"{traverse.INNER}{at}"
-			kind = self._number_type(found.member.scalar)
-			arm  = bare_name(local_name(found.element, found.arm))
+			kind = self._read_type(found.member)
+			arm  = self._opener(found.element, found)
 			lines += [
 				f"\t\t\t::{self.namespace}::"
 				f"{self._struct_class(found.holder.name)} {name}_situ_arm;",
 				f"\t\t\t{kind} {name} = 0;",
 				f"\t\t\tint {traverse.THERE}{at} = 0;",
 				f"\t\t\tif (element.{arm}({name}_situ_arm) == ::situ::rt::err::ok) {{",
-				f"\t\t\t\t{name} = static_cast<{kind}>({name}_situ_arm."
-				f"{bare_name(found.member.name)}());",
+				f"\t\t\t\t{name} = static_cast<{kind}>("
+				f"{self._read_through(found, f'{name}_situ_arm')});",
 				f"\t\t\t\t{traverse.THERE}{at} = 1;",
 				"\t\t\t}",
 			]

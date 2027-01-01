@@ -1350,7 +1350,9 @@ when png_file.chunks[0].kind == chunk_type.ihdr
 A comparison reading an arm is true only where that arm is the one present,
 so an element of another kind needs no guard on its discriminant; a `when`
 reads its own struct's arm the same way, `m.body.frame.at > m.limit`
-(26.1548, 26.1551). A truth counts as a number, `(a > 9) + count(...)`, in
+(26.1548, 26.1551), and a member of the struct a run of bytes `[holds]`,
+`r.held.offset > s.last`, which is there where the run is long enough for one
+(26.2009). A truth counts as a number, `(a > 9) + count(...)`, in
 every backend; a floating-point field is refused in a rule, a size, a bound's
 value or a discriminant, since the four would each round it their own way (26.1552).
 

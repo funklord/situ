@@ -275,6 +275,10 @@ RULE_OUTER_BYTES	= 28
 #: that element's arms (26.1548); its index is then 0 for the value and 1 for
 #: whether the arm is there.
 THIS_ELEMENT		= 0xFFFFFFFE
+#: The same through a run of bytes of the element that `[holds]` a struct
+#: (26.2009), which is both the row's variant and its arm: a number of its
+#: own, for a walker from before it asks the variant and finds none.
+ELEMENT_HOLDS		= 0xFFFFFFFC
 #: `image_rule_outer.run`: a member of the element before it, kept (26.1571).
 ELEMENT_BEFORE		= 0xFFFFFFFD
 TLV_PART_BYTES		= 12
@@ -2724,9 +2728,12 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 					len(run_rules_blob) // RUN_RULE_BYTES
 				run_rules_blob += _struct.pack(
 					"<IIBxxxII",
-					placement_index[through_it.arm.path.rsplit(".", 1)[0]],
+					placement_index[through_it.arm.path
+					                if through_it.framed else
+					                through_it.arm.path.rsplit(".", 1)[0]],
 					placement_index[through_it.arm.path],
-					7 if run_rule.there else 6, arm_start, NONE)
+					(10 if through_it.framed else 6) + run_rule.there,
+					arm_start, NONE)
 				continue
 			if not isinstance(run_rule, traverse.RunRule):
 				continue
@@ -2810,8 +2817,10 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 					rule_outers_blob += _struct.pack(
 						"<IIIIIII", row,
 						len(run_rule.outer) + 2 * slot + there, read_start,
-						THIS_ELEMENT, there,
-						placement_index[through.arm.path.rsplit(".", 1)[0]],
+						ELEMENT_HOLDS if through.framed else THIS_ELEMENT,
+						there,
+						placement_index[through.arm.path if through.framed
+						                else through.arm.path.rsplit(".", 1)[0]],
 						placement_index[through.arm.path])
 			# What it keeps of the element before, a program over the element.
 			for slot, kept in enumerate(run_rule.prior):

@@ -63,14 +63,10 @@ def test_four_backends_count_a_truth_alike(name: str, tmp_path: Path) -> None:
 	("struct s { f32 x; variant v switch (x) { case 1: u8 a;"
 	 " default: u8 b; } }", "floating-point"),
 	("varint_type uv { encoding = leb128; max_bits = 32; }\n"
-	 "struct f { uv x; }\nstruct s { u8 k; variant v switch (k) {"
-	 " case 1: f a; default: u8 r[remaining]; } }\n"
-	 "when s.v.a.x > 9 refuse r \"no\";", "a varint inside an arm"),
-	("varint_type uv { encoding = leb128; max_bits = 32; }\n"
 	 "struct c { uv x; }\nstruct s { c all[remaining]; }\n"
 	 "when any(i in s.all: i.x > s.all[0].x) refuse r \"no\";",
 	 "not a member of `i`"),
-], ids=["when", "rule", "arm", "size", "discriminant", "varint_arm",
+], ids=["when", "rule", "arm", "size", "discriminant",
         "varint_by_position"])
 def test_what_no_reader_means_one_way_is_refused(schema: str,
 		why: str) -> None:

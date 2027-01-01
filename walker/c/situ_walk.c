@@ -38,6 +38,7 @@
 #define RULE_THIS_ELEMENT 0xFFFFFFFEu
 /* And of the element before it, kept from it (26.1571). */
 #define RULE_ELEMENT_BEFORE 0xFFFFFFFDu
+#define RULE_ELEMENT_HOLDS 0xFFFFFFFCu
 #define TLV_PART_READS   12u
 #define TLV_EXTEND_READS 24u
 /* The most decoded parts a region may have for this walk to hold them. */
@@ -2559,8 +2560,10 @@ static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
 		tally.body     = u32_at(row + 12u);
 		/* The struct's own arm (26.1551): `run` is the variant and
 		 * `element` the arm, the answer its member's value or whether it
-		 * is there. */
-		if (tally.kind == 6u || tally.kind == 7u) {
+		 * is there. Kinds 10 and 11 are of what a run of its bytes holds,
+		 * the run in both places (26.2009). */
+		if (tally.kind == 6u || tally.kind == 7u || tally.kind == 10u
+		    || tally.kind == 11u) {
 			int64_t             value = 0;
 			int                 past  = 0;
 			int                 there = 0;
@@ -2572,7 +2575,8 @@ static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
 			if (took != SITU_WALK_OK) {
 				return took;
 			}
-			*out = base != 0 ? past : tally.kind == 7u ? there : value;
+			*out = base != 0 ? past : (tally.kind & 1u) != 0u ? there
+			                 : value;
 			return SITU_WALK_OK;
 		}
 		tally.key      = u32_at(row + 16u);
@@ -2615,7 +2619,8 @@ static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
 			situ_walk_err       read_err   = SITU_WALK_OK;
 
 			tally.through[tally.outers] = NULL;
-			if (u32_at(read + 12u) == RULE_THIS_ELEMENT) {
+			if (u32_at(read + 12u) == RULE_THIS_ELEMENT
+			    || u32_at(read + 12u) == RULE_ELEMENT_HOLDS) {
 				tally.through[tally.outers] = read;
 			} else if (u32_at(read + 12u) == RULE_ELEMENT_BEFORE) {
 				tally.through[tally.outers] = read;
@@ -9573,7 +9578,8 @@ static situ_walk_err rule_load(void *raw, situ_walk_ask what, uint32_t index,
 }
 
 /* One element's member, read by `body` over the element or, through `arm`,
- * over the arm -- where the variant chooses that arm, it is whole bytes
+ * over the arm -- where the variant chooses that arm, or `variant` is `arm`
+ * and is a run of bytes that holds a struct (26.2009), it is whole bytes
  * inside the element and no shorter than its struct, as each backend's arm
  * accessor asks. `found` is 0 otherwise. */
 static situ_walk_err element_member(const situ_walk_image *elements,
@@ -9596,9 +9602,14 @@ static situ_walk_err element_member(const situ_walk_image *elements,
 		int                 refused = 0;
 		situ_walk_placement held;
 
-		if (variant_arm(elements, base, extent, element, variant,
-		                depth + 1u, &chosen, &refused) != SITU_WALK_OK
-		    || chosen != arm
+		const uint32_t      framed = variant == arm
+		                             ? held_struct(elements, arm)
+		                             : SITU_WALK_NONE;
+
+		if ((framed == SITU_WALK_NONE
+		     && (variant_arm(elements, base, extent, element, variant,
+		                     depth + 1u, &chosen, &refused) != SITU_WALK_OK
+		         || chosen != arm))
 		    || situ_walk_offset_bits(elements, base, extent, element,
 		                             arm, &off) != SITU_WALK_OK
 		    || situ_walk_size_bits(elements, base, extent, element,
@@ -9606,13 +9617,16 @@ static situ_walk_err element_member(const situ_walk_image *elements,
 		    || off % 8u != 0u || wide % 8u != 0u
 		    || (uint64_t)off + wide > (uint64_t)extent * 8u
 		    || situ_walk_placement_at(elements, arm, &held)
-		       != SITU_WALK_OK
-		    || held.type_struct >= elements->struct_count) {
+		       != SITU_WALK_OK) {
+			return SITU_WALK_OK;
+		}
+		shape = framed != SITU_WALK_NONE ? framed : held.type_struct;
+		if (shape >= elements->struct_count) {
 			return SITU_WALK_OK;
 		}
 		if (elements->struct_stride >= 20u) {
 			const uint32_t floor = u32_at(elements->structs
-			                              + held.type_struct
+			                              + shape
 			                                * elements->struct_stride
 			                              + 16u);
 
@@ -9622,7 +9636,6 @@ static situ_walk_err element_member(const situ_walk_image *elements,
 		}
 		base  = base + off / 8u;
 		len   = wide / 8u;
-		shape = held.type_struct;
 	}
 	{
 		walk_ctx            ctx = {elements, base, len, shape, depth + 2u};

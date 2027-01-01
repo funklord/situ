@@ -12,6 +12,8 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- A rule reads a member of the struct a run of bytes `[holds]`, `any(r in
+  s.each: r.held.offset > s.last)`, and a varint there or in an arm (26.2009).
 - **Security:** a run of bytes that `[holds = T]` no longer opens as a `T`
   where it has fewer bytes than a `T` takes (`..._h_view` in C and C++ and
   `h_view` in Python answer BOUNDS, as Rust's did). A getter on such a view

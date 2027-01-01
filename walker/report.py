@@ -4172,6 +4172,9 @@ def _run_count(view: View, index: int, arm: bool = False) -> int:
 THIS_ELEMENT = 0xFFFFFFFE
 #: `pack.ELEMENT_BEFORE`: one of the element before it (26.1571).
 ELEMENT_BEFORE = 0xFFFFFFFD
+#: `pack.ELEMENT_HOLDS`: through a run of its bytes that holds a struct
+#: (26.2009).
+ELEMENT_HOLDS = 0xFFFFFFFC
 
 
 def _rule_value(view: View, row: int) -> int:
@@ -4182,11 +4185,11 @@ def _rule_value(view: View, row: int) -> int:
 	from walker import walk
 	image = view.image
 	run, element, kind, body, key = image.run_rules[row]
-	if kind in (6, 7):
+	if kind in (6, 7, 10, 11):
 		# The struct's own arm (26.1551): its member's value, or whether it
-		# is there.
+		# is there. Or what a run of its bytes holds (26.2009).
 		got = _through_arm(view, body, run, element)
-		return int(got is not None) if kind == 7 else got or 0
+		return int(got is not None) if kind % 2 else got or 0
 	if kind in (8, 9) and run == NONE and element < len(image.placements):
 		# `after` (26.1569) and `sum` (26.1571): the run is where the
 		# element's struct goes.
@@ -4219,7 +4222,7 @@ def _rule_value(view: View, row: int) -> int:
 			kept.append((len(outer), code))
 			outer.append(0)
 			continue
-		if outer_run == THIS_ELEMENT:
+		if outer_run in (THIS_ELEMENT, ELEMENT_HOLDS):
 			if not index:
 				through.append((len(outer), code, variant, arm))
 			outer.append(0)
@@ -4294,6 +4297,8 @@ def _positional(view: View, code: int, run: int, index: int, variant: int,
 	hold one of its struct, as each backend's arm accessor refuses it."""
 	from walker import walk
 	image = view.image
+	if run >= len(image.placements):
+		raise vm.VmError("a rule reads what this walker is too old to know")
 	elements = _run_elements(view, run)
 	if elements is None:
 		raise vm.VmError("a rule reads an element of a run this walker "
@@ -4310,11 +4315,13 @@ def _positional(view: View, code: int, run: int, index: int, variant: int,
 
 def _through_arm(item: View, code: int, variant: int, arm: int) -> int | None:
 	"""What `code` reads over `arm` of the element `item`, or None where its
-	variant chooses another or the element does not hold one."""
+	variant chooses another or the element does not hold one. Where `arm` is
+	its own variant it is a run of bytes that holds a struct (26.2009)."""
 	from walker import walk
 	image = item.image
+	holds = image.holds.get(arm) if variant == arm else None
 	try:
-		if walk.chosen_arm(item, variant) != arm:
+		if holds is None and walk.chosen_arm(item, variant) != arm:
 			return None
 		start = offset_bits(item, arm)
 		wide  = size_bits(item, arm)
@@ -4325,11 +4332,17 @@ def _through_arm(item: View, code: int, variant: int, arm: int) -> int | None:
 			> item.limit * BITS_PER_BYTE \
 			or _short_of_its_type(item, arm, wide):
 		return None
+	if holds is not None:
+		floor = image.structs[holds].size_min_bits
+		if floor != NONE and wide < floor:
+			return None
 	# The program reads the arm's own struct, over the arm.
 	return walk._evaluate(View(
-		image, item.buffer, image.placements[arm].type_struct,
+		image, item.buffer,
+		image.placements[arm].type_struct if holds is None else holds,
 		item.at + start // BITS_PER_BYTE,
-		item.at + (start + wide) // BITS_PER_BYTE, child_args(item, arm)),
+		item.at + (start + wide) // BITS_PER_BYTE,
+		child_args(item, arm) if holds is None else {}),
 		code)
 
 

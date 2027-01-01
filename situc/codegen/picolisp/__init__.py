@@ -4366,6 +4366,15 @@ def _lifted(prefix: str, struct: ResolvedStruct, held: object,
 		call = reads.get(found.holder.name, {}).get(found.member.name)
 		if arm is None or call is None:
 			return None
+		if found.framed:
+			# Over the run's own bytes, and where they are enough for one
+			# (26.2009): their length, and not the message's that a reader
+			# holds in `Ln`.
+			value = "1" if there else \
+				call.replace("(length Msg)", "(situ_len Msg)")
+			return (f"(let (Msg ({arm} Msg At) At 0)"
+			        f" (if (>= (situ_len Msg) {found.holder.layout.size_bytes})"
+			        f" {value} 0))")
 		return (f"(if ({arm} Msg At) 1 0)" if there else
 		        f"(let At ({arm} Msg At) (if At {call} 0))")
 

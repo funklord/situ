@@ -18198,8 +18198,8 @@ class Emitter:
 		(26.1551): through the arm's checked view, 0 where another is there
 		-- which its `_has` twin says."""
 		found = read.found
-		assert found.arm is not None and found.member.scalar is not None
-		kind = "int" if read.there else self._ctype(found.member.scalar)
+		assert found.arm is not None
+		kind = "int" if read.there else self._read_type(found.member)
 		view = ident(self.prefix, struct.name,
 		             c_name(self._local(struct, found.arm)), "view")
 		value = "1" if read.there else \
@@ -18218,14 +18218,20 @@ class Emitter:
 			"",
 		]
 
+	def _read_type(self, member: Placement) -> str:
+		"""The type a rule holds a member's value in, a varint's its value's."""
+		if member.scalar is not None:
+			return self._ctype(member.scalar)
+		return "int64_t" if member.varint_signed else "uint64_t"
+
 	def _through_arms(self, rule: "traverse.RunRule") -> list[str]:
 		"""What a rule's body reads through an arm of the element in hand
 		(26.1548): the arm's own checked view, and whether it was there."""
 		lines: list[str] = []
 		for at, found in enumerate(rule.inner):
-			assert found.arm is not None and found.member.scalar is not None
+			assert found.arm is not None
 			name = f"{traverse.INNER}{at}"
-			kind = self._ctype(found.member.scalar)
+			kind = self._read_type(found.member)
 			view = ident(self.prefix, found.element.name,
 			             c_name(self._local(found.element, found.arm)), "view")
 			lines += [

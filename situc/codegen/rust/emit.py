@@ -7778,12 +7778,20 @@ class Emitter:
 			+ ("`, whether it is there" if read.there
 			   else f".{found.member.name}`") + f", for `{when.name}`.",
 			f"\tpub(crate) fn {_ident(c_name(read.helper))}(&self) -> i128 {{",
-			f"\t\tmatch self.{_ident(c_name(local_name(struct, found.arm)))}() {{",
+			f"\t\tmatch self.{self._opener(struct, found)}() {{",
 			f"\t\t\tOk({'_' if read.there else 'arm'}) => {value},",
 			"\t\t\tErr(_) => 0,",
 			"\t\t}",
 			"\t}",
 		]
+
+	def _opener(self, struct: ResolvedStruct,
+			found: "traverse.Positional") -> str:
+		"""The accessor that opens what `found` is read through: the arm's own,
+		or the view of what a run of bytes holds (26.2009)."""
+		assert found.arm is not None
+		name = _ident(c_name(local_name(struct, found.arm)))
+		return f"{name.removeprefix('r#')}_view" if found.framed else name
 
 	def _through_arms(self, rule: "traverse.RunRule") -> list[str]:
 		"""C's: a member of the element's own arm, through the arm's checked
@@ -7794,7 +7802,7 @@ class Emitter:
 			assert found.arm is not None
 			read = self._over_fields(found.holder, found.member.name, "arm",
 			                         cast="i128")[1:-1]
-			arm  = _ident(c_name(local_name(found.element, found.arm)))
+			arm  = self._opener(found.element, found)
 			lines += [
 				f"\t\t\tlet ({traverse.INNER}{at}, {traverse.THERE}{at})"
 				f": (i128, i128) = match element.{arm}() {{",
