@@ -398,7 +398,7 @@ def test_the_walker_agrees_with_the_compiled_backends(
 		for key in walked.keys() & compiled.keys():
 			if key in empty and _length_is_absent(key, walked, compiled):
 				continue
-			assert walked[key] == compiled[key], (
+			assert _alike(walked[key], compiled[key]), (
 				f"{schema.name}: the walker and C disagree about {key}:\n"
 				f"  walker: {walked[key]!r}\n  C:      {compiled[key]!r}\n"
 				f"  buffer: {packet.hex()}")
@@ -516,6 +516,29 @@ def _length_is_absent(key: tuple[str, str],
 	return said == ("ok=0 value=0", "ok=1 value=0") and all(
 		read[(key[0], "validate")] != "validate 0"
 		for read in (walked, compiled))
+
+
+#: A count the backends hold at one of two places and the walkers at the same
+#: two by another rule (26.1927). From 2^31 - 1 on it is past every message.
+PAST = 2**31 - 1
+
+
+def _alike(walked: str, compiled: str) -> bool:
+	"""Whether two lines about a member say the same.
+
+	Two counts past every message do, whatever each reader held its own to.
+	And C is asked how many an arm has of an enum's numbers and not the
+	first of them (26.1790); the image does not say that an open enum is one,
+	so the walker shows it."""
+	if walked == compiled:
+		return True
+	if " [0]=" not in compiled and " count=" in compiled \
+			and walked.partition(" [0]=")[0] == compiled:
+		return True
+	said = [re.fullmatch(r"(.* count=)(\d+)", one)
+	        for one in (walked, compiled)]
+	return all(said) and said[0][1] == said[1][1] \
+		and all(int(one[2]) >= PAST for one in said)
 
 
 def _writes_agree(schema: Path, image: Image, resolved: ResolvedSchema,
