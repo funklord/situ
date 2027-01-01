@@ -12,6 +12,8 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- Mended: the C fuzz harness of a schema with a delimited run of structs in a
+  variant's arm did not compile (26.2081).
 - Mended: a vector suite in Rust that states a `[since]` member inside an
   element of a run did not compile (26.2080).
 - Mended: a dissector with a struct named `table`, `string`, `math` or as

@@ -598,7 +598,7 @@ def _erases(struct: ResolvedStruct, prefix: str) -> list[str]:
 
 
 def _arm_reads(struct: ResolvedStruct, placement: Placement, prefix: str,
-		resolved: ResolvedSchema) -> list[str]:
+		resolved: ResolvedSchema, declared: frozenset[str]) -> list[str]:
 	"""Every arm of a variant, through the accessor its shape gets.
 
 	`own_entries` drops a dotted path, so an arm member never reached the
@@ -609,7 +609,7 @@ def _arm_reads(struct: ResolvedStruct, placement: Placement, prefix: str,
 	surfaced only when the C++ backend got a harness built from the
 	differential's driver, which does probe arms (26.325).
 
-	The four shapes are the four `_arm_member` emits, in its order, so this
+	The shapes are those `_arm_member` emits, in its order, so this
 	names an accessor exactly when that one wrote it. Anything else gets no
 	call rather than a guess -- a harness naming a function the backend
 	declined to emit is a build failure across every schema, which is a
@@ -713,7 +713,26 @@ def _arm_reads(struct: ResolvedStruct, placement: Placement, prefix: str,
 			])
 			continue
 
-		# 4. A struct-typed arm: the sub-view, which is itself the bounds
+		# 4. A run of records: each, as the cursor hands them out (26.2064).
+		# One that ends at a delimiter or while a condition holds has no
+		# count, and was asked for the view of a single struct (26.2081).
+		if traverse.is_struct_run(resolved.structs, member):
+			after = ident(prefix, struct.name, local, "next")
+			if after in declared:
+				lines.extend([
+					"\t{",
+					"\t\tsitu_cursor_t cursor = { 0u, 0u, 0u };",
+					"\t\tsitu_view_t element;",
+					"",
+					f"\t\twhile (cursor.n < 64u && {after}(view, &cursor,"
+					" &element) == SITU_OK) {",
+					"\t\t\tsitu_fuzz_sink((uint64_t)element.limit);",
+					"\t\t}",
+					"\t}",
+				])
+			continue
+
+		# 5. A struct-typed arm: the sub-view, which is itself the bounds
 		# check. Its own members belong to its type and are fuzzed under
 		# that struct's own harness.
 		nested = resolved.structs.get(member.type_name or "")
@@ -870,7 +889,8 @@ def _reads(struct: ResolvedStruct, prefix: str,
 			continue
 
 		if placement.kind == "variant":
-			lines.extend(_arm_reads(struct, placement, prefix, resolved))
+			lines.extend(_arm_reads(struct, placement, prefix, resolved,
+			                        declared))
 			continue
 
 		if placement.kind == "marker":

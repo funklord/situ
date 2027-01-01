@@ -8286,6 +8286,15 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2081 The C fuzz harness walks a run of records in an arm
+
+Status:  settled 2027-01-01
+
+A run in an arm that ends at a delimiter, SMBIOS's strings, was asked for the
+view of a single struct, which is not there, and the harness did not compile;
+a counted one was not read at all. Both are walked with the cursor that
+26.2064 gave them.
+
 ### 26.2080 A vector states a later version's member behind a run
 
 Status:  settled 2027-01-01
