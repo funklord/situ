@@ -2041,6 +2041,20 @@ pub fn leaf_i(value: i64) -> i64 {
 	value.clamp(-LEAF_MAX, LEAF_MAX)
 }
 
+/// A read held to 2^`bits` - 1, where a size divides or compares it: C's
+/// `situ_upto_u64`, and why is there.
+#[must_use]
+pub fn upto_u(bits: u32, value: u64) -> i64 {
+	let most = (1u64 << bits) - 1;
+	if value > most { most as i64 } else { value as i64 }
+}
+
+#[must_use]
+pub fn upto_i(bits: u32, value: i64) -> i64 {
+	let most = (1i64 << bits) - 1;
+	value.clamp(-most, most)
+}
+
 /// A computed length: negative reads as zero, and a result past `u32`
 /// saturates rather than truncating. See `situ_nonneg_u32` for both halves.
 #[must_use]

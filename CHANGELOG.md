@@ -12,6 +12,15 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- **An argument above 2^31 - 1 arrives as it is.** In C, C++, Rust and Python a
+  struct handed anything but one plain member -- an element of a run, a member
+  of a nested struct, arithmetic -- got 2147483647 for any larger number, and
+  read on with it. PicoLisp reads a struct handed `a ^ b`. (26.2020)
+- **A size that divides or compares a `u64` reads the number.** `u8 d[(size + k
+  - 1) / k]` over a `u64 size` of 3 GiB was worked out of 2^31 - 1 in all five
+  languages, and messages were judged by it. The C, C++ and Rust
+  runtimes gain `situ_upto_u64` and its like: take the runtime with the
+  compiler. (26.2020)
 - **`/`, `%` or `>>` of what may be negative is refused** in a `when` that also
   asks `offset`, `size`, a count or a sum: Python answered differently from the
   others. (26.2018)

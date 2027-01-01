@@ -241,6 +241,22 @@ constexpr std::int64_t leaf_i(std::int64_t value) noexcept
 	return value;
 }
 
+/* A read held to 2^`bits` - 1, where a size divides or compares it: C's
+ * `situ_upto_u64`, and why is there. */
+constexpr std::int64_t upto_u(std::uint32_t bits, std::uint64_t value) noexcept
+{
+	const std::uint64_t most = (std::uint64_t{1} << bits) - 1u;
+
+	return static_cast<std::int64_t>(value > most ? most : value);
+}
+
+constexpr std::int64_t upto_i(std::uint32_t bits, std::int64_t value) noexcept
+{
+	const std::int64_t most = (std::int64_t{1} << bits) - 1;
+
+	return value > most ? most : value < -most ? -most : value;
+}
+
 constexpr std::uint32_t nonneg(std::int64_t value) noexcept
 {
 	if (value <= 0) {

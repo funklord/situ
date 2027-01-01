@@ -14866,7 +14866,8 @@ class Emitter:
 				extra = {"remaining": f"({room} as i64)"}
 			# Signed where it compares: in the parameter's `u64` a child
 			# id held against -1 was one Rust has no negative of (26.1786).
-			value  = (f"({self._over_fields(struct, source, held, cast='i64', bounded=True, extra=extra)})"
+			whole  = exact.handed(self.resolved, struct, source)
+			value  = (f"({self._over_fields(struct, whole, held, cast='i64', bounded=True, extra=extra)})"
 			          f" as {self._rust_type(one.scalar)}"
 			          if bounds is None and (_COMPARISON.search(source)
 			                                 or _LOGICAL.search(source)) else
@@ -14874,7 +14875,7 @@ class Emitter:
 			                            cast=self._rust_type(one.scalar),
 			                            extra=extra)
 			          if bounds is None else
-			          f"({self._over_fields(struct, source, held, cast='i64', bounded=True, extra=extra)})"
+			          f"({self._over_fields(struct, whole, held, cast='i64', bounded=True, extra=extra)})"
 			          f".clamp({bounds[0]}, {bounds[1]}) as"
 			          f" {self._rust_type(one.scalar)}")
 			found.append((self._argument_ident(one), traverse.at_index(

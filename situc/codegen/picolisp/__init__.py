@@ -1646,7 +1646,7 @@ def _size(prefix: str, struct: ResolvedStruct, expr: ast.Expr,
 		if not bare and not place and read_whole(node, constants):
 			value = go(node, True)
 			return None if value is None else \
-				f"(max {-LEAF_MAX} (min {LEAF_MAX} {value}))"
+				f"(max {-most} (min {most} {value}))"
 		if isinstance(node, ast.IntLiteral):
 			return str(node.value)
 		if isinstance(node, ast.Call) and node.name == ast.EACH:
@@ -1657,7 +1657,7 @@ def _size(prefix: str, struct: ResolvedStruct, expr: ast.Expr,
 			name = expr_to_source(node)
 			if name in read:
 				return read[name] if place or bare else \
-					f"(max {-LEAF_MAX} (min {LEAF_MAX} {read[name]}))"
+					f"(max {-most} (min {most} {read[name]}))"
 			return str(constants[name]) if name in constants else None
 		# A comparison is 1 or 0, `u8 more[flags > 1]` an optional member's
 		# usual spelling (26.1981).
@@ -1734,8 +1734,10 @@ def _size(prefix: str, struct: ResolvedStruct, expr: ast.Expr,
 
 	# And the whole of it, where holding a member would change what it says
 	# (26.1996).
-	found = go(expr, not place and exact.taken_whole(
-		expr, struct, _structs, constants))
+	whole_as = None if place else exact.taken_whole(
+		expr, struct, _structs, constants)
+	most     = (1 << whole_as[1]) - 1 if whole_as and whole_as[1] else LEAF_MAX
+	found    = go(expr, whole_as is not None and not whole_as[1])
 	return found if found is None or place or index else f"(max 0 {found})"
 
 
@@ -2823,7 +2825,7 @@ def _truth(expr: ast.Expr, reads: Mapping[str, str],
 			name = expr_to_source(node)
 			return constants.get(name, 0) >= 0
 		if isinstance(node, ast.Binary) \
-				and node.op in ("+", "*", "/", "%", "&", "|", ">>", "<<"):
+				and node.op in ("+", "*", "/", "%", "&", "|", "^", ">>", "<<"):
 			return unsigned(node.left) and unsigned(node.right)
 		return False
 
@@ -2845,6 +2847,12 @@ def _truth(expr: ast.Expr, reads: Mapping[str, str],
 			left, right = number(node.left), number(node.right)
 			return None if left is None or right is None else \
 				f"({node.op} {left} {right})"
+		# `x|` keeps the sign apart, so of what has none (26.2020).
+		if isinstance(node, ast.Binary) and node.op == "^" and divides \
+				and unsigned(node):
+			left, right = number(node.left), number(node.right)
+			return None if left is None or right is None else \
+				f"(x| {left} {right})"
 		if isinstance(node, ast.Binary) and node.op in ("<<", ">>") \
 				and divides and isinstance(node.right, ast.IntLiteral):
 			left = number(node.left)

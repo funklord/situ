@@ -155,25 +155,57 @@ def sized(resolved: ResolvedSchema, struct: ResolvedStruct,
 	`names.low_bits`), which a `u64`'s needs."""
 	if not re.search(r"[-/%&|^~<>=]", source):
 		return source
+	return _marked(resolved, struct, source, place = True)
+
+
+def handed(resolved: ResolvedSchema, struct: ResolvedStruct,
+		source: str) -> str:
+	"""An argument's `source`, marked as `sized` marks a size's, by another
+	question: it is a number and not a place, and `k = h.token` is not
+	2147483647 because the token is more. So any read that may pass `_LEAF`
+	is taken whole where the whole of it stays in 64 bits (26.2020)."""
+	return _marked(resolved, struct, source, place = False)
+
+
+def _marked(resolved: ResolvedSchema, struct: ResolvedStruct, source: str,
+		place: bool) -> str:
 	try:
 		expr = parsed(source)
 	except Exception:
 		return source
-	return (f"situ_exact({source})" if taken_whole(
-		expr, struct, resolved.structs, resolved.layout.env.named_constants)
-	        else source)
+	how = taken_whole(expr, struct, resolved.structs,
+	                  resolved.layout.env.named_constants, place)
+	if how is None:
+		return source
+	return f"{how[0]}({source}, {how[1]})" if how[1] else f"{how[0]}({source})"
 
 
 def taken_whole(expr: ast.Expr, struct: ResolvedStruct,
 		structs: dict[str, ResolvedStruct],
-		constants: Mapping[str, int]) -> bool:
-	"""Whether holding this size's reads would change what it says, and not
-	holding them cannot pass 64 bits."""
-	local = traverse.readable_by_name(struct)
-	worst = 0
+		constants: Mapping[str, int],
+		place: bool = True) -> tuple[str, int] | None:
+	"""How this size is to be marked, None where its reads are held to
+	`_LEAF`: whether that changes what it says, and not holding them cannot
+	pass 64 bits. Not a `place`, it is any number.
+
+	`situ_whole` is `situ_exact` with bits taken out of a `u64` in it, worked
+	out unsigned. `situ_upto` holds each read to so many bits, as many as
+	leave the whole in 64: squashfs's `(size + block_size - 1) / block_size`
+	over a `u64 size` can pass them, and held to 2^31 - 1 the blocks of a file
+	of 3 GiB were those of one of 2 (26.2020)."""
+	local  = traverse.readable_by_name(struct)
+	worst  = 0
+	cap: int | None = None
+	marked = "situ_exact"
 
 	def read(node: ast.Expr) -> tuple[int, int] | None:
 		"""What a read may hold, None where it is no read or nobody knows."""
+		held = whole(node)
+		return held if held is None or cap is None \
+			or isinstance(node, ast.NameRef) and node.name not in local \
+			else (max(held[0], -cap), min(held[1], cap))
+
+	def whole(node: ast.Expr) -> tuple[int, int] | None:
 		if isinstance(node, ast.Remaining):
 			return 0, _LEAF
 		if isinstance(node, ast.Call) and node.name in ("size", "offset",
@@ -196,12 +228,43 @@ def taken_whole(expr: ast.Expr, struct: ResolvedStruct,
 		return span_of(held.scalar.bits, held.varint_signed
 		               or held.scalar.signed)
 
+	def bits(node: ast.Expr) -> int | None:
+		"""The most a subexpression `read_whole` can come to, where nothing
+		in it is signed: `token % 4294967296` is below that however large a
+		`token` is."""
+		if not isinstance(node, ast.Binary):
+			held = read(node) if not isinstance(node, ast.IntLiteral) \
+				else (node.value, node.value)
+			return None if held is None or held[0] < 0 else held[1]
+		left, right = bits(node.left), bits(node.right)
+		if left is None or right is None:
+			return None
+		if node.op in ("|", "^"):
+			return (1 << max(left, right).bit_length()) - 1
+		if node.op == "&":
+			return min(left, right)
+		fixed = isinstance(node.right, ast.IntLiteral) and right > 0
+		return {"/": left // right, "%": min(left, right - 1),
+		        ">>": left >> right}.get(node.op) if fixed else None
+
+	def beyond(node: ast.Expr) -> bool:
+		"""Whether a read in it may pass what a signed number holds."""
+		if isinstance(node, ast.Binary):
+			return beyond(node.left) or beyond(node.right)
+		held = None if isinstance(node, ast.IntLiteral) else read(node)
+		return held is not None and held[1] >= 1 << 63
+
 	def span(node: ast.Expr) -> tuple[int, int] | None:
-		nonlocal worst
+		nonlocal worst, marked
 		found: tuple[int, int] | None
 		if isinstance(node, ast.IntLiteral):
 			found = node.value, node.value
 		elif isinstance(node, ast.Binary):
+			most = bits(node) if beyond(node) \
+				and read_whole(node, constants) else None
+			if most is not None and most < _FITS:
+				worst, marked = max(worst, most), "situ_whole"
+				return 0, most
 			left, right = span(node.left), span(node.right)
 			if left is None or right is None:
 				return None
@@ -221,9 +284,9 @@ def taken_whole(expr: ast.Expr, struct: ResolvedStruct,
 			if None in held:
 				return None
 			each = [one for one in held if one is not None]
-			most = sum(max(abs(one[0]), abs(one[1])) for one in each)
+			total = sum(max(abs(one[0]), abs(one[1])) for one in each)
 			found = ((0, 64) if node.name == "popcount" else
-			         (min(0, *(one[0] for one in each)), most))
+			         (min(0, *(one[0] for one in each)), total))
 		else:
 			found = read(node)
 		if found is not None:
@@ -272,7 +335,15 @@ def taken_whole(expr: ast.Expr, struct: ResolvedStruct,
 			return any(map(changed, node.args))
 		return False
 
-	return changed(expr) and span(expr) is not None and worst < _FITS
+	if not (changed if place else wide)(expr) or span(expr) is None:
+		return None
+	if worst < _FITS:
+		return marked, 0
+	for held in range(61, 31, -1):
+		worst, cap = 0, (1 << held) - 1
+		if span(expr) is not None and worst < _FITS:
+			return "situ_upto", held
+	return None
 
 
 class Exact:

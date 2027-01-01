@@ -1530,7 +1530,7 @@ class Emitter:
 				plain
 				if bounds is None else
 				f"static_cast<{self._ctype(held.scalar)}>(situ_clamp_i64("
-				f"{self._over_fields(struct, source, bounded=True, extra=extra)},"
+				f"{self._over_fields(struct, exact.handed(self.resolved, struct, source), bounded=True, extra=extra)},"
 				f" {bounds[0]}, {bounds[1]}))")
 		return traverse.at_index(found, each, placement)
 

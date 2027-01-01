@@ -311,8 +311,9 @@ def element_value(load: str, shift: int, bits: int, signed: bool,
 #: about which exist; this is what a backend has to be able to spell.
 CALL_ARITY = {"min": 2, "max": 2, "align_up": 2, "popcount": 1,
               "situ_div0": 2, "situ_mod0": 2, "situ_shl0": 2, "situ_shr0": 2,
-              "situ_bits": 1, "situ_low": 1, "situ_add": 2, "situ_sub": 2,
-              "situ_mul": 2, "situ_exact": 1}
+              "situ_bits": 1, "situ_low": 1, "situ_number": 1,
+              "situ_add": 2, "situ_sub": 2, "situ_mul": 2, "situ_exact": 1,
+              "situ_whole": 1, "situ_upto": 2}
 
 _A_CALL = re.compile(rf"(?<![.>:\w])(?:{'|'.join(CALL_ARITY)})\s*\(")
 
@@ -593,12 +594,35 @@ def guard_divisions(source: str) -> str:
 	# set, so C, C++ and Rust measured 64-byte descriptors where Python and
 	# the walker measure 32. Read whole and held once, these cannot pass the
 	# widest read in them, so nothing overflows.
+	def apart(node: ast.Expr) -> ast.Expr:
+		"""Each such subexpression as a number worked out unsigned and not
+		held, where the reads about it are not (26.2020)."""
+		if whole(node) and reads(node) \
+				and not isinstance(node, (ast.NameRef, ast.Access)):
+			return ast.Call(node.span, "situ_number", (node,))
+		if isinstance(node, ast.Binary):
+			return ast.Binary(node.span, node.op, apart(node.left),
+			                  apart(node.right))
+		if isinstance(node, ast.Unary):
+			return ast.Unary(node.span, node.op, apart(node.operand))
+		if isinstance(node, ast.Call):
+			return ast.Call(node.span, node.name,
+			                tuple(apart(arg) for arg in node.args))
+		return node
+
 	def lift(node: ast.Expr) -> ast.Expr:
 		nonlocal moved, lifted
 		# Every read in it is whole already (`exact.sized`).
 		if isinstance(node, ast.Call) and node.name == "situ_exact":
 			moved = lifted = True
 			return node
+		if isinstance(node, ast.Call) and node.name == "situ_whole":
+			moved = lifted = True
+			return ast.Call(node.span, "situ_exact", (apart(node.args[0]),))
+		if isinstance(node, ast.Call) and node.name == "situ_upto":
+			moved = lifted = True
+			return ast.Call(node.span, node.name, (lift(node.args[0]),
+			                                       node.args[1]))
 		if whole(node) and reads(node) \
 				and not isinstance(node, (ast.NameRef, ast.Access)):
 			moved = lifted = True
@@ -819,7 +843,15 @@ def c_spelling(name: str, args: list[str]) -> str:
 		return f"situ_popcount_i64({_all_bits(args[0])})"
 	if name in _WRAPPING:
 		return _joined(name, args)
-	if name == "situ_exact":
+	if name == "situ_upto":
+		return _low_of(args[0], tuple(
+			(f"{held}(", f"{wide}({args[1]}, ") for held, wide in (
+				("situ_leaf_u64", "situ_upto_u64"),
+				("situ_leaf_i64", "situ_upto_i64"))), "({})")
+	if name == "situ_number" and "situ_leaf_i64(" not in args[0]:
+		return _held_whole(args[0], "situ_leaf_u64(", "situ_leaf_i64(",
+		                   "(uint64_t)(", "(int64_t)({})", "(int64_t)(", ("", ""))
+	if name in ("situ_exact", "situ_number"):
 		return _low_of(args[0], (("situ_leaf_u64(", "(int64_t)("),
 		                         ("situ_leaf_i64(", "(int64_t)(")), "({})")
 	if name == "situ_low":
@@ -850,7 +882,15 @@ def cpp_spelling(name: str, args: list[str]) -> str:
 		return (f"({by} > 63u ? 0 : {left} > ({limit} >> {by})"
 		        f" ? static_cast<std::int64_t>(SITU_LEAF_MAX)"
 		        f" : static_cast<std::int64_t>({left} << {by}))")
-	if name == "situ_exact":
+	if name == "situ_upto":
+		return _low_of(args[0], tuple(
+			(f"{held}(", f"{wide}({args[1]}, ") for held, wide in (
+				("::situ::rt::leaf_u", "::situ::rt::upto_u"),
+				("::situ::rt::leaf_i", "::situ::rt::upto_i"))), "({})")
+	if name == "situ_number" and "::situ::rt::leaf_i(" not in args[0]:
+		return _held_whole(args[0], "::situ::rt::leaf_u(", "::situ::rt::leaf_i(",
+		                   "static_cast<std::uint64_t>(", "static_cast<std::int64_t>({})", "static_cast<std::int64_t>(", ("", ""))
+	if name in ("situ_exact", "situ_number"):
 		return _low_of(args[0], (
 			("::situ::rt::leaf_u(", "static_cast<std::int64_t>("),
 			("::situ::rt::leaf_i(", "static_cast<std::int64_t>(")), "({})")
@@ -906,7 +946,15 @@ def rust_spelling(name: str, args: list[str]) -> str:
 			return _joined(name, args)
 		return (f"i64::wrapping_{name[5:]}({unwrap_parens(args[0])},"
 		        f" {unwrap_parens(args[1])})")
-	if name == "situ_exact":
+	if name == "situ_upto":
+		return _low_of(args[0], tuple(
+			(f"{held}(", f"{wide}({args[1]}, ") for held, wide in (
+				("situ_rt::leaf_u", "situ_rt::upto_u"),
+				("situ_rt::leaf_i", "situ_rt::upto_i"))), "({})")
+	if name == "situ_number" and "situ_rt::leaf_i(" not in args[0]:
+		return _held_whole(args[0], "situ_rt::leaf_u(", "situ_rt::leaf_i(",
+		                   "(", "situ_rt::bits_u({})", "", ("", ""))
+	if name in ("situ_exact", "situ_number"):
 		whole = _low_of(args[0], (("situ_rt::leaf_u(", "situ_rt::bits_u("),
 		                          ("situ_rt::leaf_i(", "situ_rt::bits_i(")),
 		                "{}")
@@ -960,7 +1008,10 @@ def python_spelling(name: str, args: list[str]) -> str:
 		return f"({_all_bits(args[0])}).bit_count()"
 	if name in _WRAPPING:
 		return _joined(name, args)
-	if name in ("situ_low", "situ_exact"):
+	if name == "situ_upto":
+		most = (1 << int(args[1])) - 1
+		return _low_of(args[0], (("leaf(", f"min({most}, "),), "({})")
+	if name in ("situ_low", "situ_exact", "situ_number"):
 		return _low_of(args[0], (("leaf(", "int("),), "({})")
 	if name == "situ_bits":
 		# Python's integers are exact at either sign, so a signed read is
@@ -990,7 +1041,7 @@ def lua_spelling(name: str, args: list[str]) -> str:
 		# tree and never comes here (26.2006).
 		kept, _, mask = args[0].rpartition(" & ")
 		return f"(({kept}) % {int(mask.strip(' ()'), 0) + 1})"
-	if name in ("situ_bits", "situ_exact"):
+	if name in ("situ_bits", "situ_exact", "situ_number", "situ_upto"):
 		return _grouped(args[0])
 	if name == "popcount":
 		return ("(function(v) local n = 0; while v > 0 do n = n + v % 2; "

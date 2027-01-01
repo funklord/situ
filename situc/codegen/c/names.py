@@ -103,6 +103,7 @@ RUNTIME_SYMBOLS = frozenset({
 	"situ_view_padded",
 	"situ_swap16", "situ_swap32", "situ_swap64",
 	"situ_in_set", "situ_leaf_i64", "situ_leaf_u64", "situ_min_u32",
+	"situ_upto_i64", "situ_upto_u64",
 	"situ_msg_clear_dirty", "situ_msg_init", "situ_msg_mark_dirty",
 	"situ_msg_t", "situ_msg_touch", "situ_msg_transmittable",
 	"situ_need_mul_u32", "situ_need_u32", "situ_element_u32", "situ_nonneg_u32", "situ_add_sat_u32",

@@ -2236,7 +2236,7 @@ class Emitter:
 			value  = (self._over_fields(struct, source, held, extra=extra)
 			          if bounds is None else
 			          f"max({bounds[0]}, min({bounds[1]},"
-			          f" {self._over_fields(struct, source, held, bounded=True, extra=extra)}))")
+			          f" {self._over_fields(struct, exact.handed(self.resolved, struct, source), held, bounded=True, extra=extra)}))")
 			value  = traverse.at_index(value, index, placement)
 			handed += f", {self._argument_ident(one)}={value}"
 		return f"{nested}._over", handed

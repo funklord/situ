@@ -21443,8 +21443,9 @@ class Emitter:
 				return f"({self._ctype(parameter.scalar)})({value})"
 			return value
 		assert parameter.scalar is not None
-		value = said(self._over_fields(struct, source, held, bounded=True,
-		                               extra=extra))
+		value = said(self._over_fields(
+			struct, exact.handed(self.resolved, struct, source), held,
+			bounded=True, extra=extra))
 		return (f"({self._ctype(parameter.scalar)})situ_clamp_i64({value},"
 		        f" {bounds[0]}, {bounds[1]})")
 

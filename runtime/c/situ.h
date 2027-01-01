@@ -852,6 +852,24 @@ static inline int64_t situ_leaf_i64(int64_t value)
 	return value;
 }
 
+/* A read held to 2^`bits` - 1 and not to `SITU_LEAF_MAX`, where a size
+ * divides or compares it: `(size + n - 1) / n` over a `u64` of 3 GiB is not
+ * what it is over 2^31 - 1 (26.2020). As many bits as leave the arithmetic
+ * about it in `int64_t`, which is what the compiler worked out. */
+static inline int64_t situ_upto_u64(uint32_t bits, uint64_t value)
+{
+	const uint64_t most = ((uint64_t)1 << bits) - 1u;
+
+	return (int64_t)(value > most ? most : value);
+}
+
+static inline int64_t situ_upto_i64(uint32_t bits, int64_t value)
+{
+	const int64_t most = ((int64_t)1 << bits) - 1;
+
+	return value > most ? most : value < -most ? -most : value;
+}
+
 /* How many bits are set, for `popcount` (26.899). */
 static inline int64_t situ_popcount_i64(int64_t value)
 {

@@ -8280,6 +8280,28 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2020 A number past 2^31 - 1 is handed on and divided as it is
+
+Status:  settled 2027-01-01
+
+A size's reads are held to 2^31 - 1, since past that every place is past every message. An argument was rendered by the
+same road in C, C++, Rust and Python, so a struct handed `transaction[0]` got 2147483647 for any word above it. Only an
+own member handed on alone was read whole. The walkers, PicoLisp and the dissector hold nothing and had it right.
+`example/stun` found it: an IPv6 address is XORed with the transaction's three words, and came out wrong with no error.
+
+- **The question is another than a size's** (26.1996, 26.2013): not whether holding changes where a member is, but whether
+  any read may pass 2^31 - 1. Where one may and the whole stays in 64 bits, it is taken whole (`exact.handed`).
+- **Bits out of a `u64`**, `token >> 32` or `token % 4294967296`, pass what a signed number holds on the way, so
+  each is worked out unsigned and not held (`situ_whole`, `situ_number`). That mends a size too: `u8 d[(token >> 32 ==
+  0xFFEEDDCC) * 2]` compared 2147483647, as the only `u64` in a size kept the whole of it held.
+- **Where the whole may pass 64 bits**, every read of it was held to 2^31 - 1, a comparison's and a quotient's too:
+  squashfs's `(size + block_size - 1) / block_size` gave a file of 3 GiB the blocks of one of 2. Each read is now held to
+  as many bits as leave the whole in 64, 61 for that one (`situ_upto`). What no such bound lets fit, a product of two
+  `u64`s, is held as it was.
+- **Past that bound** the readers agree on what a size is, and a remainder by what is no power of two may not be the
+  walkers', which hold nothing. Exact would be 128 bits in every size, and a target of 32 has none.
+- **PicoLisp declined a struct handed `a ^ b`**, and every member behind it. It works it out where nothing is signed.
+
 ### 26.2019 Python asks a label of bytes where a cursor found it
 
 Status:  settled 2027-01-01
