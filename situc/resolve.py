@@ -208,6 +208,7 @@ def resolve(schema: ast.Schema, layout: SchemaLayout) -> ResolvedSchema:
 
 	from situc.traverse import messages
 	_refuse_a_rule_a_version_lacks(schema, result)
+	_refuse_a_size_out_of_reach(schema, result)
 	_check_when_arithmetic(schema, layout, result)
 	_check_when_widths(schema, result)
 	_check_run_rules(schema, result)
@@ -1263,6 +1264,94 @@ def _refuse_a_rule_a_version_lacks(schema: ast.Schema,
 						notes = ["a bound on the member itself, `[max]`, "
 						         "`[min]` or `[must_eq]`, is asked only of a "
 						         "message that has it"])
+
+
+def _refuse_a_size_out_of_reach(schema: ast.Schema,
+		result: ResolvedSchema) -> None:
+	"""`size(member)` in a `when` is of a member of the struct the rule is
+	over, or of its run's element (26.2050).
+
+	Of one further in there is a getter for its value and nothing for its
+	size: `size(s.v.arm.m)` and `size(s.h.name)` left all four backends
+	raising `UnknownName` at whoever ran `situc`, and `size(s.t)` of a `tlv`
+	region three of them. One of a fixed size is that number wherever it
+	stands, and stays.
+	"""
+	from situc.traverse import own_members
+
+	def reached(path: ast.Expr, within: dict[str, ResolvedStruct]
+			) -> tuple[ResolvedStruct, Placement, int, bool] | None:
+		"""The member a path names: what holds it, how many steps in, and
+		whether an arm is among them."""
+		steps: list[str] = []
+		while isinstance(path, (ast.Access, ast.Index)):
+			if isinstance(path, ast.Access):
+				steps.insert(0, path.name)
+			path = path.base
+		if not isinstance(path, ast.NameRef) or not steps:
+			return None
+		holder = within.get(path.name) or result.structs.get(path.name)
+		arm, at = False, 0
+		while holder is not None:
+			named = f"{holder.name}.{steps[at]}"
+			member = next((one for one in own_members(holder)
+			               if one.path == named), None)
+			if member is not None and member.kind == "variant" \
+					and at + 1 < len(steps):
+				arm, at = True, at + 1
+				member = next((one for one in holder.layout.placements
+				               if one.path == f"{named}.{steps[at]}"), None)
+			if member is None:
+				return None
+			if at + 1 == len(steps):
+				return holder, member, at, arm
+			holder, at = result.structs.get(member.type_name or ""), at + 1
+		return None
+
+	def asked(expr: ast.Expr, within: dict[str, ResolvedStruct],
+			rule: str) -> None:
+		if isinstance(expr, ast.Quantified):
+			run = reached(expr.run, within)
+			element = result.structs.get(run[1].type_name or "") \
+				if run is not None else None
+			inner = dict(within)
+			if element is not None:
+				inner |= {name: element for name in (expr.var, expr.prior)
+				          if name}
+			for stage in ast.stages(expr.body, expr.parts):
+				asked(stage, inner, rule)
+			return
+		if isinstance(expr, ast.Binary):
+			asked(expr.left, within, rule)
+			asked(expr.right, within, rule)
+		elif isinstance(expr, ast.Unary):
+			asked(expr.operand, within, rule)
+		elif isinstance(expr, ast.Call):
+			for arg in expr.args:
+				asked(arg, within, rule)
+			found = reached(expr.args[0], within) \
+				if expr.name == "size" and len(expr.args) == 1 else None
+			if found is None:
+				return
+			holder, member, depth, arm = found
+			if member.kind == "tlv" or arm \
+					or depth and not member.is_fixed_size:
+				from situc.unparse import expr_to_source
+				what = "a `tlv` region" if member.kind == "tlv" \
+					else "a member of an arm" if arm \
+					else f"a member of `{holder.name}`"
+				raise error(
+					f"`{rule}` measures {what}, which a `when` cannot",
+					expr.span,
+					label = f"`{expr_to_source(expr.args[0])}`",
+					notes = [f"a `when` over `{holder.name}` itself can measure "
+					         f"`{member.name}`, and is asked of each one"]
+					if depth and not arm and member.kind != "tlv" else
+					["it reads the value of what an arm holds, and the size "
+					 "of a member of its own"])
+
+	for when in schema.whens():
+		asked(when.expr, {}, when.name)
 
 
 def _refuse_a_length_a_version_lacks(result: ResolvedSchema,

@@ -8286,6 +8286,25 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2050 `size` in a `when` is of what the rule can reach
+
+Status:  settled 2027-01-01
+
+`size(s.v.arm.m)` in a rule, and `size(s.h.d)` where `d` varies and `h` is a
+nested struct, passed every check and then left each backend raising
+`UnknownName`, as a Python traceback from `situc build`. `size` of a `tlv`
+region did so in three of the four. Generated rules over generated schemas
+found them.
+
+They are refused, with a name and a place. A rule over the nested struct
+itself can measure its member, and is asked of each one that stands in a
+message, which is what the refusal says. Generating the size from outside
+was the other answer: it needs the nested view's own length expression at
+each site that reads a rule, for a thing a rule one line further up states.
+
+One of a fixed size is a number wherever it stands, and stays; the image
+carries it as that number, where it had called the rule unencodable.
+
 ### 26.2049 A size beside a division keeps its groups
 
 Status:  settled 2027-01-01

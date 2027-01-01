@@ -12,6 +12,9 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- Refused, by name: `size` in a `when` of a member an arm holds, of a varying
+  member of a nested struct, and of a `tlv` region. Each ended in a traceback.
+  (26.2050)
 - Mended: a size that divides by a field lost its parentheses in the generated
   code: two comparisons beside the division were chained in Python, and C and
   C++ warned under `-Wall`. Regenerate. (26.2049)

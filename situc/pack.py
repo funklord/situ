@@ -588,6 +588,8 @@ class Program:
 		self.rules: dict[str, int] = {}
 		#: Each struct with one size, which `size(name)` is (26.1317).
 		self.struct_sizes: dict[str, int] = {}
+		#: And a placement's, in bytes, where it has one (26.2050).
+		self.one_size: "Callable[[int], int | None]" = lambda index: None
 		#: Each byte-run enum's arms: `s.kind == chunk_type.ihdr` is the
 		#: run spelled against the arm's bytes (26.1471).
 		self.fourccs: dict[str, dict[str, bytes]] = {}
@@ -971,6 +973,12 @@ class Program:
 				self.emit(Op.PUSH, self.struct_sizes[path], "<q")
 				return
 			found = resolve_path(path) if path else None
+			if found is not None and any(found[1:]) and expr.name == "size":
+				# Of one size in every message, wherever it stands.
+				size = self.one_size(found[0])
+				if size is not None:
+					self.emit(Op.PUSH, size, "<q")
+					return
 			if found is None or len(found) > 2:
 				# `size(end.x)` through a dynamic step has no operand form.
 				raise PackError(f"no placement for `{path}` in `{expr.name}`")
@@ -2024,6 +2032,10 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 		name: struct.layout.size_bytes
 		for name, struct in resolved.structs.items()
 		if struct.layout.is_fixed_size and struct.layout.is_byte_sized}
+	program.one_size = lambda index: (
+		rows[index][1].size_bits // BITS_PER_BYTE
+		if rows[index][1].is_fixed_size
+		and rows[index][1].size_bits % BITS_PER_BYTE == 0 else None)
 	shape_of = {name: index for index, (name, _) in enumerate(order)}
 	strings = _Pool()
 	# What a struct's `let`s assemble (26.1059), so both walkers read the
