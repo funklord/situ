@@ -60,6 +60,9 @@ CLAIMS: tuple[tuple[str, Claim], ...] = (
 	 and pl.type_name in res.structs),
 	("is a run of",
 	 lambda pl, res: pl.element_bits != 8),
+	# DEX's `adler`, which the struct beside it does not write (26.2076).
+	("covers what stands behind the struct",
+	 lambda pl, res: pl.tag_after),
 	# A number whose width its value would have to say (26.1983).
 	# `skipped streams[remaining / 4]`, SCTP's (26.2062).
 	("takes what the frame leaves, which only the reader can say",

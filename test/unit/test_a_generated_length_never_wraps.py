@@ -224,8 +224,9 @@ RUST_CENSUS = {
 	# header and footer, a block's check and an arm's own struct.
 	"xz.situ": 9,
 	# And (26.2000): `at > len - n` behind `n > len`, for each table and each
-	# thing that stands where an offset says, and the two in a value.
-	"dex.situ": 20,
+	# thing that stands where an offset says, and the two in a value; then
+	# the three that reach what stands behind the lead (26.2067).
+	"dex.situ": 23,
 	# And (26.2022, 26.2021): an inode's struct or an address where its arm
 	# stands, and the blocks of an index, behind the same test.
 	"squashfs.situ": 16,

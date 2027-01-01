@@ -555,6 +555,9 @@ READS_LATE: dict[tuple[str, str], str] = {
 	# byte already settles: in host order, a low byte no named type has
 	# chooses `default` and its `nlmsg_len - 16` before the second arrives.
 	("netlink.situ", "situ_nl_message_required"): "arm settled by a partial discriminant",
+	# The same of an anchor of four: three bytes that are not "_SM" are
+	# the 64-bit entry's, which owes 24.
+	("smbios.situ", "situ_dump_required"): "arm settled by a partial discriminant",
 	# A variant whose arm the data sizes, framed by `_variant_framing`,
 	# which reads early once every field measuring it has arrived
 	# (`discriminant_readable_from`); these still learn something late.

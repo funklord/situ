@@ -404,6 +404,18 @@ def cut_vectors(schema: Path, most: int = 3, each: int = 8) -> list[bytes]:
 	return found
 
 
+def _quieted(number: re.Match[str]) -> str:
+	"""An `f32`'s bits where they are a signalling NaN, as a quiet one.
+
+	Python has no `f32`: the value is widened to a `float`, and the processor
+	quiets it there, so its getter cannot give the bits back. Any number in
+	that range is changed alike in all four.
+	"""
+	bits = int(number.group())
+	return str(bits | 0x400000) if 0x7F800000 < bits & 0x7FFFFFFF \
+		and bits < 1 << 32 else number.group()
+
+
 def answers(command: list[str], packet: bytes, cwd: Path) -> str:
 	"""What one backend says about one buffer.
 
@@ -419,4 +431,4 @@ def answers(command: list[str], packet: bytes, cwd: Path) -> str:
 	                        text=True, cwd=cwd, timeout=120)
 	if result.returncode != 0:
 		raise BuildFailed(command[0], result.stderr)
-	return result.stdout
+	return re.sub(r"\b\d{10}\b", _quieted, result.stdout)

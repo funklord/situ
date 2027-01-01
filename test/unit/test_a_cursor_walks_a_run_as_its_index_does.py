@@ -97,10 +97,10 @@ CURSORS = {
 	# And the ZIP64 directory's entries beside the classic one's (2026-12-14).
 	"example/zip/zip.situ": 2,
 	# The last two runs whose elements are handed what their index decides
-	# (26.1897), and the two that end at a sum, of which the first stands at a
-	# stride (26.1984); CFF's charsets have two such, and a class file five
-	# tables of what is no one size.
-	"test/schema/edges.situ": 28, "example/cff/cff.situ": 6,
+	# (26.1897), the two that end at a sum, of which the first stands at a
+	# stride (26.1984), and three in an arm (26.2064); CFF's charsets have two
+	# at a sum, and a class file five tables of what is no one size.
+	"test/schema/edges.situ": 31, "example/cff/cff.situ": 6,
 	"example/classfile/classfile.situ": 5,
 }
 
