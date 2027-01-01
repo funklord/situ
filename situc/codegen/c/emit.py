@@ -3073,19 +3073,34 @@ class Emitter:
 		return lines
 
 	def _descent(self, owner: ResolvedStruct, steps: list[str], view: str,
-			refuse: str, first: int = 0, given: dict[str, str] | None = None
-			) -> tuple[list[str], ResolvedStruct, str, dict[str, str] | None]:
+			refuse: str, first: int = 0, given: dict[str, str] | None = None,
+			rest: bool = False) -> tuple[list[str], ResolvedStruct, str, dict[str, str] | None]:
 		"""The lines that take `view`, of `owner`, down through `steps`, and
 		the struct and the view they end at and what that struct's arguments
 		are. Each step by the accessor of the view in hand, and `refuse` where
 		the frame does not reach it.
 
-		`given` is what `owner`'s own arguments are, where it is handed any."""
+		`given` is what `owner`'s own arguments are, where it is handed any.
+		`rest` takes what is left of the frame and the least a step has to
+		have, for a reader of one field: the accessor asks for the whole of
+		it, and refused a field the frame held (26.2036)."""
 		lines: list[str] = []
 		for depth, step in enumerate(steps, first):
 			found = self.resolved.find(f"{owner.name}.{step}")
 			assert found is not None
+			held  = found.placement
+			at    = self._in_given(re.sub(
+				r"\bview\b", view, self._base_expression(owner, held)), given) \
+				if rest else ""
+			room  = f"situ_remaining_u32({view}.limit, {at})"
+			least = traverse.least_bytes(self.resolved.structs, held)
 			lines += [
+				"\tif (" + (f"{room} < {least}u\n\t    || " if least else "")
+				+ f"situ_view_sub({view}, {at}, {room}, &in{depth})"
+				" != SITU_OK) {",
+				f"\t\t{refuse}",
+				"\t}",
+			] if rest else [
 				f"\tif ({ident(self.prefix, owner.name, c_name(step), 'view')}"
 				f"({view}, &in{depth}"
 				f"{self._given_args(owner, found.placement, given)}) != SITU_OK) {{",
@@ -15873,7 +15888,8 @@ class Emitter:
 				continue
 			below, owner, view, given = self._descent(
 				self.resolved.structs[outer.type_name or ""], steps[1:-1],
-				"one", "return 0;", given=self._handed_as(struct, outer))
+				"one", "return 0;", given=self._handed_as(struct, outer),
+				rest=True)
 			found = self.resolved.find(f"{owner.name}.{steps[-1]}")
 			assert found is not None
 			start = self._base_expression(struct, outer)
@@ -15938,7 +15954,8 @@ class Emitter:
 			         or held.radix is not None else "get")
 			below, owner, view, given = self._descent(
 				self.resolved.structs[outer.type_name or ""], steps[:-1],
-				"one", "return 0;", given=self._handed_as(struct, outer))
+				"one", "return 0;", given=self._handed_as(struct, outer),
+				rest=True)
 			found = self.resolved.find(f"{owner.name}.{steps[-1]}")
 			assert found is not None
 			handed = self._given_args(owner, found.placement, given)

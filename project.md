@@ -8282,6 +8282,21 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2036 One field read through two structs asks for that field
+
+Status:  settled 2027-01-01
+
+`u8 m2[2] at h.i.n from s2` is refused where the frame does not reach `n`
+(26.654). Python and Rust ask just that. C and C++ went down to `i` by its
+accessor, which asks for the whole of `i`, and refused a message cut short
+in `i`'s last member that the other two read. So did their reads of a varint
+or of digits two structs down, which then answered 0.
+
+Each step takes what is left of the frame now, and the least a struct of its
+kind has, as the first step always did. C++ needs a member for it, as only
+the struct knows where its own members stand: `i_rest(out)`, written where the
+schema names a field through `i`. Drawn (seed 3563).
+
 ### 26.2035 An image names a fixed field below a struct that takes its start
 
 Status:  settled 2027-01-01

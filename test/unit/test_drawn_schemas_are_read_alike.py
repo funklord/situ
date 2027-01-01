@@ -114,6 +114,13 @@ FOUND = {
 		"struct s1 { u8 v; s0 m2; }\n"
 		"struct s2 { u8 z; u8 q[z]; s1 m1; u8 m2[m1.m2.m2]; u8 t; }\n",
 		"0105070207080909"),
+	"a place read in a struct the frame cuts short (26.2036)": (
+		"struct row { u8 off; u3 hi; u5 lo; }\n"
+		"struct nest { u8 n; u8 gap[n & 3]; row t[(n & 1) + 1]; u8 l[n & 3]; }\n"
+		"struct nests { u8 f; nest i; }\n"
+		"struct s2 { u8 w; u8 m1[w]; nests h;"
+		" u8 m2[2] at h.i.t[h.i.n].hi from s2; u8 m3[1] at h.i.n from s2; }\n",
+		"0041010120"),
 }
 
 #: What a run hands each of its elements a number of their own: one that may
@@ -201,7 +208,7 @@ def _schema(choose: random.Random) -> str:
 
 		for one in range(choose.randrange(1, 5)):
 			field = f"m{one}"
-			kind  = choose.randrange(43)
+			kind  = choose.randrange(46)
 			if kind < 4:
 				rule = choose.choice(["", "", "", " [max = 9]", " [min = 1]"])
 				members.append(f"{scalar()} {field}{rule};")
@@ -419,6 +426,21 @@ def _schema(choose: random.Random) -> str:
 					f" while (w {test}){cap};",
 					f"slab {field}[] while (h.w {test}){cap};"]))
 				beside.add(SIGN)
+			elif kind in (43, 44, 45) and held:
+				# An arm for several values (26.2029), masked in hex (26.2030).
+				first, second = choose.choice([
+					("0 .. 1", "2, 5 .. 9"), ("1, 3", "0"), ("0, 4 .. 63", "1 .. 3"),
+					("2 .. 0x7f", "0x80 .. 0xff"), ("1 .. 2, 9", "59, 44")])
+				step = choose.choice(["", "", " & 0x3", " & 0x7f", " + 1"])
+				of   = use(choose.choice(names)) if names else scalar()
+				run  = choose.choice(["", "", "[2]", f"[{number()} & 0x3]"])
+				last = choose.choice(["error", "opaque", f"u8 c{field}",
+				                      f"u8 c{field}[{number()} & 0x1f]"])
+				size = choose.choice(["", "", f"[{number()}]"])
+				members.append(
+					f"variant {field}{size} switch ({number()}{step}) "
+					f"{{ case {first}: {of} a{field}{run}; "
+					f"case {second}: {scalar()} b{field}; default: {last}; }}")
 			elif kind == 30:
 				members.append(choose.choice([
 					f"positional {{ u16 {field}a; {scalar()} {field}b; }}",

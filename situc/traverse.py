@@ -577,6 +577,35 @@ def placed_from_outside(
 	return found
 
 
+def stepped_from_outside(schema: object,
+		structs: dict[str, ResolvedStruct]) -> set[tuple[str, str]]:
+	"""Each struct and its member, itself a struct, that a read from outside
+	goes through on the way to one field: `nests` and `i`, for the `h.i.n` of
+	a struct that holds a `nests h` (26.2036)."""
+	# However much stands before it: `a.h.i.n`, where `a` is a side of a
+	# relation or an element.
+	named = {".".join(steps[at:]) for path in dotted_names(schema)
+	         for steps in [path.split(".")] for at in range(len(steps) - 2)}
+	found: set[tuple[str, str]] = set()
+	for struct in structs.values():
+		for entry in struct.entries:
+			held  = entry.placement
+			steps = local_name(struct, held).split(".")
+			if len(steps) < 3 or ".".join(steps) not in named \
+					or not plain_steps(struct, held, handed=True) \
+					or read_through_its_struct(struct, held) is None \
+					and not out_of_the_parents_reach(struct, structs, held):
+				continue
+			owner = struct
+			for at, step in enumerate(steps[:-1]):
+				if at:
+					found.add((owner.name, step))
+				owner = structs[next(
+					one.placement.type_name or "" for one in owner.entries
+					if local_name(owner, one.placement) == step)]
+	return found
+
+
 def last_step(struct: ResolvedStruct, structs: dict[str, ResolvedStruct],
 		placement: Placement) -> tuple[ResolvedStruct, str]:
 	"""The struct a nested member belongs to, and its name there, for one
@@ -611,13 +640,18 @@ def plain_steps(struct: ResolvedStruct, placement: Placement,
 	parts = local_name(struct, placement).split(".")
 	for length in range(1, len(parts)):
 		held = by_local.get(".".join(parts[:length]))
-		if held is None or held.kind != "field" or held.type_name is None \
-				or held.array_count is not None or data_sized(held) \
-				or held.repeat_while is not None or held.delimiters \
-				or held.since is not None \
+		if held is None or not plain_step(held) \
 				or (held.arguments and not handed):
 			return False
 	return True
+
+
+def plain_step(held: Placement) -> bool:
+	"""Whether a member is one struct, there in every message."""
+	return not (held.kind != "field" or held.type_name is None
+	            or held.array_count is not None or data_sized(held)
+	            or held.repeat_while is not None or held.delimiters
+	            or held.since is not None)
 
 
 def dotted_names(schema: object) -> set[str]:

@@ -12,6 +12,9 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- C and C++: a member placed by a field two structs down, `at h.i.n`, is read
+  where the frame holds `n` though not all of `i`, as Python and Rust read it.
+  (26.2036)
 - A packed image says a length read through a nested struct that is handed an
   argument, where the field stands at a fixed place in it; a walker answered
   "cannot say". (26.2035)

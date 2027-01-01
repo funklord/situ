@@ -71,7 +71,7 @@ from situc.traverse import (arm_remaining_strides, chain_link,
 	let_ranges, let_split, read_lets,
 	let_tokens,
 	located_value, summed_width, version_readable_from,
-	offset_unresolvable, unplaced, behind_a_length, behind_a_sized_pad, plain_steps, read_through_its_struct,
+	offset_unresolvable, unplaced, behind_a_length, behind_a_sized_pad, plain_step, plain_steps, read_through_its_struct,
 	bytes_of_a_read,
 	has_a_versioned_arm,
 	is_behind_a_length,
@@ -411,6 +411,8 @@ class Emitter:
 		#: One rule for four backends, asked of the decision layer.
 		self._invalidating = invalidating_members(resolved.structs)
 		self._from_outside: dict[str, set[str]] | None = None
+		#: The structs a read from outside goes through (26.2036).
+		self._passed: set[tuple[str, str]] | None = None
 		#: Accessor paths this emitter actually wrote, recorded as it writes
 		#: them. `validate` consults it rather than re-deriving whether an
 		#: accessor exists: three backends each grew their own answer to that
@@ -5858,8 +5860,8 @@ class Emitter:
 				child = class_name(self.resolved.structs[through.type_name or ""])
 				signed = traverse.is_signed(held)
 				kind  = "std::int64_t" if signed else "std::uint64_t"
-				# Below the first level, by the accessor of the view in
-				# hand (26.1393).
+				# Below the first level, by the view in hand (26.1393) and
+				# what is left of it (26.2036).
 				steps = name.split(".")[1:]
 				owner = self.resolved.structs[through.type_name or ""]
 				found = (f"::{self.namespace}::{child}(one"
@@ -5871,9 +5873,8 @@ class Emitter:
 					owner = self.resolved.structs[
 						nested.placement.type_name or ""]
 					below += (f" ::{self.namespace}::{class_name(owner)}"
-					          f" in{depth}; if ({found}.{bare_name(step)}"
-					          f"(in{depth}) != ::situ::rt::err::ok)"
-					          " { return 0; }")
+					          f" in{depth}; if (!{found}.{bare_name(step)}"
+					          f"_rest(in{depth})) {{ return 0; }}")
 					found = f"in{depth}"
 				inner = bare_name(steps[-1])
 				value = (f"{found}.{inner}_value()"
@@ -6141,8 +6142,8 @@ class Emitter:
 				assert nested is not None
 				owner  = self.resolved.structs[nested.placement.type_name or ""]
 				below += (f" ::{self.namespace}::{class_name(owner)} in{depth};"
-				          f" if ({found}{bare_name(step)}(in{depth})"
-				          " != ::situ::rt::err::ok) { return false; }")
+				          f" if (!{found}{bare_name(step)}_rest(in{depth}))"
+				          " { return false; }")
 				found  = f"in{depth}."
 			return (f"[&]() noexcept -> bool {{{below}"
 			        f" return {found}{bare_name(steps[-1])}_in_frame(); }}()")
@@ -11111,6 +11112,7 @@ class Emitter:
 		return (bounds + lead + body
 		        + self._measured_from(struct, entry.placement, body)
 		        + self._reached(struct, entry.placement)
+		        + self._stepped(struct, entry.placement)
 		        + self._secret_erase(struct, entry))
 
 	def _reached(self, struct: ResolvedStruct,
@@ -11136,6 +11138,48 @@ class Emitter:
 		        " const noexcept",
 		        "\t{",
 		        f"\t\treturn {fits};",
+		        "\t}"]
+
+	def _stepped(self, struct: ResolvedStruct,
+			placement: Placement) -> list[str]:
+		"""What is left of the frame from a nested struct on, where the
+		schema names a field through it: `h.i.n` may be there in a frame
+		that does not hold all of `i`, which is what its own accessor asks
+		(26.2036)."""
+		local = local_name(struct, placement)
+		if self._passed is None:
+			self._passed = traverse.stepped_from_outside(
+				self.schema, self.resolved.structs)
+		if (struct.name, local) not in self._passed \
+				or placement.kind != "field" \
+				or placement.type_name not in self.resolved.structs \
+				or placement.located is not None \
+				or not plain_step(placement):
+			return []
+		start = self._offset_expression(struct, placement)
+		if start is None:
+			return []
+		inner = class_name(self.resolved.structs[placement.type_name])
+		least = traverse.least_bytes(self.resolved.structs, placement)
+		return ["",
+		        f"\t/* The frame from {placement.path} on, for a struct that reads",
+		        "\t * a field through it. */",
+		        f"\t[[nodiscard]] bool {bare_name(local)}_rest"
+		        f"(::{self.namespace}::{inner} &situ_out) const noexcept",
+		        "\t{",
+		        "\t\tsitu_view_t situ_raw;",
+		        f"\t\tconst std::uint32_t situ_at = {start};",
+		        "\t\tconst std::uint32_t situ_room ="
+		        " situ_remaining_u32(raw_.limit, situ_at);",
+		        "",
+		        "\t\tif (" + (f"situ_room < {least}u || " if least else "")
+		        + "situ_view_sub(::situ::rt::view::raw(), situ_at, situ_room,"
+		        " &situ_raw) != SITU_OK) {",
+		        "\t\t\treturn false;",
+		        "\t\t}",
+		        f"\t\tsitu_out = ::{self.namespace}::{inner}(situ_raw"
+		        f"{self._child_args(struct, placement)});",
+		        "\t\treturn true;",
 		        "\t}"]
 
 	def _parameter(self, struct: ResolvedStruct,
