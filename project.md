@@ -8286,6 +8286,22 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2055 A `let` hides no builtin from the generated Python
+
+Status:  settled 2027-01-01
+
+A member named `bytes` or `property` is a property of its class, and hides
+the builtin from what stands below it there, so the module writes those by an
+alias (26.1413, 26.1535). The names were read from the members, and a `let`
+has an accessor too: `let u32 bytes`, the length of an MPEG frame in
+`example/mpa`, made `required`'s annotation the property for a type checker,
+and `let u32 property` gave a module that raised where it was imported. Both
+are asked now.
+
+The alias reached only an annotation that is the name alone: `list[int]` in a
+class with a member `int` stayed the property. What stands inside the
+brackets is written by it too.
+
 ### 26.2054 A Python class is not hidden by what an `except` names
 
 Status:  settled 2027-01-01

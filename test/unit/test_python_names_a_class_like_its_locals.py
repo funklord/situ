@@ -173,3 +173,37 @@ def test_every_such_name_reads_as_another_does(tmp_path: Path) -> None:
 	assert "required" in said["plain"][-1]
 	for name in TAKEN:
 		assert said[name] == said["plain"], name
+
+
+#: A `let` and a member are read as properties, and each of these names is
+#: one the module writes for itself below it.
+NAMED = """target buffer;
+endian big;
+struct pair { u8 k; }
+struct held { u8 n; HELD u8 b[NAME]; u8 r[n]; u16 w[n]; pair z[] until ";;"; }
+struct top { u8 k; held one; held r[k]; variant v switch (k) { case 1: u8 q; default: pair g; } }
+"""
+
+
+@pytest.mark.skipif(importlib.util.find_spec("mypy") is None,
+                    reason = "no mypy")
+def test_a_named_value_hides_no_builtin(tmp_path: Path) -> None:
+	"""`let u32 bytes`, as MPEG's frame has, made every annotation below it
+	the property, and `let u32 property` a module that would not import
+	(26.2055)."""
+	names = ("bytes", "int", "list", "str", "bool", "property", "classmethod",
+	         "memoryview")
+	for said in ("let u32 NAME = n * 2;", "u8 NAME;"):
+		for name in names:
+			where = tmp_path / f"{name}_{said[:2]}"
+			where.mkdir()
+			source = where / "u.situ"
+			source.write_text(NAMED.replace("HELD", said).replace("NAME", name),
+			                  encoding = "ascii")
+			command = fourway.build_python(where, source)
+			assert "-- top" in fourway.answers(command, b"\\1\\0;;\\1\\2\\2\\2\\2",
+			                                   where), (said, name)
+			read = subprocess.run(
+				[sys.executable, "-m", "mypy", "--strict", "--no-pretty",
+				 "unit.py"], capture_output = True, text = True, cwd = where)
+			assert read.returncode == 0, (said, name, read.stdout)

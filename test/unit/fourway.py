@@ -210,7 +210,7 @@ def magics(parsed: object, resolved: object,
 						order = sys.byteorder
 					chosen_arms.append((
 						chose.offset_bits // 8,
-						int(rng.choice(cases)).to_bytes(
+						(int(rng.choice(cases)) % (1 << chose.size_bits)).to_bytes(
 							chose.size_bits // 8,
 							"little" if order == "little" else "big")))
 				continue

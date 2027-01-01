@@ -12,6 +12,9 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- Mended: a `let` named `property`, `classmethod`, `bytes` or as another
+  builtin no longer gives a Python module that fails to import or to type
+  check (26.2055).
 - Mended: a struct named `short`, `cls` or as another local of the generated
   Python no longer makes `required` or an accessor raise. `cls` is spelled
   `cls_` there (26.2054).

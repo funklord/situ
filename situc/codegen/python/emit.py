@@ -1036,6 +1036,12 @@ class Emitter:
 	SHADOWABLE = ("bytes", "bytearray", "memoryview", "int", "str", "bool",
 	              "float")
 
+	def _let_names(self) -> set[str]:
+		"""What the `let`s are read by, which no placement says: MPEG's frame
+		length is a `let bytes` (26.2055)."""
+		return {py_name(let.name) for decl in self.schema.structs()
+		        for let in decl.lets}
+
 	def _shadowed_builtins(self) -> list[str]:
 		"""Builtins this module gives another meaning to.
 
@@ -1054,7 +1060,7 @@ class Emitter:
 		"""
 		members = {py_name(entry.placement.name)
 		           for struct in self.resolved.structs.values()
-		           for entry in struct.entries}
+		           for entry in struct.entries} | self._let_names()
 		return [name for name in self.SHADOWABLE if name in members]
 
 	#: What a generated method reads off a struct or enum CLASS rather than
@@ -1195,6 +1201,15 @@ class Emitter:
 		# import annotations` making it a string (26.704).
 		for name in shadowed:
 			text = _re.sub(rf"(:|->|\|) {name}\b", rf"\1 _situ_{name}", text)
+		# And inside what holds some of them, `marks: list[int]`, unless a
+		# class has the name, whose elements those may be.
+		inside = [name for name in shadowed
+		          if name not in {py_name(one) for one in self.structs}]
+		if inside:
+			text = _re.sub(
+				r"\b(?:_situ_list|tuple|dict|Iterator)\[[\w\[\], .]*\]",
+				lambda held: _re.sub(rf"\b({'|'.join(inside)})\b", r"_situ_\1",
+				                     held.group()), text)
 		# And what decorates the methods below a member of that name: after
 		# `def property`, `@property` was the member, and the module did not
 		# import (26.1413). Its own setter's `@property.setter` is meant.
@@ -1202,7 +1217,7 @@ class Emitter:
 		# (26.1535).
 		members = {local_name(struct, entry.placement)
 		           for struct in self.resolved.structs.values()
-		           for entry in struct.entries} \
+		           for entry in struct.entries} | self._let_names() \
 			| {py_name(name) for name in self.structs} \
 			| {py_name(decl.name) for decl in self.schema.enums()}
 		for name in ("property", "classmethod", "staticmethod"):
@@ -1407,7 +1422,7 @@ class Emitter:
 		"""Enum names some struct also uses as a member name."""
 		members = {py_name(entry.placement.name)
 		           for struct in self.resolved.structs.values()
-		           for entry in struct.entries}
+		           for entry in struct.entries} | self._let_names()
 		return {py_name(name) for name in self.enums} & members
 
 	# -- structs -------------------------------------------------------
