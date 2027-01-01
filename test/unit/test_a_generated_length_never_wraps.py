@@ -93,6 +93,7 @@ RUST_CENSUS = {
 	# no `usize` is below, is no longer emitted -- clippy denies it as
 	# `absurd_extreme_comparisons` (26.1240).
 	"bmp.situ": 3,
+	"mpa.situ": 2,
 	# Read, 2026-12-20, as each example arrived (26.1575-26.1577): every
 	# site is `len() - at` behind `len() < at` in the same condition, or
 	# `len() - n` behind `n > len()`, a fixed struct's or a run's bound.

@@ -587,6 +587,11 @@ READS_LATE: dict[tuple[str, str], str] = {
 	# eight before answering. The same shape as a partial discriminant whose
 	# first byte settles the arm (26.1180).
 	("isobmff.situ", "situ_large_body_required"): "a 64-bit length settled by seven bytes",
+	# A chunk's size is ten digits at most and then its `\r\n`. Nine bytes
+	# without one owe a tenth, and the tenth owes both bytes of the end
+	# whatever it is: a `\r` begins them, or the digits are at their most and
+	# they follow (26.2053).
+	("http.situ", "situ_chunked_body_required"): "a scan that meets its cap",
 	# SSH's payload is its packet's length less its padding's, and the padding
 	# follows it: the two cancel, so the length alone says the whole, and
 	# `required` asks for the padding's length before it adds them up.
@@ -618,6 +623,10 @@ READS_LATE: dict[tuple[str, str], str] = {
 	# the variant (26.1923).
 	("opentype.situ", "situ_name_table_required"): "version settled by one byte",
 	("opentype.situ", "situ_os_2_table_required"): "version settled by one byte",
+	# What the samples take is the frame less the side information, and how
+	# long that is the fourth byte says: the sum is the frame's whatever it
+	# says, which is algebra and not reading (26.2042).
+	("mpa.situ", "situ_mpa_frame_required"): "a length the sum cancels",
 }
 
 

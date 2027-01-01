@@ -1129,6 +1129,8 @@ struct handed {
 		case 1: u16 words[size / 2]; case 2: u8 bytes[size]; default: f32 real;
 	}
 }
+// What has an element of it, and so reads how long one is.
+struct handing { u8 n; handed(size = n) each[2]; }
 struct asked {
 	u8 kind;
 	variant body switch (kind & 1) { case 1: u16 words[kind >> 1];
@@ -1154,7 +1156,8 @@ def test_an_arm_of_many_numbers_is_written_from_them(tmp_path: Path) -> None:
 	assert {name: why for name, why in plain_build.declined(
 			resolved, shape, "C++")} == {
 		"asked.words": "`body.words` is measured only by the whole message, "
-		               "and the reader states no extent to hold it to"}
+		               "and the reader states no extent to hold it to",
+		"handing": "`each` is a run of `handed`, not of bytes"}
 	out = tmp_path / "out"
 	out.mkdir()
 	said = dict(one.split(" ", 1) for one
@@ -1173,7 +1176,26 @@ def test_an_arm_of_many_numbers_is_written_from_them(tmp_path: Path) -> None:
 		"last.words": "0113001400",
 		"last.real": "1243b3141516171819",
 		"twice.": "010013001414",
-		# Two words, three bytes and a number against a size of 18, which
-		# only the argument says: written short of it until 26.2037.
-		"handed.words": "refused", "handed.bytes": "refused",
-		"handed.real": "refused"}
+		# Against a size of what the arm takes, which only the argument says.
+		"handed.words": "0100140015", "handed.bytes": "02434445",
+		"handed.real": "0043000000"}
+
+
+def test_an_arm_is_held_to_the_argument_that_sizes_it(tmp_path: Path) -> None:
+	"""Three bytes against a size of none were written and reported as four
+	(26.2037)."""
+	schema = tmp_path / "wide_arms.situ"
+	schema.write_text(WIDE_ARMS, encoding="ascii")
+	_emit(schema, "python", tmp_path)
+	shutil.copy(RUNTIME / "python" / "situ_runtime.py", tmp_path)
+	(tmp_path / "ask.py").write_text("""import wide_arms_build as built
+for size in (0, 2, 3, 4, 18):
+	try:
+		print(size, built.build_handed_bytes(bytearray(64), size, b"abc"))
+	except Exception as why:
+		print(size, type(why).__name__)
+""", encoding="ascii")
+	said = _run([sys.executable, "ask.py"], tmp_path)
+	assert said.splitlines() == ["0 ConstraintError", "2 ConstraintError",
+	                             "3 4", "4 ConstraintError",
+	                             "18 ConstraintError"]

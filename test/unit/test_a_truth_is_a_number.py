@@ -62,14 +62,27 @@ def test_four_backends_count_a_truth_alike(name: str, tmp_path: Path) -> None:
 	("struct s { f32 x; u8 d[x]; }", "floating-point"),
 	("struct s { f32 x; variant v switch (x) { case 1: u8 a;"
 	 " default: u8 b; } }", "floating-point"),
-	("varint_type uv { encoding = leb128; max_bits = 32; }\n"
-	 "struct c { uv x; }\nstruct s { c all[remaining]; }\n"
-	 "when any(i in s.all: i.x > s.all[0].x) refuse r \"no\";",
-	 "not a member of `i`"),
-], ids=["when", "rule", "arm", "size", "discriminant",
-        "varint_by_position"])
+], ids=["when", "rule", "arm", "size", "discriminant"])
 def test_what_no_reader_means_one_way_is_refused(schema: str,
 		why: str) -> None:
 	with pytest.raises(SituError) as caught:
 		solve(parse_text(HEAD + schema + "\n"))
 	assert why in caught.value.diagnostic.render()
+
+
+@pytest.mark.skipif(not fourway.COMPLETE, reason="needs all four toolchains")
+def test_a_varint_is_read_by_its_elements_place(tmp_path: Path) -> None:
+	"""`s.all[0].x` of a varint was refused until a rule over a run read all
+	an element names (26.2027)."""
+	path = tmp_path / "unit.situ"
+	path.write_text(HEAD + "varint_type uv { encoding = leb128; max_bits = 32; }\n"
+	                "struct c { uv x; }\nstruct s { u8 k; c all[remaining]; }\n"
+	                "when any(i in s.all: i.x > s.all[0].x) refuse r \"no\";\n",
+	                encoding="ascii")
+	command = fourway.build(tmp_path, path)
+	for text, want in (("01", 0), ("010504", 0), ("010506", 2),
+	                   ("01850106", 0), ("01058501", 2), ("010585", 1)):
+		for one, argv in command.items():
+			said = fourway.answers(argv, bytes.fromhex(text), tmp_path) \
+				.split("-- s\n")[1].split("\n-- ")[0].splitlines()
+			assert f"validate {want}" in said, (one, text, said)

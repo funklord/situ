@@ -914,10 +914,13 @@ several values, and a range of them has both its ends in it:
 ```situ
 // example/tga/tga.situ, abridged.
 variant pixels switch (head.kind) {
-	case 0:       nothing no_pixels;
-	case 1 .. 3:  u8      plain[bytes];
-	case 9 .. 11: packets packed;
-	default:      error;
+	case 0: nothing no_pixels;
+	case 1 .. 3:
+		u8 plain[head.width * head.height * ((head.depth + 7) / 8)];
+	case 9 .. 11:
+		packets(total = head.width * head.height,
+		        size  = (head.depth + 7) / 8) packed;
+	default: error;
 }
 ```
 

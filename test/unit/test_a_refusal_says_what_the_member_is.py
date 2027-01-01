@@ -291,6 +291,10 @@ def test_every_claim_in_the_table_is_one_the_builder_emits() -> None:
 		# the runtime cannot store, and a run of floats, where the store
 		# would convert the value rather than write its bits.
 		"is a run of", "is a run whose element",
+		# Floats are written in an arm and in a run of any kind since 26.2033,
+		# which took its last ones. A net for a length or a case that is a
+		# float, which the language refuses.
+		"is floating point",
 		# This one HAD a corpus population and lost it, which is the more
 		# interesting way a row goes quiet: every sub-byte member in the
 		# corpus is now written as part of a packed group, so the only

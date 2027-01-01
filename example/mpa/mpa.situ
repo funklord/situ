@@ -117,6 +117,9 @@ struct mpa_frame {
 	u8 samples_coded[max(bytes, ahead) - ahead];
 }
 
+require offset(mpa_frame.bit_rate) == 2;
+require offset(mpa_frame.mode) == 3;
+
 when mpa_frame.version == 1 refuse no_such_version
 	"a version of MPEG audio there is not";
 
