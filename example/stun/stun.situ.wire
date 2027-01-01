@@ -46,7 +46,7 @@ struct attribute size=4..65542
   @0x0000   2         attribute_type type  big
   @0x0002   2         u16        length  big
   @0x0004   0..65535  variant    value  sized-by=length
-  ~         0..3      opaque     padding  sized-by=align_up(length,4)-length
+  ~         0..3      u8         padding  sized-by=align_up(length,4)-length
   value switch: type
   value case 1: mapped plain_address -
   value case 6: username u8 0..  sized-by=remaining encoding=utf8

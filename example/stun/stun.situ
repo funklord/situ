@@ -184,7 +184,7 @@ struct attribute {
 	}
 	// 14: "the value in the length field MUST contain the length of the
 	// Value part of the attribute, prior to padding".
-	opaque padding[align_up(length, 4) - length];
+	u8 padding[align_up(length, 4) - length];
 }
 
 struct attributes [fills_frame] {

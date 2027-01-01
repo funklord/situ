@@ -21,7 +21,7 @@ struct address_v4 size=4 atomic=NonAtomic
 struct address_v6 size=16 atomic=NonAtomic
   address_v6.octets                      offset=AbsoluteStatic(0x00) size=Fixed(16) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
 
-struct attribute size=4..65542 access=Sequential mutate=RewriteRequired address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
+struct attribute size=4..65542 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
   attribute.first                        parameter
   attribute.second                       parameter
   attribute.third                        parameter
@@ -107,14 +107,14 @@ struct attribute size=4..65542 access=Sequential mutate=RewriteRequired address=
   attribute.value.crc                    offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
   attribute.value.controlled             offset=AbsoluteStatic(0x04) size=Fixed(8) align=Aligned(4) repr=ValueConverted atomic=NonAtomic
   attribute.value.controlling            offset=AbsoluteStatic(0x04) size=Fixed(8) align=Aligned(4) repr=ValueConverted atomic=NonAtomic
-  attribute.padding                      offset=Dynamic size=Bounded(0, 3) align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=RewriteRequired address=Unstable
+  attribute.padding                      offset=Dynamic size=Bounded(0, 3) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
 
-struct attributes size=0.. access=Sequential mutate=RewriteRequired address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
+struct attributes size=0.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
   attributes.first                       parameter
   attributes.second                      parameter
   attributes.third                       parameter
   attributes.each                        offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
-  attributes.each[]                      offset=FrameStatic(0x00) size=Bounded(4, 65542) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=RewriteRequired address=Unstable canonical=NonCanonical
+  attributes.each[]                      offset=FrameStatic(0x00) size=Bounded(4, 65542) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   attributes.each[].first                parameter
   attributes.each[].second               parameter
   attributes.each[].third                parameter
@@ -200,7 +200,7 @@ struct attributes size=0.. access=Sequential mutate=RewriteRequired address=Unst
   attributes.each[].value.crc            offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
   attributes.each[].value.controlled     offset=FrameStatic(0x04) size=Fixed(8) align=Aligned(4) repr=ValueConverted atomic=NonAtomic
   attributes.each[].value.controlling    offset=FrameStatic(0x04) size=Fixed(8) align=Aligned(4) repr=ValueConverted atomic=NonAtomic
-  attributes.each[].padding              offset=Dynamic size=Bounded(0, 3) align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=RewriteRequired address=Unstable
+  attributes.each[].padding              offset=Dynamic size=Bounded(0, 3) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
 
 struct channel size=4 repr=ValueConverted atomic=NonAtomic
   channel.number                         offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
@@ -224,7 +224,7 @@ struct fingerprinted size=28..65555 mutate=Immutable address=Unstable repr=Value
   fingerprinted.crc_length               offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
   fingerprinted.crc                      offset=Dynamic size=Fixed(4) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Immutable address=Unstable
 
-struct message size=20..65555 access=Sequential mutate=RewriteRequired address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
+struct message size=20..65555 access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
   message.zero                           offset=AbsoluteStatic(0x00) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
   message.method_high                    offset=AbsoluteStatic(0x00:2) size=Fixed(5bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
   message.class_high                     offset=AbsoluteStatic(0x00:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
@@ -235,12 +235,12 @@ struct message size=20..65555 access=Sequential mutate=RewriteRequired address=U
   message.cookie                         offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
   message.transaction                    offset=AbsoluteStatic(0x08) size=Fixed(12) align=Aligned(8) repr=ValueConverted atomic=NonAtomic
   message.body                           offset=AbsoluteStatic(0x14) size=Bounded(0, 65535) align=Aligned(4) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
-  message.body.modern                    offset=AbsoluteStatic(0x14) size=Unbounded align=Aligned(4) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=RewriteRequired address=Unstable canonical=NonCanonical
+  message.body.modern                    offset=AbsoluteStatic(0x14) size=Unbounded align=Aligned(4) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   message.body.modern.first              parameter
   message.body.modern.second             parameter
   message.body.modern.third              parameter
   message.body.modern.each               offset=AbsoluteStatic(0x14) size=Unbounded align=Aligned(4) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
-  message.body.modern.each[]             offset=FrameStatic(0x00) size=Bounded(4, 65542) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=RewriteRequired address=Unstable canonical=NonCanonical
+  message.body.modern.each[]             offset=FrameStatic(0x00) size=Bounded(4, 65542) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   message.body.modern.each[].first       parameter
   message.body.modern.each[].second      parameter
   message.body.modern.each[].third       parameter
@@ -326,7 +326,7 @@ struct message size=20..65555 access=Sequential mutate=RewriteRequired address=U
   message.body.modern.each[].value.crc   offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
   message.body.modern.each[].value.controlled offset=FrameStatic(0x04) size=Fixed(8) align=Aligned(4) repr=ValueConverted atomic=NonAtomic
   message.body.modern.each[].value.controlling offset=FrameStatic(0x04) size=Fixed(8) align=Aligned(4) repr=ValueConverted atomic=NonAtomic
-  message.body.modern.each[].padding     offset=Dynamic size=Bounded(0, 3) align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=RewriteRequired address=Unstable
+  message.body.modern.each[].padding     offset=Dynamic size=Bounded(0, 3) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
   message.class                          let u8 = class_high * 2 + class_low
   message.method                         let u16 = method_high << 7 | method_mid << 4 | method_low
 
