@@ -32,9 +32,11 @@ from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from situc import ast, traverse
+from situc import ast, element, traverse
 from situc.expr import Interval
-from situc.names import c_spelling, rust_spelling, unwrap_parens
+from situc.names import (
+	c_spelling, low_bits, parsed, read_whole, rust_spelling, unwrap_parens,
+)
 from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.unparse import expr_to_source
 
@@ -130,6 +132,147 @@ def result_span(op: str, left: Value, right: Value) -> tuple[int, int]:
 	           for one in (left.low, left.high)
 	           for two in (right.low, right.high)]
 	return (min(corners), max(corners))
+
+
+#: How far a size's own arithmetic may go and still be 64-bit in every target.
+_FITS = 3 << 61
+
+#: The most a leaf of a size is held to (`SITU_LEAF_MAX`).
+_LEAF = (1 << 31) - 1
+
+
+def sized(resolved: ResolvedSchema, struct: ResolvedStruct,
+		source: str) -> str:
+	"""A size's `source`, marked where its reads are to be taken whole.
+
+	A size's leaves are held to `_LEAF`, so that no sum or product of them
+	overflows, and a place past that is past every message (14.2b). That is
+	true of what only grows. `a % 5`, `(a + b) / 4` and `a > 3000000000` are
+	other numbers over a held `a`, and the walkers hold nothing. So where one
+	of those reads a number that may pass `_LEAF`, and the whole of it stays
+	in 64 bits whatever the message holds, nothing is held (26.1996). Masks
+	and quotients of plain reads have had their own rule (`names.read_whole`,
+	`names.low_bits`), which a `u64`'s needs."""
+	if not re.search(r"[-/%&|^~<>=]", source):
+		return source
+	try:
+		expr = parsed(source)
+	except Exception:
+		return source
+	return (f"situ_exact({source})" if taken_whole(
+		expr, struct, resolved.structs, resolved.layout.env.named_constants)
+	        else source)
+
+
+def taken_whole(expr: ast.Expr, struct: ResolvedStruct,
+		structs: dict[str, ResolvedStruct],
+		constants: Mapping[str, int]) -> bool:
+	"""Whether holding this size's reads would change what it says, and not
+	holding them cannot pass 64 bits."""
+	local = traverse.readable_by_name(struct)
+	worst = 0
+
+	def read(node: ast.Expr) -> tuple[int, int] | None:
+		"""What a read may hold, None where it is no read or nobody knows."""
+		if isinstance(node, ast.Remaining):
+			return 0, _LEAF
+		if isinstance(node, ast.Call) and node.name in ("size", "offset",
+				"count", ast.EACH):
+			return 0, _LEAF
+		name = expr_to_source(node)
+		if "[" in name:
+			try:
+				one = element.of_text(name, struct.name, structs)
+			except Exception:
+				return None
+			return span_of(one.bits, one.signed)
+		if isinstance(node, ast.Call) and node.name == "sum":
+			return UINT32		# where every reader stops adding (26.896)
+		held = local.get(name)
+		if held is None:
+			return (constants[name],) * 2 if name in constants else None
+		if held.scalar is None:
+			return None
+		return span_of(held.scalar.bits, held.varint_signed
+		               or held.scalar.signed)
+
+	def span(node: ast.Expr) -> tuple[int, int] | None:
+		nonlocal worst
+		found: tuple[int, int] | None
+		if isinstance(node, ast.IntLiteral):
+			found = node.value, node.value
+		elif isinstance(node, ast.Binary):
+			left, right = span(node.left), span(node.right)
+			if left is None or right is None:
+				return None
+			if node.op == "<<" and right[1] > 62:
+				return None
+			found = result_span(node.op, Value("", None, *left),
+			                    Value("", None, *right))
+		elif isinstance(node, ast.Unary):
+			inner = span(node.operand)
+			if inner is None:
+				return None
+			found = ((0, 1) if node.op == "!" else
+			         (-inner[1] - 1, -inner[0] + 1))
+		elif isinstance(node, ast.Call) and node.name in (
+				"min", "max", "align_up", "popcount"):
+			held = [span(arg) for arg in node.args]
+			if None in held:
+				return None
+			each = [one for one in held if one is not None]
+			most = sum(max(abs(one[0]), abs(one[1])) for one in each)
+			found = ((0, 64) if node.name == "popcount" else
+			         (min(0, *(one[0] for one in each)), most))
+		else:
+			found = read(node)
+		if found is not None:
+			worst = max(worst, abs(found[0]), abs(found[1]))
+		return found
+
+	def wide(node: ast.Expr) -> bool:
+		"""Whether a read in `node` may be changed by being held."""
+		if isinstance(node, ast.Binary):
+			return wide(node.left) or wide(node.right)
+		if isinstance(node, ast.Unary):
+			return wide(node.operand)
+		if isinstance(node, ast.Call) and node.name in (
+				"min", "max", "align_up"):
+			return any(map(wide, node.args))
+		if isinstance(node, ast.IntLiteral):
+			return False
+		found = read(node)
+		return found is not None and (found[1] > _LEAF or found[0] < -_LEAF)
+
+	def small(node: ast.Expr) -> bool:
+		return isinstance(node, ast.IntLiteral) and node.value < _LEAF \
+			or isinstance(node, ast.NameRef) and node.name not in local \
+			and abs(constants.get(node.name, _LEAF)) < _LEAF
+
+	def changed(node: ast.Expr) -> bool:
+		if isinstance(node, ast.Binary):
+			if node.op in COMPARISONS:
+				# One read beside a small number is on the same side of it.
+				plain = (ast.NameRef, ast.Access)
+				if isinstance(node.left, plain) and small(node.right) \
+						or isinstance(node.right, plain) and small(node.left):
+					return False
+				return wide(node)
+			if read_whole(node, constants):
+				return False
+			if node.op in ("/", "%", ">>", "&", "|", "^") \
+					or node.op == "-" and not small(node.right):
+				return wide(node)
+			return changed(node.left) or changed(node.right)
+		if isinstance(node, ast.Unary):
+			return changed(node.operand) if node.op == "!" \
+				else wide(node.operand)
+		if isinstance(node, ast.Call) and node.name in (
+				"min", "max", "align_up"):
+			return any(map(changed, node.args))
+		return False
+
+	return changed(expr) and span(expr) is not None and worst < _FITS
 
 
 class Exact:

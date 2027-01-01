@@ -12238,6 +12238,11 @@ static int loaded_big(const situ_walk_image *image, uint32_t index,
 	    && (held.flags & FLAG_SIGNED) == 0u;
 }
 
+/* What a slot of a program's stack may be beside its 64 bits: an unsigned
+ * value past INT64_MAX, and one past what either reading holds. */
+#define SLOT_BIG  1
+#define SLOT_OVER 2
+
 static exact_value exact_of(int64_t bits, int big)
 {
 	exact_value v;
@@ -12343,6 +12348,10 @@ static situ_walk_err eval_parts(const situ_walk_image *image, uint32_t at,
 	/* Which slots hold an UNSIGNED value past INT64_MAX, whose bits read
 	 * as a negative number (26.1148, 26.1156, 26.1179). */
 	int      big[STACK_DEPTH];
+	/* And, where `SLOT_OVER` stands beside that, the low 64 bits of a value
+	 * past what a slot holds, which is all a mask of it asks for
+	 * (26.1996). */
+	uint64_t low[STACK_DEPTH];
 	unsigned depth = 0u;
 	uint32_t pc    = at;
 	int      wrapping = 0;
@@ -12368,8 +12377,8 @@ static situ_walk_err eval_parts(const situ_walk_image *image, uint32_t at,
 			 * 16` came back small (26.1179). A named value's wrapping
 			 * arithmetic keeps its bits, which are what it means. */
 			if (past != NULL) {
-				*past = big[0];
-			} else if (big[0] && !wrapping) {
+				*past = big[0] & SLOT_BIG;
+			} else if ((big[0] & SLOT_BIG) && !wrapping) {
 				*out = INT64_MAX;
 			}
 			return SITU_WALK_OK;
@@ -12678,7 +12687,8 @@ static situ_walk_err eval_parts(const situ_walk_image *image, uint32_t at,
 				return SITU_WALK_UNSUPPORTED;
 			}
 			const uint32_t body  = u32_at(image->code + pc + 4u);
-			int64_t        value = big[depth - 1u] ? INT64_MAX
+			int64_t        value = (big[depth - 1u] & SLOT_BIG)
+			                     ? INT64_MAX
 			                                       : stack[depth - 1u];
 
 			/* Each element's program ends before this one starts, so no
@@ -12823,9 +12833,22 @@ static situ_walk_err eval_parts(const situ_walk_image *image, uint32_t at,
 			if (depth < 1u) {
 				return SITU_WALK_MALFORMED;
 			}
+			const uint64_t bits = (big[depth - 1u] & SLOT_OVER) != 0
+			                    ? low[depth - 1u]
+			                    : (uint64_t)stack[depth - 1u];
+			if (!wrapping && (big[depth - 1u] != 0
+			                  || stack[depth - 1u] == INT64_MIN)) {
+				/* Of a value past INT64_MAX, one below INT64_MIN. */
+				const int under = stack[depth - 1u] == INT64_MIN
+				                  && (big[depth - 1u] & SLOT_BIG) == 0;
+
+				low[depth - 1u]   = (op == 0x1au) ? 0u - bits : ~bits;
+				stack[depth - 1u] = under ? INT64_MAX : INT64_MIN;
+				big[depth - 1u]   = SLOT_OVER;
+				continue;
+			}
 			big[depth - 1u] = 0;
 			if (wrapping) {
-				const uint64_t bits = (uint64_t)stack[depth - 1u];
 				stack[depth - 1u] = (int64_t)((op == 0x1au) ? 0u - bits
 				                                            : ~bits);
 				continue;
@@ -12853,10 +12876,12 @@ static situ_walk_err eval_parts(const situ_walk_image *image, uint32_t at,
 		if (depth < 2u) {
 			return SITU_WALK_MALFORMED;
 		}
-		const int     right_big = big[--depth];
-		const int64_t right     = stack[depth];
-		const int     left_big  = big[depth - 1u];
-		const int64_t left      = stack[depth - 1u];
+		const int     right_held = big[--depth];
+		const int     right_big  = right_held & SLOT_BIG;
+		const int64_t right      = stack[depth];
+		const int     left_held  = big[depth - 1u];
+		const int     left_big   = left_held & SLOT_BIG;
+		const int64_t left       = stack[depth - 1u];
 
 		/* A named value's arithmetic, on the bits as the four backends'
 		 * getters compute it (26.1059). */
@@ -12899,22 +12924,39 @@ static situ_walk_err eval_parts(const situ_walk_image *image, uint32_t at,
 		 * answered. */
 		const exact_value a = exact_of(left, left_big);
 		const exact_value b = exact_of(right, right_big);
+		const uint64_t    x = (left_held & SLOT_OVER) != 0
+		                    ? low[depth - 1u] : (uint64_t)left;
+		const uint64_t    y = (right_held & SLOT_OVER) != 0
+		                    ? low[depth] : (uint64_t)right;
+		const int         over = ((left_held | right_held) & SLOT_OVER) != 0;
 		exact_value       r = { 0, 0u };
 		int               truth = -1;
+		/* The low 64 bits of what `op` comes to, where it has any: set
+		 * apart from `r`, which stops at the most a slot holds. */
+		uint64_t          bits_of = 0u;
+		int               has_low = 0;
 
 		switch (op) {
-		case 0x10u: r = exact_add(a, b); break;
+		case 0x10u:
+			r = exact_add(a, b);
+			bits_of = x + y;
+			has_low = 1;
+			break;
 		case 0x11u: {
 			exact_value minus = b;
 
 			minus.neg = (b.mag != 0u) && !b.neg;
 			r = exact_add(a, minus);
+			bits_of = x - y;
+			has_low = 1;
 			break;
 		}
 		case 0x12u:
 			r.neg = (a.neg != b.neg) && a.mag != 0u && b.mag != 0u;
 			r.mag = (b.mag != 0u && a.mag > UINT64_MAX / b.mag)
 			      ? UINT64_MAX : a.mag * b.mag;
+			bits_of = x * y;
+			has_low = 1;
 			break;
 		case 0x13u:
 		case 0x14u:
@@ -12928,6 +12970,9 @@ static situ_walk_err eval_parts(const situ_walk_image *image, uint32_t at,
 			if (op == 0x13u) {
 				r.neg = (a.neg != b.neg);
 				r.mag = a.mag / b.mag;
+			} else if (over && !a.neg && (right_held & SLOT_OVER) == 0
+			           && (b.mag & (b.mag - 1u)) == 0u) {
+				r.mag = x & (b.mag - 1u);	/* a mask, spelled `%` */
 			} else {
 				r.neg = a.neg;
 				r.mag = a.mag % b.mag;
@@ -12941,13 +12986,20 @@ static situ_walk_err eval_parts(const situ_walk_image *image, uint32_t at,
 		case 0x17u: {
 			/* On the 64 bits, as before; read back unsigned where either
 			 * side was an unsigned value past INT64_MAX. */
-			const uint64_t x = (uint64_t)left;
-			const uint64_t y = (uint64_t)right;
 			const uint64_t z = op == 0x15u ? (x & y)
 			                 : op == 0x16u ? (x | y) : (x ^ y);
 
+			/* A mask of what is past a slot, which fits one. */
+			if (over && op == 0x15u
+			    && ((right_held == 0 && right >= 0)
+			        || (left_held == 0 && left >= 0))) {
+				r.mag = z;
+				break;
+			}
 			r = exact_of((int64_t)z, (left_big || right_big)
 			                         && z > (uint64_t)INT64_MAX);
+			bits_of = z;
+			has_low = 1;
 			break;
 		}
 		case 0x18u:
@@ -12959,6 +13011,8 @@ static situ_walk_err eval_parts(const situ_walk_image *image, uint32_t at,
 			r.neg = a.neg;
 			r.mag = (a.mag > (UINT64_MAX >> b.mag)) ? UINT64_MAX
 			      : a.mag << b.mag;
+			bits_of = x << b.mag;
+			has_low = 1;
 			break;
 		case 0x19u:
 			/* Arithmetic, as Python's and Rust's: a negative value floors
@@ -13010,6 +13064,10 @@ static situ_walk_err eval_parts(const situ_walk_image *image, uint32_t at,
 
 			stack[depth - 1u] = bits;
 			big[depth - 1u]   = large;
+			if (has_low && (over || bits_of != (uint64_t)bits)) {
+				big[depth - 1u] |= SLOT_OVER;
+				low[depth - 1u]  = bits_of;
+			}
 			continue;
 		}
 	}

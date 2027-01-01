@@ -10983,6 +10983,8 @@ class Emitter:
 		counted = tallies.parts(source)
 		if counted is not None:
 			return self._tally_call(struct, *counted, held)
+		if bounded:
+			source = exact.sized(self.resolved, struct, source)
 		if "sum(" in source or "size(" in source:
 			source, sums = with_sums(
 				source, lambda run: self._sum_run(struct, run, held),

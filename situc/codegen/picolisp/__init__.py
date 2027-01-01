@@ -26,7 +26,9 @@ import re
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 
-from situc import ast, tlv_read, tlv_write, chars, element as elements, grammar, traverse
+from situc import (
+	ast, chars, element as elements, exact, grammar, tlv_read, tlv_write, traverse,
+)
 from situc.diagnostics import Diagnostic, SituError
 from situc.unparse import expr_to_source
 from situc.names import is_truth, parsed, read_whole
@@ -269,8 +271,9 @@ RUNTIME = """\
 # The bitwise function OP over whole numbers in two's complement, where
 # PicoLisp's own takes their magnitudes.
 (de {p}_bitwise (Op A B)
-	(let (M (** 2 65)  R (Op (if (lt0 A) (+ A M) A) (if (lt0 B) (+ B M) B)))
-		(if (>= R (** 2 64)) (- R M) R) ) )
+	(let (M (** 2 (* 8 (inc (max 8 (size A) (size B)))))
+			R (Op (if (lt0 A) (+ A M) A) (if (lt0 B) (+ B M) B)))
+		(if (>= (* 2 R) M) (- R M) R) ) )
 
 # A `number` (26.1983) from its high byte, as Python's `parse_bytes` and
 # `parse_signed_bytes`: base 256, NIL past LIMIT, and no bytes are 0.
@@ -1640,6 +1643,9 @@ def _size(prefix: str, struct: ResolvedStruct, expr: ast.Expr,
 		if isinstance(node, ast.Unary) and node.op == "-":
 			below = go(node.operand, bare)
 			return None if below is None else f"(- {below})"
+		if isinstance(node, ast.Unary) and node.op == "~":
+			turned = go(node.operand, bare)
+			return None if turned is None else f"(- (+ {turned} 1))"
 		if isinstance(node, ast.Binary):
 			left, right = go(node.left, bare), go(node.right, bare)
 			if left is None or right is None:
@@ -1694,7 +1700,7 @@ def _size(prefix: str, struct: ResolvedStruct, expr: ast.Expr,
 				f"(max {-LEAF_MAX} (min {LEAF_MAX} {value}))"
 		if isinstance(node, ast.Call) and node.name in ("min", "max",
 		                                                "align_up"):
-			args = [go(arg) for arg in node.args]
+			args = [go(arg, bare) for arg in node.args]
 			if any(arg is None for arg in args):
 				return None
 			if node.name != "align_up":
@@ -1702,7 +1708,10 @@ def _size(prefix: str, struct: ResolvedStruct, expr: ast.Expr,
 			return f"(* {args[1]} (/ (+ {args[0]} {args[1]} -1) {args[1]}))"
 		return None
 
-	found = go(expr)
+	# And the whole of it, where holding a member would change what it says
+	# (26.1996).
+	found = go(expr, not place and exact.taken_whole(
+		expr, struct, _structs, constants))
 	return found if found is None or place or index else f"(max 0 {found})"
 
 

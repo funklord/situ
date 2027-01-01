@@ -58,6 +58,11 @@ of every file: regenerate when you take one.
   offsets, OpenType's kerning pairs, PNG's lines. Element `i`, and what is
   behind the run, cost the same however long it is, and the capability map
   calls it `Random`. (26.1990)
+- **A length is worked out from whole numbers**: `u8 pad[(n + 1) & 7]`, `(a + b)
+  / 4`, `n % 5 + 1` and `n > 3000000000` held `n` to 2^31 - 1 first, so a message
+  with a greater one was read at other offsets than the walkers', and one cut
+  short could validate. C, C++, Rust, Python and PicoLisp; of a `u64`, where the
+  length is a mask or a remainder by a power of two. (26.1996)
 - **A vector states what an element of a run holds**: `blocks[0].head.size =
   4`, `offsets[2] = 0x40`. `situc verify` and every language's suite compare it.
   (26.1993)

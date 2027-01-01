@@ -801,7 +801,8 @@ static inline uint32_t situ_min_u32(uint32_t a, uint32_t b)
 /* The bound every leaf of a size expression is held to (14.2b).
  *
  * A length at or past the view's limit saturates against the frame anyway, so
- * holding a *field* to this changes nothing a caller can observe -- and it is
+ * holding a *field* to this changes nothing a caller can observe where the
+ * length only grows with it, which is where it is done (26.1996) -- and it is
  * what keeps the arithmetic that follows inside `int64_t`. Without it a varint
  * a lying message set to 1.6e19 made `(n + 1) * 2` overflow, wrap negative,
  * and read as *zero* once clamped: the member after it then landed a few bytes

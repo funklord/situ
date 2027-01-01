@@ -3142,7 +3142,7 @@ Permitted:
   -- in a `when`, a relation's `must` and a run's `while`, over whole
   numbers: nothing wraps in any language, and what may need more than 127
   bits is refused (26.1490). A `let` is modulo 2^64 (26.1056), and a size's
-  reads are held to 2^31 - 1 (14.2b)
+  reads are held to 2^31 - 1 (14.2b) where it only grows with them (26.1996)
 - comparison and boolean operators (in constraints only)
 - `size(X)`, `offset(X)`, `count(X)`, `remaining` -- the bytes to the end of
   the enclosing frame from where it is read, so in a `when`, read from the
@@ -10974,6 +10974,29 @@ UPDATE announces routes is what its length leaves after two regions.
 Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
+
+### 26.1996 A length is worked out from whole numbers
+
+Status:  settled 2027-01-01
+
+`u8 pad[(n + 1) & 7]` was no bytes for every `n` of 2^31 and more: C, C++, Rust and Python held `n` to 2^31 - 1
+before they added, so the mask kept nothing, and a message whose padding was not there validated, where the
+walkers refused it. Found by drawing messages over a schema written to check something else. Holding a leaf changes
+nothing where a length only grows with it (14.2b); 26.1652 had said so of a mask of plain reads, and 26.1875 of a
+quotient. The same is true of a remainder, a quotient, a shift right, a difference and a comparison of anything.
+
+- **Where the whole of it stays in 64 bits, nothing is held** (`exact.sized`), judged from the types and not from
+  what a `[max]` states: every such length over members of 32 bits or fewer. `align_up(n, 4) - n` is the
+  commonest, and eight schemas of the corpus have one; what is past 2^31 there is past the message too.
+- **A mask, or a remainder by a power of two, is worked out modulo 2^64** (`names.low_bits`), whatever the widths:
+  the low bits of a sum, a product or a `~` are its operands' low bits. That is a `u64`'s and a varint's.
+- **The C walker kept no low bits of what passed a slot**, so `(a * 3 + b) & 7` of a `u64` near its most was 7. It
+  does now. PicoLisp's `&` of a number below -2^65 was wrong, and its `~` in a size is read.
+- Rejected: reading everything whole, which overflows on a `u64` and would have to refuse or wrap.
+- **Still held, and so read otherwise by the walkers**: a `u64` or a varint past 2^31 in a sum that is divided,
+  shifted right or taken modulo no power of two, in `min` or `max` under a mask, and compared with another number
+  past 2^31, as `u8 more[a == b]` of two `u64`s. The 128-bit arithmetic a `when` is computed in (26.1490) would do
+  it; no schema asks.
 
 ### 26.1993 A vector states what an element of a run holds
 

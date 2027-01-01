@@ -311,7 +311,8 @@ def element_value(load: str, shift: int, bits: int, signed: bool,
 #: about which exist; this is what a backend has to be able to spell.
 CALL_ARITY = {"min": 2, "max": 2, "align_up": 2, "popcount": 1,
               "situ_div0": 2, "situ_mod0": 2, "situ_shl0": 2, "situ_shr0": 2,
-              "situ_bits": 1}
+              "situ_bits": 1, "situ_low": 1, "situ_add": 2, "situ_sub": 2,
+              "situ_mul": 2, "situ_exact": 1}
 
 _A_CALL = re.compile(rf"(?<![.>:\w])(?:{'|'.join(CALL_ARITY)})\s*\(")
 
@@ -398,11 +399,53 @@ def compared(expr: ast.Expr, asked: bool = False) -> ast.Expr:
 	return expr
 
 
+def low_bits(node: ast.Expr,
+		number: Callable[[ast.Expr], int | None]) -> tuple[ast.Expr, int] | None:
+	"""What a mask, or a remainder by a power of two, keeps the low bits of,
+	and the mask (26.1996); None where `node` is neither, or where what it
+	keeps is not a sum, a difference, a product or `~` of reads.
+
+	The low bits of those are their operands' low bits, however far the
+	whole goes: worked out modulo 2^64 they are exact, where a sum of reads
+	held to `LEAF_MAX` first has others."""
+	def linear(one: ast.Expr) -> bool:
+		if isinstance(one, ast.Binary):
+			if one.op in ("<<", ">>"):
+				by = number(one.right)
+				return by is not None and 0 <= by <= 32 and linear(one.left)
+			return one.op in ("+", "-", "*", "&", "|", "^") \
+				and linear(one.left) and linear(one.right)
+		if isinstance(one, ast.Unary):
+			return one.op in ("-", "~") and linear(one.operand) \
+				and number(one.operand) is None
+		if isinstance(one, ast.NameRef):
+			return not one.name.startswith("situ_") \
+				or one.name.startswith(ELEMENT_TOKEN)
+		return isinstance(one, (ast.Access, ast.IntLiteral)) \
+			or isinstance(one, ast.Call) and one.name == ast.ELEMENT
+
+	if not isinstance(node, ast.Binary) or node.op not in ("&", "%"):
+		return None
+	sides = [(node.left, number(node.right))]
+	if node.op == "&":
+		sides.append((node.right, number(node.left)))
+	for kept, mask in sides:
+		if mask is None:
+			continue
+		if node.op == "%":
+			if mask <= 0 or mask & (mask - 1):
+				continue
+			mask -= 1
+		if 0 <= mask <= 0x7FFFFFFF and linear(kept) and number(kept) is None:
+			return kept, mask
+	return None
+
+
 def read_whole(node: ast.Expr, constants: Mapping[str, int]) -> bool:
 	"""Whether a size reads the members of this subexpression whole and holds
 	what it comes to, rather than holding each: `guard_divisions`' rule, asked
 	of the expression as it was written, `constants` by the names it has for
-	them (26.1652, 26.1875, 26.1913)."""
+	them (26.1652, 26.1875, 26.1913), and `low_bits`' (26.1996)."""
 	def number(one: ast.Expr) -> int | None:
 		if isinstance(one, ast.IntLiteral):
 			return one.value
@@ -420,7 +463,8 @@ def read_whole(node: ast.Expr, constants: Mapping[str, int]) -> bool:
 		return reads(one.left) or reads(one.right) \
 			if isinstance(one, ast.Binary) \
 			else number(one) is None
-	return isinstance(node, ast.Binary) and whole(node) and reads(node)
+	return isinstance(node, ast.Binary) and whole(node) and reads(node) \
+		or low_bits(node, number) is not None
 
 
 def constants_written(source: str, constants: Mapping[str, int]) -> str:
@@ -523,6 +567,23 @@ def guard_divisions(source: str) -> str:
 			return any(map(reads, node.args))
 		return isinstance(node, (ast.NameRef, ast.Access))
 
+	calls = {"+": "situ_add", "-": "situ_sub", "*": "situ_mul"}
+
+	def wrapping(node: ast.Expr) -> ast.Expr:
+		"""What a mask keeps the low bits of, each operator that may pass 64
+		bits as the call each target spells modulo 2^64."""
+		if isinstance(node, ast.Binary):
+			left, right = wrapping(node.left), wrapping(node.right)
+			return ast.Call(node.span, calls[node.op], (left, right)) \
+				if node.op in calls \
+				else ast.Binary(node.span, node.op, left, right)
+		if isinstance(node, ast.Unary):
+			inner = wrapping(node.operand)
+			return ast.Unary(node.span, "~", inner) if node.op == "~" else \
+				ast.Call(node.span, "situ_sub", (
+					ast.IntLiteral(node.span, 0, "0"), inner))
+		return node
+
 	# And each bitwise subexpression over reads, as one leaf (26.1652). A
 	# leaf is held to `LEAF_MAX` so that a sum or a product of them cannot
 	# overflow, and a bound past it is past every message -- which is true
@@ -534,10 +595,22 @@ def guard_divisions(source: str) -> str:
 	# widest read in them, so nothing overflows.
 	def lift(node: ast.Expr) -> ast.Expr:
 		nonlocal moved, lifted
+		# Every read in it is whole already (`exact.sized`).
+		if isinstance(node, ast.Call) and node.name == "situ_exact":
+			moved = lifted = True
+			return node
 		if whole(node) and reads(node) \
 				and not isinstance(node, (ast.NameRef, ast.Access)):
 			moved = lifted = True
 			return ast.Call(node.span, "situ_bits", (node,))
+		low = low_bits(node, lambda one: one.value
+		               if isinstance(one, ast.IntLiteral) else None)
+		if low is not None:
+			moved = lifted = True
+			kept, mask = low
+			return ast.Call(node.span, "situ_low", (ast.Binary(
+				node.span, "&", wrapping(kept),
+				ast.IntLiteral(node.span, mask, str(mask))),))
 		if isinstance(node, ast.Binary):
 			return ast.Binary(node.span, node.op, lift(node.left),
 			                  lift(node.right))
@@ -702,6 +775,28 @@ def _held_whole(text: str, leaf: str, signed: str, whole: str,
 	return held.format(inner.replace(cast, whole) if cast else inner)
 
 
+#: The operator each of `guard_divisions`' calls modulo 2^64 is.
+_WRAPPING = {"situ_add": "+", "situ_sub": "-", "situ_mul": "*"}
+
+
+def _joined(name: str, args: list[str]) -> str:
+	"""One of them as an operator, each side of it whole: a target's table
+	of what binds tighter is not to be asked."""
+	left, right = (one if re.fullmatch(r"\w+", one) else _grouped(one)
+	               for one in args)
+	return f"({left} {_WRAPPING[name]} {right})"
+
+
+def _low_of(text: str, reads: tuple[tuple[str, str], ...],
+		cast: str) -> str:
+	"""`situ_low`: a masked expression with each read whole, what it comes to
+	in `cast` (26.1996). As it stands where its reads were not held."""
+	whole = text
+	for leaf, bits in reads:
+		whole = re.sub(rf"(?<![\w:.]){re.escape(leaf)}", bits, whole)
+	return _grouped(text) if whole == text else cast.format(whole)
+
+
 def c_spelling(name: str, args: list[str]) -> str:
 	"""C and C++: a conditional operator, and unsigned literals for the flags
 	this project builds generated code under."""
@@ -722,6 +817,15 @@ def c_spelling(name: str, args: list[str]) -> str:
 		        f" ? (int64_t)SITU_LEAF_MAX : (int64_t)({left} << {by}))")
 	if name == "popcount":
 		return f"situ_popcount_i64({_all_bits(args[0])})"
+	if name in _WRAPPING:
+		return _joined(name, args)
+	if name == "situ_exact":
+		return _low_of(args[0], (("situ_leaf_u64(", "(int64_t)("),
+		                         ("situ_leaf_i64(", "(int64_t)(")), "({})")
+	if name == "situ_low":
+		return _low_of(args[0], (("situ_leaf_u64(", "(uint64_t)("),
+		                         ("situ_leaf_i64(", "(uint64_t)(int64_t)(")),
+		               "(int64_t)({})")
 	if name == "situ_bits":
 		return _held_whole(args[0], "situ_leaf_u64(", "situ_leaf_i64(",
 		                   "(uint64_t)(", "situ_leaf_u64({})", "(int64_t)(",
@@ -746,6 +850,15 @@ def cpp_spelling(name: str, args: list[str]) -> str:
 		return (f"({by} > 63u ? 0 : {left} > ({limit} >> {by})"
 		        f" ? static_cast<std::int64_t>(SITU_LEAF_MAX)"
 		        f" : static_cast<std::int64_t>({left} << {by}))")
+	if name == "situ_exact":
+		return _low_of(args[0], (
+			("::situ::rt::leaf_u(", "static_cast<std::int64_t>("),
+			("::situ::rt::leaf_i(", "static_cast<std::int64_t>(")), "({})")
+	if name == "situ_low":
+		return _low_of(args[0], (
+			("::situ::rt::leaf_u(", "static_cast<std::uint64_t>("),
+			("::situ::rt::leaf_i(", "static_cast<std::uint64_t>(")),
+			"static_cast<std::int64_t>({})")
 	if name == "situ_bits":
 		return _held_whole(args[0], "::situ::rt::leaf_u(",
 		                   "::situ::rt::leaf_i(",
@@ -788,6 +901,20 @@ def rust_spelling(name: str, args: list[str]) -> str:
 		        f" {{ 0x7FFF_FFFF }} else {{ {left} << by }}, _ => 0 }})")
 	if name == "popcount":
 		return f"({unwrap_parens(_all_bits(args[0]))}).count_ones() as i64"
+	if name in _WRAPPING:
+		if "situ_rt::leaf_" not in "".join(args):
+			return _joined(name, args)
+		return (f"i64::wrapping_{name[5:]}({unwrap_parens(args[0])},"
+		        f" {unwrap_parens(args[1])})")
+	if name == "situ_exact":
+		whole = _low_of(args[0], (("situ_rt::leaf_u(", "situ_rt::bits_u("),
+		                          ("situ_rt::leaf_i(", "situ_rt::bits_i(")),
+		                "{}")
+		return f"situ_rt::bits_i({unwrap_parens(whole)})"
+	if name == "situ_low":
+		return _low_of(args[0], (("situ_rt::leaf_u(", "situ_rt::bits_u("),
+		                         ("situ_rt::leaf_i(", "situ_rt::bits_i(")),
+		               "situ_rt::leaf_i({})")
 	if name == "situ_bits":
 		return _held_whole(args[0], "situ_rt::leaf_u(", "situ_rt::leaf_i(",
 		                   "(", "situ_rt::leaf_u({})", "",
@@ -831,6 +958,10 @@ def python_spelling(name: str, args: list[str]) -> str:
 		        f" else 0)")
 	if name == "popcount":
 		return f"({_all_bits(args[0])}).bit_count()"
+	if name in _WRAPPING:
+		return _joined(name, args)
+	if name in ("situ_low", "situ_exact"):
+		return _low_of(args[0], (("leaf(", "int("),), "({})")
 	if name == "situ_bits":
 		# Python's integers are exact at either sign, so a signed read is
 		# read whole too, and `leaf` holds the result as it held each read.
@@ -851,7 +982,9 @@ def lua_spelling(name: str, args: list[str]) -> str:
 		by = "2 ^ r" if name == "situ_shl0" else "2 ^ -r"
 		return (f"(function(l, r) if r < 0 or r >= 64 then return 0 end; "
 		        f"return math.floor(l * {by}) end)(({args[0]}), ({args[1]}))")
-	if name == "situ_bits":
+	if name in _WRAPPING:
+		return _joined(name, args)
+	if name in ("situ_bits", "situ_low", "situ_exact"):
 		return _grouped(args[0])
 	if name == "popcount":
 		return ("(function(v) local n = 0; while v > 0 do n = n + v % 2; "

@@ -2007,6 +2007,13 @@ pub fn bits_u(value: u64) -> i64 {
 	value as i64
 }
 
+/// `bits_u`'s sibling for a signed read, which has nothing to change: a call,
+/// so that what is generated needs no parentheses around a cast.
+#[must_use]
+pub fn bits_i(value: i64) -> i64 {
+	value
+}
+
 /// One leaf of a size expression, held to `LEAF_MAX`.
 ///
 /// Two names rather than one, for C's reason: a `u64` above the bound is a
