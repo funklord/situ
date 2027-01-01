@@ -926,6 +926,11 @@ variant pixels switch (head.kind) {
 
 A value in two cases is refused, and so is one the field has no bits for.
 
+An arm may be a run, of bytes, numbers or records: `case 9: cause
+causes[remaining];`. Its records are counted, asked for by number and stepped
+through as any run's are -- `situ_chunk_body_causes_count`, `_at` and `_next`
+in C -- and each of the three refuses a message that has another arm.
+
 **A run may end in a pointer.** A DNS name is labels, and may end in a
 pointer to an earlier offset of its message where the rest of it is
 spelled. A `follow` says so, and how far a reader may go:

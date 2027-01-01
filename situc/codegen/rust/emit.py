@@ -123,7 +123,7 @@ from situc.traverse import (arm_remaining_strides, chain_link, invalidating_memb
 	enters_a_cycle,
 	handed_range,
 	is_recursive,
-	is_struct_run,
+	is_struct_run, own_variant_of,
 	is_unmeasured_run,
 	is_run,
 	is_varint_run,
@@ -5227,6 +5227,9 @@ class Emitter:
 		# first element under the run's name; C declines it with this
 		# sentence, and `validate` walks the run itself (26.779).
 		if is_struct_run(self.resolved.structs, placement):
+			lines = self._arm_run(struct, placement, start, refuse)
+			if lines:
+				return [*head, *lines]
 			return ["", f"\t// ...and `{placement.name}` is not a shape this "
 			        f"backend reaches into yet."]
 
@@ -11942,6 +11945,96 @@ class Emitter:
 			])
 		return lines
 
+	def _arm_run(self, struct: ResolvedStruct, placement: Placement,
+			base: str, refuse: list[str]) -> list[str]:
+		"""A run of records in an arm: how many, one by its number, and the
+		next one. C's `_arm_run` says why (26.2064)."""
+		variant = own_variant_of(struct, placement)
+		if variant is None:
+			return []
+		framed = variant.size_expr is not None
+		ends: list[str] = []
+		if variant.size_expr is not None:
+			size = self._over_fields(struct, variant.size_expr, "self",
+			                         cast="i64", bounded=True)
+			ends = ["\t\tlet arm_end = usize::saturating_add("
+			        f"{self._unparen(base)}, situ_rt::nonneg({size}))"
+			        ".min(self.bytes.len());"]
+
+		def walked(each: list[str]) -> list[str]:
+			walk = self._element_validation(
+				struct, placement, base, each=each,
+				limit="arm_end" if framed else "self.bytes.len()")
+			return [_framed_by_arm(line) for line in walk] \
+				if framed else walk
+
+		whole = walked([])
+		if not whole:
+			return []
+		name  = c_name(local_name(struct, placement))
+		inner = _pascal(placement.type_name or "")
+		held  = self._child_fields(struct, placement, index="n")
+		if traverse.one_stride(self.resolved.structs, placement):
+			end   = "arm_end" if framed else "self.bytes.len()"
+			room  = f"situ_rt::remaining({end}, {self._unparen(base)}) / {inner}::SIZE"
+			if placement.sized_by != "remaining":
+				room = (f"usize::min({self._count_expression(struct, placement)},"
+				        f"\n\t\t\t{room})")
+			count = _composed(name + "_count")
+			made  = (f"Ok({inner} {{ bytes: &self.bytes[at..at + {inner}::SIZE]"
+			         f"{held} }})")
+			return [
+				f"\tpub fn {count}(&self) -> Result<usize> {{",
+				*refuse, *ends, f"\t\tOk({room})", "\t}", "",
+				"\t/// Record `index`, found by its number.",
+				f"\tpub fn {name}(&self, index: usize) -> Result<{inner}<'_>> {{",
+				f"\t\tif index >= self.{count}()? {{",
+				"\t\t\treturn Err(Error::Bounds);", "\t\t}",
+				*(["\t\tlet n = index;"]
+				  if traverse.hands_its_index(placement) else []),
+				f"\t\tlet at = {base} + index * {inner}::SIZE;",
+				f"\t\t{made}", "\t}", "",
+				"\t/// The record after the one `cursor` last handed out, or the",
+				"\t/// first for a default cursor; `Error::Bounds` once the run is",
+				"\t/// over.",
+				f"\tpub fn {_composed(name + '_next')}(&self, cursor: &mut"
+				f" situ_rt::Cursor) -> Result<{inner}<'_>> {{",
+				"\t\tif cursor.n == 0 {",
+				f"\t\t\tcursor.total = self.{count}()?;", "\t\t}",
+				"\t\tif cursor.n >= cursor.total {",
+				"\t\t\treturn Err(Error::Bounds);", "\t\t}",
+				f"\t\tlet at = if cursor.n == 0 {{ {self._unparen(base)} }}"
+				f" else {{ cursor.at + {inner}::SIZE }};",
+				*(["\t\tlet n = cursor.n;"]
+				  if traverse.hands_its_index(placement) else []),
+				"\t\tcursor.at = at;",
+				"\t\tcursor.n += 1;",
+				f"\t\t{made}", "\t}",
+			]
+		body  = [
+			f"\tpub fn {name}(&self, index: usize) -> Result<{inner}<'_>> {{",
+			*refuse, *ends,
+			*walked([
+				"\t\t\tif n == index {",
+				f"\t\t\t\treturn Ok({inner} {{ bytes:"
+				f" &self.bytes[at..at + size]{held} }});",
+				"\t\t\t}",
+			]),
+			"\t\tErr(Error::Bounds)",
+			"\t}",
+		]
+		return [
+			f"\tpub fn {_composed(name + '_count')}(&self) -> Result<usize> {{",
+			*refuse, *ends, *whole,
+			"\t\tOk(n)",
+			"\t}",
+			"",
+			"\t/// Record `index`, walked to from the first. For all of them in",
+			f"\t/// turn, `{_composed(name + '_next')}`.",
+			*body,
+			*self._cursor_of(_composed(name + "_next"), inner, body),
+		]
+
 	def _arm_run_elements(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str]:
 		"""Every element of a run of structs in an arm, under its value.
@@ -12072,8 +12165,10 @@ class Emitter:
 	def _element_validation(self, struct: ResolvedStruct,
 			placement: Placement, base: str | None = None,
 			limit: str = "self.bytes.len()",
-			overrun: bool = False) -> list[str]:
-		"""Every element of a run of structs, through its own validator.
+			overrun: bool = False,
+			each: list[str] | None = None) -> list[str]:
+		"""Every element of a run of structs, through its own validator, or
+		`each` done at every one of them, for an arm's accessors (26.2064).
 
 		C's `_element_validation` says why and what is left out: the run's
 		own walk, each element at the extent that walk gives it, and a
@@ -12088,7 +12183,7 @@ class Emitter:
 				# An element taking arguments is validated with the ones
 				# the run hands it (0068).
 				or (arguments(element) and not placement.arguments)
-				or not self._element_refuses(element)
+				or each is None and not self._element_refuses(element)
 				or (not element.layout.is_fixed_size
 				    and not steps_over(self.resolved.structs, placement,
 				                       element))):
@@ -12145,17 +12240,21 @@ class Emitter:
 			   f" || size > situ_rt::remaining({limit}, at) {{",
 			   "\t\t\t\tbreak;",
 			   "\t\t\t}"]),
+			*(each if each is not None else [
 			f"\t\t\tif let Err(e) = ({inner} {{ bytes: &self.bytes[at..at + size]{self._child_fields(struct, placement, index='n')} }})"
 			f".{self._element_validate(struct, placement.type_name)} {{",
 			"\t\t\t\treturn Err(e);",
 			"\t\t\t}",
+			]),
 			*step,
 			"\t\t}",
-			"\t\tlet _ = n;",
+			*([] if each is not None else ["\t\tlet _ = n;"]),
 		], placement, "let mut at = ",
 			"let run_end = at + usize::min(CAP,"
 			" situ_rt::remaining(self.bytes.len(), at));",
 			limit, "run_end")
+		if each is not None:
+			return body
 		return [
 			f"\t\t// {placement.path}: each `{element.name}` the run holds,",
 			"\t\t// through its own validator. A refusal names the run",

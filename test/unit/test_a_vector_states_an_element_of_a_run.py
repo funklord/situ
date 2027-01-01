@@ -52,6 +52,8 @@ LENGTHS_SAID = """s two 02 01 0002 03 0004 05 0006 07 0008 09 000A 01 41 0B 000C
 	vs[0] = 129
 	vs[1] = 5
 	hs[1].b = CC DD
+	arms.ps[0].y = 0x22
+	arms.ps[1].x = 0x23
 	rest[0].y = 0x32
 """
 
@@ -189,8 +191,7 @@ def test_a_wrong_one_fails(tmp_path: Path, target: str, which: str,
 
 
 @pytest.mark.parametrize("path", [
-	"arms.ps[0].x",			# no reader numbers the elements of an arm's run
-	"kinds[1]", "n[0]", "three[0].z", "three[0].x[1]"])
+	"arms.ps[0].z", "kinds[1]", "n[0]", "three[0].z", "three[0].x[1]"])
 def test_one_nobody_can_read_is_refused(tmp_path: Path, path: str) -> None:
 	schema = _written(tmp_path, "lengths", LENGTHS_SAID + f"\t{path} = 1\n")
 	rc, told = _verify(schema)

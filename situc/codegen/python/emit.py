@@ -127,7 +127,7 @@ from situc.traverse import (arm_remaining_strides, chain_link,
 	enters_a_cycle,
 	handed_range,
 	is_recursive,
-	is_struct_run,
+	is_struct_run, own_variant_of,
 	is_unmeasured_run,
 	is_run,
 	is_varint_run,
@@ -5417,63 +5417,99 @@ class Emitter:
 			kept.append(line)
 		return kept + erase
 
-	def _sized_arm_run(self, struct: ResolvedStruct, variant: Placement,
-			placement: Placement, name: str, test: str,
-			start: str) -> list[str] | None:
-		"""A run of structs in an arm of a variant that states its size:
-		`<run>_count` and `<run>(index)`, walked as `validate` walks it
-		(26.1155), or None for any other run in an arm.
+	def _arm_run(self, struct: ResolvedStruct, placement: Placement,
+			name: str, test: str, start: str) -> list[str]:
+		"""A run of records in an arm: `<run>_count`, `<run>(index)` and
+		`<run>_next(cursor)`, walked as `validate` walks it (26.2064).
 
-		The arm ends where the variant does, so the walk has an end without
-		a count, and each element's own `_extent` steps it. `situc verify`
-		opens a run element by element through exactly this pair, and
-		without it VPD's RV checksum, in a keyword run inside VPD-R's arm,
+		Only a `[remaining]` run in a variant that states its size had them
+		(26.1155): one the message counts was walked to the variant's end
+		whatever its count, and one a terminator ends past that. `situc
+		verify` opens a run element by element through exactly these, and
+		without them VPD's RV checksum, in a keyword run inside VPD-R's arm,
 		went unchecked (openmlx4, inbox 20261122T1432Z).
 		"""
-		if variant.size_expr is None:
-			return None
-		element = self.resolved.structs.get(placement.type_name or "")
-		if element is None or self._no_element_extent(element) \
-				or descends(self.resolved.structs, struct,
-				            placement.type_name or ""):
-			return None
-		base = self._offset_expression(struct, variant)
-		size = self._stated_size(struct, variant.size_expr)
-		if base is None or size is None:
-			return None
+		variant = own_variant_of(struct, placement)
+		if variant is None:
+			return []
+		local = name.replace(".", "_")
+		end   = "self._len"
+		ends: list[str] = []
+		if variant.size_expr is not None:
+			size = self._stated_size(struct, variant.size_expr)
+			end  = f"_{local}_arm_end"
+			ends = [f"\t\t{end} = min(self._len, ({start}) + max(0, {size}))"]
+		walk = self._element_validation(
+			struct, placement, start, end=end,
+			each=[f"\t\t\tstarts.append(_{local}_at)"])
+		if not walk:
+			return []
+		if ends:
+			walk = [re.sub(r"\bself\._len\b", end, line) for line in walk]
 		inner = py_name(placement.type_name or "")
-		made  = functools.partial(self._made, struct, placement, inner)
-		# A FIXED element has no `_extent` property -- its extent is its
-		# size, a constant -- and reading one raised AttributeError out of
-		# `verify` on openmlx4's MFA TOC, a run of 24-byte entries in a
-		# sized arm (inbox 20261122T1500Z).
-		if element.layout.is_fixed_size and element.layout.is_byte_sized:
-			measure = f"\t\t\tsize    = {int(element.layout.size_bytes)}"
-		else:
-			measure = "\t\t\tsize    = _element._extent"
+		made  = self._made(struct, placement, inner, "index")
+		size_ = traverse.one_stride(self.resolved.structs, placement)
+		if size_ is not None:
+			room = f"max(0, {end} - ({start})) // {size_}"
+			if placement.sized_by != "remaining":
+				room = (f"min({self._count_expression(struct, placement)},"
+				        f"\n\t\t\t{room})")
+			handed = [f"\t\treturn {made}self._msg, self._at + START, {size_})"]
+			self._next_emitted = True
+			return [
+				"", "\t@property",
+				f"\tdef {name}_count(self) -> int:",
+				f'\t\t"""How many whole `{placement.type_name}`s the arm holds."""',
+				f"\t\tif {test}:",
+				f'\t\t\traise VersionError("{placement.path}: that arm is not'
+				' the one present")',
+				"\t\tself._check()",
+				*ends,
+				f"\t\treturn {room}",
+				"",
+				f"\tdef {name}(self, index: int) -> {inner}:",
+				f'\t\t"""Record `index` of {placement.path}, found by its'
+				' number."""',
+				f"\t\tif not 0 <= index < self.{name}_count:",
+				f'\t\t\traise IndexError(f"{placement.path}[{{index}}]")',
+				*[line.replace("START", f"({start}) + index * {size_}")
+				  for line in handed],
+				"",
+				f"\tdef {name}_next(self, cursor: _situ_cursor) -> {inner}:",
+				'\t\t"""The record after the one `cursor` last handed out, or the',
+				"\t\tfirst for a new one. IndexError once the run is over.\"\"\"",
+				"\t\tindex = cursor.n",
+				"\t\tif index == 0:",
+				f"\t\t\tcursor.total = self.{name}_count",
+				"\t\tif index >= cursor.total:",
+				f'\t\t\traise IndexError(f"{placement.path}[{{index}}]")',
+				f"\t\tcursor.at = {start} if index == 0 else cursor.at + {size_}",
+				"\t\tcursor.n  = index + 1",
+				*[line.replace("START", "cursor.at") for line in handed],
+			]
+		body  = [
+			f"\tdef {name}(self, index: int) -> {inner}:",
+			f'\t\t"""Record `index` of {placement.path}, walked to."""',
+			f"\t\tstarts = self._{name}_walk()",
+			"\t\tif not 0 <= index < len(starts) - 1:",
+			f'\t\t\traise IndexError(f"{placement.path}[{{index}}]")',
+			f"\t\treturn {made}self._msg, self._at + starts[index],"
+			" starts[index + 1] - starts[index])",
+		]
 		return [
 			"",
 			f"\tdef _{name}_walk(self) -> _situ_list[int]:",
 			f'\t\t"""Where each `{placement.type_name}` of {placement.path}'
 			" starts,",
-			"\t\tand where the arm ends: each element's own extent, up to",
-			"\t\tthe variant's stated size. Bounded by that end and by",
-			'\t\trefusing to advance over a zero-extent element."""',
+			'\t\tand where the last one ends."""',
 			f"\t\tif {test}:",
 			f'\t\t\traise VersionError("{placement.path}: that arm is not'
 			' the one present")',
 			"\t\tself._check()",
-			f"\t\tat     = {start}",
-			f"\t\tend    = min(({base}) + max(0, {size}), self._len)",
 			"\t\tstarts: _situ_list[int] = []",
-			"\t\twhile at < end:",
-			f"\t\t\t_element = {made('len(starts)')}self._msg, self._at + at, end - at)",
-			measure,
-			"\t\t\tif size == 0 or size > end - at:",
-			"\t\t\t\tbreak",
-			"\t\t\tstarts.append(at)",
-			"\t\t\tat += size",
-			"\t\tstarts.append(at)",
+			*ends,
+			*walk,
+			f"\t\tstarts.append(_{local}_at)",
 			"\t\treturn starts",
 			"",
 			"\t@property",
@@ -5481,13 +5517,8 @@ class Emitter:
 			f'\t\t"""How many whole `{placement.type_name}`s the arm holds."""',
 			f"\t\treturn len(self._{name}_walk()) - 1",
 			"",
-			f"\tdef {name}(self, index: int) -> {inner}:",
-			f'\t\t"""Element `index` of {placement.path}, walked."""',
-			f"\t\tstarts = self._{name}_walk()",
-			"\t\tif not 0 <= index < len(starts) - 1:",
-			f'\t\t\traise IndexError(f"{placement.path}[{{index}}]")',
-			f"\t\treturn {made('index')}self._msg, self._at + starts[index],",
-			"\t\t\tstarts[index + 1] - starts[index])",
+			*body,
+			*self._cursor_of(name, inner, body),
 		]
 
 	def _arm_member_lines(self, struct: ResolvedStruct, variant: Placement,
@@ -5796,9 +5827,8 @@ class Emitter:
 		# C, C++ and Rust decline it with this sentence; `validate` walks
 		# the run itself (26.689).
 		if is_struct_run(self.resolved.structs, placement):
-			walked = self._sized_arm_run(struct, variant, placement, name,
-			                             test, start)
-			if walked is not None:
+			walked = self._arm_run(struct, placement, name, test, start)
+			if walked:
 				return walked
 			return [
 				f"\t# ...and `{placement.name}` is not a shape this backend "
@@ -11434,8 +11464,10 @@ class Emitter:
 	def _element_validation(self, struct: ResolvedStruct,
 			placement: Placement, base: str | None = None,
 			end: str = "self._len",
-			overrun: str | None = None) -> list[str]:
-		"""Every element of a run of structs, through its own validator.
+			overrun: str | None = None,
+			each: list[str] | None = None) -> list[str]:
+		"""Every element of a run of structs, through its own validator, or
+		`each` done at every one of them, for an arm's accessors (26.2064).
 
 		C's `_element_validation` says why and what is left out: the run's
 		own walk, each element at the extent that walk gives it, and a
@@ -11450,7 +11482,7 @@ class Emitter:
 				# An element taking arguments is validated with the ones
 				# the run hands it (0068).
 				or (arguments(element) and not placement.arguments)
-				or not self._element_refuses(element)
+				or each is None and not self._element_refuses(element)
 				or (not element.layout.is_fixed_size
 				    and not steps_over(self.resolved.structs, placement,
 				                       element))):
@@ -11491,7 +11523,7 @@ class Emitter:
 			# that run for every element (26.1218).
 			head = [f"\t\t_{local}_total = {count}",
 			        f"\t\twhile {n} < _{local}_total and {more}:"]
-		return traverse.capped_walk([
+		body = [
 			f"\t\t# {placement.path}: each `{element.name}` the run holds,",
 			"\t\t# through its own validator. A refusal names the run",
 			"\t\t# or the variant it is an arm of (26.789, 26.790).",
@@ -11509,11 +11541,14 @@ class Emitter:
 			  if overrun is not None else
 			  [f"\t\t\tif {none} or _{local}_size > {end} - {at}:",
 			   "\t\t\t\tbreak"]),
+			*(each if each is not None else [
 			f"\t\t\t{held} = {self._made(struct, placement, inner, n)}self._msg, self._at + {at},"
 			f" _{local}_size)",
 			f"\t\t\t{held}.{self._child_validate(struct, element.name)}",
+			]),
 			*step,
-		], placement, f"{at} = ",
+		]
+		return traverse.capped_walk(body if each is None else body[3:], placement, f"{at} = ",
 			f"{at}_end = min({end}, {at} + CAP)", end, f"{at}_end")
 
 	def _arm_ended_walk(self, struct: ResolvedStruct, member: Placement,

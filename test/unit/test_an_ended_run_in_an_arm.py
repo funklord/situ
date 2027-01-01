@@ -32,8 +32,8 @@ from situc.layout import solve				# noqa: E402
 from situc.parser import parse_text			# noqa: E402
 from situc.resolve import resolve			# noqa: E402
 
-from test_a_run_in_an_arm_is_walked import (_arms_verdict,	# noqa: E402
-                                            _declined_in_all_four)
+from test_a_run_in_an_arm_is_walked import (_a_run_in_all_four,	# noqa: E402
+                                            _arms_verdict)
 from test_walker_c import (COMPILER, _inline_image,		# noqa: E402
                            c_verdict, python_verdict, shape_named_text)
 
@@ -59,8 +59,8 @@ def _schema(arm: str) -> str:
 
 
 @pytest.mark.parametrize("arm", ARMS.values(), ids=ARMS.keys())
-def test_no_backend_offers_an_accessor_that_reads_one_record(arm: str) -> None:
-	_declined_in_all_four(_schema(arm), ("recs",))
+def test_no_backend_takes_the_run_for_one_record(arm: str) -> None:
+	_a_run_in_all_four(_schema(arm), ("recs",))
 
 
 @pytest.mark.parametrize("arm", ARMS.values(), ids=ARMS.keys())

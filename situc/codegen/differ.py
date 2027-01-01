@@ -120,7 +120,7 @@ from situc.traverse import (
 	Member, arm_members, arm_of, classify, containment_order, data_sized,
 	bit_run, has_computable_extent, indexed_elements, not_written_from_here,
 	is_recursive, keeps_its_accessors,
-	length_is_transform_output,
+	length_is_transform_output, own_variant_of, steps_over,
 	is_varint_run, local_name, offset_unresolvable, own_entries, own_members,
 	length_read_inside, matched_values, unmeasurable_inside,
 	not_the_gates_to_read, opaque_as_bytes,
@@ -213,6 +213,10 @@ class Probe(Enum):
 	#: `name ok=<0|1> count=<n>` -- a `[since]` run of structs or varints,
 	#: whose count an older message has not got (26.1792).
 	ARM_COUNT = "arm_count"
+	#: `name ok=<0|1> count=<n> bytes=<n> next=<n> last=<n>` -- a run of
+	#: records in an arm (26.2064): how many, the bytes of those `_next` hands
+	#: out and how many they are, and the bytes of the last by its number.
+	ARM_RECORDS = "arm_records"
 	#: `name refused=<0|1> opened=<0|1>` -- a sealed region's stage gate,
 	#: asked to open on a failed check and then on a passed one.
 	SEALED    = "sealed"
@@ -1300,6 +1304,17 @@ def _arms(struct: ResolvedStruct, variant: Placement,
 				                 windowed=variant.sized_by is not None
 				                 or variant.size_expr is not None
 				                 or variant.size_ast is not None))
+			elif inner is not None and not one and not member.arguments \
+					and not arguments(inner) and member.located is None \
+					and own_variant_of(struct, member) is not None \
+					and not (inner.layout.is_fixed_size
+					         and inner.layout.size_bytes == 0) \
+					and (inner.layout.is_fixed_size or steps_over(
+						structs_by_name or {}, member, inner)):
+				found.append(Ask(Probe.ARM_RECORDS, local,
+				                 inner.layout.size_bytes
+				                 if inner.layout.is_fixed_size else None,
+				                 inner=c_name(member.type_name or "")))
 			continue
 		# `data_sized` as well as the two spellings that name a count, or the
 		# arithmetic form of a byte run falls past this to the scalar probe --
@@ -2537,6 +2552,26 @@ def _c_ask(prefix: str, struct: str, ask: Ask) -> list[str]:
 		        "\t\t\t\t}",
 		        '\t\t\t\tprintf("\\n");',
 		        "\t\t\t}"]
+	if ask.probe is Probe.ARM_RECORDS:
+		return ["\t\t\t{",
+		        "\t\t\t\tsitu_cursor_t cursor = {0};",
+		        "\t\t\t\tsitu_view_t one;",
+		        "\t\t\t\tuint32_t n = 0u, bytes = 0u, last = 0u;",
+		        f"\t\t\t\tconst situ_err_t e = {call.format('count')}"
+		        "(view, &n);",
+		        "",
+		        f"\t\t\t\twhile ({call.format('next')}(view, &cursor, &one)"
+		        " == SITU_OK) {",
+		        "\t\t\t\t\tbytes += one.limit;",
+		        "\t\t\t\t}",
+		        "\t\t\t\tif (e == SITU_OK && n > 0u &&"
+		        f" {call.format('at')}(view, n - 1u, &one) == SITU_OK) {{",
+		        "\t\t\t\t\tlast = one.limit;",
+		        "\t\t\t\t}",
+		        f'\t\t\t\tprintf("{ask.local} ok=%d count=%u bytes=%u next=%u'
+		        ' last=%u\\n",',
+		        "\t\t\t\t\te == SITU_OK ? 1 : 0, n, bytes, cursor.n, last);",
+		        "\t\t\t}"]
 	if ask.probe is Probe.ARM_COUNT:
 		return ["\t\t\t{",
 		        "\t\t\t\tuint32_t n = 0u;",
@@ -3202,6 +3237,26 @@ def _cpp_ask(ask: Ask) -> list[str]:
 		        "\t\t\t\t}",
 		        '\t\t\t\tstd::printf("\\n");',
 		        "\t\t\t}"]
+	if ask.probe is Probe.ARM_RECORDS:
+		return ["\t\t\t{",
+		        "\t\t\t\t::situ::rt::cursor cursor{};",
+		        f"\t\t\t\t::situ::{type_word(ask.inner)} one;",
+		        "\t\t\t\tstd::uint32_t n = 0, bytes = 0, last = 0;",
+		        f"\t\t\t\tconst auto e = view.{call}_count(n);",
+		        "",
+		        f"\t\t\t\twhile (view.{call}_next(cursor, one)"
+		        " == ::situ::rt::err::ok) {",
+		        "\t\t\t\t\tbytes += one.limit();",
+		        "\t\t\t\t}",
+		        "\t\t\t\tif (e == ::situ::rt::err::ok && n > 0 &&"
+		        f" view.{call}(n - 1, one) == ::situ::rt::err::ok) {{",
+		        "\t\t\t\t\tlast = one.limit();",
+		        "\t\t\t\t}",
+		        f'\t\t\t\tstd::printf("{ask.local} ok=%d count=%u bytes=%u'
+		        ' next=%u last=%u\\n",',
+		        "\t\t\t\t\te == ::situ::rt::err::ok ? 1 : 0, n, bytes,"
+		        " cursor.n, last);",
+		        "\t\t\t}"]
 	if ask.probe is Probe.ARM_COUNT:
 		return ["\t\t\t{",
 		        "\t\t\t\tstd::uint32_t count = 0;",
@@ -3655,6 +3710,23 @@ def _rust_ask(ask: Ask) -> list[str]:
 		        ' len={}", held.len()),',
 		        f'\t\t\t\t\tErr(_)   => println!("{ask.local} ok=0 len=0"),',
 		        "\t\t\t\t}"]
+	if ask.probe is Probe.ARM_RECORDS:
+		extent = "one.extent()" if ask.count is None else str(ask.count)
+		held   = "one" if ask.count is None else "_one"
+		return ["\t\t\t\t{",
+		        "\t\t\t\t\tlet mut cursor = situ_rt::Cursor::default();",
+		        "\t\t\t\t\tlet mut bytes = 0;",
+		        f"\t\t\t\t\tlet counted = view.{rust_composed(ask.local + '_count')}();",
+		        "\t\t\t\t\tlet n = *counted.as_ref().unwrap_or(&0);",
+		        f"\t\t\t\t\twhile let Ok({held}) = view.{rust_composed(ask.local + '_next')}(&mut cursor) {{",
+		        f"\t\t\t\t\t\tbytes += {extent};",
+		        "\t\t\t\t\t}",
+		        "\t\t\t\t\tlet last = if n == 0 { 0 } else {"
+		        f" view.{call}(n - 1).map(|{held}| {extent}).unwrap_or(0) }};",
+		        f'\t\t\t\t\tprintln!("{ask.local} ok={{}} count={{}} bytes={{}}'
+		        ' next={} last={}",',
+		        "\t\t\t\t\t\tu8::from(counted.is_ok()), n, bytes, cursor.n, last);",
+		        "\t\t\t\t}"]
 	if ask.probe is Probe.ARM_COUNT:
 		return [f"\t\t\t\tmatch view.{rust_composed(ask.local + '_count')}() {{",
 		        f'\t\t\t\t\tOk(n) => println!("{ask.local} ok=1'
@@ -4046,6 +4118,22 @@ def _python_ask(ask: Ask) -> list[str]:
 		        f'\tprint("{ask.local} ok=0 len=0")',
 		        "else:",
 		        f'\tprint("{ask.local} ok=1 len=%d" % len(held))']
+	if ask.probe is Probe.ARM_RECORDS:
+		return ["cursor = situ_runtime.Cursor()",
+		        "size = last = 0",
+		        "try:",
+		        f"\tn, ok = view.{call}_count, 1",
+		        "except situ_runtime.SituError:",
+		        "\tn, ok = 0, 0",
+		        "while ok:",
+		        "\ttry:",
+		        f"\t\tsize += view.{call}_next(cursor)._len",
+		        "\texcept IndexError:",
+		        "\t\tbreak",
+		        "if n:",
+		        f"\tlast = view.{call}(n - 1)._len",
+		        f'print("{ask.local} ok=%d count=%d bytes=%d next=%d last=%d"'
+		        " % (ok, n, size, cursor.n, last))"]
 	if ask.probe is Probe.ARM_COUNT:
 		return ["try:",
 		        f"\tn = view.{call}_count",

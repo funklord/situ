@@ -134,7 +134,7 @@ from situc.traverse import (arm_remaining_strides, chain_link,
 	enters_a_cycle,
 	handed_range,
 	is_recursive,
-	is_struct_run,
+	is_struct_run, own_variant_of,
 	is_unmeasured_run,
 	is_run,
 	is_varint_run,
@@ -10874,6 +10874,9 @@ class Emitter:
 		# first element under the run's name; C declines it with this
 		# sentence, and `validate` walks the run itself (26.779).
 		if is_struct_run(self.resolved.structs, placement):
+			lines = self._arm_run(struct, placement, name, start, refuse)
+			if lines:
+				return [*head, *lines]
 			return [*head, f"\t/* ...and `{placement.name}` is not a shape this"
 			        " backend reaches into yet. */"]
 
@@ -17382,6 +17385,118 @@ class Emitter:
 			"\t\t}",
 		]
 
+	def _arm_run(self, struct: ResolvedStruct, placement: Placement,
+			name: str, base: str, refuse: list[str]) -> list[str]:
+		"""A run of records in an arm: how many, one by its number, and the
+		next one. C's `_arm_run` says why (26.2064)."""
+		variant = own_variant_of(struct, placement)
+		if variant is None:
+			return []
+		framed = variant.size_expr is not None
+		ends   = [] if variant.size_expr is None else [
+			"\t\tconst std::uint32_t arm_end = situ_advance_u32("
+			f"{base}, {self._stated_size(struct, variant.size_expr)},"
+			" raw_.limit);"]
+
+		def walked(each: list[str]) -> list[str]:
+			walk = self._element_validation(
+				struct, placement, base, each=each,
+				limit="arm_end" if framed else "raw_.limit")
+			return [re.sub(r"\braw_\.limit\b", "arm_end", line)
+			        for line in walk] if framed else walk
+
+		whole = walked([])
+		if not whole:
+			return []
+		inner = (f"::{self.namespace}::"
+		         f"{self._struct_class(placement.type_name or '')}")
+		args  = self._child_args(struct, placement, index="n")
+		if traverse.one_stride(self.resolved.structs, placement):
+			size  = f"{inner}::size_bytes"
+			room  = (f"situ_remaining_u32({'arm_end' if framed else 'raw_.limit'},"
+			         f" {base}) / {size}")
+			if placement.sized_by != "remaining":
+				room = (f"situ_min_u32({self._count_expression(struct, placement)},"
+				        f"\n\t\t\t{room})")
+			ok    = "::situ::rt::err::ok"
+			held  = [
+				"\t\tsitu_view_t one;",
+				"\t\tif (situ_view_sub(::situ::rt::view::raw(), START,"
+				f" {size}, &one) != SITU_OK) {{",
+				"\t\t\treturn ::situ::rt::err::bounds;",
+				"\t\t}",
+				f"\t\tout = {inner}(one{args});",
+				f"\t\treturn {ok};",
+				"\t}",
+			]
+			return [
+				f"\t[[nodiscard]] ::situ::rt::err {name}_count"
+				"(std::uint32_t &out) const noexcept",
+				"\t{", *refuse, *ends, f"\t\tout = {room};",
+				f"\t\treturn {ok};", "\t}", "",
+				"\t/** Record `index`, found by its number. */",
+				f"\t[[nodiscard]] ::situ::rt::err {name}(std::uint32_t index,",
+				f"\t\t\t{inner} &out) const noexcept",
+				"\t{",
+				"\t\tstd::uint32_t n = 0;",
+				f"\t\tif (const ::situ::rt::err e = {name}_count(n); e != {ok}) {{",
+				"\t\t\treturn e;", "\t\t}",
+				"\t\tif (index >= n) {",
+				"\t\t\treturn ::situ::rt::err::bounds;", "\t\t}",
+				*(["\t\tn = index;"] if traverse.hands_its_index(placement) else []),
+				*[line.replace("START", f"{base} + index * {size}")
+				  for line in held], "",
+				"\t/** The record after the one `cursor` last handed out, or the",
+				"\t * first for a value-initialised cursor; `bounds` once the run",
+				"\t * is over. */",
+				f"\t[[nodiscard]] ::situ::rt::err {name}_next(::situ::rt::cursor &cursor,",
+				f"\t\t\t{inner} &out) const noexcept",
+				"\t{",
+				"\t\tif (cursor.n == 0u) {",
+				f"\t\t\tif (const ::situ::rt::err e = {name}_count(cursor.total);"
+				f" e != {ok}) {{",
+				"\t\t\t\treturn e;", "\t\t\t}", "\t\t}",
+				"\t\tif (cursor.n >= cursor.total) {",
+				"\t\t\treturn ::situ::rt::err::bounds;", "\t\t}",
+				*(["\t\tconst std::uint32_t n = cursor.n;"]
+				  if traverse.hands_its_index(placement) else []),
+				f"\t\tcursor.at = cursor.n == 0u ? {base} : cursor.at + {size};",
+				"\t\tcursor.n  = cursor.n + 1u;",
+				*[line.replace("START", "cursor.at") for line in held],
+			]
+		body  = [
+			"\t{", *refuse, *ends,
+			*walked([
+				"\t\t\t\tif (n == index) {",
+				"\t\t\t\t\tsitu_view_t one;",
+				"\t\t\t\t\tif (situ_view_sub(::situ::rt::view::raw(), at,"
+				" size, &one) != SITU_OK) {",
+				"\t\t\t\t\t\treturn ::situ::rt::err::bounds;",
+				"\t\t\t\t\t}",
+				f"\t\t\t\t\tout = {inner}(one{args});",
+				"\t\t\t\t\treturn ::situ::rt::err::ok;",
+				"\t\t\t\t}",
+			]),
+			"\t\treturn ::situ::rt::err::bounds;",
+			"\t}",
+		]
+		return [
+			f"\t[[nodiscard]] ::situ::rt::err {name}_count"
+			"(std::uint32_t &out) const noexcept",
+			"\t{", *refuse, *ends, *whole,
+			"\t\tout = n;",
+			"\t\treturn ::situ::rt::err::ok;",
+			"\t}",
+			"",
+			"\t/** Record `index`, walked to from the first. For all of them"
+			" in turn,",
+			f"\t * `{name}_next`. */",
+			f"\t[[nodiscard]] ::situ::rt::err {name}(std::uint32_t index,",
+			f"\t\t\t{inner} &out) const noexcept",
+			*body,
+			*self._cursor_of(name, inner, body),
+		]
+
 	def _arm_run_elements(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str]:
 		"""Every element of a run of structs in an arm, under its value.
@@ -17512,8 +17627,10 @@ class Emitter:
 
 	def _element_validation(self, struct: ResolvedStruct,
 			placement: Placement, base: str | None = None,
-			limit: str = "raw_.limit", overrun: bool = False) -> list[str]:
-		"""Every element of a run of structs, through its own validator.
+			limit: str = "raw_.limit", overrun: bool = False,
+			each: list[str] | None = None) -> list[str]:
+		"""Every element of a run of structs, through its own validator, or
+		`each` done at every one of them, for an arm's accessors (26.2064).
 
 		C's `_element_validation` says why and what is left out: the run's
 		own walk, each element at the extent that walk gives it, and a
@@ -17528,7 +17645,7 @@ class Emitter:
 				# An element taking arguments is validated with the ones
 				# the run hands it (0068).
 				or (arguments(element) and not placement.arguments)
-				or not self._element_refuses(element)
+				or each is None and not self._element_refuses(element)
 				or (not element.layout.is_fixed_size
 				    and not steps_over(self.resolved.structs, placement,
 				                       element))):
@@ -17561,7 +17678,7 @@ class Emitter:
 				return []
 			head = [f"\t\t\tconst std::uint32_t total = {count};",
 			        f"\t\t\twhile (n < total && {more}) {{"]
-		return traverse.capped_walk([
+		body = [
 			f"\t\t/* {placement.path}: each `{element.name}` the run holds,",
 			"\t\t * through its own validator. A refusal names the run",
 			"\t\t * or the variant it is an arm of (26.789, 26.790). */",
@@ -17591,6 +17708,7 @@ class Emitter:
 			   f" || size > situ_remaining_u32({limit}, at)) {{",
 			   "\t\t\t\t\tbreak;",
 			   "\t\t\t\t}"]),
+			*(each if each is not None else [
 			"\t\t\t\tsitu_view_t one;",
 			"\t\t\t\tif (situ_view_sub(::situ::rt::view::raw(), at, size,"
 			" &one) != SITU_OK) {",
@@ -17601,11 +17719,16 @@ class Emitter:
 			" e != ::situ::rt::err::ok) {",
 			"\t\t\t\t\treturn e;",
 			"\t\t\t\t}",
+			]),
 			*step,
 			"\t\t\t}",
 			"\t\t\t(void)n;",
 			"\t\t}",
-		], placement, "std::uint32_t at = ",
+		]
+		if each is not None:
+			# A function's whole body rather than a block in `validate`.
+			body = [line[1:] if line else line for line in body[4:-2]]
+		return traverse.capped_walk(body, placement, "std::uint32_t at = ",
 			"const std::uint32_t run_end = at + situ_min_u32(CAPu,"
 			" situ_remaining_u32(raw_.limit, at));",
 			limit, "run_end")

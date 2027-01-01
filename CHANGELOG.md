@@ -10,8 +10,12 @@ of each section. Why each was done is in `project.md`, under the number.
 generated file names it whole, so each numbered `situc` changes the first line
 of every file: regenerate when you take one.
 
-## Since 1.26
+## Since 1.25
 
+- New: the records of a run that is a variant's arm, by count, by number and by
+  a cursor, in C, C++ and Rust; a vector may state their fields (26.2064).
+- Mended: Python took a terminator for a record, and more of them than the count
+  said, in a run that is an arm of a variant that states its size (26.2064).
 - **Python handed an argument the number behind `a && b`** where the other
   three handed 1 or 0, if what it asks is 32 bits wide or more and the
   parameter narrower: a `u32 n` of 5 in `s(k = n && n)` was 5 (26.2063).
@@ -19,9 +23,6 @@ of every file: regenerate when you take one.
 - New: `[endian = little]` on a `checksum` or `tag` a codec computes, for a sum
   stored in another order than the numbers around it (26.2061).
 - Mended: a checksum of three bytes compiles in C, C++ and Rust (26.2061).
-
-## Since 1.25
-
 - Refused, by name: a dotted name in an `at` that leads to no member, `at
   k.nosuch` of a number `k` or `at h.off` past a variant's arm. The first was
   read as `k` and the second crashed `situc` (26.2058).

@@ -95,6 +95,13 @@ CASES = {
 	                    "\tbit raw_2 [rw];\n\tu30 rest [rw];\n}",
 	                    {"raw"}, {"raw"},
 	                    {"raw"}),
+	# An arm's getter and a run's count both take a `std::uint32_t &`, which
+	# is one overload twice; a `u8` beside it is another (26.2064).
+	"run_in_an_arm":   (HEAD + "struct s { u8 k; variant v switch (k) {"
+	                    " case 1: inner x[2]; case 2: u32 x_count;"
+	                    " default: u8 x_next; } }",
+	                    {"v_x_count"}, {"v_x_count", "v_x_next"},
+	                    {"v_x_count", "v_x_next"}),
 	# Python's word has `unchanged()` and a `clear_` per write-one-to-clear
 	# field, which C++ and Rust put elsewhere; a property of either name
 	# replaced the method, and the generated checks called an int.

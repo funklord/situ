@@ -198,18 +198,19 @@ def test_both_walkers_walk_the_run(text: str, cases: dict[str, str],
 		assert in_python == in_c == verdict, (message, in_python, in_c)
 
 
-def test_no_backend_offers_an_accessor_that_reads_one_record() -> None:
-	"""The run is declined in all four, as C declined it.
+def test_no_backend_takes_the_run_for_one_record() -> None:
+	"""The run has a run's accessors in all four (26.2064), and not one
+	record's.
 
 	C++, Rust and Python took `piece recs[n]` for one `piece`: `body_recs`
 	handed back the first record under the run's name, and
 	`body_recs_extent` measured that one.
 	"""
 	for text, names in ((SCHEMA, ("recs",)), (RUNS, ("two", "pts", "q"))):
-		_declined_in_all_four(text, names)
+		_a_run_in_all_four(text, names)
 
 
-def _declined_in_all_four(text: str, names: tuple[str, ...]) -> None:
+def _a_run_in_all_four(text: str, names: tuple[str, ...]) -> None:
 	parsed   = parse_text(text)
 	resolved = resolve(parsed, solve(parsed))
 	emitted  = {
@@ -220,13 +221,9 @@ def _declined_in_all_four(text: str, names: tuple[str, ...]) -> None:
 	}
 	for name, emitted_text in emitted.items():
 		for run in names:
-			# The walk that places what follows the run reads no record out.
-			emitted_text = emitted_text.replace(f"body_{run}_span_from", "")
-			# Accessors by their definitions: `validate`'s own walk names
-			# its locals after the member.
-			for defined in (f"body_{run}(", f"body_{run}_extent",
-			                f"body_{run}_view", f"body_{run}_get",
-			                f"def body_{run}"):
+			for defined in (f"body_{run}_extent", f"body_{run}_view",
+			                f"body_{run}_get", f"body_{run}()",
+			                f"body_{run}(&self)", f"body_{run}(self)"):
 				assert defined not in emitted_text, (name, defined)
-			assert (f"`{run}` is not a shape this backend reaches into yet"
-			        in emitted_text), (name, run)
+			for defined in (f"body_{run}_count(", f"body_{run}_next("):
+				assert defined in emitted_text, (name, defined)

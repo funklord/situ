@@ -236,7 +236,8 @@ def _reach(resolved: ResolvedSchema, case: Case,
 def _element_of(resolved: ResolvedSchema, struct: str, step: str) -> str:
 	"""The call that hands back a nested view, up to its out-parameter: of an
 	element of a run by `<name>_at`, or by the name alone where the run ends
-	at a condition or a delimiter, or has one count and one stride."""
+	at a condition or a delimiter, has one count and one stride, or is an
+	arm (26.2064)."""
 	name, index = element_step(step)
 	if index is None:
 		return f"{bare_name(name)}("
@@ -245,7 +246,7 @@ def _element_of(resolved: ResolvedSchema, struct: str, step: str) -> str:
 	inner = resolved.structs[run.placement.type_name]
 	alone = (run.placement.repeat_while is not None or run.placement.delimiters
 	         or run.placement.array_count is not None
-	         and inner.layout.is_fixed_size)
+	         and inner.layout.is_fixed_size or "." in name)
 	return f"{bare_name(name + ('' if alone else '_at'))}({index}u, "
 
 

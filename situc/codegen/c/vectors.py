@@ -369,14 +369,17 @@ def _in_an_element(resolved: ResolvedSchema, path: str) -> Resolved | None:
 	"""What a path through an element of a run names: the element itself, or
 	what the rest of the path names in its struct (26.1993).
 
-	None in a run of an arm, whose elements no reader hands out by number."""
+	None in a run of an arm inside a sealed or coded region, whose elements
+	no reader hands out by number (26.2064)."""
 	run, _, rest = path.partition("[")
 	rest  = rest.partition("]")[2]
 	found = written(resolved, run)
-	holder = run.rpartition(".")[0]
-	outer  = written(resolved, holder) if "." in holder else None
-	if found is None or not _is_a_run(found.placement) \
-			or (outer is not None and outer.placement.kind == "variant"):
+	if found is None or not _is_a_run(found.placement):
+		return None
+	struct = resolved.find_struct(found.placement.path.partition(".")[0])
+	if struct is not None \
+			and traverse.arm_of(struct, found.placement) is not None \
+			and traverse.own_variant_of(struct, found.placement) is None:
 		return None
 	placement = found.placement
 	if placement.type_name in resolved.structs:

@@ -25,6 +25,8 @@ packet says 0B 59 0B 59 11 22 33 44 B9 21 CA F0 03 00 00 18 00 00 03 E7 00 01 A0
 chunk complains 09 00 00 14 00 01 00 08 00 63 00 00 00 03 00 08 00 00 09 C4
 	type = 9
 	length = 20
+	body.causes[0].detail.stream.stream = 99
+	body.causes[1].detail.microseconds = 2500
 
 # A name for the address its peer is to answer.
 setting heartbeat 00 01 00 07 AA BB CC 00

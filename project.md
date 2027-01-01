@@ -8286,6 +8286,34 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2064 The records of a run that is an arm are handed out
+
+Status:  settled 2027-01-01
+
+`case chunk_kind.abort: cause causes[remaining];` was checked in C, C++ and
+Rust and could not be read: each said in a comment that the run "is not a shape
+this backend reaches into yet". Found by writing `example/sctp` (26.2062).
+Python had `<run>_count` and `<run>(index)` where the variant states its size
+(26.1155), and walked to the variant's end whatever ended the run: it took a
+terminator for a record, and more records than the count said.
+
+Each has the three now, `_count`, one by its number and `_next` over a cursor,
+in a variant of either kind and however the run ends. They are the walk
+`validate` already made over the same run, `_element_validation`, doing
+something else at each record, so the two cannot disagree about where a record
+starts. Records of one size that a count or the frame ends need no walk and
+are found by their number (`traverse.one_stride`). The count is how many whole
+records there are, and comes out through a parameter or a `Result`, since a
+message may have another arm.
+
+Not in a sealed or coded region, whose arms its gate reads, and not a run of
+the struct that holds it, which is refused as before (26.1326).
+
+`situc diff`'s drivers ask all four, and a vector states a field of such a
+record, `body.causes[0].detail.stream.stream = 99`, which was "not a field".
+`test_a_run_in_an_arm_is_handed_out.py` has thirteen kinds of run, each held to
+the records the message was built from.
+
 ### 26.2063 A truth handed as an argument is 1 or 0 in Python
 
 Status:  settled 2027-01-01

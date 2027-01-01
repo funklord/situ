@@ -6611,6 +6611,28 @@ def is_unmeasured_run(structs: dict[str, ResolvedStruct],
 	                 or bool(placement.delimiters))))
 
 
+def own_variant_of(struct: ResolvedStruct,
+		placement: Placement) -> Placement | None:
+	"""The variant `placement` is an arm of, where that is a member of the
+	struct's own: not one in a sealed or coded region, which its gate reads."""
+	found = arm_of(struct, placement)
+	return found[0] if found is not None and is_own_member(struct, found[0]) \
+		else None
+
+
+def one_stride(structs: dict[str, ResolvedStruct],
+		run: Placement) -> int | None:
+	"""The bytes of each record of `run`, where they are of one size and a
+	count or the end of the frame ends it: its records are found by their
+	number (26.2064)."""
+	element = structs.get(run.type_name or "")
+	if element is None or not element.layout.is_fixed_size \
+			or not element.layout.size_bytes or run.delimiters \
+			or run.repeat_while is not None or run.remaining_cap is not None:
+		return None
+	return element.layout.size_bytes
+
+
 def arm_runs_to_measure(structs: dict[str, ResolvedStruct],
 		struct: ResolvedStruct) -> list[Placement]:
 	"""The runs in `struct`'s arms that are walked to say how long the arm is

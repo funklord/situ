@@ -134,7 +134,7 @@ from situc.traverse import (a_struct_behind_the_gate, a_variant_chosen_inside,
 	enters_a_cycle,
 	is_recursive,
 	is_run,
-	is_struct_run,
+	is_struct_run, own_variant_of,
 	is_varint_run,
 	length_is_transform_output,
 	local_name,
@@ -6067,8 +6067,136 @@ class Emitter:
 			])
 			return lines
 
+		if is_struct_run(self.resolved.structs, placement):
+			lines = self._arm_run(struct, placement, local, base, test)
+			if lines:
+				return [*head, *lines]
+
 		return [*head, f"/* ...and `{placement.name}` is not a shape this"
 		        " backend reaches into yet. */"]
+
+	def _arm_run(self, struct: ResolvedStruct, placement: Placement,
+			local: str, base: str, test: str) -> list[str]:
+		"""A run of records in an arm: how many there are, one by its number,
+		and the one after the last handed out (26.2064).
+
+		`validate`'s walk of the same run, so the two agree about where a
+		record starts, up to the end of the variant where it states one. Each
+		asks first whether the arm is the one present, and the count comes
+		out through a parameter for that reason.
+		"""
+		variant = own_variant_of(struct, placement)
+		element = self.resolved.structs[placement.type_name]
+		if variant is None or not element.layout.is_fixed_size and not (
+				self._has_extent(element)
+				and has_computable_extent(self.resolved.structs, element)):
+			return []
+		framed = variant.size_expr is not None
+		ends: list[str] = []
+		if variant.size_expr is not None:
+			size = ("situ_nonneg_u32(" + self._over_fields(
+				struct, variant.size_expr, "view", bounded=True) + ")")
+			ends = [f"\tconst uint32_t arm_end = situ_advance_u32({base},"
+			        f" {size}, view.limit);"]
+
+		def walked(each: list[str]) -> list[str]:
+			walk = self._element_validation(
+				struct, placement, base, each=each,
+				limit="arm_end" if framed else "view.limit")
+			return [re.sub(r"\bview\.limit\b", "arm_end", line)
+			        for line in walk] if framed else walk
+
+		whole = walked([])
+		if not whole:
+			return []
+		asks  = [f"\tif ({test}) {{", "\t\treturn SITU_ERR_VERSION;", "\t}"]
+		tail  = self._member_tail(struct, placement)
+		names = {one: ident(self.prefix, struct.name, local, one)
+		         for one in ("count", "at", "next")}
+		if traverse.one_stride(self.resolved.structs, placement):
+			return self._arm_run_by_stride(struct, placement, base, names,
+			                               [*asks, *ends], framed)
+		count = f"situ_view_t view, uint32_t *out{tail}"
+		at    = f"situ_view_t view, uint32_t index, situ_view_t *out{tail}"
+		at_body = [
+			"{", *asks, *ends,
+			*walked(["\t\tif (n == index) {",
+			         "\t\t\treturn situ_view_sub(view, at, size, out);",
+			         "\t\t}"]),
+			"\treturn SITU_ERR_BOUNDS;",
+			"}",
+		]
+		count_body = ["{", *asks, *ends, *whole, "\t*out = n;",
+		              "\treturn SITU_OK;", "}"]
+
+		def unused(taken: str, body: list[str]) -> list[str]:
+			return [body[0], *self._argument_unused(struct, taken, *body),
+			        *body[1:]]
+
+		return [
+			f"static inline situ_err_t {names['count']}({count})",
+			*unused(count, count_body),
+			"",
+			"/** Record `index`, walked to from the first. For all of them"
+			" in turn,",
+			f" * `{names['next']}`. */",
+			f"static inline situ_err_t {names['at']}({at})",
+			*unused(at, at_body),
+			*self._cursor_of(names["next"], tail, unused(at, at_body)),
+		]
+
+	def _arm_run_by_stride(self, struct: ResolvedStruct, placement: Placement,
+			base: str, names: dict[str, str], asks: list[str],
+			framed: bool) -> list[str]:
+		"""`_arm_run` for records of one size, each found by its number."""
+		size = macro(self.prefix, placement.type_name or "", "SIZE_FIXED")
+		end  = "arm_end" if framed else "view.limit"
+		room = f"situ_remaining_u32({end}, {base}) / {size}"
+		if placement.sized_by != "remaining":
+			room = (f"situ_min_u32({self._count_expression(struct, placement)},"
+			        f"\n\t\t{room})")
+		tail  = self._member_tail(struct, placement)
+		args  = self._member_args(struct, placement)
+		count = f"situ_view_t view, uint32_t *out{tail}"
+		at    = f"situ_view_t view, uint32_t index, situ_view_t *out{tail}"
+		next_ = f"situ_view_t view, situ_cursor_t *cursor, situ_view_t *out{tail}"
+		counted = [*asks, f"\t*out = {room};", "\treturn SITU_OK;"]
+		found   = [
+			"\tuint32_t held = 0u;",
+			f"\tconst situ_err_t e = {names['count']}(view, &held{args});",
+			"",
+			"\tif (e != SITU_OK) {", "\t\treturn e;", "\t}",
+			"\tif (index >= held) {", "\t\treturn SITU_ERR_BOUNDS;", "\t}",
+			f"\treturn situ_view_sub(view, {base} + index * {size}, {size},"
+			" out);",
+		]
+		stepped = [
+			"\tif (cursor->n == 0u) {",
+			f"\t\tconst situ_err_t e = {names['count']}(view,"
+			f" &cursor->total{args});",
+			"",
+			"\t\tif (e != SITU_OK) {", "\t\t\treturn e;", "\t\t}",
+			"\t}",
+			"\tif (cursor->n >= cursor->total) {",
+			"\t\treturn SITU_ERR_BOUNDS;",
+			"\t}",
+			f"\tcursor->at = cursor->n == 0u ? {base} : cursor->at + {size};",
+			"\tcursor->n  = cursor->n + 1u;",
+			f"\treturn situ_view_sub(view, cursor->at, {size}, out);",
+		]
+
+		def function(name: str, taken: str, body: list[str]) -> list[str]:
+			return [f"static inline situ_err_t {name}({taken})", "{",
+			        *self._argument_unused(struct, taken, *body), *body, "}"]
+
+		return [
+			*function(names["count"], count, counted), "",
+			"/** Record `index`, found by its number. */",
+			*function(names["at"], at, found), "",
+			"/** The record after the one `cursor` last handed out, or the first",
+			" * for a zeroed cursor; SITU_ERR_BOUNDS once the run is over. */",
+			*function(names["next"], next_, stepped),
+		]
 
 	def _arm_extent(self, struct: ResolvedStruct, placement: Placement,
 			local: str, base: str, nested: str) -> list[str]:
@@ -22261,8 +22389,10 @@ class Emitter:
 
 	def _element_validation(self, struct: ResolvedStruct,
 			placement: Placement, base: str | None = None,
-			limit: str = "view.limit", overrun: bool = False) -> list[str]:
-		"""Every element of a run of structs, through its own validator.
+			limit: str = "view.limit", overrun: bool = False,
+			each: list[str] | None = None) -> list[str]:
+		"""Every element of a run of structs, through its own validator, or
+		`each` done at every one of them, for an arm's accessors (26.2064).
 
 		This said "a loop on every parse, and a caller who wants it should
 		walk the elements", and so a DNS label, an HTTP header field, a
@@ -22298,8 +22428,10 @@ class Emitter:
 		# hands it (0068); one with none to hand is not walked yet.
 		args = self._child_args(struct, placement, index="n")
 		more, none = self._steps(placement, limit=limit)
+		if each is not None and self._arguments(element) and not args:
+			return []
 		if (self._arguments(element) and not args) \
-				or not self._element_refuses(element):
+				or each is None and not self._element_refuses(element):
 			return [
 				f"\t/* {placement.path} is a run of `{nested}`. Its elements are",
 				"\t * not validated here: one has nothing to refuse, names",
@@ -22360,6 +22492,8 @@ class Emitter:
 				   "\t\t\tbreak;",
 				   "\t\t}"]),
 			]
+		if each is not None:
+			return [*head, *each, *step, "\t}"]
 		body = [
 			*head,
 			"\t\t{",

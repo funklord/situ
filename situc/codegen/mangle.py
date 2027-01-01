@@ -416,9 +416,10 @@ def _cpp_twice(text: str) -> dict[str, set[str]]:
 	Read of the declarations one tab into a class at the left margin, which is
 	where this backend writes them. Overloading is legal, so only the two
 	shapes the compiler refuses count: a data member beside any other binding
-	of its name, and two functions of one name taking no arguments -- a
-	member's getter and the backend's `validate()` or `x_count()` -- unless
-	they differ in `const` while neither is static.
+	of its name, and two functions of one name taking the same arguments -- a
+	member's getter and the backend's `validate()` or `x_count()`, or an
+	arm's `x_count(std::uint32_t &)` and the count of the run `x` beside it
+	(26.2064) -- unless they differ in `const` while neither is static.
 
 	And one shape one class deeper: a register's word type is a class
 	nested in the register's, and a field named for it gives the nested
@@ -468,10 +469,16 @@ def _cpp_twice(text: str) -> dict[str, set[str]]:
 					continue
 				if "=" in (arguments, other[1]):
 					found.setdefault(held, set()).add(name)
-				elif arguments == other[1] == "" and (
+				elif arguments != "..." and arguments == other[1] and (
 						static or other[2] or const == other[3]):
 					found.setdefault(held, set()).add(name)
 	return found
+
+
+def _cpp_taken(arguments: str) -> str:
+	"""A function's argument types, without the names it gives them."""
+	return ",".join(re.sub(r"(?<=[\s&*])\w+$", "", one.strip()).replace(" ", "")
+	                for one in arguments.split(","))
 
 
 def _cpp_declared(classes: dict[str, list[tuple[str, str, bool, bool]]],
@@ -488,7 +495,7 @@ def _cpp_declared(classes: dict[str, list[tuple[str, str, bool, bool]]],
 			return
 		closed = ")" in line[line.index(name):]
 		classes.setdefault(key, []).append(
-			(name, arguments.strip() if closed else "...",
+			(name, _cpp_taken(arguments) if closed else "...",
 			 bool(static), "const" in rest))
 		return
 	data = _CPP_DATA.match(line)
