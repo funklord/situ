@@ -8286,6 +8286,19 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2066 A named number has an order of its own
+
+Status:  settled 2027-01-01
+
+`message_kind kind [endian = big];` over `enum message_kind : u16` in a
+little-endian file was refused: "belongs on a scalar of more than one byte".
+An enum of a `u16` is one. The layout had read the attribute all along, and so
+had the four backends, the walkers and the dissector; only the check of where
+an attribute stands looked at the spelling of the type and found no width in a
+name. It asks what the enum is backed by now, and refuses one of a `u8` or of a
+byte run as before. Found by `example/ubx`, whose class and number read as one
+big-endian kind.
+
 ### 26.2065 A named value's `&&` is `&&` in C++
 
 Status:  settled 2027-01-01

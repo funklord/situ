@@ -7417,10 +7417,17 @@ def check_attribute_places(schema: ast.Schema) -> None:
 	compressing = frozenset(
 		held.name for held in schema.codecs()
 		if held.expansion is ast.Expansion.UNBOUNDED)
+	# A named number has the order of the number it names (26.2066).
+	wide = frozenset(held.name for held in schema.enums()
+	                 if held.width is None and re.fullmatch(
+		                 r"[ui](9|[1-9]\d+)", held.backing.name or ""))
 
 	for struct in schema.structs():
 		for member in _walk_members(struct.members):
 			for attr in getattr(member, "attrs", ()):
+				if attr.name == "endian" and isinstance(member, ast.Field) \
+						and member.type_ref.name in wide:
+					continue
 				where = _attribute_place(struct, member, attr, structs,
 				                         tokens, compressing)
 				if where is None:

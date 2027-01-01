@@ -12,6 +12,8 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- New: `[endian = big]` on a member whose type is an enum of more than one byte
+  (26.2066).
 - C++: `a && b` in a named value is written `&&`, not `&`, which clang warned of
   under `-Wall` (26.2065).
 - New: the records of a run that is a variant's arm, by count, by number and by
