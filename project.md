@@ -8286,6 +8286,32 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2056 A builder writes as many elements as the message says
+
+Status:  settled 2027-01-01
+
+A builder computes the count of a run where a field of the message states it.
+Where none does -- `uv m[2]`, `uv m[n & 3]`, `u16 m[n]` with `n` an argument --
+the values handed over say how many there are and the message how many are
+read, and for a run of varints and, by an argument, of words nobody compared
+the two. Three varints in place of two read back as two, what stood behind
+them read from the third, 172 where 7 was written, and `validate` was content.
+All four did it.
+
+The reader is asked now, once the message is whole, as it is for a `while`
+run: `m_count` against what was handed over, and another number is refused.
+
+C had two faults of its own, where a struct holds several runs.
+
+- Two `while` runs counted in one variable, and both were held to what the
+  last had left in it: `row a[] while (k != 0); row b[] while (k != 0);` was
+  refused for every pair of runs that differ in length. Each that another
+  walk follows keeps its own.
+- `u8 n; row m[n]; row t[2];` -- a run of the struct another run's count
+  field is found by walking was taken as walked with it. `t` was neither
+  walked nor counted, and the `2` was compared with `m`'s count. It is the
+  run that is asked about now and not its struct.
+
 ### 26.2055 A `let` hides no builtin from the generated Python
 
 Status:  settled 2027-01-01

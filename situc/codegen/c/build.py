@@ -271,6 +271,12 @@ class Part:
 		#: backwards: checked against the reader's `_len` once the message
 		#: is whole (26.1016).
 		self.verify = False
+		#: A run of varints whose count no field the writer computes holds --
+		#: two of them, `[n & 3]`, an argument: the reader is asked how many
+		#: the message has once it is whole, since each is as wide as its
+		#: value and no length says it (26.2056).
+		#: C's call of it.
+		self.recounted = ""
 		#: The variant this arm is of, where nothing here writes what
 		#: chooses it -- an expression, a number inside a member handed
 		#: over whole, the frame's length: the reader is asked whether the
@@ -1901,6 +1907,17 @@ def nonce_inside(struct: ResolvedStruct, region: Placement,
 	return view, pointer, size
 
 
+def _recount(header: str, struct: ResolvedStruct, held: Placement,
+		prefix: str) -> str:
+	"""The reader's count of a run in the message just written, or nothing
+	where the header declares none."""
+	name = ident(prefix, struct.name, traverse.local_name(struct, held), "count")
+	for called in (f"{name}_given", name):
+		if f" {called}(situ_view_t view" in header:
+			return f"{called}({VIEW}{_passed(header, called, struct)})"
+	return ""
+
+
 def _passed(header: str, accessor: str, struct: ResolvedStruct) -> str:
 	"""The struct's arguments, as a reader's accessor takes them after its
 	view and outputs -- read from its declaration, which is the witness to
@@ -2170,6 +2187,11 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 
 	groups = _packed_groups(members)
 
+	def computed(run: Placement) -> bool:
+		"""Whether a field this writes holds how many elements it has."""
+		return any(one is run and not by_name[name].parameter
+		           for name, one in measures.items() if name in by_name)
+
 	parts: list[Part] = []
 	tagged = ""		# the packed tag this member is, if it is one
 	for index, held in enumerate(members):
@@ -2202,6 +2224,14 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 				                  minimal=declared.transform
 				                  is ast.VarintTransform.ZIGZAG))
 				parts[-1].declared = declared
+				if not _takes_the_rest(held) and not held.delimiters \
+						and not computed(held):
+					parts[-1].recounted = _recount(header, struct, held, prefix)
+					if not parts[-1].recounted:
+						return [], f"`{traverse.local_name(struct, held)}` is " \
+						           "a run of varints this schema emits no " \
+						           "count for, so there is nothing to hold " \
+						           "the values to"
 				continue
 			parts.append(Part(VARINT, held, local,
 			                  value=declared.max_bits,
@@ -2888,6 +2918,12 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 				           f"run whose element {why}"
 			parts.append(Part(WIDE, held, local, held.array_count or 0,
 			                  bit_at=element // BITS_PER_BYTE))
+			if not held.array_count and not _takes_the_rest(held) \
+					and not held.delimiters and not computed(held):
+				# An argument says how many, and nothing tied the values
+				# to it: five words against a count of three were written
+				# and read as three and a tail (26.2056).
+				parts[-1].recounted = _recount(header, struct, held, prefix)
 			continue
 
 		repeats = bool(held.array_count is not None or held.sized_by
@@ -3906,6 +3942,17 @@ def _invert(part: Part, run: str, local: str, limit: int) -> list[str]:
 	]
 
 
+def _walked(part: Part, parts: list[Part]) -> str:
+	"""Where the elements a `while` run was handed are counted until the whole
+	message is asked for its own: the walks' one counter, unless a later run
+	counts in it too (26.2056)."""
+	at = parts.index(part)
+	if part.value != 1 or not any(one.role == REPEAT or counts_by_walk(one)
+	                              for one in parts[at + 1:]):
+		return COUNT
+	return f"{COUNT}_{at}"
+
+
 def _room(size: str) -> list[str]:
 	"""The capacity check before a write of `size` bytes.
 
@@ -3955,7 +4002,7 @@ def _tags(parts: list[Part], structs: Mapping[str, ResolvedStruct] | None,
 				"\t * walk's. The predicate that ends this run is the",
 				"\t * reader's to evaluate, so it is asked rather than",
 				"\t * reproduced. */",
-				f"\tif ({part.inner_count}({VIEW}) != {COUNT}) {{",
+				f"\tif ({part.inner_count}({VIEW}) != {_walked(part, parts)}) {{",
 				"\t\treturn SITU_ERR_CONSTRAINT;",
 				"\t}",
 			]
@@ -4119,12 +4166,14 @@ def _one(struct: ResolvedStruct, shape: Shape,
 		# Not where the field is solved from the run's length instead,
 		# `u8 n; t x[n + 1];`, which walks nothing: the variable stood
 		# unused, and `-Werror` refused the header (26.1459).
+		*[f"\tuint32_t    {_walked(part, parts)} = 0u;" for part in parts
+		  if part.role == REPEAT and _walked(part, parts) != COUNT],
 		*([f"\tuint32_t    {COUNT} = 0u;"]
 		  if any(part.role == REPEAT
 		         and (part.digits or part.value == 1 or part.counted_by
-		              or part.inner in [other.inner for other in parts
-		                                if counts_by_walk(other)
-		                                and other.solved is None])
+		              or any(counts_by_walk(other) and other.solved is None
+		                     and other.sizes is part.placement
+		                     for other in parts))
 		         for part in parts)
 		  or any(counts_by_walk(part) and part.solved is None
 		         and not (part.sizes is not None
@@ -4177,6 +4226,15 @@ def _one(struct: ResolvedStruct, shape: Shape,
 			f" != {part.local}_len) {{",
 			"\t\treturn SITU_ERR_CONSTRAINT;",
 			"\t}")],
+		# As many varints as the reader counts (26.2056).
+		*[line for part in every_part(parts) if part.recounted for line in (
+			f"\t/* {part.local}: as many as the reader now counts, which no"
+			" field",
+			"\t * the writer computes says. */",
+			f"\tif ({part.recounted}"
+			f" != {part.local}_count) {{",
+			"\t\treturn SITU_ERR_CONSTRAINT;",
+			"\t}")],
 		# The struct's arguments go to `_validate` as well, because that
 		# is what the reader's own signature takes: a parameter is not in
 		# the message, so every accessor and the validation need it
@@ -4203,7 +4261,7 @@ def _one(struct: ResolvedStruct, shape: Shape,
 		# (26.1016) -- the same answer as the disagreement the other way.
 		*([f"\tif ({ERR} == SITU_ERR_BOUNDS) {{",
 		   "\t\treturn SITU_ERR_CONSTRAINT;",
-		   "\t}"] if any(part.verify or part.held
+		   "\t}"] if any(part.verify or part.held or part.recounted
 		                for part in every_part(parts))
 		  else []),
 		f"\tif ({ERR} != SITU_OK) {{",
@@ -4904,7 +4962,11 @@ def _written(struct: ResolvedStruct, writing: list[Part], parts: list[Part],
 		elif part.role == REPEAT:
 			counted = part.digits > 0 or part.value == 1 \
 				or bool(part.counted_by)
-			walked  = any(counts_by_walk(other) and other.inner == part.inner
+			# Its own count field, and not that of another run of the same
+			# struct, which left this one neither walked nor counted
+			# (26.2056).
+			walked  = any(counts_by_walk(other)
+			              and other.sizes is part.placement
 			              for other in parts)
 			lines += [
 				# Walked at the count field already, where the answer was
@@ -4917,6 +4979,8 @@ def _written(struct: ResolvedStruct, writing: list[Part], parts: list[Part],
 				# for the reader's own count to be compared against at
 				# the end -- and conflating the two asserted `count != 0`
 				# on every such run and refused them all.
+				*([f"\t{_walked(part, parts)} = {COUNT};"]
+				  if _walked(part, parts) != COUNT else []),
 				*([f"\tif ({COUNT} != {part.digits}u) {{",
 				   "\t\treturn SITU_ERR_CONSTRAINT;",
 				   "\t}"] if part.digits > 0 else []),

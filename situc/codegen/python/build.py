@@ -1161,7 +1161,8 @@ def _closing(struct: ResolvedStruct, parts: list[Part],
 		        'elsewhere than it was written")']
 	else:
 		held = [*held, "\tsitu_view.validate()"]
-	if not any(part.verify or part.held for part in _every(parts)):
+	if not any(part.verify or part.held or part.recounted
+	           for part in _every(parts)):
 		return held
 	return ["\ttry:", *("\t" + line for line in held),
 	        "\texcept (BoundsError, TruncatedError) as situ_short:",
@@ -1203,6 +1204,13 @@ def _held_to_the_reader(struct: ResolvedStruct,
 			found.extend([f"\tif {test}:",
 			              f'\t\traise ConstraintError("{part.placement.path}'
 			              ': reads as another arm")'])
+		if part.recounted:
+			# C's: as many as the reader counts (26.2056).
+			name = py_name(traverse.local_name(struct, part.placement))
+			found.extend([
+				f"\tif situ_view.{name}_count != len({py_name(part.local)}):",
+				f'\t\traise ConstraintError("{part.placement.path}: not as '
+				'many as the message says")'])
 		if part.verify:
 			# C's: a span its expression sizes is as long as the reader
 			# says, once the message is whole (26.1016).

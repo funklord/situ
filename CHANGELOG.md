@@ -12,6 +12,11 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- Mended: a builder refuses a run of varints, or of words by an argument, of
+  another length than the message says; it wrote them all, and its reader
+  took what was left over for the next member (26.2056).
+- Mended: a C builder of two `while` runs, or of a counted run and a fixed
+  one of the same struct, holds each to its own count (26.2056).
 - Mended: a `let` named `property`, `classmethod`, `bytes` or as another
   builtin no longer gives a Python module that fails to import or to type
   check (26.2055).

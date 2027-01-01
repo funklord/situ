@@ -1339,6 +1339,12 @@ def _held_to_the_reader(struct: ResolvedStruct,
 			# C's: what is written chooses the arm (26.1987).
 			found.extend([f"\tif {test} {{",
 			              "\t\treturn Err(Error::Constraint);", "\t}"])
+		if part.recounted:
+			# C's: as many as the reader counts (26.2056).
+			name = traverse.local_name(struct, part.placement)
+			found.extend([f"\tif situ_view.{name}_count() != "
+			              f"{_ident(part.local)}.len() {{",
+			              "\t\treturn Err(Error::Constraint);", "\t}"])
 		if part.verify:
 			# C's: as long as the reader says, once whole (26.1016).
 			name = plain_build.span_of(struct, part)
@@ -1430,7 +1436,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			# truncation, which a whole message cannot be (26.1016).
 			("\tsitu_view.validate().map_err(|situ_e| match situ_e {"
 			 " Error::Bounds => Error::Constraint, other => other })?;"
-			 if any(one.verify or one.held for one in _every(parts))
+			 if any(one.verify or one.held or one.recounted
+			        for one in _every(parts))
 			 else "\tsitu_view.validate()?;"),
 			# C's: an arm only the whole message measures, so the message
 			# is held to the extent its reader states (26.1189).

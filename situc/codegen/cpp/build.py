@@ -1493,6 +1493,14 @@ def _held_to_the_reader(struct: ResolvedStruct,
 			              f"\t    && ({test})) {{",
 			              "\t\tsitu_e = ::situ::rt::err::constraint;",
 			              "\t}"])
+		if part.recounted:
+			# C's: as many as the reader counts (26.2056).
+			name = traverse.local_name(struct, part.placement)
+			found.extend([
+				"\tif (situ_e == ::situ::rt::err::ok",
+				f"\t    && situ_view.{name}_count() != {part.local}_count) {{",
+				"\t\tsitu_e = ::situ::rt::err::constraint;",
+				"\t}"])
 		if part.verify:
 			# C's: as long as the reader says, once whole (26.1016).
 			name = plain_build.span_of(struct, part)
@@ -1603,7 +1611,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			# truncation, which a whole message cannot be (26.1016).
 			*(["\t\tif (situ_e == ::situ::rt::err::bounds) {",
 			   "\t\t\tsitu_e = ::situ::rt::err::constraint;",
-			   "\t\t}"] if any(one.verify or one.held
+			   "\t\t}"] if any(one.verify or one.held or one.recounted
 			                  for one in _every(parts)) else []),
 			"\t}",
 			# C's: an arm only the whole message measures, so the message
