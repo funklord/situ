@@ -2501,13 +2501,17 @@ _VARINTS: dict[str, ast.VarintDecl] = {}
 
 
 def _varint_run_count(struct: ResolvedStruct,
-		placement: Placement, base: str) -> str | None:
-	"""How many varints a counted run holds, as Lua over `base`."""
+		placement: Placement, base: str, where: str) -> str | None:
+	"""How many varints a counted run holds, as Lua over `base`, the run
+	starting at `where`."""
 	if placement.array_count is not None:
 		return str(placement.array_count)
 	source = placement.size_expr or placement.sized_by
 	if source is None or source == "remaining":
 		return None
+	if placement.size_expr:
+		return _number_over(struct, source, base, extra=_left_from(where),
+		                    tree=placement.size_ast)
 	return _over_fields(struct, source, base)
 
 
@@ -2528,7 +2532,7 @@ def _varint_run(resolved: ResolvedSchema, struct: ResolvedStruct,
 	if placement.sized_by == "remaining":
 		head = ["\twhile at < tvb:len() do"]
 	else:
-		count = _varint_run_count(struct, placement, "0")
+		count = _varint_run_count(struct, placement, "0", "at")
 		if count is None:
 			return _uncomputable(placement.path, "a run of varints whose"
 			                     " count this dissector cannot read")
@@ -8388,8 +8392,9 @@ def _element_stride(resolved: ResolvedSchema,
 
 
 def _counted_count(struct: ResolvedStruct, placement: Placement,
-		base: str, where: str = "at") -> str | None:
-	"""How many records a counted run holds, as Lua over `base`.
+		base: str, where: str = "at", left: bool = False) -> str | None:
+	"""How many records a counted run holds, as Lua over `base`. `left` where
+	the run starts at `where`, from which `remaining` counts.
 
 	A count the SCHEMA gives as well: neither `size_expr` nor `sized_by`
 	holds one, so `_over_fields` was handed "" and answered "" -- not None,
@@ -8404,6 +8409,7 @@ def _counted_count(struct: ResolvedStruct, placement: Placement,
 	if not source:
 		return None
 	count = _number_over(struct, source, base,
+	                     extra=_left_from(where) if left else None,
 	                     tree=placement.size_ast if placement.size_expr
 	                     else None)
 	return f"({count})" if count else None
@@ -8849,7 +8855,7 @@ def _length(resolved: ResolvedSchema, struct: ResolvedStruct,
 		return f"(({unit} - {into} % {unit}) % {unit})"
 
 	if placement.varint is not None and _one_varint(placement) is None:
-		count = _varint_run_count(struct, placement, base)
+		count = _varint_run_count(struct, placement, base, where)
 		if count is None or not _varint_run_span(struct, placement):
 			return None
 		return f"{_span_name(struct, placement)}(tvb, {where}, {count})"
@@ -8888,7 +8894,7 @@ def _length(resolved: ResolvedSchema, struct: ResolvedStruct,
 		if not _run_span(resolved, struct, placement):
 			return None
 		if is_counted_run(resolved.structs, placement):
-			count = _counted_count(struct, placement, base, where)
+			count = _counted_count(struct, placement, base, where, True)
 			if count is None:
 				return None
 			return (f"{_span_name(struct, placement)}(tvb, {where},"
@@ -8908,6 +8914,7 @@ def _length(resolved: ResolvedSchema, struct: ResolvedStruct,
 		rendered = (_tally_count(struct, placement, base, where)
 		            if placement.tally_each is not None else
 		            _number_over(struct, placement.size_expr, base,
+		                         extra=_left_from(where),
 		                         tree=placement.size_ast))
 		if traverse.bit_run(placement):
 			return None if rendered is None else _bits_clamped(rendered,
@@ -8947,6 +8954,14 @@ def _length(resolved: ResolvedSchema, struct: ResolvedStruct,
 	return None
 
 
+def _left_from(where: str) -> dict[str, str]:
+	"""`remaining` in the size of a member that starts at `where`: SCTP's
+	`padding[min(align_up(length, 4) - length, remaining)]` had no length, so
+	its chunks were one raw row (26.2074). Never below zero: a header the
+	frame does not hold is not made whole by a tail of less than nothing."""
+	return {"remaining": f"math.max(0, tvb:len() - {where})"}
+
+
 def _variant_length(resolved: ResolvedSchema, struct: ResolvedStruct,
 		placement: Placement, base: str = "at",
 		where: str | None = None) -> str | None:
@@ -8964,7 +8979,7 @@ def _variant_length(resolved: ResolvedSchema, struct: ResolvedStruct,
 	if not placement.arm_cases or placement.discriminant is None:
 		return None
 
-	held = _switched(struct, placement, base)
+	held = _switched(struct, placement, base, _left_from(where or base))
 	if held is None:
 		return None
 
@@ -10114,6 +10129,10 @@ def _repeated(resolved: ResolvedSchema, struct: ResolvedStruct,
 			*seek,
 			*([f"\tif at < tvb:len() and (tvb:len() - at) % {wide} ~= 0 then",
 			   f"\t\t{_CUT[0]}", "\tend"] if wide > 1 and _CUT else []),
+			# Records of no size known here: whether the last is whole is
+			# not either, and a checksum over them has no verdict (26.2074).
+			*(["\tif at < tvb:len() then", f"\t\t{_CUT[0]}", "\tend"]
+			  if element is not None and _CUT else []),
 			*_rest_checks(resolved, struct, placement, "tvb:len()"),
 			"\tif tvb:len() > at then",
 			f"\t\tsubtree:add({field}, tvb(at)"

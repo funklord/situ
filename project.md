@@ -8286,6 +8286,21 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2074 The dissector measures what `remaining` has a part in
+
+Status:  settled 2027-01-01
+
+SCTP's `padding[min(align_up(length, 4) - length, remaining)]` had no length in
+the dissector: `remaining` was known to the rows it shows and not to the
+measure of a record. So a run of chunks was one raw row, every chunk, parameter
+and cause in it unshown, and nothing said so. A variant that switches on
+`remaining` was the same: NTP's, MQTT 5's and DTLS's structs had no extent.
+It is what is left from where the member starts, and never less than none.
+
+A checksum over such a run had a verdict where the readers refuse the sum of a
+run that does not fit, which is how the gate found it. Records that are still
+of no known size take the verdict away.
+
 ### 26.2073 A cursor keeps the run's `max`
 
 Status:  settled 2027-01-01

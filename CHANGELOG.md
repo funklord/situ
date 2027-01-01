@@ -12,6 +12,9 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- Mended: the Wireshark dissector showed a run of records as raw bytes where a
+  record's size reads `remaining`, as SCTP's chunks do, and judged a checksum
+  over such a run that was cut (26.2074).
 - Mended: `while (kind != kind.two)` was refused of a record whose field is
   named as its enum (26.2072).
 - Mended: in C, C++ and Rust, a run's `_next` handed out records past the
