@@ -33,7 +33,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from situc import ast, element, traverse
-from situc.expr import Interval
+from situc.expr import Interval, let_interval
 from situc.names import (
 	c_spelling, low_bits, parsed, read_whole, rust_spelling, unwrap_parens,
 )
@@ -741,6 +741,9 @@ def _reader(schema: ast.Schema, resolved: ResolvedSchema,
 	           if name not in by_name}
 	lets = {one.name: one for decl in schema.structs()
 	        if decl.name == struct.name for one in decl.lets}
+	ranges = {} if not lets else next(
+		traverse.let_ranges(struct, decl) for decl in schema.structs()
+		if decl.name == struct.name)
 
 	def local(node: ast.Expr) -> str:
 		return re.sub(rf"\b{re.escape(struct.name)}\.", "",
@@ -756,8 +759,15 @@ def _reader(schema: ast.Schema, resolved: ResolvedSchema,
 		if name in lets and name not in by_name:
 			scalar = lets[name].type_ref.scalar
 			assert scalar is not None
+			low, high = span_of(scalar.bits, scalar.signed)
+			# What its own arithmetic comes to, where that is less: three
+			# bytes of a size in a `u32` add up over a message (26.2027).
+			got = let_interval(lets[name].expr, ranges, consts)
+			if got is not None and got.lo_known and got.hi is not None \
+					and low <= got.lo and got.hi <= high:
+				low, high = got.lo, got.hi
 			return Value(text, kind_of(scalar.bits, scalar.signed),
-			             *span_of(scalar.bits, scalar.signed), bare=True)
+			             low, high, bare=True)
 		return leaf_value(resolved, struct, name, text, same or {}, rule,
 		                  outer_of)
 
@@ -1232,8 +1242,12 @@ def leaf_value(resolved: ResolvedSchema, struct: ResolvedStruct,
 				# nested struct, read before the walk as `gif.width` would
 				# be (26.1577).
 				from situc.invariant import paths_in
-				placement = next(one for one in outer_of.layout.placements
-				                 if one.path == paths_in(read)[0])
+				placement = next((one for one in outer_of.layout.placements
+				                  if one.path == paths_in(read)[0]), None)
+				# Or a value the struct names (26.2027).
+				value = resolved.lets.get(paths_in(read)[0])
+				if placement is None and value is not None:
+					placement = value.placement
 	if placement is not None and placement.varint is not None:
 		signed = placement.varint_signed
 		return Value(text, None, *(INT64 if signed else UINT64))

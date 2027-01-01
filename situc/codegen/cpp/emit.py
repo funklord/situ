@@ -3550,12 +3550,14 @@ class Emitter:
 			# and four more with nothing sizing a member by them (26.700).
 			return f"element.{bare_name(name)}()"
 
-		known = [*names, "remaining"]
+		source = (placement.tally_each if adds else placement.repeat_while) or ""
+		lets   = self._lets_named(element, source)
+		names += lets
+		known  = [*names, "remaining"]
 		if adds:
 			def held_to(name: str) -> str:
-				held = by_name[name]
-				signed = held.varint_signed or (
-					held.scalar is not None and held.scalar.signed)
+				signed = (lets[name][1] if name in lets
+				          else traverse.is_signed(by_name[name]))
 				return f"::situ::rt::leaf_{'i' if signed else 'u'}({read(name)})"
 			consts = {name: value for name, value
 			          in self.resolved.layout.env.named_constants.items()
@@ -5721,6 +5723,15 @@ class Emitter:
 		return {let.name: f"this->{bare_name(let.name)}()"
 		        for let in (decl.lets if decl is not None else ())}
 
+	def _lets_named(self, struct: ResolvedStruct, source: str
+			) -> dict[str, tuple[str, bool]]:
+		"""Each `let` of `struct` that `source` names, as its getter, and
+		whether it is signed: C's says why (26.2027)."""
+		return {let.name: (
+			f"this->{bare_name(let.name)}()",
+			let.type_ref.scalar is not None and let.type_ref.scalar.signed)
+			for let in traverse.lets_named(self.schema, struct.name, source)}
+
 	def _over_fields(self, struct: ResolvedStruct, source: str,
 			bounded: bool = False,
 			extra: dict[str, str] | None = None) -> str:
@@ -5781,6 +5792,7 @@ class Emitter:
 		# unrewritten, which in C++ is a member function call
 		# (`at file.pixel_offset`, in `example/bmp`).
 		by_name = readable_by_name(struct)
+		lets = self._lets_named(struct, source)
 		# Constants too. A `const` is a compile-time value and the renderer
 		# only rewrote *fields*, so `align_up(HEADER_BYTES + n, 4)` reached
 		# the target as `HEADER_BYTES` -- an identifier that exists in the
@@ -5811,6 +5823,8 @@ class Emitter:
 				if bounded:
 					return leaf(f"static_cast<std::uint64_t>({extra[name]})")
 				return extra[name]
+			if name in lets:
+				return leaf(*lets[name])
 			if name in consts:
 				return str(consts[name])
 			held = by_name[name]
@@ -5946,7 +5960,7 @@ class Emitter:
 			            traverse.is_signed(held))
 
 		return filled(wide_shifts(expand_calls(
-			over_fields([*by_name, *consts, *(extra or {}), *signs], source,
+			over_fields([*by_name, *consts, *lets, *(extra or {}), *signs], source,
 			            sheltered(read, ("::situ::rt::leaf_u(",
 			                             "::situ::rt::leaf_i("), signs)),
 			cpp_spelling), "std::int64_t{{{}}}",
@@ -15589,7 +15603,7 @@ class Emitter:
 			"\t\t\t\thits += 1u;",
 			"\t\t\t}",
 			*(f"\t\t\t{name} = static_cast<{kind}>"
-			  f"(element.{bare_name(held.name)}());"
+			  f"({pointed(self._over_fields(rule.element, held.name))});"
 			  for name, kind, held in kept),
 		]
 

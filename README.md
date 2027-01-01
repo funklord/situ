@@ -1299,8 +1299,11 @@ when after(c in png_file.chunks: c.kind == chunk_type.idat,
 	refuse split_data "the IDAT chunks follow one another";
 ```
 
-A body may also read a scalar of the struct the run is in, read once
-before the walk, and a comparison may name one element by its position:
+What it reads of an element is its numbers, a `let` of them included, so a
+value that flags put together is asked about by its name, and may end the run
+as well: `part each[] until sum(size) == total;`. A body may also read a
+scalar of the struct the run is in, read once before the walk, and a
+comparison may name one element by its position:
 
 ```situ
 when !all(r in log.recs: r.value <= log.limit)

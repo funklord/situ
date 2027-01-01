@@ -7979,6 +7979,15 @@ class Emitter:
 		size = self._length_expression(struct, variant)
 		return f"core::cmp::min({room}, {self._unparen(size or '0')})"
 
+	def _lets_named(self, struct: ResolvedStruct, source: str, held: str
+			) -> dict[str, tuple[str, bool]]:
+		"""Each `let` of `struct` that `source` names, as its getter, and
+		whether it is signed: C's says why (26.2027)."""
+		return {let.name: (
+			f"{held}.{_ident(c_name(let.name))}()",
+			let.type_ref.scalar is not None and let.type_ref.scalar.signed)
+			for let in traverse.lets_named(self.schema, struct.name, source)}
+
 	def _over_fields(self, struct: ResolvedStruct, source: str,
 			held: str, cast: str = "usize", bounded: bool = False,
 			extra: dict[str, str] | None = None,
@@ -8054,6 +8063,7 @@ class Emitter:
 		# echoed inside its own error arm, twenty bytes further on. Every arm
 		# guard and the whole extent chain were reading the wrong field.
 		by_path = readable_by_name(struct)
+		lets = self._lets_named(struct, source, held)
 		# Constants too. A `const` is a compile-time value and the renderer
 		# only rewrote *fields*, so `align_up(HEADER_BYTES + n, 4)` reached
 		# the target as `HEADER_BYTES` -- an identifier that exists in the
@@ -8082,6 +8092,8 @@ class Emitter:
 				# in a size expression, and a name that resolves everywhere
 				# is a name that resolves where it should not.
 				return leaf(extra[name])
+			if name in lets:
+				return leaf(*lets[name])
 			if name in consts:
 				return str(consts[name])
 			held_at = by_path[name]
@@ -8229,7 +8241,7 @@ class Emitter:
 		if marked != source:
 			marked = _mark_comparisons(guard_divisions(source))
 		rendered = expand_calls(
-			over_fields([*by_path, *consts, *(extra or {}), *signs], marked,
+			over_fields([*by_path, *consts, *lets, *(extra or {}), *signs], marked,
 			            sheltered(read, ("situ_rt::leaf_u(", "situ_rt::leaf_i("),
 			                      signs)),
 			rust_spelling)

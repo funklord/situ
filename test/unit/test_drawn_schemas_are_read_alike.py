@@ -31,6 +31,7 @@ from situc import traverse				# noqa: E402
 from situc.cli import analyse				# noqa: E402
 from situc.diagnostics import SituError			# noqa: E402
 from situc.layout import solve				# noqa: E402
+from situc.pack import pack				# noqa: E402
 from situc.parser import parse_text			# noqa: E402
 from situc.resolve import resolve			# noqa: E402
 from test_a_message_older_than_a_run import _sections	# noqa: E402
@@ -46,6 +47,9 @@ HEAD = "target buffer;\nendian big;\nbit_order msb_first;\n"
 #: What only a backend knows it has no reader for, and says.
 BUILD_REFUSES = ("compares a 64-bit unsigned value",
                  "is at an offset the message decides")
+
+#: And what an image says it has no program for, wherever it is met.
+NO_RUNS_COMPARED = "compares two byte runs, and an image compares numbers"
 
 #: What the drawn members of newer constructs name.
 KINDS = ("enum kind : u8 { none = 0, one = 1, two = 2, nine = 9 }\n"
@@ -505,7 +509,8 @@ def messages_held(image: Image, message: bytes, index: int,
 	return held, judged
 
 
-def _read_alike(text: str, messages: list[bytes], where: Path) -> int:
+def _read_alike(text: str, messages: list[bytes], where: Path,
+		unsaid: tuple[str, ...] = ()) -> int:
 	"""How many verdicts six readers were asked for, all of them agreeing.
 	Every question of the driver is compared among the four."""
 	schema = where / "unit.situ"
@@ -524,6 +529,11 @@ def _read_alike(text: str, messages: list[bytes], where: Path) -> int:
 	if len(four) < 4:
 		pytest.skip("nothing here to ask")
 	image  = image_for(schema)
+	# A walker that cannot say agrees with everybody, so what the image has no
+	# program for is named by whoever knows of it (26.2027).
+	left   = pack(parsed, resolve(parsed, solve(parsed)))[1].unencodable
+	assert {what for what, why in left.items()
+	        if why != NO_RUNS_COMPARED} == set(unsaid), (text, left)
 	loaded = load(image)
 	walker = _build_driver(where, image, VERDICT)
 	asked  = 0
@@ -630,7 +640,9 @@ def test_a_field_is_read_through_a_struct_with_an_argument(
 		tmp_path: Path) -> None:
 	messages = [bytes.fromhex(told) for _name, told, _lines in SAID_THROUGH]
 	short    = [whole[:-1] for whole in messages]
-	_read_alike(THROUGH_AN_ARGUMENT, [*messages, *short], tmp_path)
+	# No program of an image reads through a struct it hands a value to.
+	_read_alike(THROUGH_AN_ARGUMENT, [*messages, *short], tmp_path,
+	            unsaid=("s.z", "t.x"))
 	schema = tmp_path / "told.situ"
 	schema.write_text(HEAD + THROUGH_AN_ARGUMENT, encoding="ascii")
 	apart = tmp_path / "told"

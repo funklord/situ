@@ -1861,6 +1861,11 @@ def _check_one_repeat(struct: ast.StructDecl, member: ast.Field | ast.Reserved,
 				         'u8[4] { end = "IEND", default = pass }`, compared '
 				         "as `tag_kind.end` (26.1970)"],
 			)
+		# A value the element names, which its getter holds to its width
+		# before the condition reads it (26.2027).
+		if found is None and holder is element \
+				and field in {let.name for let in element.lets}:
+			continue
 		if found is None:
 			raise error(
 				f"`{holder.name}` has no field `{field}`",
@@ -2396,6 +2401,10 @@ def check_whens(schema: ast.Schema) -> None:
 						f"`{held.name}` reads `{path}`, which is not a "
 						f"member of `{element.name}`",
 						held.span, label = "name a member of the element")
+				# A value the element names, as of the struct's own above
+				# (26.2027).
+				if rest in {let.name for let in element.lets}:
+					continue
 				_no_float(*_step_through(structs, element, rest, held,
 				                         path), held, path)
 				continue
@@ -3189,15 +3198,12 @@ def _outer_scalar(owner: ast.StructDecl, name: str,
 		varints: "set[str] | frozenset[str]" = frozenset()) -> bool:
 	"""Whether `name` is a plain scalar member of `owner` a rule's body may
 	read from outside its element (26.1487): one value, not a run, a struct
-	or an arm's."""
+	or an arm's. A varint is one, and so is what a `let` names (26.2027)."""
 	member = next((one for one in owner.members
 	               if isinstance(one, ast.Field) and one.name == name), None)
-	# Nor a varint, which no reader takes once before a walk: C's and C++'s
-	# generators asserted a scalar and fell over (26.1555).
 	return member is not None and member.array is None \
 		and member.repeat is None and member.until is None \
-		and member.type_ref.name not in structs \
-		and member.type_ref.name not in varints
+		and member.type_ref.name not in structs
 
 
 def _outer_nested(owner: ast.StructDecl, rest: str,
@@ -3313,7 +3319,8 @@ def check_quantifiers(schema: ast.Schema) -> None:
 				# A scalar of the struct the run is in, `s.limit`: read
 				# once, before the walk, over the enclosing view (26.1487).
 				if dot and owner is not None and head == owner.name \
-						and (_outer_scalar(owner, rest, structs, varints)
+						and (rest in {let.name for let in owner.lets}
+						     or _outer_scalar(owner, rest, structs, varints)
 						     or _outer_nested(owner, rest, structs, varints)
 						     or _outer_positional(owner, rest, structs,
 						                          varints)):

@@ -8280,6 +8280,44 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2027 A rule over a run, and a run's own end, read what an element names
+
+Status:  settled 2027-01-01
+
+Found by git's pack deltas, whose every copy has its offset and its length in
+up to seven bytes that seven flags say are there. What they come to is a `let`
+of the element, `low.a | mid.b << 8 | ...`, and the two things a reader has to
+ask of it were refused: whether any copy ends past the object it copies from
+(`any(i in s.each: i.ends > s.base)`), and where the run ends (`until
+sum(makes) == made_size`). Written out instead, the sum is over the arms of
+variants, which no body of a rule reads.
+
+A `let` of the element is read now in the body of `any`, `all`, `count` and
+`sum`, in `while (...)` and in `until sum(...)`: by its getter in the four
+languages, as its own program in an image, and worked out in the dissector. So
+is a `let` of the struct the run is in, and a varint of it, which git's two
+lengths are; and a rule that looks at the element before may ask its varint. A
+`sum` is held to 63 bits by what the value comes to, not by the width it is
+declared with: a `u32` made of three bytes adds up over a message.
+
+**Three things the readers hid.** The walkers said `cannot say` of each, for
+the image had no program for a `let` named by a run, and the test that reads
+made-up schemas six ways takes that for agreement. It names what an image
+leaves out now, and two shapes do: a field read through a struct with an
+argument, and two byte runs compared. Once they answered, the C walker and the
+Python one differed: a `let` of 64 bits past 2^63 was a negative number to
+`situ_walk.c`, in a `when` of a struct's own too, so `s.t > 2^62` held for it
+and not for anybody else. An element's `u64` field had been right since
+26.1551.
+
+Still declined, each by name: a `let` of a struct inside the element, one that
+reads through an arm into another struct's `let`, `unique` over one, and in
+the dissector one of 64 bits that may pass what a number of Lua holds.
+
+**Measured**: twelve shapes of `test_a_rule_over_a_run_reads_a_named_value.py`
+over 90 messages each, judged by hand-written arithmetic beside six readers,
+and six of them by tshark. All generated text of the corpus is unchanged.
+
 ### 26.2026 TGA, whose header gives only the factors of a length
 
 Status:  settled 2027-01-01

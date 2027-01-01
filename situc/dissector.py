@@ -40,7 +40,7 @@ from situc import __version__
 import re
 
 from situc import ast, element as elements, exact
-from situc.expr import Interval
+from situc.expr import Interval, let_interval
 from situc.layout import BITS_PER_BYTE, Placement, ValueRule
 from situc.timespec import TimeSpec
 from situc.types import ScalarKind
@@ -4711,7 +4711,10 @@ def _rule_tallies(resolved: ResolvedSchema, struct: ResolvedStruct,
 			value = (_over_fields(struct, path, "0")
 			         if held is not None and top in before
 			         and before.index(top)
-			         < before.index(placement.path) else None)
+			         < before.index(placement.path) else
+			         # What a `let` names, whose fields stand ahead of it.
+			         _let_ahead(struct, path, placement, before)
+			         if held is None else None)
 			if value is None:
 				break
 			outer.append(f"\tlocal {tally}_outer{k} = {value}")
@@ -4830,6 +4833,23 @@ def _rule_tallies(resolved: ResolvedSchema, struct: ResolvedStruct,
 		_TALLIED.difference_update(tally for tally, *_ in [*bodies, *keys])
 		return []
 	return [*lines, *handed]
+
+
+def _let_ahead(struct: ResolvedStruct, name: str, run: Placement,
+		before: list[str]) -> str | None:
+	"""A value `struct` names, for a rule over `run`, where the dissection
+	has passed all it is made of when it gets there (26.2027)."""
+	for let in _LETS.get(struct.name, []):
+		if let.name != name:
+			continue
+		made = [f"{struct.name}."
+		        + re.split(r"[.\[]", traverse.local_name(struct, one))[0]
+		        for one in traverse.fields_named(
+			        struct, expr_to_source(let.expr))]
+		if all(one in before and before.index(one) < before.index(run.path)
+		       for one in made):
+			return _let_reads(struct).get(name)
+	return None
 
 
 def _tally_wide(struct: ResolvedStruct, rule: "traverse.RunRule",
@@ -5748,7 +5768,8 @@ def _wide_value(struct: ResolvedStruct, expr: "ast.Expr", base: str = "0",
 	return None if out is not None else (value, kind)
 
 
-def _let_reads(struct: ResolvedStruct) -> dict[str, str]:
+def _let_reads(struct: ResolvedStruct, base: str = "0",
+		named: str | None = None) -> dict[str, str]:
 	"""Each `let` a `when` may read, as the Lua number the row shows (26.1133).
 
 	A let narrower than 64 bits is a Lua number either way -- `_let_value`'s
@@ -5758,13 +5779,24 @@ def _let_reads(struct: ResolvedStruct) -> dict[str, str]:
 	a plain number, so a rule reading one is still declined. The backends
 	and both walkers have read a let in a `when` since 26.1102; this one
 	wrote the rule out as a comment, unevaluated.
+
+	Over the struct at `base`, and only those `named` names, if it is given:
+	a rule over a run, and a run's own end, read one of the element
+	(26.2027).
 	"""
 	reads = {}
 	for let in _LETS.get(struct.name, []):
+		if named is not None and not re.search(
+				rf"(?<![.\w]){re.escape(let.name)}(?![.\w(])", named):
+			continue
 		bits, _ = _let_bits(let)
-		value = _let_value(struct, let)
+		value = _let_value(struct, let, base)
 		if value is None and bits < 64:
-			value = _let_wide(struct, let)
+			value = _let_wide(struct, let, base = base)
+		# Or all of 64 that never comes past what a Lua number holds.
+		elif value is None and _let_under(struct, let, 1 << 53):
+			wide  = _let_wide(struct, let, base = base)
+			value = None if wide is None else f"{wide}:tonumber()"
 		if value is not None:
 			reads[let.name] = f"({value})"
 	return reads
@@ -7378,13 +7410,24 @@ _A_NOT = re.compile(r"!(?!=)")
 _A_TRUTH = re.compile(r"[<>!]|==|&&|\|\|")
 
 
+def _let_under(struct: ResolvedStruct, let: "ast.Let", most: int) -> bool:
+	"""Whether what a named value is made of keeps it from 0 to `most`."""
+	schema, resolved = _RULED[0]
+	decl = next(one for one in schema.structs() if one.name == struct.name)
+	got  = let_interval(let.expr, traverse.let_ranges(struct, decl),
+	                    resolved.layout.env.named_constants)
+	return got is not None and got.lo_known and got.lo >= 0 \
+		and got.hi is not None and got.hi <= most
+
+
 def _let_bits(let: "ast.Let") -> tuple[int, bool]:
 	scalar = let.type_ref.scalar
 	assert scalar is not None
 	return scalar.bits, scalar.signed
 
 
-def _let_value(struct: ResolvedStruct, let: "ast.Let") -> str | None:
+def _let_value(struct: ResolvedStruct, let: "ast.Let",
+		base: str = "0") -> str | None:
 	"""A named value as Lua arithmetic, where that is exactly the backends'
 	answer, or None (26.1060).
 
@@ -7405,12 +7448,12 @@ def _let_value(struct: ResolvedStruct, let: "ast.Let") -> str | None:
 	held = _bit_range(let.expr, widths)
 	if held is None or held[1] > min(bits - (1 if signed else 0), 53):
 		return None
-	return _number_over(struct, expr_to_source(let.expr), "0",
+	return _number_over(struct, expr_to_source(let.expr), base,
 	                    tree=let.expr)
 
 
 def _let_wide(struct: ResolvedStruct, let: "ast.Let",
-		raw: bool = False) -> str | None:
+		raw: bool = False, base: str = "0") -> str | None:
 	"""A named value in Wireshark's `UInt64`, held to its width, or None
 	(26.1112).
 
@@ -7441,13 +7484,14 @@ def _let_wide(struct: ResolvedStruct, let: "ast.Let",
 			continue
 		if placement.size_bits > 32:
 			# A nested struct's from where that one starts (26.1948).
-			start = _base_of(struct, placement) if "." in local else "0"
+			start = (base if "." not in local else
+			         _base_of(struct, placement) if base == "0" else None)
 			whole = None if start is None or start == "0" and nest_of(
 				struct, local) is not None else _read_u64(placement, start)
 			if whole is not None:
 				wide[local] = whole
 			continue
-		got = _over_fields(struct, local, "0")
+		got = _over_fields(struct, local, base)
 		if got is None:
 			continue
 		reads[local] = got
@@ -7670,6 +7714,9 @@ def _over_fields(struct: ResolvedStruct, source: str, base: str,
 	file still parts from the compiled backends -- Lua's is float division,
 	theirs truncates -- and no schema in this repository has one (26.37).
 	"""
+	lets = _let_reads(struct, base, source)
+	if lets:
+		extra = {**lets, **(extra or {})}
 	if "sum(" in source:
 		try:
 			source, sums = with_sums(

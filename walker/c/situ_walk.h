@@ -908,7 +908,8 @@ typedef enum {
 	SITU_WALK_ASK_SPELLS = 8,
 	/* A struct's `let` (26.1102): `index` is its row in the lets section, and
 	 * the answer is its program's value held to the let's width and sign,
-	 * as the getter returns it. `base` is unused. */
+	 * as the getter returns it. A `base` of 1 asks whether that is past
+	 * INT64_MAX, where the answer reads negative (26.2027). */
 	SITU_WALK_ASK_LET = 9,
 	/* A rule over a run's elements (26.1170): `index` is its row in the
 	 * run-rules section, the answer its value -- 1 or 0 for `any`, `all`

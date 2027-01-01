@@ -2711,7 +2711,8 @@ static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
 				value |= ~(((uint64_t)1 << bits) - 1u);
 			}
 		}
-		*out = (int64_t)value;
+		*out = base == 1 ? (bits == 64u && row[13] == 0u && value >> 63 != 0u)
+		                 : (int64_t)value;
 		return SITU_WALK_OK;
 	}
 
@@ -12796,12 +12797,14 @@ static situ_walk_err eval_parts(const situ_walk_image *image, uint32_t at,
 				return err;
 			}
 			/* An arm's `u64` a `when` reads may be past INT64_MAX, and a
-			 * `base` of 1 asks (26.1551). */
+			 * `base` of 1 asks (26.1551). So may a `let`'s (26.2027). */
 			int64_t large = 0;
 
-			if (op == OP_RULE && value < 0
-			    && load(ctx, SITU_WALK_ASK_RULE, u32_at(image->code + pc), 1,
-			            &large) != SITU_WALK_OK) {
+			if (value < 0
+			    && load(ctx, op == OP_LET ? SITU_WALK_ASK_LET
+			                              : SITU_WALK_ASK_RULE,
+			            u32_at(image->code + pc), 1, &large)
+			       != SITU_WALK_OK) {
 				large = 0;
 			}
 			big[depth] = large != 0;

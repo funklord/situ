@@ -78,6 +78,7 @@ def _within(expr: ast.Expr, struct: ast.StructDecl,
 	through `held`."""
 	names = {name for member in struct.members
 	         if (name := getattr(member, "name", None))}
+	names |= {let.name for let in struct.lets}	# 26.2027
 
 	def one(node: ast.Expr) -> ast.Expr:
 		if isinstance(node, ast.NameRef):

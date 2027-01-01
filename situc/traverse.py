@@ -3844,6 +3844,14 @@ def outer_path(read: ast.Expr) -> str:
 	return paths_in(read)[0].partition(".")[2]
 
 
+def lets_named(schema: "ast.Schema", struct: str,
+		source: str) -> list["ast.Let"]:
+	"""The `let`s of a struct that an expression names (26.2027)."""
+	return [let for decl in schema.structs() if decl.name == struct
+	        for let in decl.lets
+	        if re.search(rf"(?<![.\w]){re.escape(let.name)}(?![.\w(])", source)]
+
+
 def outer_names(rule: "RunRule") -> dict[str, str]:
 	"""Each outer read's name as itself, for a renderer's map of the names
 	a body may hold beside its element's members (26.1487), and each read

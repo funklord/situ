@@ -8173,6 +8173,15 @@ class Emitter:
 		return {let.name: f"self.{py_name(let.name)}"
 		        for let in (decl.lets if decl is not None else ())}
 
+	def _lets_named(self, struct: ResolvedStruct, source: str, held: str
+			) -> dict[str, tuple[str, bool]]:
+		"""Each `let` of `struct` that `source` names, as its getter, and
+		whether it is signed: C's says why (26.2027)."""
+		return {let.name: (
+			f"{held}.{py_name(let.name)}",
+			let.type_ref.scalar is not None and let.type_ref.scalar.signed)
+			for let in traverse.lets_named(self.schema, struct.name, source)}
+
 	def _over_fields(self, struct: ResolvedStruct, source: str,
 			held: str, bounded: bool = False,
 			extra: dict[str, str] | None = None) -> str:
@@ -8211,6 +8220,7 @@ class Emitter:
 			return f"leaf({text})" if bounded else text
 
 		by_local = readable_by_name(struct)
+		lets = self._lets_named(struct, source, held)
 		# Constants too. A `const` is a compile-time value and the renderer
 		# only rewrote *fields*, so `align_up(HEADER_BYTES + n, 4)` reached
 		# the target as `HEADER_BYTES` -- an identifier that exists in the
@@ -8239,6 +8249,8 @@ class Emitter:
 				# name that resolves everywhere is a name that resolves
 				# where it should not.
 				return leaf(extra[local])
+			if local in lets:
+				return leaf(lets[local][0])
 			if local in consts:
 				return str(consts[local])
 			placement = by_local[local]
@@ -8338,7 +8350,7 @@ class Emitter:
 			            else re.sub(r"\bself\.", f"{held}.", loaded))
 
 		return filled(expand_calls(
-			_pythonic(over_fields([*by_local, *consts, *(extra or {})],
+			_pythonic(over_fields([*by_local, *consts, *lets, *(extra or {})],
 			                      source, sheltered(read, ("leaf(",), signs))),
 			python_spelling), signs)
 
@@ -13210,7 +13222,8 @@ class Emitter:
 			*early,
 			f"\t\t\t{'elif' if early else 'if'} {body}:",
 			"\t\t\t\thits += 1",
-			*(f"\t\t\t{name} = int(_element.{py_name(held.name)})"
+			*(f"\t\t\t{name} = "
+			  f"int({self._over_fields(rule.element, held.name, '_element')})"
 			  for name, held in kept),
 		]
 

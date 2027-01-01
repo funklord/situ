@@ -575,6 +575,9 @@ class Program:
 		#: `owner.let` paths to their rows in the lets section, which a
 		#: `when` program reads with `LET`. Filled once the lets are packed.
 		self.lets: dict[str, int] = {}
+		#: The struct whose own names an expression is written in, where that
+		#: is not the one it stands in: a run's element.
+		self.within = ""
 		#: The slot a rule's reads through its element's arm begin at.
 		self.inner_from = 0
 		self.prior_from = 0
@@ -782,8 +785,13 @@ class Program:
 				if path is not None and path in folded:
 					self.number(folded[path])
 					return
-				if path is not None and path in self.lets:
-					self.emit(Op.LET, self.lets[path])
+				# A struct's own, or the element's a rule is asked of
+				# (26.2027).
+				held = next((self.lets[one] for one in (
+					path, f"{self.within}.{path}") if one in self.lets), None) \
+					if path is not None else None
+				if held is not None:
+					self.emit(Op.LET, held)
 					return
 				if path is not None and path in self.rules:
 					self.emit(Op.RULE, self.rules[path])
@@ -1998,17 +2006,71 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 		name: struct.layout.size_bytes
 		for name, struct in resolved.structs.items()
 		if struct.layout.is_fixed_size and struct.layout.is_byte_sized}
+	shape_of = {name: index for index, (name, _) in enumerate(order)}
+	strings = _Pool()
+	# What a struct's `let`s assemble (26.1059), so both walkers read the
+	# value the four backends' getters return. `WRAP` first: the program
+	# computes in the backends' arithmetic rather than a length's. Ahead of
+	# every other program, as a run's own end may name one (26.2027).
+	lets_blob = bytearray()
+	let_row: dict[tuple[str, str], int] = {}
+	for let_owner in schema.structs():
+		if not let_owner.lets or shape_of.get(let_owner.name) is None:
+			continue
+		owner_name = let_owner.name
+
+		def in_owner(path: str | None, owner: str = owner_name
+				) -> Found | None:
+			return resolve_path(path, owner)
+
+		for let in let_owner.lets:
+			scalar = let.type_ref.scalar
+			assert scalar is not None
+			start = len(program.code)
+			program.emit(Op.WRAP)
+			sets = {one.name: one for one in schema.token_sets()}
+			spellings = {
+				member: (set_name,
+				         dict(resolved.layout.env.token_sets[set_name]),
+				         sets[set_name].case_insensitive)
+				for member, (set_name, _) in
+				traverse.let_tokens(schema, let_owner).items()}
+			try:
+				program.compile(
+					ordered_unsigned(let.expr,
+					                 traverse.let_ranges(
+						                 resolved.structs[let_owner.name],
+						                 let_owner),
+					                 consts),
+					in_owner,
+					consts, enum_members, spellings)
+			except PackError as why:
+				del program.code[start:]
+				program.wrapping = False
+				coverage.unencodable[f"let {let_owner.name}.{let.name}"] = str(why)
+				continue
+			program.emit(Op.END)
+			let_row[(let_owner.name, let.name)] = len(lets_blob) // LET_BYTES
+			program.lets[f"{let_owner.name}.{let.name}"] = \
+				let_row[(let_owner.name, let.name)]
+			lets_blob += _struct.pack(
+				"<IIIBBxx", strings.intern(let.name), shape_of[let_owner.name] or 0,
+				start, scalar.bits, 1 if scalar.signed else 0)
+
 	for _, placement in rows:
 		if placement.tally_ast is None:
 			continue
 		start = len(program.code)
 		try:
+			program.within = placement.type_name or ""
 			program.compile(placement.tally_ast,
 			                lambda p: resolve_path(p, placement.type_name),
 			                consts, enum_members)
 		except PackError:
 			del program.code[start:]	# its size says so, below
 			continue
+		finally:
+			program.within = ""
 		program.emit(Op.END)
 		program.tallies[placement_index[placement.path]] = start
 	code_at: dict[str, int] = {}
@@ -2256,6 +2318,7 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 				                  ast.Call(expr.span, traverse.HERE, ()), expr)
 			start = len(program.code)
 			try:
+				program.within = where or "" if scope else ""
 				program.compile(expr, lambda p: resolve_path(p, where),
 				                consts, enum_members)
 			except PackError as why:
@@ -2270,6 +2333,8 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 					program.emit(Op.END)
 					target[placement.path] = start
 				continue
+			finally:
+				program.within = ""
 			program.emit(Op.END)
 			target[placement.path] = start
 			coverage.expressions += 1
@@ -2517,7 +2582,6 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 			coverage.expressions += 1
 
 	# -- the side tables, and the core strings a walk needs to function --
-	strings = _Pool()
 	sections: list[tuple[int, bytes, int]] = []
 
 	# `validate` is the one probe that cannot be rendered by halves: a
@@ -2559,8 +2623,6 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 			None if version_member is None
 			else placement_index.get(f"{name}.{version_member}"))
 
-	shape_of  = {name: index for index, (name, _) in enumerate(order)}
-
 	# -- what the schema says about a message (0051) --
 	#
 	# One program per `when`, over ONE view -- so `field` rather than
@@ -2600,54 +2662,6 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 	# evaluate cannot answer `validate` either -- and the flag that says so
 	# is decided a few lines down.
 	messages_blob = bytearray()
-	# What a struct's `let`s assemble (26.1059), so both walkers read the
-	# value the four backends' getters return. `WRAP` first: the program
-	# computes in the backends' arithmetic rather than a length's.
-	lets_blob = bytearray()
-	let_row: dict[tuple[str, str], int] = {}
-	for let_owner in schema.structs():
-		if not let_owner.lets or shape_of.get(let_owner.name) is None:
-			continue
-		owner_name = let_owner.name
-
-		def in_owner(path: str | None, owner: str = owner_name
-				) -> Found | None:
-			return resolve_path(path, owner)
-
-		for let in let_owner.lets:
-			scalar = let.type_ref.scalar
-			assert scalar is not None
-			start = len(program.code)
-			program.emit(Op.WRAP)
-			sets = {one.name: one for one in schema.token_sets()}
-			spellings = {
-				member: (set_name,
-				         dict(resolved.layout.env.token_sets[set_name]),
-				         sets[set_name].case_insensitive)
-				for member, (set_name, _) in
-				traverse.let_tokens(schema, let_owner).items()}
-			try:
-				program.compile(
-					ordered_unsigned(let.expr,
-					                 traverse.let_ranges(
-						                 resolved.structs[let_owner.name],
-						                 let_owner),
-					                 consts),
-					in_owner,
-					consts, enum_members, spellings)
-			except PackError as why:
-				del program.code[start:]
-				program.wrapping = False
-				coverage.unencodable[f"let {let_owner.name}.{let.name}"] = str(why)
-				continue
-			program.emit(Op.END)
-			let_row[(let_owner.name, let.name)] = len(lets_blob) // LET_BYTES
-			program.lets[f"{let_owner.name}.{let.name}"] = \
-				let_row[(let_owner.name, let.name)]
-			lets_blob += _struct.pack(
-				"<IIIBBxx", strings.intern(let.name), shape_of[let_owner.name] or 0,
-				start, scalar.bits, 1 if scalar.signed else 0)
-
 	# Each `follow` (26.1475): its condition and offset compiled over the
 	# element, as a rule over a run compiles its body.
 	follows_blob = bytearray()
@@ -2759,12 +2773,15 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 					lambda left, right: ast.Binary(left.span, "+", left, right),
 					held_bits)
 			try:
+				program.within = element_name
 				program.compile(asked, in_element, consts, enum_members)
 			except PackError as why:
 				del program.code[body_start:]
 				coverage.unencodable[f"when {when.name}"] = str(why)
 				rules_ok = False
 				break
+			finally:
+				program.within = ""
 			program.emit(Op.END)
 			row = len(run_rules_blob) // RUN_RULE_BYTES
 			# Each outer read, a program over the enclosing struct (26.1487).

@@ -12,6 +12,13 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- **A rule over a run, and a run's own end, read a value the element names
+  with `let`**: `any(i in s.r: i.total > s.lim)`, `until sum(total) == n`,
+  `while (total > 0)`; and a rule there reads a varint of the struct the run is
+  in. (26.2027)
+- **The C walker reads a 64-bit `let` of 2^63 and more as that**: in a rule
+  it was a negative number, so `when s.t > 5` held for no such message. The
+  generated code was right. (26.2027)
 - `example/tga` is Truevision TGA, held to Pillow. (26.2026)
 - **A message whose length field measures a fixed array is built**: the C
   builder of such an arm, `u8 key[20]` or `u16 words[3]`, did not compile, one

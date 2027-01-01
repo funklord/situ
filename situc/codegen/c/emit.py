@@ -10954,6 +10954,20 @@ class Emitter:
 		return element_value(load, read.shift, read.bits, read.signed,
 		                     read.width, "UINT64_C({})", "(int64_t){}")
 
+	def _lets_named(self, struct: ResolvedStruct, source: str,
+			held: str) -> dict[str, tuple[str, bool]]:
+		"""Each `let` of `struct` that `source` names, as its getter over
+		`held`, and whether it is signed: a rule over a run and a run's own
+		end read one of the element, which is computed modulo 2^64 and held
+		to its width by that getter alone (26.2027)."""
+		found = traverse.lets_named(self.schema, struct.name, source)
+		bodies = self._let_bodies(struct) if found else {}
+		return {let.name: (
+			f"{ident(self.prefix, struct.name, c_name(let.name), 'get')}"
+			f"({held}{self._argument_args_in(struct, bodies.get(let.name, ''))})",
+			let.type_ref.scalar is not None and let.type_ref.scalar.signed)
+			for let in found}
+
 	def _over_fields(self, struct: ResolvedStruct, source: str,
 			held: str, bounded: bool = False,
 			extra: dict[str, str] | None = None,
@@ -11019,6 +11033,7 @@ class Emitter:
 		# a field of a header nested in this struct, and the dotted path was
 		# emitted verbatim -- an identifier in C that does not exist.
 		by_local = readable_by_name(struct)
+		lets     = self._lets_named(struct, source, held)
 		# Constants too. A `const` is a compile-time value and the renderer
 		# only rewrote *fields*, so `align_up(HEADER_BYTES + n, 4)` reached
 		# the target as `HEADER_BYTES` -- an identifier that exists in the
@@ -11056,6 +11071,8 @@ class Emitter:
 				if bounded:
 					return leaf(f"(uint64_t){extra[local]}", False)
 				return extra[local]
+			if local in lets:
+				return leaf(*lets[local])
 			if local in consts:
 				# A compile-time constant is bounded here rather than at
 				# run time: it cannot be what overflows, and wrapping it
@@ -11157,7 +11174,7 @@ class Emitter:
 			            traverse.is_signed(placement))
 
 		return filled(wide_shifts(expand_calls(
-			over_fields([*by_local, *consts, *(extra or {}), *signs], source,
+			over_fields([*by_local, *consts, *lets, *(extra or {}), *signs], source,
 			            sheltered(read, ("situ_leaf_u64(", "situ_leaf_i64("),
 			                      signs)),
 			c_spelling), "INT64_C({})", "((int64_t){})"), signs)
@@ -18107,9 +18124,8 @@ class Emitter:
 				f"\t\thits = hits + {f'(present ? {added} : 0u)' if present else added};",
 			]
 		# What the body reads of the element before, kept from it (26.1571).
-		kept = [(f"{traverse.PRIOR}{at}", self._ctype(held.scalar), held)
-		        for at, held in enumerate(rule.prior)
-		        if held.scalar is not None]
+		kept = [(f"{traverse.PRIOR}{at}", self._read_type(held), held)
+		        for at, held in enumerate(rule.prior)]
 		outer += [f"\t{kind} {name} = 0;" for name, kind, _ in kept]
 		if rule.prior:
 			body = f"n != 0u && ({body})"
@@ -18259,8 +18275,10 @@ class Emitter:
 				lines.extend(self._positional_read(struct, found, at))
 				continue
 			path = traverse.outer_path(read)
-			held = next(one for one in struct.layout.placements
-			            if one.path == f"{struct.name}.{path}")
+			value = self.resolved.lets.get(f"{struct.name}.{path}")
+			held  = value.placement if value is not None else next(
+				one for one in struct.layout.placements
+				if one.path == f"{struct.name}.{path}")
 			lines.append(
 				f"\tconst {self._read_type(held)} {traverse.OUTER}{at} = "
 				f"{self._over_fields(struct, path, 'view')};")
