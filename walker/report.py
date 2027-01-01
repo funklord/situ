@@ -4328,7 +4328,15 @@ def _through_arm(item: View, code: int, variant: int, arm: int) -> int | None:
 			return None
 		start = offset_bits(item, arm)
 		wide  = size_bits(item, arm)
+		# Nor is it there where the size its variant states is too small for
+		# it, or runs past the frame, as its accessor has it (26.2052).
+		framed = image.framed_by.get(arm)
+		window = wide if framed is None else size_bits(item, framed)
 	except Refused:
+		return None
+	if framed is not None and (
+			wide > window or start + window
+			> (item.limit - item.at) * BITS_PER_BYTE):
 		return None
 	if holds is not None:
 		wide = min(wide, max(

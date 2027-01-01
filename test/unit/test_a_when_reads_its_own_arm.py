@@ -16,7 +16,9 @@ from situc.diagnostics import SituError
 from situc.layout import solve
 from situc.parser import parse_text
 from situc.resolve import resolve
+from test_drawn_schemas_are_read_alike import messages_held
 from test_walker_c import COMPILER, c_verdict, image_for, python_verdict
+from walker.image import load
 
 SCHEMA = """target buffer;
 endian big;
@@ -87,6 +89,29 @@ def test_both_walkers_ask_it(tmp_path: Path) -> None:
 		data = bytes.fromhex(text)
 		assert python_verdict(blob, data, 3) == want, text
 		assert c_verdict(tmp_path, blob, data, 3) == want, text
+
+
+WINDOW = """target buffer;
+endian big;
+struct pair { u8 a; u8 b; }
+struct s { u8 n; u8 k; variant v[n] switch (k) { case 1: pair p; default: u8 z; } }
+when s.v.p.b > 1 refuse large "over one";
+"""
+
+
+@pytest.mark.parametrize(("message", "holds"), [
+	("0201 0005", ["0"]), ("0201 0001", []),
+	("0101 0005", []),		# a window of one byte has no pair in it
+	("0301 0005", []),		# nor has one the frame cuts
+	("0301 000500", ["0"]),
+])
+def test_an_arm_out_of_its_window_is_not_there(message: str,
+		holds: list[str], tmp_path: Path) -> None:
+	"""The walker read it from the bytes all the same, where each backend's
+	accessor refuses (26.2052). `validate` refuses the message either way."""
+	image = load(image_for(_schema(tmp_path, WINDOW)))
+	assert messages_held(image, bytes.fromhex(message), 1,
+	                     ["large"])[0] == holds
 
 
 def test_a_path_through_two_structs_is_no_arm() -> None:

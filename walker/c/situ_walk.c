@@ -9690,6 +9690,26 @@ static situ_walk_err element_member(const situ_walk_image *elements,
 		       != SITU_WALK_OK) {
 			return SITU_WALK_OK;
 		}
+		/* Nor is it there where the size its variant states is too small
+		 * for it, or runs past the frame, as its accessor has it
+		 * (26.2052). */
+		if (framed == SITU_WALK_NONE) {
+			situ_walk_placement stated;
+			uint32_t            window = 0u;
+
+			if (situ_walk_placement_at(elements, variant, &stated)
+			    != SITU_WALK_OK) {
+				return SITU_WALK_OK;
+			}
+			if (stated.size_code != SITU_WALK_NONE
+			    && (situ_walk_size_bits(elements, base, extent, element,
+			                            variant, &window) != SITU_WALK_OK
+			        || wide > window
+			        || (uint64_t)off + window
+			           > (uint64_t)extent * 8u)) {
+				return SITU_WALK_OK;
+			}
+		}
 		shape = framed != SITU_WALK_NONE ? framed : held.type_struct;
 		if (shape >= elements->struct_count) {
 			return SITU_WALK_OK;

@@ -12,6 +12,8 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- Mended: both walkers said a `when` held that reads an arm in a variant whose
+  stated size is too small for it, or runs past the message. (26.2052)
 - Mended: a dissector of a struct named as one of its own variables, `arm`,
   `size` or `row`, stopped with a Lua error. (26.2051)
 - Refused, by name: `size` in a `when` of a member an arm holds, of a varying

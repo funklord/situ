@@ -8286,6 +8286,17 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2052 A walker reads no arm out of the window its variant states
+
+Status:  settled 2027-01-01
+
+`variant v[n] switch (k)` gives its arm `n` bytes. Where the message states
+fewer than the arm takes, or more than the frame has, each backend's accessor
+refuses the arm, and so a rule that reads it is false (26.1551). Both walkers
+read it from the bytes that stood there, and said the rule held. `validate`
+refuses such a message in all six, so no verdict turned on it; what the
+walkers say of each rule by itself did. Generated rules found it.
+
 ### 26.2051 A dissector's own names do not hide a struct's
 
 Status:  settled 2027-01-01
