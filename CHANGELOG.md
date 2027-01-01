@@ -12,6 +12,14 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- Mended: a `when` that reads a member of a variant's arm read that of a nested
+  struct instead, where that has a variant and an arm of the same names.
+  Regenerate. (26.2047)
+- Mended: `unique(k in s.m: k.address)` over `u8 address[6]` did not compile in
+  C. (26.2047)
+- Refused, by name: a `when` that compares a tag of several bytes, or a run in
+  an element, with a number; `s.m[].b`; and `unique` by a number in digits.
+  Each failed to compile or never fired. (26.2047)
 - Mended: Rust and Python took `size(e.t)`, in a `when` over a run's elements,
   by the enclosing struct's bytes and not the element's. Regenerate.
   (26.2046)

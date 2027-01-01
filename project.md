@@ -8286,6 +8286,34 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2047 What a `when` may name
+
+Status:  settled 2027-01-01
+
+Rules drawn at random asked what no reader could answer, and the compiler
+wrote them out all the same:
+
+- A tag of several bytes, `s.tag == 2`, and a run inside an element, `k.t ==
+  2`, `s.m[1].t == s.m[0].t`: C called a getter that is not there; Python
+  compared bytes with a number, which never holds, so the refusal never fired.
+  Refused by name, as a run of the struct itself has been (26.1128).
+- `s.m[].b` stopped every backend with an assertion. It names no one element,
+  and the refusal says what does.
+- A rule over the run of a struct held, `any(e in s.held.items: 1 == 2)`, was
+  refused only where it read the element, as no run of structs; otherwise the
+  backends walked it and `situc pack` stopped with a KeyError. Refused.
+- `unique` by a number written in digits. C compared the bytes, Python as many
+  zero bytes as the number, and C++ did not compile. "01" is "1" or it is not,
+  and the schema does not say: refused.
+
+Two that are fair to ask are mended. `unique(k in s.m: k.address)` over `u8
+address[6]` did not compile in C, where a run of one length has no function
+for it. And `s1.tail.a.n`, where `s1` holds a struct with a variant and an arm
+of those same names, read that struct's arm: an arm is found by its whole path
+now.
+
+`test_a_when_names_what_it_can_read.py`.
+
 ### 26.2046 `size(e.t)` in a rule is the element's
 
 Status:  settled 2027-01-01

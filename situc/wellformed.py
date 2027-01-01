@@ -6106,33 +6106,9 @@ def check_when_fourccs(schema: ast.Schema) -> None:
 		one of those holds (26.1970), or None."""
 		if not isinstance(expr, ast.Access):
 			return None
-		holder = held_by(expr.base, scope)
+		holder = _struct_read(expr.base, scope, structs)
 		found = _find_member(holder, expr.name) if holder is not None else None
 		return found.type_ref.name if isinstance(found, ast.Field) else None
-
-	def held_by(base: ast.Expr, scope: dict[str, ast.StructDecl]
-	            ) -> ast.StructDecl | None:
-		if isinstance(base, ast.Index):
-			return element(base.base) \
-				if isinstance(base.index, ast.IntLiteral) else None
-		if isinstance(base, ast.NameRef):
-			return scope.get(base.name) or structs.get(base.name)
-		if isinstance(base, ast.Access):
-			holder = held_by(base.base, scope)
-			return _nested_struct(holder, base.name, structs) \
-				if holder is not None else None
-		return None
-
-	def element(run: ast.Expr) -> ast.StructDecl | None:
-		paths = paths_in(run)
-		if len(paths) != 1:
-			return None
-		head, _, rest = paths[0].partition(".")
-		holder = structs.get(head)
-		found = _find_member(holder, rest) if holder is not None \
-			and "." not in rest else None
-		return structs.get(found.type_ref.name) \
-			if isinstance(found, ast.Field) else None
 
 	def walk(expr: ast.Expr, scope: dict[str, ast.StructDecl],
 			held: ast.When) -> None:
@@ -6157,7 +6133,7 @@ def check_when_fourccs(schema: ast.Schema) -> None:
 				         "most eight bytes wide (26.1471)"],
 			)
 		if isinstance(expr, ast.Quantified):
-			inner = element(expr.run)
+			inner = _struct_of_a_run(expr.run, structs)
 			walk(expr.body, {**scope, expr.var: inner, expr.prior: inner}
 			     if inner is not None
 			     else scope, held)
@@ -6173,6 +6149,36 @@ def check_when_fourccs(schema: ast.Schema) -> None:
 
 	for held in schema.whens():
 		walk(held.expr, {}, held)
+
+
+def _struct_read(base: ast.Expr, scope: dict[str, ast.StructDecl],
+		structs: dict[str, ast.StructDecl]) -> ast.StructDecl | None:
+	"""The struct `base` is in a `when`: one by its name, a quantifier's
+	element, one element by its position, or what one of those holds."""
+	if isinstance(base, ast.Index):
+		return _struct_of_a_run(base.base, structs) \
+			if isinstance(base.index, ast.IntLiteral) else None
+	if isinstance(base, ast.NameRef):
+		return scope.get(base.name) or structs.get(base.name)
+	if isinstance(base, ast.Access):
+		holder = _struct_read(base.base, scope, structs)
+		return _nested_struct(holder, base.name, structs) \
+			if holder is not None else None
+	return None
+
+
+def _struct_of_a_run(run: ast.Expr, structs: dict[str, ast.StructDecl]
+		) -> ast.StructDecl | None:
+	"""What each element of `struct.run` is, where it is a struct."""
+	paths = paths_in(run)
+	if len(paths) != 1:
+		return None
+	head, _, rest = paths[0].partition(".")
+	holder = structs.get(head)
+	found = _find_member(holder, rest) if holder is not None \
+		and "." not in rest else None
+	return structs.get(found.type_ref.name) \
+		if isinstance(found, ast.Field) else None
 
 
 def check_when_runs(schema: ast.Schema) -> None:
@@ -6255,9 +6261,53 @@ def check_when_runs(schema: ast.Schema) -> None:
 			         "counted run's elements"],
 		)
 
-	def walk(expr: ast.Expr, held: ast.When) -> None:
+	def named(expr: ast.Expr, scope: dict[str, ast.StructDecl],
+			held: ast.When) -> None:
+		"""A tag of several bytes, or a run an element holds, read here as a
+		number, and an element that no number names: C called a getter that
+		is not there, and the Python raised or never held (26.2047)."""
+		if not isinstance(expr, ast.Access):
+			return
+		at: ast.Expr = expr
+		while isinstance(at, (ast.Access, ast.Index)):
+			if isinstance(at, ast.Index) and at.index is None:
+				whole = expr_to_source(at.base)
+				raise error(
+					f"`{expr_to_source(expr)}` names no one element",
+					held.span,
+					label = "which of them?",
+					notes = [f"one by its position, `{whole}[0]`, or a rule "
+					         f"over them all, `any(e in {whole}: ...)`"])
+			at = at.base
+		holder = _struct_read(expr.base, scope, structs)
+		member = _find_member(holder, expr.name) if holder is not None else None
+		if isinstance(member, ast.TagField) and member.array is not None \
+				or isinstance(member, ast.Field) and member.array is not None \
+				and member.radix is None and member.type_ref.name not in enums:
+			refuse(expr_to_source(expr), held.span, "read here as a number")
+
+	def walk(expr: ast.Expr, held: ast.When,
+			scope: dict[str, ast.StructDecl]) -> None:
 		if isinstance(expr, ast.Call):
 			return		# a measure: `size`, `sum`, `offset`, `count`
+		if isinstance(expr, ast.Quantified):
+			paths = paths_in(expr.run)
+			if len(paths) == 1 and paths[0].count(".") > 1:
+				# Where the body read nothing of an element, which said so,
+				# the backends walked it and the packer stopped (26.2047).
+				raise error(
+					f"`{paths[0]}` is in a struct that is itself a member",
+					expr.span,
+					label = f"`{expr.kind}` walks a run of its own struct",
+					notes = ["ask it of the struct that holds the run, in a "
+					         "`when` of its own"])
+			inner = _struct_of_a_run(expr.run, structs)
+			if inner is not None and not (
+					expr.kind == "unique"
+					and isinstance(expr.body, (ast.NameRef, ast.Access))):
+				walk(expr.body, held,
+				     {**scope, expr.var: inner, expr.prior: inner})
+			return
 		if isinstance(expr, ast.Binary):
 			left, right = run_of(expr.left), run_of(expr.right)
 			# A byte-run enum's field against a member of its enum, which
@@ -6285,18 +6335,19 @@ def check_when_runs(schema: ast.Schema) -> None:
 					       f"{length(left[1])} bytes against "
 					       f"{length(right[1])}: never equal")
 				return
-			walk(expr.left, held)
-			walk(expr.right, held)
+			walk(expr.left, held, scope)
+			walk(expr.right, held, scope)
 			return
 		if isinstance(expr, ast.Unary):
-			walk(expr.operand, held)
+			walk(expr.operand, held, scope)
 			return
 		found = run_of(expr)
 		if found is not None:
 			refuse(found[0], held.span, "read here as a number")
+		named(expr, scope, held)
 
 	for held in schema.whens():
-		walk(held.expr, held)
+		walk(held.expr, held, {})
 
 
 def _summable(member: ast.Field, byte_enums: set[str],

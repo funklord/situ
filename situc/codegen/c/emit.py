@@ -18436,6 +18436,10 @@ class Emitter:
 			                  f"({view}{args})")
 
 		def held(view: str) -> str:
+			if key.array_count is not None and key.size_bits is not None:
+				# Of one length, which has no function (26.2047).
+				return mine(view, f"{ident(self.prefix, element.name, name, 'ptr')}"
+				                  f"({view}{args}), {key.size_bits // 8}u")
 			return mine(view, f"{ident(self.prefix, element.name, name, 'ptr')}"
 			                  f"({view}{args}), "
 			                  f"{ident(self.prefix, element.name, name, 'len')}"

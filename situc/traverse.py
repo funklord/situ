@@ -3873,6 +3873,11 @@ def unique_key_fault(structs: dict[str, ResolvedStruct], run: Placement,
 	                          and key.size_expr is None
 	                          and not key.is_fixed_size):
 		return None, f"`{key.path}` is neither a number nor a run of bytes"
+	if key.radix is not None:
+		# C compared the digits, Python as many zeros as the number, C++ and
+		# Rust did not compile: and "01" is "1" or it is not (26.2047).
+		return None, (f"`{key.path}` is a number written in digits, which may "
+		              "be one number and not the same bytes")
 	if (key.array_count is not None or key.delimiters or key.sized_by
 	        or key.size_expr is not None) and key.scalar.bits != BITS_PER_BYTE:
 		return None, f"`{key.path}` is a run of something other than bytes"
@@ -4046,9 +4051,11 @@ def through_an_arm(node: ast.Expr, var: str, run: Placement,
 			Positional(run, -1, element, held, child, asked)
 	if len(steps) != 3:
 		return None
+	# By the whole path: a struct this one holds may have a variant and an arm
+	# of the same names, and its arm was read (26.2047).
 	arm = next((one for one in element.layout.placements
-	            if one.name == steps[1] and one.type_name in structs
-	            and one.path.rsplit(".", 2)[-2:] == steps[:2]), None)
+	            if one.type_name in structs and one.path
+	            == ".".join([element.name, *steps[:2]])), None)
 	# `s.i.h.kind` through two nested structs has as many steps.
 	if arm is None or not any(
 			one.kind == "variant" and one.path == arm.path.rsplit(".", 1)[0]
