@@ -12,6 +12,12 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- Mended: builders, edit and owned forms of schemas drawn at random compile in
+  all four languages: a table or `switch (remaining)` choosing an arm, two
+  arms that select no member, an empty struct's builder, and others (26.2057).
+- Refused, by name: `--layer edit` of a struct with a `[since]` member, and
+  `--owned` of one that is not a whole number of bytes; neither compiled
+  (26.2057).
 - Mended: a builder refuses a run of varints, or of words by an argument, of
   another length than the message says; it wrote them all, and its reader
   took what was left over for the next member (26.2056).

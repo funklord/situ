@@ -158,6 +158,7 @@ def editable(resolved: ResolvedSchema) -> list[ResolvedStruct]:
 		if any(entry.placement.kind in ("variant", "region", "tlv", "opaque",
 		                                "coded", "sealed", "authenticated")
 		       or entry.placement.located is not None
+		       or entry.placement.since is not None
 		       or _wide_run(entry.placement)
 		       or offset_unresolvable(resolved.structs, struct,
 		                              entry.placement)
@@ -183,9 +184,19 @@ def refusals(resolved: ResolvedSchema) -> list[tuple[str, str]]:
 		                                        "opaque", "coded", "sealed",
 		                                        "authenticated")]
 		late = carried_arm(struct, blocked[0]) if blocked else None
+		dated = next((entry.placement for entry in struct.entries
+		              if is_own_member(struct, entry.placement)
+		              and entry.placement.since is not None), None)
 		if late is not None:
 			found.append((name, f"`{blocked[0].name}` is in a message from "
 			                    f"version {late.since} on, and a copy has no "
+			                    "way to be without it"))
+			continue
+		if dated is not None:
+			# Its getter can say it is not there and the copy cannot: what
+			# was emitted did not compile (26.2058).
+			found.append((name, f"`{dated.name}` is in a message from "
+			                    f"version {dated.since} on, and a copy has no "
 			                    "way to be without it"))
 			continue
 		if blocked:

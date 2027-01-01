@@ -205,6 +205,17 @@ def _called(unit: Unit, values: list[tuple[Part, list[str]]],
 	return found
 
 
+def _case(unit: Unit) -> tuple[object, str]:
+	"""The case an arm's builder writes, and what C's name for that ends in.
+
+	Two arms that select no member have one name: the second's builder takes
+	an underscore, which the other three also give an arm named as a struct
+	is, and C has no need to."""
+	named = [one for one in arms(unit.struct) if arm_name(one) == unit.suffix]
+	past  = len(unit.ending) - len(unit.suffix) if len(named) > 1 else 0
+	return named[past] if named else None, unit.suffix + "_" * past
+
+
 def _for_the_arm(unit: Unit, given: Given) -> Given:
 	"""A parameter that chooses the unit's arm, handed that arm's case.
 
@@ -218,9 +229,7 @@ def _for_the_arm(unit: Unit, given: Given) -> Given:
 	"""
 	chosen: dict[str, int] = {}
 	if unit.suffix:
-		case = next((one for one in arms(unit.struct)
-		             if arm_name(one) == unit.suffix), None)
-		value = getattr(case, "value", None)
+		value = getattr(_case(unit)[0], "value", None)
 		chooses = {held.discriminant for held in unit.struct.layout.placements
 		           if held.kind == "variant" and held.discriminant}
 		if isinstance(value, int):
@@ -372,7 +381,7 @@ def _array(name: str, value: bytes | list[int], kind: str) -> str:
 
 def _label(unit: Unit) -> str:
 	picks = "+".join(arm.name for _, arm in getattr(unit, "picks", ()))
-	return f"{unit.struct.name}.{picks or unit.suffix}"
+	return f"{unit.struct.name}.{picks or unit.ending}"
 
 
 def _held(unit: Unit) -> list[bytes]:
@@ -446,7 +455,7 @@ def _c_driver(stem: str, cases: list[tuple[Unit, Given]],
 		seal = [*(f"(const uint8_t[]){{{', '.join(map(str, one))}}}"
 		          for one in _held(unit)), *seal]
 		calls.append(f'\tshow("{_label(unit)}", '
-		             f'{ident("situ", unit.struct.name, "build", unit.suffix)}'
+		             f'{ident("situ", unit.struct.name, "build", _case(unit)[1])}'
 		             f'(buf, {ROOM}u, {", ".join([*values, *seal, "&n"])}));')
 	return "\n".join([*lines, "int main(void) {", *calls, "\treturn 0;",
 	                  "}", ""])

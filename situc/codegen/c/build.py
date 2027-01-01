@@ -31,6 +31,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
@@ -4104,10 +4105,13 @@ def _tags(parts: list[Part], structs: Mapping[str, ResolvedStruct] | None,
 
 
 def _one(struct: ResolvedStruct, shape: Shape,
-		enums: Mapping[str, object], arm: Choice | None = None) -> list[str]:
+		enums: Mapping[str, object], arm: Choice | None = None,
+		ending: str = "") -> list[str]:
+	"""One builder; `ending` is what its name ends in, for its arm."""
 	parts, _ = plan(struct, shape, arm)
 	prefix   = shape.prefix
 	structs  = shape.structs
+	written = _written(struct, parts, parts, structs, prefix, enums)
 	lines = [
 		*(line for part in parts if part.role == CHOSEN
 		  for line in _arm_values(struct, part, prefix, enums)),
@@ -4143,8 +4147,7 @@ def _one(struct: ResolvedStruct, shape: Shape,
 		" * SITU_ERR_CONSTRAINT a run is longer than its size field can say,",
 		" *                     or the result does not satisfy the schema",
 		" */",
-		*_signature(struct, parts, prefix, enums, arm_name(arm) if arm
-		            else ""),
+		*_signature(struct, parts, prefix, enums, ending),
 		"{",
 		f"\tsitu_msg_t  {MSG};",
 		f"\tsitu_view_t {VIEW};",
@@ -4185,7 +4188,9 @@ def _one(struct: ResolvedStruct, shape: Shape,
 		"\t\treturn SITU_ERR_BOUNDS;",
 		"\t}",
 		"",
-		*_written(struct, parts, parts, structs, prefix, enums),
+		*written,
+		*([] if any(CAP in line for line in written)
+		  else [f"\t(void){CAP};", ""]),
 		"\t/* Constraints are the view's to state and this reuses them",
 		"\t * rather than restating them: two checks of one schema is how",
 		"\t * they come to disagree. */",
@@ -5706,7 +5711,11 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 	if not structs:
 		return {}
 	from situc.codegen.c.emit import Emitter
-	shape.chooses = Emitter(schema, resolved, basename, prefix)._disc
+	reader = Emitter(schema, resolved, basename, prefix)
+	# The reader measures a `switch (remaining)` from a place it works out
+	# over its own view, whatever it is told to call the frame.
+	shape.chooses = lambda struct, variant, view: re.sub(
+		r"\bview\b", view, reader._disc(struct, variant, view))
 
 	guard = header_guard(prefix, basename, "BUILD_H")
 	lines = [
@@ -5761,9 +5770,17 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 			lines.extend(_one(struct, shape, enums))
 			lines.extend(_unseal(struct, shape))
 			continue
+		named: set[str] = set()
 		for case in cases:
 			if plan(struct, shape, case)[0]:
-				lines.extend(_one(struct, shape, enums, case))
+				# Two arms that select no member, `case 200: opaque` and
+				# `default: opaque`, have one name between them: the second
+				# takes an underscore, as in the other three (26.2057).
+				ending = arm_name(case)
+				while ending in named:
+					ending += "_"
+				named.add(ending)
+				lines.extend(_one(struct, shape, enums, case, ending))
 		# One unseal for the struct: a reader opens the region whatever
 		# arm wrote it, and every arm's region and tag are the same
 		# members (26.1194).

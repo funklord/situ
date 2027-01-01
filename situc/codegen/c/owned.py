@@ -80,6 +80,7 @@ def owned_structs(resolved: ResolvedSchema) -> list[ResolvedStruct]:
 	"""
 	return [struct for struct in resolved.structs.values()
 	        if struct.layout.is_fixed_size
+	        and struct.layout.size_bits % BITS_PER_BYTE == 0
 	        and struct.layout.register is None
 	        and struct.layout.size_bytes > 0
 	        and not _takes_arguments(struct)
@@ -143,6 +144,12 @@ def _can_own(placement: Placement, resolved: ResolvedSchema) -> bool:
 	return True
 
 
+def _holds_nothing(placement: Placement, resolved: ResolvedSchema) -> bool:
+	"""A member of an empty struct, which has no owned form for it to be:
+	`struct s0 { }` inside another was declared as one (26.2057)."""
+	return resolved.structs[placement.type_name or ""].layout.size_bytes == 0
+
+
 def refusals(resolved: ResolvedSchema) -> list[tuple[str, str]]:
 	"""Every struct that gets no owned form, and the reason.
 
@@ -157,6 +164,12 @@ def refusals(resolved: ResolvedSchema) -> list[tuple[str, str]]:
 			continue
 		if struct.layout.is_fixed_size and struct.layout.size_bytes == 0:
 			found.append((name, "it occupies no bytes"))
+			continue
+		if struct.layout.is_fixed_size \
+				and struct.layout.size_bits % BITS_PER_BYTE:
+			found.append((name, f"it is {struct.layout.size_bits} bits, not a"
+			                    " whole number of bytes, and no reader is"
+			                    " emitted for it to decode through"))
 			continue
 		if _takes_arguments(struct):
 			found.append((name, "it takes an argument, which the bytes an "
@@ -400,6 +413,8 @@ def _fields(struct: ResolvedStruct, prefix: str,
 
 		name = bare_name(placement.name)
 		if placement.scalar is None:
+			if _holds_nothing(placement, resolved):
+				continue
 			inner = resolved.structs.get(placement.type_name or "")
 			assert inner is not None
 			many = ("" if placement.array_count is None
@@ -494,6 +509,8 @@ def _decode_body(struct: ResolvedStruct, prefix: str,
 			continue
 
 		if placement.scalar is None:
+			if _holds_nothing(placement, resolved):
+				continue
 			inner  = resolved.structs.get(placement.type_name or "")
 			assert inner is not None and placement.offset_bits is not None
 			offset = placement.offset_bits // BITS_PER_BYTE
@@ -639,6 +656,8 @@ def _encode_body(struct: ResolvedStruct, prefix: str,
 				continue
 
 		if placement.scalar is None:
+			if _holds_nothing(placement, resolved):
+				continue
 			inner = resolved.structs.get(placement.type_name or "")
 			assert inner is not None
 			lines.extend(_each_struct(

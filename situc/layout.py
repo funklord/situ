@@ -3373,6 +3373,9 @@ class Solver:
 		elif read is not None and (read.varint is not None
 				and not read.varint_signed or read.radix is not None):
 			lowest = 0
+		mask = switched.right.value if isinstance(switched, ast.Binary) \
+			and switched.op == "&" \
+			and isinstance(switched.right, ast.IntLiteral) else None
 
 		def idle(expr: ast.Expr) -> bool:
 			if not isinstance(expr, ast.Binary) \
@@ -3384,6 +3387,12 @@ class Solver:
 		def kept(expr: ast.Expr) -> ast.Expr:
 			if not isinstance(expr, ast.Binary):
 				return expr
+			if expr.op == "<=" and mask is not None \
+					and int(evaluate(expr.right, self.result.env)) > mask:
+				# `k & 3` is no more than the 3, and g++ knows that it is
+				# no more than 255 (26.2057).
+				assert isinstance(switched, ast.Binary)
+				return replace(expr, right = switched.right)
 			if expr.op == "&&" and expr.left.span == expr.right.span \
 					and isinstance(expr.right, ast.Binary) \
 					and expr.right.op == "<=":
@@ -3395,8 +3404,9 @@ class Solver:
 						notes = ["write its member without a variant "
 						         "(26.2029)"])
 				if idle(expr.left):
-					return expr.right
-				return expr.left if idle(expr.right) else expr
+					return kept(expr.right)
+				return expr.left if idle(expr.right) \
+					else replace(expr, right = kept(expr.right))
 			if expr.op in ("||", "+", "*"):
 				return replace(expr, left = kept(expr.left),
 				               right = kept(expr.right))

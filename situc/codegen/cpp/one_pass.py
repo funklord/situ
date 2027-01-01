@@ -377,7 +377,8 @@ class OnePass:
 			*([] if not any("term" in line for line in walked)
 			  else ["\tstd::uint32_t term = 0u;"]),
 			*(["\t::situ::rt::err ok = ::situ::rt::err::ok;"]
-			  if any("ok" in line for line in walked) else []),
+			  if any(re.search(r"\bok\b(?<!::ok)", line) for line in walked)
+			  else []),
 			*(f"\tstd::uint32_t {one} = 0u;" for one in extents),
 			*(f"\tstd::uint32_t {one} = 0xFFFFFFFFu;" for one in chosen_by),
 			"",

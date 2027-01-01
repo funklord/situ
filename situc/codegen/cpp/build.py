@@ -1529,7 +1529,8 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 	shape.chooses = lambda struct, variant, view: re.sub(
 		r"(?<![\w:.>])(?!situ_)([a-z_]\w*)\(", rf"{view}.\1(",
 		reader._disc(struct, variant).replace("this->", f"{view}."
-		).replace("raw_.limit", "situ_at").replace("raw_", f"{view}.raw()"))
+		).replace("raw_.limit", "situ_at").replace("raw_", f"{view}.raw()"
+		).replace("::situ::rt::view::raw()", f"{view}.raw()"))
 
 	guard = f"SITU_{c_name(basename).upper()}_BUILD_HPP"
 	lines = [
@@ -1593,8 +1594,11 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 			"\t}",
 			"",
 		])
-		for part in parts:
-			lines.extend([*_write(struct, resolved.structs, part, parts), ""])
+		written = [line for part in parts for line in
+		           [*_write(struct, resolved.structs, part, parts), ""]]
+		if not any("situ_cap" in line for line in written):
+			written += ["\tstatic_cast<void>(situ_cap);", ""]
+		lines.extend(written)
 		lines.extend([
 			"\t/* Over exactly what was written, not over the backing: a longer",
 			"\t * buffer would hide a struct that came out short. */",

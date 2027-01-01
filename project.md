@@ -8286,6 +8286,49 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2057 What is drawn is built, and not only read
+
+Status:  settled 2027-01-01
+
+`test_drawn_schemas_are_read_alike` asks the readers of schemas nobody wrote.
+The builders and the owned forms were asked only of what is committed. Of 800
+drawn schemas, 24 gave one that did not compile under the flags the corpus is
+held to, or that failed when called. Each has a cause in the emitters, and
+`test_what_is_drawn_is_built` holds each in small beside twelve drawn seeds.
+
+What failed for a caller, whatever the flags:
+
+- Python: a builder whose arm is chosen by a table asked the runtime for
+  `_situ_lookup`, the name the reader imports it by. AttributeError.
+- C: two arms that select no member, `case 200: opaque` and `default:
+  opaque`, gave two builders one name. The other three languages already gave
+  the second an underscore, and C does now.
+- C: a builder with `switch (remaining)` behind a member of varying size named
+  the reader's `view`, which it has not got.
+- C++ and Rust: an arm chosen by a field behind a member that takes an
+  argument was asked about in words only the reader's own class understands.
+- C, `--owned`: a member of an empty struct was of a type nobody declares, and
+  a struct of twelve bits was decoded through a reader nobody emits. The member
+  is left out, holding nothing; the struct is refused by name.
+- `--layer edit`, in three languages: a `[since]` member was copied as though
+  every message had it. The struct is refused, as `--owned` refuses it.
+
+What a compiler asked for warnings as errors refused:
+
+- C and C++: a builder that writes no byte never reads `situ_cap`; in Rust
+  nothing of it names `Error` or changes `situ_at`.
+- C and C++: a table indexed by a `u64` getter changed its sign unasked.
+- C++: `switch (k & 3)` with `case 128 .. 255` compared two bits with 255,
+  which g++ knows to be true. What is above a mask is compared with the mask,
+  which says the same.
+- C++: a one-pass check declared an `ok` it did not use.
+- Rust: whole conditions, assigned values and block results in parentheses,
+  and a run in an arm that ends at a token nothing follows.
+
+What is drawn and still refused by gcc is a schema comparing a thing with
+itself (`k > 1 == k > 1`) or a case no masked value reaches (`case 59` of `few
+[k & 7] & 3`), where the warning is true of the schema.
+
 ### 26.2056 A builder writes as many elements as the message says
 
 Status:  settled 2027-01-01

@@ -835,13 +835,20 @@ def c_table(numbers: Iterable[int]) -> tuple[str, int, int]:
 	        each, len(held))
 
 
-def c_spelling(name: str, args: list[str]) -> str:
+def c_spelling(name: str, args: list[str],
+		wide: str = "(int64_t){}") -> str:
 	"""C and C++: a conditional operator, and unsigned literals for the flags
 	this project builds generated code under."""
 	if name == ast.LOOKUP:
 		text, each, count = c_table(map(int, args[1:]))
+		index = unwrap_parens(args[0])
+		if re.fullmatch(r"(?:\w+(?:->|\.))*[A-Za-z_]\w*\(.*\)", index) \
+				and "leaf_" not in index:
+			# A getter as the schema's type has it: a `u64` is no `int64_t`
+			# to a stricter compiler, and one past it is past the table.
+			index = wide.format(index)
 		return (f"situ_lookup_i64({text}, {each}u, {count}u,"
-		        f" {unwrap_parens(args[0])})")
+		        f" {index})")
 	if name in ("situ_div0", "situ_mod0"):
 		op = "/" if name == "situ_div0" else "%"
 		return f"(({args[1]}) == 0 ? 0 : ({args[0]}) {op} ({args[1]}))"
@@ -892,6 +899,8 @@ def c_spelling(name: str, args: list[str]) -> str:
 def cpp_spelling(name: str, args: list[str]) -> str:
 	"""C++: C's, but casts its own way, which `-Wold-style-cast` holds it
 	to."""
+	if name == ast.LOOKUP:
+		return c_spelling(name, args, "static_cast<std::int64_t>({})")
 	if name in ("situ_shl0", "situ_shr0"):
 		by = f"static_cast<std::uint64_t>({args[1]})"
 		left = f"static_cast<std::uint64_t>({args[0]})"

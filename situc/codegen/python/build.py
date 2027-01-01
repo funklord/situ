@@ -1222,10 +1222,14 @@ def _held_to_the_reader(struct: ResolvedStruct,
 	return found
 
 
+#: What the reader imports under a name of its own, by that name.
+ALIASED = {"_situ_element": "element_at", "_situ_lookup": "lookup"}
+
+
 def _by_the_runtime(called: re.Match[str]) -> str:
 	name = str(called.group())
 	return name if hasattr(builtins, name) or keyword.iskeyword(name) \
-		else f"situ_rt.{name}"
+		else f"situ_rt.{ALIASED.get(name, name)}"
 
 
 def _unseal(struct: ResolvedStruct, parts: list[Part]) -> list[str]:

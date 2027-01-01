@@ -286,7 +286,34 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 	# for the prelude's conversions lost to them: `Into::into` (26.1413).
 	for name in ("into", "try_into"):
 		module = module.replace(f"probe.{name}()", f"(&probe).{name}()")
-	return Generated(module=worded(module), basename=basename)
+	return Generated(module=_loosened(worded(module)), basename=basename)
+
+
+def _loosened(module: str) -> str:
+	"""The module without the parentheses rustc calls unused: a whole `if`
+	condition's and a whole assigned value's. Each arrives wrapped where the
+	expression was made for the middle of another (26.2057). A condition with
+	a brace keeps them, which a struct literal there needs."""
+	def bare(line: re.Match[str]) -> str:
+		head, held, tail = line.groups()
+		if not _balanced(held) or head.endswith("if ") and "{" in held:
+			return line.group()
+		depth = 0
+		for char in held:
+			depth += {"(": 1, ")": -1}.get(char, 0)
+			if char == "," and depth == 1:
+				return line.group()		# a tuple
+		return f"{head}{_unwrapped(held)}{tail}"
+
+	return re.sub(r"^(\t*(?:\} else )?if |\t*let (?:mut )?\w+ = )(\(.*\))( \{|;)$",
+	              bare, module, flags=re.M)
+
+
+def _unwrapped(text: str) -> str:
+	while _balanced(text):
+		text = text[1:-1]
+	return text
+
 
 
 #: A function as this backend writes one: its signature on one line,
@@ -7464,7 +7491,7 @@ class Emitter:
 			value  = (f"match self.bytes.get({start}..) {{"
 			          f" Some(held) if held.len() >= {least} => {{"
 			          f" let one = {_pascal(holder.type_name)} {{ bytes: held"
-			          f"{handed} }}; {inner} }}, _ => 0 }}")
+			          f"{handed} }}; {_bare(inner)} }}, _ => 0 }}")
 			return value if read.arm is not None or where == "which" else \
 				f"{{ let which: i64 = {self._unparen(where)}; {value} }}"
 		start = self._offset_expression(struct, read.run)
@@ -8170,7 +8197,7 @@ class Emitter:
 					if lifted is not None and value.endswith(")"):
 						return (f"{lifted[0]}{{ let one = {one};"
 						        f" {value[lifted.end():-1]} }})")
-					return f"{{ let one = {one}; {value} }}"
+					return f"{{ let one = {one}; {_bare(value)} }}"
 				return leaf(one if held == "self"
 				            else re.sub(r"\bself\.", f"{held}.", one),
 				            traverse.is_signed(held_at))
@@ -12190,7 +12217,7 @@ class Emitter:
 			"\t\t\t\tat += size;",
 			"\t\t\t\tn  += 1;",
 			*after,
-			"\t\t\tlet _ = n;",
+			"\t\t\tlet _ = (at, n);" if ended else "\t\t\tlet _ = n;",
 			*(["\t\t\tif !found"
 			   + ("" if member.repeat_cap is None
 			      else f" && n < {member.repeat_cap}")
