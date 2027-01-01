@@ -8280,6 +8280,21 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2006 The dissector keeps the low bits of a sum over 64-bit numbers
+
+Status:  settled 2027-01-01
+
+`u8 b[(m * 3 + 1) % 8 + 1]` over a `u64` had the length a float gives it: past 2^53 a Lua number has no low bits, so
+Wireshark showed every member after `b` elsewhere than the readers have it. The low bits of a sum, a difference and a
+product are their operands' own, so each operand's are taken first, a `u64`'s from its two words, and then joined.
+
+Two more in the dissector, found from the one:
+
+- **A remainder by a power of two in a rule was written `& 7`**, which Lua 5.2 does not parse, so `ssh.lua` did not
+  load in a Wireshark that has it. It came in with 26.1996, which spells such a remainder as a mask, and no release
+  has it. The gate's look for operators of a later Lua found it.
+- **`sum(run)` stops at the most 32 bits hold**, as every reader has had it since 26.896. It added on.
+
 ### 26.2005 Rust builds a run whose elements point back into it
 
 Status:  settled 2027-01-01

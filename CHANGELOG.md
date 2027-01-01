@@ -12,6 +12,9 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- **The dissector places what follows a remainder or a mask of a sum over a
+  `u64`** where the readers do, and stops a `sum(run)` at the most 32 bits hold.
+  (26.2006)
 - **Rust builds a run whose elements place a member `at` a byte ahead of them**,
   or counted from a struct that holds the run; it refused both. (26.2005)
 - **A Python module type checks where a struct is named `annotations` or `bytes`**,

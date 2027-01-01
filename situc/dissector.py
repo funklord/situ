@@ -48,7 +48,7 @@ from situc.tlv_read import TypedRead, typed_reads
 from situc.relation import conversation_key
 from situc.names import (
 	UnknownName, compared, counts_a_truth, expand_calls, is_truth,
-	lua_spelling, over_fields, parsed,
+	low_bits, lua_spelling, over_fields, parsed,
 	EACH_TOKEN, render_delimiter, elements_named, with_elements, with_index,
 	with_sums,
 	translate_operators,
@@ -530,7 +530,8 @@ READ_HELPER = [
 	"\treturn high * 4294967296 + low",
 	"end",
 	"",
-	"-- `sum(run)`: the elements the frame holds, added (26.896).",
+	"-- `sum(run)`: the elements the frame holds, added (26.896), and the",
+	"-- most 32 bits hold where they come to more, as every reader has it.",
 	"local function situ_sum(tvb, at, count, width, little)",
 	"\tlocal total = 0",
 	"\tfor i = 0, count - 1 do",
@@ -538,6 +539,9 @@ READ_HELPER = [
 	"\t\t\tbreak",
 	"\t\tend",
 	"\t\ttotal = total + situ_uint(tvb, at + i * width, width, little)",
+	"\t\tif total >= 4294967295 then",
+	"\t\t\treturn 4294967295",
+	"\t\tend",
 	"\tend",
 	"\treturn total",
 	"end",
@@ -2553,6 +2557,38 @@ def _bit_range(node: "ast.Expr", widths: dict[str, int]) -> tuple[int, int] | No
 	return None
 
 
+def _lua_low(node: ast.Expr, size: int, names: dict[str, str],
+		widths: dict[str, int] | None) -> str | None:
+	"""A number with the low bits `node` has, below `size`, a power of two.
+
+	Of a sum, a difference and a product those are its operands' own, each
+	taken before they are joined: the whole of `m * 3 + 1` over a `u64` is
+	past what Lua holds exactly, and its last three bits were zeros
+	(26.2006). None where a product of two would be past it as well."""
+	if isinstance(node, ast.IntLiteral):
+		return str(node.value % size)
+	if isinstance(node, ast.Binary) and node.op in ("+", "-", "*"):
+		if node.op == "*" and size > 1 << 26:
+			return None
+		left  = _lua_low(node.left, size, names, widths)
+		right = _lua_low(node.right, size, names, widths)
+		if left is None or right is None:
+			return None
+		joined = f"({left} {node.op} {right})"
+		return f"({joined} % {size})"
+	if isinstance(node, ast.Unary) and node.op in ("-", "~"):
+		inner = _lua_low(node.operand, size, names, widths)
+		return None if inner is None else \
+			f"(({0 if node.op == '-' else size - 1} - {inner}) % {size})"
+	read = _lua_number(node, names, widths)
+	if read is None:
+		return None
+	words = _wide_words(read)
+	if words is not None:
+		return _of_wide("%", *words, size)
+	return f"({read} % {size})"
+
+
 def _lua_expr(node: "ast.Expr | None", names: dict[str, str],
 		widths: dict[str, int] | None = None) -> str | None:
 	"""A schema expression over `names` as Lua arithmetic, or None.
@@ -2625,6 +2661,16 @@ def _lua_expr(node: "ast.Expr | None", names: dict[str, str],
 		return None
 	right_literal = node.right.value \
 		if isinstance(node.right, ast.IntLiteral) else None
+	if node.op in ("&", "%"):
+		kept = low_bits(node, lambda one: one.value
+		               if isinstance(one, ast.IntLiteral) else None)
+		if kept is not None and (kept[1] + 1) & kept[1] == 0 \
+				and (isinstance(kept[0], ast.Unary)
+				     or isinstance(kept[0], ast.Binary)
+				     and kept[0].op in ("+", "-", "*")):
+			said = _lua_low(kept[0], kept[1] + 1, names, widths)
+			if said is not None:
+				return f"({said} % {kept[1] + 1})"
 	if node.op in (">>", "&", "%", "/"):
 		words = _wide_words(left)
 		if words is not None:

@@ -22,8 +22,13 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import test_every_vector_target_builds_and_runs as suites	# noqa: E402
+from situc.cli import analyse	# noqa: E402
+from situc.dissector import generate	# noqa: E402
+from situc.parser import parse	# noqa: E402
 from test_a_vector_states_a_later_versions_members import _c_suite	# noqa: E402
 from test_a_vector_states_a_named_value import LANGUAGES	# noqa: E402
+from test_dissector import (LUA, _LUA_53_ONLY,	# noqa: E402
+	_without_strings_or_comments, compare)
 from test_drawn_schemas_are_read_alike import _read_alike	# noqa: E402
 
 SCHEMA = """target buffer;
@@ -145,3 +150,33 @@ def test_one_byte_short_is_refused_by_all(tmp_path: Path, name: str) -> None:
 	whole = [_message(name, *pair) for pair in _numbers(width, signed)[:12]]
 	cut   = [one[:-1] for one in whole] + [one[:2 * width + 2] for one in whole]
 	assert _read_alike(text, whole + cut, tmp_path) >= 24
+
+
+#: A remainder by a power of two, in a length and in a rule, with no mask as
+#: the schema writes it: a mask is spelled by its tree and never went wrong.
+REMAINDERS = """target buffer;
+endian big;
+struct s {
+	u32 n; u64 m;
+	u8 a[(n + 1) % 4]; u8 b[(m * 3 + 1) % 8 + 1]; u8 c[(n * 2 + 1) % 4 + n % 4];
+	u8 z;
+}
+when (s.n * 3 + s.z) % 16 == 5 refuse odd "";
+"""
+
+
+@pytest.mark.skipif(LUA is None, reason="no Lua")
+@pytest.mark.parametrize("text", [REMAINDERS, SCHEMA],
+                         ids=["remainders", "lengths"])
+def test_the_dissector_says_so_in_the_lua_wireshark_has(text: str,
+		tmp_path: Path) -> None:
+	"""`& 7` was what ssh's rule came to, which Lua 5.2 does not parse, and
+	what a mask of a sum over a `u64` keeps was worked out from a float, which
+	has no low bits of a number that large (26.2006)."""
+	schema = tmp_path / "said.situ"
+	schema.write_text(text, encoding="ascii")
+	said = compare(schema)
+	assert said.compared and not said.differ, said.differ
+	source, resolved, _ = analyse(schema)
+	assert not _LUA_53_ONLY.search(_without_strings_or_comments(
+		generate(parse(source), resolved, schema.stem)))

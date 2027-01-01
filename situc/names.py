@@ -984,7 +984,13 @@ def lua_spelling(name: str, args: list[str]) -> str:
 		        f"return math.floor(l * {by}) end)(({args[0]}), ({args[1]}))")
 	if name in _WRAPPING:
 		return _joined(name, args)
-	if name in ("situ_bits", "situ_low", "situ_exact"):
+	if name == "situ_low":
+		# A remainder by a power of two, as it was before `low_bits`: Lua
+		# 5.2 has no `&`, and a mask as it was written is spelled by its
+		# tree and never comes here (26.2006).
+		kept, _, mask = args[0].rpartition(" & ")
+		return f"(({kept}) % {int(mask.strip(' ()'), 0) + 1})"
+	if name in ("situ_bits", "situ_exact"):
 		return _grouped(args[0])
 	if name == "popcount":
 		return ("(function(v) local n = 0; while v > 0 do n = n + v % 2; "
