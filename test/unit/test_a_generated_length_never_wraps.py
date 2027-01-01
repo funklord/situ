@@ -228,7 +228,7 @@ RUST_CENSUS = {
 	# And (26.2022, 26.2021): an inode's struct or an address where its arm
 	# stands, and the blocks of an index, behind the same test.
 	"squashfs.situ": 16,
-	"stun.situ": 5,
+	"stun.situ": 4,
 	"keystore.situ": 2,
 	"message.situ": 2,
 	"modbus.situ": 22,
