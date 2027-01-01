@@ -1020,6 +1020,23 @@ struct varied {
 		case 1: u16 number; case 3: u8 rest[remaining]; default: error;
 	}
 }
+struct several {
+	u8 kind; u8 length;
+	variant body[length] switch (kind) {
+		case 1: u8 key[5]; case 2: u16 shorts[3]; case 3: pair pairs[2];
+		case 4: u64 longs[2]; case 5: decimal u16 digits[3];
+		default: error;
+	}
+	u8 after;
+}
+struct several_units {
+	u8 kind; u4 spare; u4 words;
+	variant body[words * 2] switch (kind) {
+		case 1: u8 key[4]; case 2: u16 shorts[3]; case 3: pair pairs[2];
+		case 4: u8 never[5]; default: error;
+	}
+	u8 after;
+}
 """
 
 
@@ -1028,7 +1045,9 @@ def test_a_sized_arm_is_written_with_the_size_that_states_it(
 		tmp_path: Path) -> None:
 	"""A variant's size runs backwards from the arm, whatever the field that
 	states it (26.1952). An arm of one number has no length to compute from:
-	C read a `number_len` nothing declared where the field was bits."""
+	C read a `number_len` nothing declared where the field was bits. Nor has
+	one of a stated number of them, and of two structs the field said two and
+	not six bytes (26.2025)."""
 	schema = tmp_path / "sized_arms.situ"
 	schema.write_text(SIZED_ARMS, encoding="ascii")
 	parsed   = load_schema(schema)
@@ -1041,7 +1060,11 @@ def test_a_sized_arm_is_written_with_the_size_that_states_it(
 		"units.number", "units.wide", "units.rest",
 		"bits.number", "bits.both", "bits.rest",
 		"bit_units.number", "bit_units.rest",
-		"varied.number", "varied.rest"}, sorted(names)
+		"varied.number", "varied.rest",
+		"several.key", "several.shorts", "several.pairs", "several.longs",
+		"several.digits",
+		"several_units.key", "several_units.shorts", "several_units.pairs"
+		}, sorted(names)
 	out = tmp_path / "out"
 	out.mkdir()
 	said = set(four_say(schema, out, units, []).splitlines())
@@ -1050,3 +1073,13 @@ def test_a_sized_arm_is_written_with_the_size_that_states_it(
 	assert {"whole.number 01021415", "units.number 01011415",
 	        "bits.number 01621516", "bit_units.number 01601516",
 	        "bit_units.rest refused", "varied.number 01021415"} <= said, said
+	# 5; 6, and not 3 numbers; 6, and not 2 structs; 3 digits, one number;
+	# and half of 4, 6 and 6 in four bits.
+	held = {one.split()[0]: one.split()[1][:4] for one in sorted(said)
+	        if one.startswith("several")}
+	assert {name: first[2:] if "units" not in name else first[3:]
+	        for name, first in held.items()} == {
+		"several.key": "05", "several.shorts": "06", "several.pairs": "06",
+		"several.longs": "10", "several.digits": "03",
+		"several_units.key": "2", "several_units.shorts": "3",
+		"several_units.pairs": "3"}, said

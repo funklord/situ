@@ -12,6 +12,10 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- **A message whose length field measures a fixed array is built**: the C
+  builder of such an arm, `u8 key[20]` or `u16 words[3]`, did not compile, one
+  of two structs or of digits refused every message, and the other languages
+  had none. Nothing read or written by a working builder changes. (26.2025)
 - **A `let`, an enum's member or a relation may name a constant of its own
   namespace**, as they may outside one; they were refused. (26.2024)
 - **A size that multiplies does not wrap, and `validate` refuses it.** `u64

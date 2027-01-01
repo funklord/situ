@@ -8280,6 +8280,35 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2025 An arm of a stated width is written with its size in bytes
+
+Status:  settled 2027-01-01
+
+Found by the gate of 26.2021, once STUN's padding had a writer: the header of
+its C builders did not compile. A `length` that states how long a variant is
+was computed from a `hmac_sha1_len`, and `u8 hmac_sha1[20]` is twenty bytes
+that no caller counts. 26.1952 had settled that for an arm of one number, and
+the arms of a stated number of things were left:
+
+- `u8 key[20]` and `u16 words[3]`: C wrote a header that does not compile. The
+  other three said they have no builder.
+- `pair both[2]`: the field was given 2 and not the bytes of two, and the
+  bytes were held to be one struct, so a builder that compiled refused every
+  message.
+- `decimal u16 digits[3]`: the digits were counted as three numbers, in a
+  variant of no stated size too, and every message was refused.
+- `u24 x[2]`: C called a `situ_put_be24` that nobody wrote. It is declined by
+  name, as the member beside it is.
+
+Now the width of each is the schema's, in the unit the size is stated in, and
+where that states no such width the builder is declined by name. An arm of
+several structs whose sizes differ is declined too: no one length is theirs.
+
+**Measured**: each of 18 shapes of an arm under a length in bytes, in words
+and in five bits builds or is declined in all four, and `several` of
+`test_the_four_builders_agree.py` is the same bytes from all four and read
+back. Over the corpus nothing but STUN's builders changes.
+
 ### 26.2024 A constant named inside a namespace by a `let`, an enum or a relation
 
 Status:  settled 2027-01-01

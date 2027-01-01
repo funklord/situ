@@ -428,15 +428,18 @@ def _settled(parts: list["Part"], placement: Placement,
 
 
 def _widths_stated(struct: ResolvedStruct, parts: list["Part"]) -> str:
-	"""Settle what a size field holds for an arm that is one number.
+	"""Settle what a size field holds for an arm of a stated width: one
+	number, or as many of them as the schema says.
 
-	The arm's width is the schema's and the caller hands over a value, so
+	The arm's width is the schema's and the caller hands over values, so
 	there is no `_len` to compute from: the field holds one number, known
 	here, and where its arithmetic states no such width no message has the
-	arm. Returns that refusal, or nothing.
+	arm. Returns that refusal, or nothing. STUN's `hmac_sha1[20]` was
+	computed from a length that no parameter declared (26.2025).
 	"""
 	numbers = {part.placement.path: part for part in parts
-	           if part.role == SCALAR}
+	           if part.role == SCALAR or part.role in (RUN, WIDE)
+	           and part.placement.array_count is not None}
 	for part in parts:
 		arm = numbers.get(part.sizes.path) if part.sizes is not None else None
 		if arm is None:
@@ -1146,8 +1149,13 @@ def _arm_refusal(placement: Placement, header: str, prefix: str,
 	extent. The second is `frames_itself`'s question again, asked of the
 	arm rather than of a nested field.
 	"""
-	if _arm_rows(placement, structs):
+	if _arm_rows(placement, structs) \
+			or _arm_records(placement, structs) is not None:
 		return None
+	if placement.array_count is not None \
+			and placement.type_name in (structs or {}):
+		return f"holds {placement.array_count} `{placement.type_name}`, " \
+		       "and no one length is theirs to hold the bytes to"
 	if placement.type_name and hands_over(header, placement.type_name,
 	                                      prefix, structs):
 		return None
@@ -1158,13 +1166,15 @@ def _arm_refusal(placement: Placement, header: str, prefix: str,
 	# that member is.
 	if placement.scalar is not None \
 			and placement.type_name not in (structs or {}):
-		if placement.array_count is not None:
+		if placement.array_count is not None and placement.radix is None:
 			# A fixed run of BYTES is placed the way one is anywhere.
 			if placement.element_bits == BITS_PER_BYTE:
 				return None
 			# Wider ones are a member's wide run, element by element in
 			# their order: TIFF's `u16 shorts[2]` (26.1531).
-			if traverse.bit_run(placement):
+			# Of those a word holds, as a member's are: `u24 x[2]` had a
+			# writer that called a function nobody wrote.
+			if placement.element_bits not in WORD_WIDTHS:
 				return f"is a run of {placement.element_bits}-bit elements, " \
 				       "not of bytes"
 			why = _scalar_refusal(placement, plain=True)
@@ -1214,11 +1224,15 @@ def _arm_part(struct: ResolvedStruct, placement: Placement, header: str,
 	local = bare_name(placement.name or "body")
 	if _arm_rows(placement, structs):
 		return Part(SPAN, placement, local)
+	records = _arm_records(placement, structs)
+	if records is not None:
+		return Part(RUN, placement, local, records)
 	if placement.type_name and hands_over(header, placement.type_name,
 	                                      prefix, structs):
 		return Part(NESTED, placement, local,
 		            inner=ident(prefix, placement.type_name))
-	if placement.array_count is not None:
+	# A number in digits counts its digits there, and is one number.
+	if placement.array_count is not None and placement.radix is None:
 		if placement.element_bits != BITS_PER_BYTE:
 			return Part(WIDE, placement, local, placement.array_count,
 			            bit_at=(placement.element_bits or 0) // BITS_PER_BYTE)
@@ -1565,6 +1579,20 @@ def _arm_rows(placement: Placement,
 		and not placement.delimiters and placement.repeat_while is None \
 		and placement.sized_by == "remaining" and not placement.remaining_cap \
 		and not ends_before_a_byte_it_does_not_own(inner)
+
+
+def _arm_records(placement: Placement,
+		structs: Mapping[str, ResolvedStruct] | None) -> int | None:
+	"""The bytes of an arm that is so many structs of one size, `pair x[2]`.
+
+	It was taken for one struct and a builder refused every two (26.2025).
+	"""
+	inner = (structs or {}).get(placement.type_name or "")
+	if inner is None or placement.array_count is None \
+			or not inner.layout.is_fixed_size \
+			or not inner.layout.is_byte_sized or traverse.arguments(inner):
+		return None
+	return placement.array_count * inner.layout.size_bytes
 
 
 def counts_by_walk(part: Part) -> bool:
@@ -2735,7 +2763,7 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 			# which is bytes again: VPD's `fields[remaining]` was written
 			# its count (26.1531).
 			arm_struct = run.path.startswith(f"{struct.name}.") \
-				and run.array_count is None and not _counted(run) and run.repeat_while is None \
+				and not _counted(run) and run.repeat_while is None \
 				and any(one.kind == "variant"
 				        and run.path.startswith(f"{one.path}.")
 				        for one in members)
@@ -4312,8 +4340,8 @@ def _written(struct: ResolvedStruct, writing: list[Part], parts: list[Part],
 			# bytes, and the builder read a `_count` and a `_len` that no
 			# parameter declared (26.1575).
 			lines += [
-				f"\t/* {local}: the width of `{part.sizes.name}`, one "
-				f"`{part.sizes.type_name}`. */",
+				f"\t/* {local}: the width of `{part.sizes.name}`, "
+				f"{part.sizes.array_count or 'one'} `{part.sizes.type_name}`. */",
 				*_value(part, f"{part.width}u", local),
 				"",
 			]
