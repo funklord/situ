@@ -7,6 +7,7 @@ the message as `place` is into `legacy`.
 
 from __future__ import annotations
 
+import random
 from pathlib import Path
 
 import pytest
@@ -73,3 +74,32 @@ def test_every_reader_reads_it_there(tmp_path: Path) -> None:
 		bytes((lead, more, a, z, *range(0x20, 0x29)))[:most]
 		for lead in (0, 1, 2) for more in (0, 9) for a in (1, 4, 6, 40)
 		for z in (5, 7) for most in (6, 9, 13)], tmp_path) > 200
+
+
+#: A field named as its enum (26.2072). The condition was refused, the field
+#: having been taken for a step to another.
+LABELS = """
+enum kind : u8 { one = 1, two = 2, default = pass }
+enum size : u16 { small = 1, large = 300, default = pass }
+struct rec { kind kind; u8 n[2]; }
+struct s {
+	kind kind;
+	size size;
+	u8   a[(kind == kind.one) + 1];
+	variant v switch (kind) { case kind.one: u8 x; case kind.two: u16 y;
+	                          default: u32 z; }
+	variant w switch (size) { case size.large: u8 p; default: u16 q; }
+	rec  rec[] while (kind != kind.two) max 4;
+}
+when s.kind == kind.one && s.size == size.large refuse both "both";
+when any(e in s.rec: e.kind == kind.one) refuse some "some";
+"""
+
+
+@pytest.mark.skipif(not fourway.COMPLETE, reason="needs gcc, g++ and rustc")
+def test_a_label_of_an_enum_its_field_is_named_as(tmp_path: Path) -> None:
+	draw = random.Random(2)
+	assert _read_alike(LABELS, [
+		bytes([draw.choice((1, 2, 3))]) + draw.choice((b"\0\1", b"\1\x2c"))
+		+ bytes(draw.choice((0, 1, 2, 3)) for _ in range(draw.randrange(3, 22)))
+		for _ in range(40)], tmp_path) >= 40

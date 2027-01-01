@@ -8300,6 +8300,17 @@ The cursor holds the run's end now, from its first call. The test of 26.2048
 asks each backend's `_next` against its `_at`, which it had not; the gate's
 comparison of runs in arms (26.2064) found it.
 
+### 26.2072 A field named as its enum, in a run's condition
+
+Status:  settled 2027-01-01
+
+`rec r[] while (kind != kind.two)`, where the record has a field `kind kind;`,
+was refused: "`kind.two` is a qualified name". 26.1970 took a name of two words
+for a label only where the record has no member named as the enum. A field is no
+way to another, so only a struct of that name makes it a path. Rules, switches
+and lengths had read it so. Found with 26.2070, which is the same name for a
+member and its type.
+
 ### 26.2071 `example/smbios`, read as dmidecode reads it
 
 Status:  settled 2027-01-01

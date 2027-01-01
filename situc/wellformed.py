@@ -1800,8 +1800,9 @@ def _check_one_repeat(struct: ast.StructDecl, member: ast.Field | ast.Reserved,
 		# element holds and through nothing else (26.1397).
 		*steps, field = path.split(".")
 		holder = element
+		# `kind kind;`, a field named as its enum, holds no struct (26.2072).
 		if len(steps) == 1 and steps[0] in enums \
-				and _find_member(element, steps[0]) is None:
+				and _nested_struct(element, steps[0], structs) is None:
 			if any(one.name == field for one in enums[steps[0]].members):
 				if enums[steps[0]].width is None or path in compared:
 					continue	# a label, which is its number (26.1970)
