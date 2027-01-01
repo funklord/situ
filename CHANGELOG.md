@@ -12,6 +12,9 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- A packed image says a length read through a nested struct that is handed an
+  argument, where the field stands at a fixed place in it; a walker answered
+  "cannot say". (26.2035)
 - C: a struct placed by `at` that holds a number in as many digits as a field
   says gives a header that compiles. (26.2034)
 - `situc build --layer edit` writes an arm that is a float, and a run of 16,

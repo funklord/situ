@@ -8282,6 +8282,17 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2035 An image names a fixed field below a struct that takes its start
+
+Status:  settled 2027-01-01
+
+A struct with a member `at m2 from s1` is handed where its `s1` starts, and
+an image had no program for a length read through one that another struct
+holds: `u8 m2[m1.m2.m2]`, left unsaid since 26.1874, so a walker could not
+say where such a run ends. What an argument decides is where a member
+stands or how long it is. A field at a fixed place in its struct is moved by
+none, and is read now; one that is not stays unsaid. Drawn (seed 2139).
+
 ### 26.2034 No helper for digits in a struct placed by `at`
 
 Status:  settled 2027-01-01

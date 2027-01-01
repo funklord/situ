@@ -1874,18 +1874,23 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 		A plain nested struct only: a run, an arm or a located member has no
 		one place to read from. One handed arguments is read where it is this
 		struct's own member, whose arguments a walker finds by where it sits
-		(26.1874), and not where a struct between hands them.
+		(26.1874), and not where a struct between hands them -- but for what
+		stands at a fixed place in it, which no argument moves (26.2035).
 		"""
 		steps: list[tuple[int, int]] = []
 		ahead = 0
 		first = own_of.get(owner, {}).get(parts[0])
-		for part in parts[:-1]:
+		for part, below in zip(parts, parts[1:]):
 			here = own_of.get(owner, {}).get(part)
+			inner = own_of.get(here.type_name or "", {}).get(below) \
+				if here is not None else None
 			if here is None or here.type_name not in own_of \
 					or here.array_count is not None or here.sized_by \
 					or here.size_expr is not None or here.repeat_while \
 					or here.delimiters or here.located is not None \
-					or (here.arguments and len(parts) > 2) \
+					or (here.arguments and len(parts) > 2 and (
+						inner is None or inner.offset_bits is None
+						or inner.located is not None)) \
 					or here.since is not None:
 				return None
 			if here.offset_bits is None:
