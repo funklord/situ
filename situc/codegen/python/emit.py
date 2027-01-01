@@ -1060,7 +1060,11 @@ class Emitter:
 	#: What a generated method reads off a struct or enum CLASS rather than
 	#: off a view of one. An attribute of a local is never one of these.
 	_CLASS_ATTRIBUTES = frozenset({"SIZE_BYTES", "SIZE_MIN", "required", "_over",
-	                               "KNOWN", "ARMS", "UNKNOWN"})
+	                               "KNOWN", "ARMS", "UNKNOWN", "ENTRIES",
+	                               "ASCII", "UTF8", "required_at"})
+
+	#: Where a reader is handed a class, by the place of the argument.
+	_CLASS_HANDED = {"as_enum": 0, "known_enum": 0, "isinstance": 1}
 
 	def _unshadow_classes(self, text: str) -> str:
 		"""A class named like a local of the method that builds it, called
@@ -1077,8 +1081,13 @@ class Emitter:
 
 		Asked of the module itself with `ast`, which knows exactly which
 		names each function binds; only a CALL of such a name, a read of
-		a class-only attribute and a local's annotation are rewritten, since
-		a local is never called and never has those.
+		a class-only attribute, a class handed to a reader and a local's
+		annotation are rewritten, since a local is never called and never
+		has those.
+
+		What an `except` names is a local as well, and unbound again behind
+		it: a struct named `short` raised `UnboundLocalError` in the framing
+		of whatever holds one (26.2054).
 		"""
 		import ast as pyast
 
@@ -1093,7 +1102,10 @@ class Emitter:
 			bound = {node.id for node in nodes
 			         if isinstance(node, pyast.Name)
 			         and isinstance(node.ctx, pyast.Store)}
-			bound |= {arg.arg for arg in (*fn.args.args, *fn.args.kwonlyargs)}
+			# A lambda's arguments too, which are nodes in here.
+			bound |= {node.arg for node in nodes if isinstance(node, pyast.arg)}
+			bound |= {node.name for node in nodes
+			          if isinstance(node, pyast.ExceptHandler) and node.name}
 			clash = bound & classes
 			if not clash:
 				continue
@@ -1101,6 +1113,13 @@ class Emitter:
 				target: pyast.expr | None = None
 				if isinstance(node, pyast.Call):
 					target = node.func
+					handed = None if not isinstance(target, pyast.Name) \
+						else self._CLASS_HANDED.get(target.id)
+					if handed is not None and handed < len(node.args):
+						target = node.args[handed]
+					elif isinstance(target, pyast.Attribute) \
+							and target.attr == "at":
+						target = target.value
 				elif isinstance(node, pyast.Attribute) \
 						and node.attr in self._CLASS_ATTRIBUTES:
 					target = node.value

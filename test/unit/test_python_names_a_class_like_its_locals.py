@@ -133,3 +133,43 @@ def test_a_class_named_as_an_argument_type_checks(tmp_path: Path) -> None:
 	                     capture_output = True, text = True,
 	                     cwd = tmp_path / "out")
 	assert ran.returncode == 0, ran.stdout
+
+
+#: Names the generated module binds for itself, an `except`'s among them, and
+#: what a classmethod calls its class.
+TAKEN = ("short", "data", "size", "at", "have", "pos", "probe", "total", "index",
+         "count", "cursor", "self", "cls", "start", "view", "which")
+
+READ = """target buffer;
+endian big;
+struct NAME { u8 n; u8 b[n]; }
+struct top [version = v] {
+	u8 v;
+	u8 k;
+	NAME one;
+	NAME runs[k];
+	NAME till[] until ";" max 9;
+	variant held switch (k) { case 1: NAME a; default: u8 z; }
+	NAME late [since = 2];
+}
+struct tree [depth = 4] { u8 k; variant v switch (k) { case 1: tree t; default: NAME z; } }
+"""
+
+
+def test_every_such_name_reads_as_another_does(tmp_path: Path) -> None:
+	"""`struct short` raised UnboundLocalError out of `required` (26.2054)."""
+	said: dict[str, list[str]] = {}
+	for name in ("plain", *TAKEN):
+		where = tmp_path / name
+		where.mkdir()
+		source = where / "u.situ"
+		source.write_text(READ.replace("NAME", name), encoding = "ascii")
+		command = fourway.build_python(where, source)
+		said[name] = [
+			fourway.answers(command, data, where).replace(f"-- {name}\n", "-- plain\n")
+			for data in (b"", b"\2", b"\1\1\1\2", b"\2\1\1\7\0\0;\0\0",
+			             b"\1\2\0\1a\1b\1c;\3", b"\1\1\0\1a\0;\0", b"\0\2ab",
+			             b"\2\1\0\1a\1b;\1c\2de")]
+	assert "required" in said["plain"][-1]
+	for name in TAKEN:
+		assert said[name] == said["plain"], name

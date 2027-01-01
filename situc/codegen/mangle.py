@@ -163,6 +163,11 @@ def _generated(schema: ast.Schema, resolved: ResolvedSchema, target: str,
 	# for the next. It only grows, and a name spelled before it grew was
 	# spelled for output that did not bind the name.
 	names: frozenset[str] = sets.get(target, frozenset())
+	# A class named `cls` is what every classmethod calls its own class, so
+	# no reading of one tells the two apart; it moves whole (26.2054).
+	if target == "python" and any(getattr(decl, "name", None) == "cls"
+	                              for decl in schema.decls):
+		names = names | {"cls"}
 	# C++'s alone is asked: Rust's and Python's classes bind names of their
 	# own C++'s affixes do not know -- a terminated run's `x_raw` and
 	# `x_len_from`, Python's `at` and `nesting_at` -- and reading their

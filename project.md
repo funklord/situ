@@ -8286,6 +8286,21 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2054 A Python class is not hidden by what an `except` names
+
+Status:  settled 2027-01-01
+
+A struct may be called like a local of the generated function that calls its
+class, and 26.992 gives that function an alias for it. The reading missed
+three places. A name an `except` binds is a local too, and unbound behind it,
+so `struct short` raised `UnboundLocalError` from the `required` of whatever
+holds one. A class handed to `isinstance`, or asked for `at` or
+`required_at`, kept its plain name. And `cls` is what every classmethod calls
+its own class, so that struct alone is `cls_` in Python, as a keyword is.
+
+68 names the generated module binds were each given to a struct, and each
+module read 60 messages as the one with a plain name does.
+
 ### 26.2053 `required` keeps a run's `max`, and leaves a `before` its delimiter
 
 Status:  settled 2027-01-01

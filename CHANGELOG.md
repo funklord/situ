@@ -12,6 +12,9 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- Mended: a struct named `short`, `cls` or as another local of the generated
+  Python no longer makes `required` or an accessor raise. `cls` is spelled
+  `cls_` there (26.2054).
 - Mended: `required` keeps a run's `max`. It went on asking for more bytes
   where a run `until D max N` had its N already, so a receiver waited for
   ever; and for `before D` it asked for one byte more than the message has

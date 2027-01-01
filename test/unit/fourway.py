@@ -362,7 +362,14 @@ def build(tmp_path: Path, schema: Path) -> dict[str, list[str]]:
 		raise BuildFailed("rust", compiled.stderr)
 	command["rust"] = [str(tmp_path / "rs_probe")]
 
-	# -- Python ----------------------------------------------------------
+	command["python"] = build_python(tmp_path, schema)
+	return command
+
+
+def build_python(tmp_path: Path, schema: Path) -> list[str]:
+	"""The Python of it and its driver, which need no compiler."""
+	source, resolved, _ = analyse(schema)
+	parsed = parse(source)
 	(tmp_path / "situ_runtime.py").write_text(
 		(RUNTIME / "python" / "situ_runtime.py").read_text(encoding="ascii"),
 		encoding="ascii")
@@ -370,9 +377,7 @@ def build(tmp_path: Path, schema: Path) -> dict[str, list[str]]:
 		generate_py(parsed, resolved, "unit").module, encoding="ascii")
 	(tmp_path / "py_driver.py").write_text(
 		differ.generate(parsed, resolved, "python"), encoding="ascii")
-	command["python"] = [sys.executable, str(tmp_path / "py_driver.py")]
-
-	return command
+	return [sys.executable, str(tmp_path / "py_driver.py")]
 
 
 def cut_vectors(schema: Path, most: int = 3, each: int = 8) -> list[bytes]:
