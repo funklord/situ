@@ -10267,9 +10267,9 @@ class Emitter:
 			"\t\t\treturn depth",
 		]
 		# A view shorter than the struct can be holds no child (26.1901).
-		parts = extent_parts(self.resolved.structs, struct)
-		if parts is not None and parts[0]:
-			lines.extend([f"\t\tif self._len < {parts[0]}:",
+		least = traverse.size_floor(self.resolved.structs, struct.name)
+		if least:
+			lines.extend([f"\t\tif self._len < {least}:",
 			              "\t\t\treturn depth"])
 		# The cycle, not this struct, and `own_members` rather than the
 		# flattened `entries` -- see the C backend's probe, which had both

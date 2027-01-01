@@ -2063,6 +2063,9 @@ static inline int situ_bytes_eq(const uint8_t *a, uint32_t alen,
 {
 	uint32_t i;
 
+	/* A run the frame does not hold has no address, and no bytes. */
+	alen = a == NULL ? 0u : alen;
+	blen = b == NULL ? 0u : blen;
 	if (alen != blen) {
 		return 0;
 	}

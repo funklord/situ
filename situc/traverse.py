@@ -2492,6 +2492,27 @@ def _may_be_empty(structs: dict[str, "ResolvedStruct"], name: str,
 PADDED_MOST = 256
 
 
+def nested_reach(schema: ast.Schema, struct: "ResolvedStruct") -> int:
+	"""How many bytes the numbers a struct's own lengths read through a
+	nested one reach: `h one; u8 d[one.n];` reads `one.n` where the header is,
+	with no check of its own, and an extent's guard covered only what the
+	struct holds itself -- nothing at all here, `one` being of no one size
+	(26.2015)."""
+	written = next((one for one in schema.structs()
+	                if one.name == struct.name), None)
+	if written is None:
+		return 0
+	named = dotted_names(written)
+	own   = f"{struct.name}."
+	return max((-(-(one.offset_bits + max(one.scalar.bits, fixed_span_bits(one)))
+	              // 8)
+	            for one in struct.layout.placements
+	            if one.offset_bits is not None and one.scalar is not None
+	            and one.located is None and not one.parameter
+	            and one.path.startswith(own)
+	            and one.path[len(own):] in named), default = 0)
+
+
 def padded_reach(struct: "ResolvedStruct", reach: int) -> int | None:
 	"""How many bytes a short view is copied into, zero past its frame, so
 	that C and C++ measure its extent as Rust and Python do -- or None,

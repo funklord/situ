@@ -915,7 +915,10 @@ class StructLayout:
 
 	@property
 	def size_bytes(self) -> int:
-		return self.size_bits // BITS_PER_BYTE
+		"""The bytes that hold it: three for 20 bits. C++ and Rust take a
+		view this long and no longer, and the last nibble was past one of
+		two (26.2017)."""
+		return -(-self.size_bits // BITS_PER_BYTE)
 
 	@property
 	def size_max_bytes(self) -> int | None:

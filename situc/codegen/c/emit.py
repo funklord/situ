@@ -5546,8 +5546,10 @@ class Emitter:
 		guards = {
 			"at": gate, "next": gate, "get": gate,
 			"ptr": [f"\tif ({absent}) {{", "\t\treturn NULL;", "\t}"],
-			"value": [f"\tif ({short}) {{", "\t\treturn 0;", "\t}"]
-			         if short else [],
+			# Nothing else asks the version for these, whose parse would be
+			# handed the NULL above with a length (26.2014).
+			**dict.fromkeys(("value", "significand", "exponent"),
+			                [f"\tif ({absent}) {{", "\t\treturn 0;", "\t}"]),
 		}
 		lines: list[str] = []
 		guard: list[str] = []
@@ -6282,22 +6284,6 @@ class Emitter:
 			return (f"({held} != {traverse.case_label(arm.value)}{older})",
 			        arm.source or str(arm.value))
 		return f"{held} != {traverse.case_label(arm.value)}", arm.source or str(arm.value)
-
-	def _reads_nested(self, struct: ResolvedStruct, text: str) -> bool:
-		"""Whether an extent's lengths read a field inside an arm or a
-		nested struct, at an offset of that frame's rather than this
-		struct's -- which `traverse.padded_reach` does not size its copy
-		for, so such an extent keeps answering its prefix when short."""
-		own = f"{struct.name}."
-		for one in struct.layout.placements:
-			if one.scalar is None or not one.path.startswith(own) \
-					or "." not in one.path[len(own):]:
-				continue
-			getter = ident(self.prefix, struct.name,
-			               c_name(self._local(struct, one)), "get")
-			if re.search(rf"\b{getter}\(view\b", text):
-				return True
-		return False
 
 	def _prefix_reach(self, struct: ResolvedStruct, text: str,
 			constant: int) -> int:
@@ -7340,10 +7326,10 @@ class Emitter:
 		# own guard does. Unreachable while an extent at the cap answered 0 --
 		# the parent stopped short before handing such a view down -- and
 		# reached once it answered the rest of the view (26.1127).
-		parts = extent_parts(self.resolved.structs, struct)
-		if parts is not None and parts[0]:
+		least = traverse.size_floor(self.resolved.structs, struct.name)
+		if least:
 			lines.extend([
-				f"\tif (!situ_in_bounds(view, 0u, {parts[0]}u)) {{",
+				f"\tif (!situ_in_bounds(view, 0u, {least}u)) {{",
 				"\t\treturn depth;\t/* nothing here to descend into */",
 				"\t}"])
 		# The cycle, not this struct. `expr -> item -> expr` descends into
@@ -8178,17 +8164,19 @@ class Emitter:
 			# readable with none of them here, and the guard answered 5
 			# where Rust and Python answered the length (26.1182).
 			body: list[str] = []
-			if constant and any(re.search(r"\bview\b", str(term)) for term in terms):
+			deeper = traverse.nested_reach(self.schema, struct)
+			if (constant or deeper) \
+					and any(re.search(r"\bview\b", str(term))
+					        for term in [*terms, *ending]):
 				said  = "\n".join(map(str, [*terms, *ending] if whole
 				                            else terms))
-				reach = self._prefix_reach(struct, said, constant)
+				reach = max(self._prefix_reach(struct, said, constant), deeper)
 				# Short of those bytes, the extent is measured over a copy
 				# reading zero past the frame, as Rust's and Python's
 				# getters read: answering the prefix counted hull's cut
 				# `entry` where they did not (26.1449), and one that ends in
 				# the frame was no element where they did (26.1871).
-				padded = (None if self._reads_nested(struct, said)
-				          else traverse.padded_reach(struct, reach))
+				padded = traverse.padded_reach(struct, reach)
 				if padded is not None:
 					body.extend([
 						f"\tuint8_t padded[{padded}];",
@@ -8296,14 +8284,16 @@ class Emitter:
 		# this whatever remains of the frame, one byte of it included, and
 		# the lengths are read out of the fixed prefix. `validate` reached
 		# past a one-byte message through `all_fits` here (26.901).
-		if constant and any(re.search(r"\bview\b", term) for term in deep):
+		deeper = traverse.nested_reach(self.schema, struct)
+		if (constant or deeper) \
+				and any(re.search(r"\bview\b", term)
+				        for term in [*deep, *ending]):
 			said   = "\n".join(deep)
-			reach  = self._prefix_reach(struct, said, constant)
+			reach  = max(self._prefix_reach(struct, said, constant), deeper)
 			# Over a copy reading zero past the frame, for the plain
 			# branch's reason: C++ guards only the prefix here and reads its
 			# peeks as zero, and C alone counted a cut node (26.1449).
-			padded = (None if self._reads_nested(struct, said)
-			          else traverse.padded_reach(struct, reach))
+			padded = traverse.padded_reach(struct, reach)
 			if padded is not None:
 				lines.extend([
 					f"\tuint8_t padded[{padded}];",
@@ -8356,7 +8346,8 @@ class Emitter:
 			f"\tif (depth >= {limit}u) {{",
 			"\t\treturn view.limit;\t/* `[depth]`/`[limit]`: the rest (26.1127) */",
 			"\t}"])
-		if constant and variable:
+		deeper = traverse.nested_reach(self.schema, struct)
+		if (constant or deeper) and variable:
 			body.extend([
 				f"\tif (!situ_in_bounds(view, 0u, {constant}u)) {{",
 				f"\t\treturn {constant}u;\t/* the lengths below are not"
@@ -8406,7 +8397,8 @@ class Emitter:
 		# extent's (26.1220).
 		guard = f"\tif (!situ_in_bounds(view, 0u, {constant}u)) {{"
 		if guard in body:
-			reach = self._prefix_reach(struct, "\n".join(body), constant)
+			reach = max(deeper, self._prefix_reach(
+				struct, "\n".join(body), constant))
 			body[body.index(guard)] = \
 				f"\tif (!situ_in_bounds(view, 0u, {reach}u)) {{"
 		inner = "_marked_at" if reads else "_at"
@@ -17493,7 +17485,12 @@ class Emitter:
 			# A run of bytes counted in a `when` (26.1171): its content,
 			# no terminator, which `_len` already is.
 			if placement.array_count is not None:
-				return f"UINT64_C({placement.array_count})"
+				# None of it where the frame does not hold it, as the other
+				# three count it (26.2016).
+				whole = f"UINT64_C({placement.array_count})"
+				return (whole if placement.offset_bits is not None
+				        and placement.since is None else
+				        f"({run(placement)} != NULL ? {whole} : UINT64_C(0))")
 			return (f"(uint64_t){ident(self.prefix, struct.name, c_name(placement.name), 'len')}"
 			        "(view)")
 		walks = traverse.shared_walks(self.schema, struct,
@@ -20593,8 +20590,11 @@ class Emitter:
 			f"static inline uint32_t "
 			f"{ident(self.prefix, struct.name, local, 'len')}({taken})",
 			"{",
-			f"\treturn situ_nul_len(situ_base({held}) + {base},"
-			f" {placement.array_count}u);",
+			# And by the frame: a field behind a run starts where a message
+			# cut short ends, and its capacity was read past it (26.2013).
+			f"\treturn situ_nul_len(situ_base({held}) + {base},",
+			f"\t\tsitu_min_u32({placement.array_count}u,"
+			f" situ_remaining_u32({held}.limit, {base})));",
 			"}",
 		]
 

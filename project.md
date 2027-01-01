@@ -8280,6 +8280,59 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2017 Two sizes that were a byte or a struct short
+
+Status:  settled 2027-01-01
+
+- **`nesting()` of a recursive struct of a fixed size** asked the frame for nothing and read its discriminant: what it
+  asked of was `size_min`, which a struct placed wholly by `at` has none of. OpenType's `extension_subst` is one.
+  `traverse.size_floor` is the size, whatever makes it up; all four languages ask it.
+- **20 bits are three bytes.** `StructLayout.size_bytes` rounded down, so C++ and Rust acquired a struct ending in a
+  nibble over two, and `check()` read the third. C has no view of a struct that is no whole number of bytes, and says so.
+
+### 26.2016 A rule comparing two runs of bytes asked `memcmp` of a NULL
+
+Status:  settled 2027-01-01
+
+`when s.a == s.b` over `u8 a[3]; u8 b[3];` behind a run: where the message ends before them, their pointers are NULL
+and their lengths still 3. A run the frame does not hold has no bytes, in `situ_bytes_eq` and in what C counts of it
+for `count(s.a)`; C++, Rust and Python compare spans, which were empty.
+
+### 26.2015 An extent read a length through a nested struct without asking that it was there
+
+Status:  settled 2027-01-01
+
+`struct head { u8 t; u32 n; }  struct a { head one; u8 d[one.n]; }`, and a run of `a`: what the walk of the run asks each
+element, `extent()`, read `one.n` four bytes past a message that ends inside the header. Where the length is the
+struct's own number the guard was there (26.1174); what it looked at was the constants among the terms, and a number in
+a nested struct is at none of them. `traverse.nested_reach` is how far those numbers go, and C and C++ ask the frame
+for that many bytes first. **It is a plain shape**, a header and a body it measures; what hid it is that `validate` and
+the walk of a run by it stop at the element before.
+
+### 26.2014 The value of a number in digits of a later version was parsed from no address
+
+Status:  settled 2027-01-01
+
+`decimal u16 t until ";" [since = 2]` has a getter that answers VERSION in a message of version 1, and beside it
+`t_value()`, which reads the digits without an error to say so with. That one handed the parser NULL and a length in C:
+the span is empty where the member is not there, the length was not. `_value`, `_significand` and `_exponent` answer 0
+there, as Python's and Rust's do.
+
+### 26.2013 A `[nul_terminated]` field's `_len()` read past a message that ends before it
+
+Status:  settled 2027-01-01
+
+`u8 m[] until ","; u8 t[3] [nul_terminated];` -- `situ_s_t_len` handed `situ_nul_len` the field's whole capacity,
+wherever the run before it ended, and read up to three bytes past a message cut short in front of it. `validate`
+refuses such a message, but a getter is asked of messages nobody validated. C and C++ bound the capacity by what the
+frame has left; in C++ a run of digits, `_digits()`, had the same fault in the span it handed out. Rust and Python
+slice, and did not.
+
+Found by **calling every accessor the two generate over frames of every length, each exactly as long as its
+allocation**, under AddressSanitizer: 90 committed schemas and 160 drawn ones. `test_no_accessor_leaves_the_frame.py`
+does it for the shapes that were wrong, reading the accessors from the header, so that a new one is asked the day it
+is generated. Before the fixes it reports each of 26.2013 to 26.2017 and the one in 26.2016.
+
 ### 26.2009 A rule reads through what a run of bytes `[holds]`, and a varint there or in an arm
 
 Status:  settled 2027-01-01

@@ -12,6 +12,14 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- **Security:** C and C++ accessors that read past a message cut short, asked
+  before `validate`: the length of a `[nul_terminated]` field and the digits of
+  a number behind a run (26.2013), the `extent()` of a struct whose length is a
+  number in a nested one (26.2015), `nesting()` of a fixed-size recursive one
+  (26.2017) and, in C++, `check()` of a struct that is no whole number of bytes
+  (26.2017). C read through a null pointer for the value of a number in digits
+  of a later version (26.2014), and in `situ_X_messages` for a rule comparing
+  two runs the message is too short for (26.2016).
 - A rule reads a member of the struct a run of bytes `[holds]`, `any(r in
   s.each: r.held.offset > s.last)`, and a varint there or in an arm (26.2009).
 - **Security:** a run of bytes that `[holds = T]` no longer opens as a `T`

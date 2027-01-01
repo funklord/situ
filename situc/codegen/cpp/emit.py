@@ -5029,19 +5029,20 @@ class Emitter:
 				             rf"{bare_name(local_name(struct, one))}\(\)", said):
 					width = max(one.scalar.bits, fixed_span_bits(one))
 					reach = max(reach, (one.offset_bits + width + 7) // 8)
+			deeper = traverse.nested_reach(self.schema, struct)
+			reach  = max(reach, deeper)
 			floor = ([f"\t\tif (!situ_in_bounds(raw_, 0u, {max(reach, 1)}u)) {{"
 			          if terms[0].isdigit() else
 			          f"\t\tif (!situ_in_bounds(raw_, 0u, {terms[0]}u)) {{",
 			          f"\t\t\treturn {terms[0]}u;",
 			          "\t\t}",
 			          ""]
-			         if len(terms) > 1 and terms[0] != "0"
+			         if len(terms) > 1 and (terms[0] != "0" or deeper)
 			         and any(_reads_bytes(term) for term in terms[1:]) else [])
 			# Short of those bytes, measured over a copy reading zero past
 			# the frame, as Rust and Python read, and as C does (26.1449).
 			padded = (traverse.padded_reach(struct, max(reach, 1))
-			          if floor and terms[0].isdigit()
-			          and not self._reads_nested(struct, said) else None)
+			          if floor and terms[0].isdigit() else None)
 			# What stands in front of a tail that takes the rest: the view
 			# is the extent wherever it holds that much.
 			if len(terms) > 1 and whole:
@@ -5099,10 +5100,12 @@ class Emitter:
 		# The plain form's floor, for its reason: a walk hands this whatever
 		# remains of the frame, and `validate` reached past a one-byte
 		# message through `all_fits` here (26.901).
-		floor = ([f"\t\tif (!situ_in_bounds(raw_, 0u, {sums[0]}u)) {{",
+		deeper = traverse.nested_reach(self.schema, struct)
+		reach  = max(int(sums[0]) if sums[0].isdigit() else 0, deeper)
+		floor = ([f"\t\tif (!situ_in_bounds(raw_, 0u, {reach or sums[0]}u)) {{",
 		          f"\t\t\treturn {sums[0]}u;",
 		          "\t\t}"]
-		         if len(sums) > 1 and sums[0] != "0" else [])
+		         if len(sums) > 1 and (sums[0] != "0" or deeper) else [])
 		return [*head,
 		        "\t[[nodiscard]] std::uint32_t extent_at(std::uint32_t depth)"
 		        " const noexcept",
@@ -5118,19 +5121,6 @@ class Emitter:
 		        "\t{",
 		        "\t\treturn extent_at(0);",
 		        "\t}"]
-
-	def _reads_nested(self, struct: ResolvedStruct, said: str) -> bool:
-		"""Whether an extent's lengths read a field inside an arm or a
-		nested struct: C's `_reads_nested`, for its reason."""
-		own = f"{struct.name}."
-		for one in struct.layout.placements:
-			if one.scalar is None or not one.path.startswith(own) \
-					or "." not in one.path[len(own):]:
-				continue
-			if re.search(rf"(?:\bthis->|(?<![\w.>]))"
-			             rf"{bare_name(local_name(struct, one))}\(\)", said):
-				return True
-		return False
 
 	def _peek_guarded(self, struct: ResolvedStruct,
 			lines: list[str]) -> list[str]:
@@ -5172,8 +5162,9 @@ class Emitter:
 		body.extend([f"\t\tif (depth >= {limit}u) {{",
 		             "\t\t\treturn raw_.limit;\t/* `[depth]`/`[limit]`: the rest (26.1127) */",
 		             "\t\t}"])
-		if parts[0] and parts[1]:
-			body.extend([f"\t\tif (!situ_in_bounds(raw_, 0u, {parts[0]}u)) {{",
+		deeper = traverse.nested_reach(self.schema, struct)
+		if (parts[0] or deeper) and parts[1]:
+			body.extend([f"\t\tif (!situ_in_bounds(raw_, 0u, {max(parts[0], deeper)}u)) {{",
 			             f"\t\t\treturn {parts[0]}u;",
 			             "\t\t}"])
 		body.extend([f"\t\tstd::uint32_t extent = {parts[0]}u;",
@@ -10420,8 +10411,8 @@ class Emitter:
 		guards = {
 			"": gate, "_at": gate, "_next": gate, "_digits": none,
 			"_raw": none,
-			"_value": [f"\t\tif ({short}) {{", "\t\t\treturn {};", "\t\t}"]
-			          if short else [],
+			# As C's: no value where the message has no such member (26.2014).
+			"_value": none, "_significand": none, "_exponent": none,
 		}
 		lines: list[str] = []
 		guard: list[str] = []
@@ -12737,7 +12728,10 @@ class Emitter:
 			"\t{",
 			f"\t\treturn ::situ::rt::const_bytes(situ_base(raw_) + ({start}),"
 			f" {name}_len());" if sized else
-			f"\t\treturn ::situ::rt::const_bytes(situ_base(raw_) + ({start}),"
+			# Where the frame holds them, as any run's span is (26.2013).
+			"\t\treturn " + (f"!({held_fits}) ? ::situ::rt::const_bytes() : "
+			               if held_fits is not None else "")
+			+ f"::situ::rt::const_bytes(situ_base(raw_) + ({start}),"
 			f" {width});",
 			"\t}",
 			"",
@@ -13881,8 +13875,10 @@ class Emitter:
 				f"\t/* Content length: to the first zero byte, or {count}. */",
 				f"\t[[nodiscard]] std::uint32_t {name}_len() const noexcept",
 				"\t{",
-				f"\t\treturn situ_nul_len(situ_base(raw_) + {start},"
-				f" {count});",
+				# The frame bounds it too, as C's (26.2013).
+				f"\t\treturn situ_nul_len(situ_base(raw_) + {start},",
+				f"\t\t\tsitu_min_u32({count}u,"
+				f" situ_remaining_u32(raw_.limit, {start})));",
 				"\t}",
 			])
 		return lines
@@ -14053,10 +14049,10 @@ class Emitter:
 			"\t\t}",
 		]
 		# The fixed prefix, as C's probe guards it (26.1127).
-		parts = extent_parts(self.resolved.structs, struct)
-		if parts is not None and parts[0]:
+		least = traverse.size_floor(self.resolved.structs, struct.name)
+		if least:
 			lines.extend([
-				f"\t\tif (!situ_in_bounds(raw_, 0u, {parts[0]}u)) {{",
+				f"\t\tif (!situ_in_bounds(raw_, 0u, {least}u)) {{",
 				"\t\t\treturn depth;",
 				"\t\t}"])
 		# The cycle, `own_members` rather than the flattened `entries`, and
