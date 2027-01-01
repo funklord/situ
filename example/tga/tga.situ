@@ -1,0 +1,146 @@
+// Truevision TGA, version 2.0 of 1989 with the footer, and the files before
+// it without one.
+//
+// Here for two lengths the header only gives the factors of:
+//
+// 1. An image as it is has width by height pixels of a depth in bits, and
+//    nothing in the file says how many bytes that makes. The product of what
+//    a message says is where readers of images have gone wrong ever since.
+//
+// 2. A run-length image has as many packets as add up to width by height
+//    pixels, and says neither how many packets nor how many bytes they are.
+//
+// Two ways in. `image` starts at the front and ends with whatever follows the
+// pixels. `footed` starts at the back, where version 2 has its footer, and
+// finds the extension by it.
+
+target file;
+endian little;
+bit_order msb_first;
+
+// Bit 3 says run-length. What is under it is indices into the map, colours,
+// or grey.
+enum image_type : u8 {
+	none            = 0,
+	mapped          = 1,
+	colour          = 2,
+	grey            = 3,
+	packed_mapped   = 9,
+	packed_colour   = 10,
+	packed_grey     = 11,
+	default         = error,
+}
+
+struct header {
+	u8          id_length;
+	u8          map_type      [max = 1];
+	image_type  kind;
+	u16         map_first;
+	u16         map_length;
+	u8          map_bits      [max = 32];	// of an entry: 15, 16, 24 or 32
+	u16         x;
+	u16         y;
+	u16         width;
+	u16         height;
+	u8          depth         [max = 32];	// bits of a pixel, or of an index
+	u2          interleaving;		// obsolete since 1991
+	u1          top_down;
+	u1          right_to_left;
+	u4          alpha_bits;
+}
+
+// Up to 128 pixels: that many times one, or each by itself.
+struct packet {
+	parameter u8 size [stream];
+	u1  repeated;
+	u7  more;
+	variant pixels switch (repeated) {
+		case 1: u8 one[size];
+		case 0: u8 each[(more + 1) * size];
+	}
+}
+
+struct packets {
+	parameter u32 total [stream];
+	parameter u8  size  [stream];
+	packet(size = size) each[] until sum(more + 1) == total;
+}
+
+struct nothing { }
+
+struct image {
+	header  head;
+	u8      id[head.id_length];
+	variant map switch (head.map_type) {
+		case 1:  u8 colours[head.map_length * ((head.map_bits + 7) / 8)];
+		default: nothing no_map;
+	}
+	// None, as they are, or run-length: the bits of the kind.
+	variant pixels switch ((head.kind > 0) + (head.kind > 8)) {
+		case 0: nothing no_pixels;
+		case 1: u8 plain[head.width * head.height * ((head.depth + 7) / 8)];
+		case 2: packets(total = head.width * head.height,
+		                size  = (head.depth + 7) / 8) packed;
+		default: error;
+	}
+	u8      rest[remaining];
+}
+
+when (image.head.kind & 7) == image_type.mapped && image.head.map_type == 0
+	refuse no_map "the pixels are indices into a map the file does not have";
+
+// Version 2's last 26 bytes.
+struct footer {
+	u32  extension_at;		// 0 where there is none
+	u32  developer_at;
+	u8   signature[18]  [must_eq = "TRUEVISION-XFILE.\0"];
+}
+
+struct ratio {
+	u16  over;
+	u16  under;			// 0: not stated
+}
+
+struct extension {
+	u16    size        [min = 495];
+	u8     author[41];		// each text with a NUL after it
+	u8     comments[324];		// four lines of 80
+	u16    month;
+	u16    day;
+	u16    year;
+	u16    hour;
+	u16    minute;
+	u16    second;
+	u8     job[41];
+	u16    job_hours;
+	u16    job_minutes;
+	u16    job_seconds;
+	u8     software[41];
+	u16    version;			// times a hundred
+	u8     version_letter;
+	u32    key_colour;
+	ratio  pixel_aspect;
+	ratio  gamma;
+	u32    correction_at;
+	u32    thumbnail_at;
+	u32    lines_at;
+	u8     attributes;
+}
+
+struct placed {
+	parameter u32 place [stream];
+	extension read at place from footed;
+}
+
+struct footed {
+	u8         body[max(remaining, 26) - 26];
+	footer     end;
+	variant details switch (end.extension_at) {
+		case 0:  nothing not_any;
+		default: placed(place = end.extension_at) more;
+	}
+}
+
+require size(header) == 18;
+require size(extension) == 495;
+require size(footer) == 26;

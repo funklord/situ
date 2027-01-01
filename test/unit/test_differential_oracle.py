@@ -1377,6 +1377,8 @@ UNORACLED = {
 	             "test_kafka_batches_read_as_tshark_reads",
 	"stun":      "RFC 5769 gives three messages and every value in them, and "
 	             "tshark reads others in test_stun_reads_as_the_rfc_says",
+	"tga":       "Pillow reads the pixels of its own images and of "
+	             "ImageMagick's in test_tga_reads_as_pillow_does",
 	"squashfs":  "unsquashfs lists every path of four images in "
 	             "test_squashfs_reads_as_unsquashfs_lists",
 	"classfile": "javap gives each constant of this machine's classes its "

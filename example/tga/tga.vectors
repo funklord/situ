@@ -1,0 +1,30 @@
+# Golden vectors for the TGA worked example. The images are Pillow 11.1's,
+# which writes version 2's footer; the extension is written by hand, as
+# nothing here writes one. test_tga_reads_as_pillow_does.py reads larger ones.
+
+# Three by two in 24 bits, bottom row last: 18 bytes, and 2 bytes of an id.
+image plain 02 00 02 00 00 00 00 00 00 00 00 00 03 00 02 00 18 00 68 69 FF 00 00 00 FF 00 00 00 FF 00 00 FF 00 FF 00 FF 00 00 00 00 00 00 00 00 00 00 54 52 55 45 56 49 53 49 4F 4E 2D 58 46 49 4C 45 2E 00
+	head.kind = 2
+	head.width = 3
+	head.height = 2
+	head.top_down = 0
+	id = 68 69
+	pixels.plain = FF 00 00 00 FF 00 00 00 FF 00 00 FF 00 FF 00 FF 00 00
+
+# Four by two, in packets that add up to eight pixels: two that differ and
+# two alike, and a row of one colour.
+image packed 00 00 0A 00 00 00 00 00 00 00 00 00 04 00 02 00 18 00 01 00 00 FF 00 FF 00 81 FF 00 00 83 00 00 FF 00 00 00 00 00 00 00 00 54 52 55 45 56 49 53 49 4F 4E 2D 58 46 49 4C 45 2E 00
+	head.kind = 10
+	head.depth = 24
+	pixels.packed.each[0].repeated = 0
+	pixels.packed.each[0].more = 1
+	pixels.packed.each[0].pixels.each = 00 00 FF 00 FF 00
+	pixels.packed.each[1].repeated = 1
+	pixels.packed.each[1].pixels.one = FF 00 00
+	pixels.packed.each[2].more = 3
+
+# An extension at 21, after three grey pixels.
+footed with_an_extension 00 00 03 00 00 00 00 00 00 00 00 00 03 00 01 00 08 00 01 02 03 EF 01 73 6F 6D 65 62 6F 64 79 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 0C 00 1F 00 EA 07 17 00 3B 00 3A 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 73 69 74 75 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 7E 00 62 00 00 00 00 01 00 01 00 16 00 0A 00 00 00 00 00 00 00 00 00 00 00 00 00 03 15 00 00 00 00 00 00 00 54 52 55 45 56 49 53 49 4F 4E 2D 58 46 49 4C 45 2E 00
+	end.extension_at = 21
+	details.more.read.year = 2026
+	details.more.read.gamma.over = 22

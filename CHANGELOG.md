@@ -12,6 +12,7 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- `example/tga` is Truevision TGA, held to Pillow. (26.2026)
 - **A message whose length field measures a fixed array is built**: the C
   builder of such an arm, `u8 key[20]` or `u16 words[3]`, did not compile, one
   of two structs or of digits refused every message, and the other languages

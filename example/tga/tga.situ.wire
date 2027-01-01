@@ -1,0 +1,126 @@
+# situ wire signature v4
+# schema: tga.situ
+#
+# What the bytes mean, and nothing about what they cost. Committed and
+# checked so that a change here is a change somebody reviews.
+#
+# One line per member: where it starts, how wide it is, and every
+# constraint a sender has to satisfy or a receiver may rely on.
+# Positions are byte offsets, or byte:bit off a boundary; `~` marks one
+# the data decides rather than the schema.
+#
+# A construct whose contract is a list rather than an extent -- a
+# variant's arms, a tlv region's grammar, an indexed region's offset
+# table, the bytes a tag covers -- states it on `name what: value`
+# lines below the members, one line per entry so that a diff names the
+# entry that moved.
+
+bit_order msb_first
+endian little
+target file
+
+enum image_type : u8 unknown=error
+  none=0 mapped=1 colour=2 grey=3 packed_mapped=9 packed_colour=10 packed_grey=11
+
+struct extension size=495
+  @0x0000   2         u16        size  little min=495
+  @0x0002   41        u8         author  little
+  @0x002b   324       u8         comments  little
+  @0x016f   2         u16        month  little
+  @0x0171   2         u16        day  little
+  @0x0173   2         u16        year  little
+  @0x0175   2         u16        hour  little
+  @0x0177   2         u16        minute  little
+  @0x0179   2         u16        second  little
+  @0x017b   41        u8         job  little
+  @0x01a4   2         u16        job_hours  little
+  @0x01a6   2         u16        job_minutes  little
+  @0x01a8   2         u16        job_seconds  little
+  @0x01aa   41        u8         software  little
+  @0x01d3   2         u16        version  little
+  @0x01d5   1         u8         version_letter
+  @0x01d6   4         u32        key_colour  little
+  @0x01da   4         ratio      pixel_aspect  little
+  @0x01de   4         ratio      gamma  little
+  @0x01e2   4         u32        correction_at  little
+  @0x01e6   4         u32        thumbnail_at  little
+  @0x01ea   4         u32        lines_at  little
+  @0x01ee   1         u8         attributes
+
+struct footed size=26..
+  @0x0000   0..       u8         body  sized-by=max(remaining,26)-26
+  ~         26        footer     end  little
+  ~         0         variant    details
+  details switch: end.extension_at
+  details case 0: not_any nothing -
+  details case default: more placed -  args place=end.extension_at args footed_start=offset(footed)
+
+struct footer size=26
+  @0x0000   4         u32        extension_at  little
+  @0x0004   4         u32        developer_at  little
+  @0x0008   18        u8         signature  little must_eq="TRUEVISION-XFILE.\0"
+
+struct header size=18
+  @0x0000   1         u8         id_length
+  @0x0001   1         u8         map_type  max=1
+  @0x0002   1         image_type kind
+  @0x0003   2         u16        map_first  little
+  @0x0005   2         u16        map_length  little
+  @0x0007   1         u8         map_bits  max=32
+  @0x0008   2         u16        x  little
+  @0x000a   2         u16        y  little
+  @0x000c   2         u16        width  little
+  @0x000e   2         u16        height  little
+  @0x0010   1         u8         depth  max=32
+  @0x0011   2bit      u2         interleaving  msb_first
+  @0x0011:2 1bit      u1         top_down  msb_first
+  @0x0011:3 1bit      u1         right_to_left  msb_first
+  @0x0011:4 4bit      u4         alpha_bits  msb_first
+
+struct image size=18..
+  @0x0000   18        header     head  little
+  @0x0012   0..255    u8         id  sized-by=head.id_length
+  ~         0..262140 variant    map
+  ~         0..       variant    pixels
+  ~         0..       u8         rest  sized-by=remaining
+  map switch: head.map_type
+  map case 1: colours u8 0..262140  sized-by=head.map_length*((head.map_bits+7)/8)
+  map case default: no_map nothing -
+  pixels switch: (head.kind > 0) + (head.kind > 8)
+  pixels case 0: no_pixels nothing -
+  pixels case 1: plain u8 0..17179344900  sized-by=head.width*head.height*((head.depth+7)/8)
+  pixels case 2: packed packets -  args total=head.width*head.height args size=(head.depth+7)/8
+  pixels case default: error
+  pixels.packed.each[].pixels switch: repeated
+  pixels.packed.each[].pixels case 0: each u8 0..32640  sized-by=(more+1)*size
+  pixels.packed.each[].pixels case 1: one u8 0..255  sized-by=size
+  image refuses: no_map when (image.head.kind & 7) == image_type.mapped && image.head.map_type == 0
+
+struct nothing size=0
+
+struct packet size=1..32641
+  parameter -         u8         size [stream]
+  @0x0000   1bit      u1         repeated  msb_first
+  @0x0000:1 7bit      u7         more  msb_first
+  @0x0001   0..32640  variant    pixels
+  pixels switch: repeated
+  pixels case 0: each u8 0..32640  sized-by=(more+1)*size
+  pixels case 1: one u8 0..255  sized-by=size
+
+struct packets size=0..
+  parameter -         u32        total [stream]
+  parameter -         u8         size [stream]
+  @0x0000   0..       packet     each  args size=size sized-by=sum(more+1)==total
+  each[].pixels switch: repeated
+  each[].pixels case 0: each u8 0..32640  sized-by=(more+1)*size
+  each[].pixels case 1: one u8 0..255  sized-by=size
+  packets refuses: packets_each_past_its_sum when sum(each in packets.each: each.more + 1) != packets.total
+
+struct placed size=0
+  parameter -         u64        footed_start [stream]
+  parameter -         u32        place [stream]
+  ~         495       extension  read  little at=footed_start+place
+
+struct ratio size=4
+  @0x0000   2         u16        over  little
+  @0x0002   2         u16        under  little

@@ -299,10 +299,13 @@ def test_an_opaque_arm_is_declined_by_all_four() -> None:
 #: And 219, 306 and 311 with `example/squashfs` (26.2022): a
 #: value and a place; the inodes that are always as long and a table that is not
 #: there, and five that are not.
+#: And 223, 310 and 312 with `example/tga` (26.2026): a map,
+#: plain pixels and a packet's one or many; then what each has where it has
+#: none, and the run-length packets.
 ARM_SHAPES = {
-	("scalar", "not-struct", ""):                219,
-	("no-scalar", "struct", "fixed"):            306,
-	("no-scalar", "struct", "unmeasurable"):     311,
+	("scalar", "not-struct", ""):                223,
+	("no-scalar", "struct", "fixed"):            310,
+	("no-scalar", "struct", "unmeasurable"):     312,
 	("no-scalar", "not-struct", ""):              2,
 }
 

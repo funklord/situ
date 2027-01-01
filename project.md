@@ -8280,6 +8280,20 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2026 TGA, whose header gives only the factors of a length
+
+Status:  settled 2027-01-01
+
+`example/tga` is Truevision TGA with and without version 2's footer. A plain image is width by height by depth bytes, which
+nothing in the file says as one number, and a run-length one is as many packets as add up to width by height pixels. It is
+the corpus's first product of three members, the shape 26.2023 was found in, and its first `until sum(...)` over a product
+handed down.
+
+- **Held to Pillow**: its own images in four modes, plain and packed, and ImageMagick's in four kinds, read to the pixels.
+  Six readers agree on 228 messages, most of them with a byte changed or cut short.
+- **`until sum(...)` stands in a struct and not in an arm**, and the refusal says what to write instead.
+- **Left out**: what the extension points at, a colour correction table, a thumbnail and a table of lines.
+
 ### 26.2025 An arm of a stated width is written with its size in bytes
 
 Status:  settled 2027-01-01
