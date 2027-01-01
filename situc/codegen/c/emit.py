@@ -1286,7 +1286,8 @@ class Emitter:
 		texts: list[str] = []		# text numbers a let reads (26.1079)
 
 		def read(name: str) -> str:
-			if "." in name:		# a nested struct's, as a size reads it
+			# A nested struct's number or a varint, as a size reads it.
+			if name in struct.layout.let_elements:
 				got = self._over_fields(struct, name, "view")
 				return (f"(uint64_t)(int64_t){got}"
 				        if traverse.reads_signed(struct, name)

@@ -8988,6 +8988,7 @@ def check_lets(schema: ast.Schema) -> None:
 	by name rather than given four."""
 	consts = {decl.name for decl in schema.consts()}
 	tokens = {decl.name: decl for decl in schema.token_sets()}
+	varints = {decl.name for decl in schema.varints()}
 	for struct in schema.structs():
 		names = {getattr(member, "name", None) for member in struct.members}
 		lets_seen: set[str] = set()
@@ -9004,7 +9005,7 @@ def check_lets(schema: ast.Schema) -> None:
 				            label = "a named value needs a name of its own")
 			ahead = {getattr(member, "name", None): member
 			         for member in struct.members[:let.after]}
-			_check_let_expr(let, let.expr, ahead, consts, tokens)
+			_check_let_expr(let, let.expr, ahead, consts, tokens, varints)
 			_check_let_order(let, let.expr,
 			                 let_field_intervals(struct.members[:let.after]))
 			other = next((attr for attr in let.attrs if attr.name not in
@@ -9049,15 +9050,17 @@ def _check_let_order(let: ast.Let, expr: ast.Expr,
 
 def _check_let_expr(let: ast.Let, expr: ast.Expr,
 		ahead: dict[str | None, ast.Member], consts: set[str],
-		tokens: dict[str, ast.TokensDecl] | None = None) -> None:
+		tokens: dict[str, ast.TokensDecl] | None = None,
+		varints: "set[str] | frozenset[str]" = frozenset()) -> None:
 	tokens = tokens or {}
 	def refuse(why: str, span: object) -> SituError:
 		return error(f"`let {let.name}` {why}", span,  # type: ignore[arg-type]
 		             label = "not something every reader computes alike",
-		             notes = ["a named value reads integer fields, parameters "
-		                      "and text numbers declared before it, an element "
-		                      "of a run and a number of a variant's arm as a "
-		                      "size does, constants and literals, through "
+		             notes = ["a named value reads integer fields, varints, "
+		                      "parameters and text numbers declared before it, "
+		                      "an element of a run and a number of a "
+		                      "variant's arm as a size does, constants and "
+		                      "literals, through "
 		                      + " ".join(LET_BINARY) + ", unary - ~, `min`, "
 		                      "`max`, and " + " ".join(LET_COMPARE)
 		                      + " && || ! as 1 or 0; a "
@@ -9100,13 +9103,13 @@ def _check_let_expr(let: ast.Let, expr: ast.Expr,
 			return
 		if expr.op not in LET_BINARY and expr.op not in LET_COMPARE:
 			raise refuse(f"uses `{expr.op}`", expr.span)
-		_check_let_expr(let, expr.left, ahead, consts, tokens)
-		_check_let_expr(let, expr.right, ahead, consts, tokens)
+		_check_let_expr(let, expr.left, ahead, consts, tokens, varints)
+		_check_let_expr(let, expr.right, ahead, consts, tokens, varints)
 		return
 	if isinstance(expr, ast.Unary):
 		if expr.op not in LET_UNARY:
 			raise refuse(f"uses `{expr.op}`", expr.span)
-		_check_let_expr(let, expr.operand, ahead, consts, tokens)
+		_check_let_expr(let, expr.operand, ahead, consts, tokens, varints)
 		return
 	if isinstance(expr, ast.NameRef):
 		if expr.name in consts:
@@ -9127,6 +9130,10 @@ def _check_let_expr(let: ast.Let, expr: ast.Expr,
 			             "a significand and an exponent rather than one "
 			             "integer in the frame", expr.span)
 		text = held.radix is not None
+		# A varint is as much one, whose range the solver has (26.1995).
+		if held.type_ref.name in varints and held.array is None \
+				and getattr(held, "located", None) is None:
+			return
 		if (held.array is not None and not text) \
 				or getattr(held, "located", None) is not None \
 				or scalar is None or scalar.kind.name not in ("UINT", "SINT"):

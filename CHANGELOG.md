@@ -63,6 +63,8 @@ of every file: regenerate when you take one.
   with a greater one was read at other offsets than the walkers', and one cut
   short could validate. C, C++, Rust, Python and PicoLisp; of a `u64`, where the
   length is a mask or a remainder by a power of two. (26.1996)
+- **A named value reads a varint of its own struct**, `let u32 tries = abs_size
+  + 1;`, as it read a nested struct's. (26.1995)
 - **A vector states what an element of a run holds**: `blocks[0].head.size =
   4`, `offsets[2] = 0x40`. `situc verify` and every language's suite compare it.
   (26.1993)

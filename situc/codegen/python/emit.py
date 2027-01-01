@@ -3512,7 +3512,8 @@ class Emitter:
 		mask = "0xFFFFFFFFFFFFFFFF"
 
 		def read(name: str) -> str:
-			if "." in name:		# a nested struct's, as a size reads it
+			# A nested struct's number or a varint, as a size reads it.
+			if name in struct.layout.let_elements:
 				return f"({self._over_fields(struct, name, 'self')} & {mask})"
 			held = fields[name]
 			assert isinstance(held, ast.Field) \

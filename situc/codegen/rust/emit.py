@@ -2792,7 +2792,8 @@ class Emitter:
 		          for member in decl.members}
 
 		def read(name: str) -> str:
-			if "." in name:		# a nested struct's, as a size reads it
+			# A nested struct's number or a varint, as a size reads it.
+			if name in struct.layout.let_elements:
 				got = self._over_fields(struct, name, "self")
 				return (f"((({got}) as i64) as u64)"
 				        if traverse.reads_signed(struct, name)

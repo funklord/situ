@@ -13676,7 +13676,8 @@ class Emitter:
 		wide = "std::uint64_t"
 
 		def read(name: str) -> str:
-			if "." in name:		# a nested struct's, as a size reads it
+			# A nested struct's number or a varint, as a size reads it.
+			if name in struct.layout.let_elements:
 				got = self._over_fields(struct, name)
 				return (f"static_cast<{wide}>(static_cast<std::int64_t>({got}))"
 				        if traverse.reads_signed(struct, name)

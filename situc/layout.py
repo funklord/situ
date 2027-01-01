@@ -1680,6 +1680,9 @@ class Solver:
 		from situc.unparse import expr_to_source
 		from situc.wellformed import _check_let_order
 
+		varints = {member.name for member in decl.members[:after]
+		           if isinstance(member, ast.Field) and member.array is None
+		           and member.type_ref.name in self.varints}
 		for let in decl.lets:
 			if let.after != after:
 				continue
@@ -1699,13 +1702,18 @@ class Solver:
 						         "element of a run and a number of an arm "
 						         "(26.1948)"])
 				layout.let_elements[path] = held
+			# A varint of this struct's own, whose range its type does not say
+			# to `let_field_intervals` (26.1995).
+			for name in sorted(ast.names_in(let.expr)):
+				if name in varints and name in state.fields:
+					layout.let_elements[name] = state.fields[name]
 			for call in calls:
 				layout.let_elements[element_key(call)] = \
 					self._element_admitted(decl, call, layout, state).interval
 			if calls:
 				layout.let_sources.append(
 					expr_to_source(let.expr, explicit=True))
-			if calls or paths:
+			if calls or paths or varints:
 				_check_let_order(let, let.expr, {
 					**let_field_intervals(decl.members[:after]),
 					**layout.let_elements})

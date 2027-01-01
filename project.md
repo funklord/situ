@@ -10998,6 +10998,17 @@ quotient. The same is true of a remainder, a quotient, a shift right, a differen
   past 2^31, as `u8 more[a == b]` of two `u64`s. The 128-bit arithmetic a `when` is computed in (26.1490) would do
   it; no schema asks.
 
+### 26.1995 A named value reads a varint
+
+Status:  settled 2027-01-01
+
+A name read a nested struct's varint (26.1948) and refused its own struct's, as *not one integer in the frame*. It
+is one: a getter reads it, as a size does. The rule was written before a size's readers were shared with a name's,
+and the two now ask the same thing. A varint cut short reads as 0, as in a size. Dex files want it: a handler's
+count is a signed LEB128 whose sign says whether there is a last handler for everything.
+
+- A run of varints, and one placed by `at`, stay refused: neither is one number at the name's place.
+
 ### 26.1993 A vector states what an element of a run holds
 
 Status:  settled 2027-01-01
