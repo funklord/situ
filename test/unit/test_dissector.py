@@ -2674,3 +2674,25 @@ def test_a_huge_count_does_not_overflow_the_cursor(tmp_path: Path) -> None:
 	           for _, offset, length, _ in rows), rows
 	result = compare(schema)
 	assert not result.differ, result.differ
+
+
+@pytest.mark.skipif(LUA is None, reason="no lua")
+@pytest.mark.parametrize("name", ["arm", "size", "count", "row", "took", "n",
+                                  "text", "first", "situ_into"])
+def test_a_struct_may_have_a_name_the_dissector_uses(name: str,
+		tmp_path: Path) -> None:
+	"""`local arm = situ_uint(...)` hid `local arm = Proto(...)`, and the next
+	row was added to a number (26.2051)."""
+	text = (f"target buffer;\nendian big;\nstruct held {{ u8 n; u8 b[n]; }}\n"
+	        f"struct {name} {{ u8 k; variant v switch (k) {{ case 1: held r[]"
+	        f" until \";\"; default: u8 z; }} held h[] while (n != 0); u8 t; }}\n")
+	schema = tmp_path / "unit.situ"
+	schema.write_text(text, encoding="ascii")
+	_, resolved, _ = analyse(schema)
+	lua = tmp_path / "unit.lua"
+	lua.write_text(generate(parse_text(text), resolved, "unit"),
+	               encoding="ascii")
+	_, rows, experts = _read_all(lua, name, bytes.fromhex("01" "01ff" "3b" "00"
+	                                                      "07"))
+	assert not experts
+	assert (f"{name}.t", 5, 1, "7") in rows

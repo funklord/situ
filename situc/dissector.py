@@ -177,7 +177,11 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 	"""
 	global _UNROOTED
 	schema, resolved = described(schema, resolved)
+	_hidden.clear()
 	text = _generate(schema, resolved, basename)
+	while hides := _hides(text, resolved):
+		_hidden.update(hides)
+		text = _generate(schema, resolved, basename)
 	if _ROOTED and not _ROOT_READ.search(text):
 		_UNROOTED = True
 		try:
@@ -185,6 +189,34 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 		finally:
 			_UNROOTED = False
 	return text
+
+
+#: Structs whose own name a dissector's body, or the file, gives to something
+#: else, found in what was written: each is spelled with an underscore.
+_hidden: set[str] = set()
+
+
+def _hides(text: str, resolved: ResolvedSchema) -> set[str]:
+	"""The structs whose proto a name of the file's own hides (26.2051).
+
+	A struct `arm` with a variant declared `local arm = ...` in its own body,
+	and the next row was added to a number. Which names a body declares
+	depends on its members, so they are read from it and not listed.
+	"""
+	protos   = {_lua(name) for name in resolved.structs}
+	names    = r"(\w+(?: *, *\w+)*)"
+	declared = re.findall(
+		rf"\blocal +(?!function\b){names}|\bfor +{names} *(?:=|in\b)|"
+		rf"\bfunction *[\w.:]* *\({names}\)",
+		re.sub(r"--.*", "", text))
+	seen: dict[str, int] = {}
+	for found in declared:
+		for one in re.findall(r"\w+", " ".join(found)):
+			seen[one] = seen.get(one, 0) + 1
+	# Its own declaration, ahead of the others where one reads it there.
+	own = re.findall(r"^local (\w+)(?: = Proto\(.*)?$", text, re.MULTILINE)
+	return {name for name in protos
+	        if seen.get(name, 0) > own.count(name)} - _hidden
 
 
 #: A read of the message `situ_root` records, other than its recording.
@@ -10410,5 +10442,5 @@ def _lua(name: str) -> str:
 	"""
 	flattened = "".join(char if char.isalnum() or char == "_" else "_"
 	                    for char in name)
-	return f"{flattened}_" if flattened in LUA_KEYWORDS | LUA_TAKEN \
+	return f"{flattened}_" if flattened in LUA_KEYWORDS | LUA_TAKEN | _hidden \
 		else flattened

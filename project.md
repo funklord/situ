@@ -8286,6 +8286,23 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2051 A dissector's own names do not hide a struct's
+
+Status:  settled 2027-01-01
+
+A struct named `arm` with a variant in it gave a dissector that stopped with
+`attempt to index a number value (local 'arm')`: the file calls each struct's
+protocol by its name, and the function that reads a variant calls the arm it
+chose `arm`. 26.908 had listed five such names, `tree` among them, by hand.
+Which names a function declares depends on what the struct holds, and there
+are well over fifty, `row`, `size`, `count` and `text` among them.
+
+They are read from the file instead. Where the text declares a name that is
+also a struct's, the struct's is written with an underscore and the file
+made again. What Wireshark shows is the schema's spelling, as before. Of the
+committed schemas json and msgpack spell a struct so, neither of which had
+failed.
+
 ### 26.2050 `size` in a `when` is of what the rule can reach
 
 Status:  settled 2027-01-01

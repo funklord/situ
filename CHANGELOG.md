@@ -12,6 +12,8 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- Mended: a dissector of a struct named as one of its own variables, `arm`,
+  `size` or `row`, stopped with a Lua error. (26.2051)
 - Refused, by name: `size` in a `when` of a member an arm holds, of a varying
   member of a nested struct, and of a `tlv` region. Each ended in a traceback.
   (26.2050)
