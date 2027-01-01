@@ -5519,6 +5519,13 @@ class Emitter:
 				])
 			elif line == counts[0]:
 				lines.append("\t\tstd::uint32_t n  = index == 0u ? 0u : index - 1u;")
+			elif line.startswith("\t\tconst std::uint32_t run_end = at + "):
+				# A `max` is measured from the run's start, where `at` is
+				# on the first call alone (26.2073).
+				ended = line.removeprefix("\t\tconst std::uint32_t run_end = ")
+				lines.extend(["\t\tif (index == 0u) {",
+				              f"\t\t\tcursor.total = {ended}", "\t\t}",
+				              "\t\tconst std::uint32_t run_end = cursor.total;"])
 			elif line == yields:
 				lines.extend([
 					yields,

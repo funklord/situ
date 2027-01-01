@@ -12,6 +12,8 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- Mended: in C, C++ and Rust, a run's `_next` handed out records past the
+  `max` of `until ";" max 6` (26.2073).
 - New: `example/smbios`, the firmware's tables as dmidecode reads them
   (26.2071).
 - Mended: both walkers read a field through a member that has the name of its

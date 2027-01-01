@@ -10710,6 +10710,13 @@ class Emitter:
 			elif line == counts[0]:
 				lines.append(
 					"\t\tlet mut n  = if index == 0 { 0 } else { index - 1 };")
+			elif line.startswith("\t\tlet run_end = at + "):
+				# A `max` is measured from the run's start, where `at` is
+				# on the first call alone (26.2073).
+				ended = line.removeprefix("\t\tlet run_end = ")
+				lines.extend(["\t\tif index == 0 {",
+				              f"\t\t\tcursor.total = {ended}", "\t\t}",
+				              "\t\tlet run_end = cursor.total;"])
 			elif line == yields:
 				lines.extend([
 					yields,

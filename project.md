@@ -8286,6 +8286,20 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2073 A cursor keeps the run's `max`
+
+Status:  settled 2027-01-01
+
+`row r[] until ";" max 6` ends within six bytes of where it starts (26.2048).
+Its `_next` in C, C++ and Rust is the indexed accessor's body with `at` where
+the last record was, and the six bytes were counted from `at`: each call got
+six more, and a loop over the cursor handed out records past the run's end that
+`_count` and `_at` refuse. Python keeps the starts, and was right.
+
+The cursor holds the run's end now, from its first call. The test of 26.2048
+asks each backend's `_next` against its `_at`, which it had not; the gate's
+comparison of runs in arms (26.2064) found it.
+
 ### 26.2071 `example/smbios`, read as dmidecode reads it
 
 Status:  settled 2027-01-01

@@ -93,3 +93,21 @@ def test_the_dissector_ends_it_there(tmp_path: Path) -> None:
 	for struct, message, verdict in MESSAGES:
 		_, _, experts = _read_all(lua, struct, bytes.fromhex(message))
 		assert bool(experts) == (verdict != "0"), (struct, message, experts)
+
+
+@pytest.mark.skipif(not fourway.COMPLETE, reason="needs gcc, g++ and rustc")
+def test_a_cursor_ends_it_there_too(tmp_path: Path) -> None:
+	"""`_next` resumes at a record, and measured the six bytes from it
+	(26.2073)."""
+	import test_a_cursor_walks_a_run_as_its_index_does as cursors
+
+	schema = tmp_path / "cursor.situ"
+	schema.write_text(HEAD + TEXT, encoding="ascii")
+	cursors.VARINT_RUNS[str(schema)] = 0
+	for asked in (cursors.test_c_next_answers_as_at_does,
+	              cursors.test_cpp_next_answers_as_at_does,
+	              cursors.test_rust_next_answers_as_at_does,
+	              cursors.test_python_next_answers_as_at_does):
+		where = tmp_path / asked.__name__
+		where.mkdir()
+		asked(str(schema), where)

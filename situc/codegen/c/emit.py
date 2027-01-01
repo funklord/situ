@@ -10365,6 +10365,13 @@ class Emitter:
 				])
 			elif line == counts[0]:
 				lines.append("\tuint32_t n  = index == 0u ? 0u : index - 1u;")
+			elif line.startswith("\tconst uint32_t run_end = at + "):
+				# A `max` is measured from the run's start, where `at` is
+				# on the first call alone (26.2073).
+				ended = line.removeprefix("\tconst uint32_t run_end = ")
+				lines.extend(["\tif (index == 0u) {",
+				              f"\t\tcursor->total = {ended}", "\t}",
+				              "\tconst uint32_t run_end = cursor->total;"])
 			elif line == yields:
 				lines.extend([
 					"\t\t\tcursor->at = at;",
