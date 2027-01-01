@@ -8286,6 +8286,35 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2043 What the drawn schemas found with tables and `remaining` among them
+
+Status:  settled 2027-01-01
+
+5000 drawn schemas, `variant tail switch (remaining)` and bare `opaque` and
+`error` cases now among the shapes: 34 were not read alike. Beside 26.2040
+and 26.2044:
+
+- `s0 m[n + 1]` of a struct with no members took a byte for each of them in
+  the four, and none in the walkers.
+- A run's element that the frame cuts before the struct's least size counted
+  as one in C and C++, which answered the fixed part alone as its length; it
+  counts as none now, as in Rust and Python. Where the struct takes no
+  argument itself it is measured over a copy reading zero past the frame
+  (26.1449), one with a member that does included.
+- `u8 m2[m1.m2]` with no byte left for `m1` is a length of 0 in the four and
+  was a refusal by both walkers, BOUNDS where the run before it breaks a rule.
+  A `while` by it, which the C walker called a run that never ended, goes by
+  0 as well. A place read there stays refused.
+- A variant chosen by what is read through a struct with an argument, `switch
+  (m1.m1.m2)` with `case 1, 3:`, did not generate Rust, or made Rust that does
+  not parse; and it made `situc pack` refuse the schema where it now names the
+  member, whose struct the walkers then do not judge.
+
+What an image has no number for because it lies below a struct that takes an
+argument (26.1863) the drawn test lets pass, by that reason and no other.
+
+`test_drawn_schemas_are_read_alike.py`, the four of this number.
+
 ### 26.2041 Rust divides a literal
 
 Status:  settled 2027-01-01

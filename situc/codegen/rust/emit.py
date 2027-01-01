@@ -605,6 +605,24 @@ def _bare(text: str) -> str:
 	return text[1:-1] if _balanced(text) else text
 
 
+def _literals_closed(text: str) -> str:
+	"""`text` with each struct literal a call follows in parentheses, as an
+	`if`'s condition ends at a bare one's brace. Each is followed to its own:
+	one with an argument ends in that, not in its bytes, and was joined to
+	the literal after it (26.2043)."""
+	made = ""
+	while (found := re.search(r"\w+ \{ bytes: ", text)) is not None:
+		depth, at = 1, found.end()
+		while depth:
+			depth += {"{": 1, "}": -1}.get(text[at], 0)
+			at    += 1
+		held = found[0] + _literals_closed(text[found.end():at])
+		made += text[:found.start()] + (
+			f"({held})" if text[at:at + 1] == "." else held)
+		text = text[at:]
+	return made + text
+
+
 #: What every generated module imports by one word, `use crate::situ_rt::
 #: {self, Error, Result}`: a struct of either name collided with the import
 #: and never compiled (26.1575). Not `Option`, which pcapng's 1.0 API is
@@ -7489,12 +7507,8 @@ class Emitter:
 			text = self._rule_text(struct, source, extra)
 			if is_truth(parsed(source)):
 				text = f"u32::from({text})"
-		def closed(text: str) -> str:
-			# A struct literal ends an `if`'s condition at its brace.
-			return re.sub(r"(\w+ \{ bytes: .*?unwrap_or\(&\[\]\) \})(?=\.)",
-			              r"(\1)", text)
-
-		return traverse.numbered(variant, closed(text), lambda part: closed(
+		return traverse.numbered(variant, _literals_closed(text),
+		                         lambda part: _literals_closed(
 			self._rule_text(struct, part, extra, wide=True)))
 
 	def _matches_methods(self, struct: ResolvedStruct) -> list[str]:

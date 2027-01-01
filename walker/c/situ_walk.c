@@ -1779,6 +1779,8 @@ typedef struct {
 
 static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
                               int32_t base, int64_t *out);
+static situ_walk_err length_load(void *raw, situ_walk_ask what, uint32_t index,
+                                 int32_t base, int64_t *out);
 
 static situ_walk_err element_load(void *raw, situ_walk_ask what,
                                   uint32_t index, int32_t base, int64_t *out)
@@ -2094,7 +2096,7 @@ static situ_walk_err varint_run_bits(const situ_walk_image *image,
 	} else {
 		walk_ctx ctx = {image, message, len, shape, depth};
 
-		err = situ_walk_eval(image, held.size_code, ctx_load, &ctx,
+		err = situ_walk_eval(image, held.size_code, length_load, &ctx,
 		                     (int64_t)(len > from ? len - from : 0u),
 		                     &count);
 		if (err != SITU_WALK_OK) {
@@ -3134,6 +3136,23 @@ static situ_walk_err ctx_load(void *raw, situ_walk_ask what, uint32_t index,
 	return SITU_WALK_OK;
 }
 
+/* `ctx_load` for a length and for a `while`: a field of a struct the frame
+ * does not hold the least of is 0 there, as every reader takes it, where a
+ * place that reads one is refused (26.2043; `walk.Stump`). */
+static situ_walk_err length_load(void *raw, situ_walk_ask what, uint32_t index,
+                                 int32_t base, int64_t *out)
+{
+	const situ_walk_err err = ctx_load(raw, what, index, base, out);
+
+	if (err != SITU_WALK_BOUNDS
+	    || (what != SITU_WALK_ASK_VALUE_IN
+	        && (what != SITU_WALK_ASK_VALUE || base == 0))) {
+		return err;
+	}
+	*out = 0;
+	return SITU_WALK_OK;
+}
+
 /* -- variants ------------------------------------------------------------ */
 
 /* `image_arm.arm_flags`: which of the three kinds of arm a row is. */
@@ -3815,7 +3834,7 @@ static situ_walk_err within_pin(const situ_walk_image *image,
 	walk_ctx  ctx    = {image, message, len, shape, depth};
 	walk_from anchor = {image, message, len, shape, index, depth};
 
-	err = eval_lazy(image, held->size_code, ctx_load, &ctx,
+	err = eval_lazy(image, held->size_code, length_load, &ctx,
 	                remaining_from_member, &anchor, 0, 0, &count);
 	if (err != SITU_WALK_OK) {
 		return err;
@@ -4070,7 +4089,7 @@ static situ_walk_err while_walk(const situ_walk_image *image,
 		 * this take one element more than the four compiled backends and the
 		 * dissector -- on a 40-byte frame, four eight-byte elements where the
 		 * others take three, swallowing the two members after the run. */
-		err = situ_walk_eval(image, held.repeat_code, ctx_load, &ctx,
+		err = situ_walk_eval(image, held.repeat_code, length_load, &ctx,
 		                     (int64_t)(len - at), &more);
 		if (err == SITU_WALK_OK && more == 0) {
 			*ended = 1;
@@ -4691,7 +4710,7 @@ static situ_walk_err content_bits_deep(const situ_walk_image *image,
 			}
 			from /= 8u;
 			walk_ctx ctx = {image, message, len, shape, depth};
-			err = situ_walk_eval(image, count_code, ctx_load, &ctx,
+			err = situ_walk_eval(image, count_code, length_load, &ctx,
 			                     (int64_t)(from < len ? len - from : 0u),
 			                     &count);
 			if (err != SITU_WALK_OK) {
@@ -4957,7 +4976,7 @@ static situ_walk_err content_bits_deep(const situ_walk_image *image,
 	walk_ctx  ctx    = {image, message, len, shape, depth};
 	walk_from anchor = {image, message, len, shape, index, depth};
 	int64_t   count  = 0;
-	err = eval_lazy(image, held.size_code, ctx_load, &ctx,
+	err = eval_lazy(image, held.size_code, length_load, &ctx,
 	                remaining_from_member, &anchor, 0, 0, &count);
 	if (err != SITU_WALK_OK) {
 		return err;
@@ -6691,7 +6710,7 @@ situ_walk_err situ_walk_index_count(const situ_walk_image *image,
 
 	walk_ctx ctx   = {image, message, len, shape, 0u};
 	int64_t  count = 0;
-	err = situ_walk_eval(image, count_code, ctx_load, &ctx,
+	err = situ_walk_eval(image, count_code, length_load, &ctx,
 	                     (int64_t)(at < len ? len - at : 0u), &count);
 	if (err != SITU_WALK_OK) {
 		return err;
@@ -6781,7 +6800,7 @@ situ_walk_err situ_walk_count(const situ_walk_image *image,
 	walk_ctx  ctx    = {image, message, len, shape, 0u};
 	walk_from anchor = {image, message, len, shape, index, 0u};
 	int64_t   count  = 0;
-	err = eval_lazy(image, held.size_code, ctx_load, &ctx,
+	err = eval_lazy(image, held.size_code, length_load, &ctx,
 	                remaining_from_member, &anchor, 0, 0, &count);
 	if (err != SITU_WALK_OK) {
 		return err;
@@ -7465,7 +7484,7 @@ static situ_walk_err follow_walk(const situ_walk_image *image,
 				walk_ctx ctx = {image, last, at_len - (uint32_t)(last - at_msg),
 				                element, depth + 1u};
 
-				err = situ_walk_eval(image, held.repeat_code, ctx_load, &ctx,
+				err = situ_walk_eval(image, held.repeat_code, length_load, &ctx,
 				                     (int64_t)(at_len - pos), &flag);
 				if (err != SITU_WALK_OK || flag == 0) {
 					break;
@@ -7485,7 +7504,7 @@ static situ_walk_err follow_walk(const situ_walk_image *image,
 				                  at_len - (uint32_t)(last - at_msg),
 				                  element, depth + 1u};
 
-				err = situ_walk_eval(image, held.repeat_code, ctx_load,
+				err = situ_walk_eval(image, held.repeat_code, length_load,
 				                     &going, 0, &flag);
 				if (err != SITU_WALK_OK) {
 					return err;
@@ -9242,7 +9261,7 @@ static situ_walk_err counted_run_fits(const situ_walk_image *image,
 		int64_t  count = 0;
 		const uint32_t start = from / 8u;
 
-		err = situ_walk_eval(image, held.size_code, ctx_load, &ctx,
+		err = situ_walk_eval(image, held.size_code, length_load, &ctx,
 		                     (int64_t)(len > start ? len - start : 0u),
 		                     &count);
 		if (err != SITU_WALK_OK) {
@@ -9291,7 +9310,7 @@ static situ_walk_err counted_run_walk(const element_run *each,
 	{
 		walk_ctx ctx = {image, message, len, each->shape, depth};
 
-		err = situ_walk_eval(image, run->size_code, ctx_load, &ctx,
+		err = situ_walk_eval(image, run->size_code, length_load, &ctx,
 		                     (int64_t)(len > from ? len - from : 0u), &count);
 		if (err != SITU_WALK_OK) {
 			return err;
@@ -9549,7 +9568,7 @@ static situ_walk_err nesting_within(const situ_walk_image *image,
 				                 end - at + extent, child, depth + 1u};
 				int64_t  more = 0;
 
-				err = situ_walk_eval(image, one.repeat_code, ctx_load, &ctx,
+				err = situ_walk_eval(image, one.repeat_code, length_load, &ctx,
 				                     (int64_t)(end - at), &more);
 				if (err != SITU_WALK_OK || more == 0) {
 					break;
@@ -9964,7 +9983,7 @@ static situ_walk_err run_elements_walk(const situ_walk_image *image,
 		} else {
 			walk_ctx ctx = {image, message, len, shape, depth};
 
-			err = situ_walk_eval(image, held.size_code, ctx_load, &ctx,
+			err = situ_walk_eval(image, held.size_code, length_load, &ctx,
 			                     (int64_t)(len > start ? len - start : 0u),
 			                     &count);
 			if (err != SITU_WALK_OK) {
@@ -10066,7 +10085,7 @@ static situ_walk_err run_elements_walk(const situ_walk_image *image,
 			                 len - at + extent, held.type_struct, depth + 1u};
 			int64_t  more = 0;
 
-			err = situ_walk_eval(image, held.repeat_code, ctx_load, &ctx,
+			err = situ_walk_eval(image, held.repeat_code, length_load, &ctx,
 			                     (int64_t)(len - at), &more);
 			if (err != SITU_WALK_OK || more == 0) {
 				break;
@@ -10720,7 +10739,7 @@ static situ_walk_err validate_frame(const situ_walk_image *image,
 				walk_ctx ctx = {image, message, len, shape, depth};
 				int64_t  how_many = 0;
 
-				err = situ_walk_eval(image, count_code, ctx_load, &ctx,
+				err = situ_walk_eval(image, count_code, length_load, &ctx,
 				                     (int64_t)room, &how_many);
 				if (err != SITU_WALK_OK) {
 					return err;

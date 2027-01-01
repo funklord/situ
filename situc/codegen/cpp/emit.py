@@ -5048,7 +5048,10 @@ class Emitter:
 			floor = ([f"\t\tif (!situ_in_bounds(raw_, 0u, {max(reach, 1)}u)) {{"
 			          if terms[0].isdigit() else
 			          f"\t\tif (!situ_in_bounds(raw_, 0u, {terms[0]}u)) {{",
-			          f"\t\t\treturn {terms[0]}u;",
+			          # Its least, as C's and for its reason (26.2043).
+			          "\t\t\treturn " + (
+				          f"{max(int(terms[0]), struct.layout.size_bytes)}u;"
+				          if terms[0].isdigit() else f"{terms[0]}u;"),
 			          "\t\t}",
 			          ""]
 			         if len(terms) > 1 and (terms[0] != "0" or deeper)

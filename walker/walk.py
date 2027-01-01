@@ -70,6 +70,11 @@ class Unsupplied(Exception):
 	"""
 
 
+class Stump(Refused):
+	"""A field of a struct the frame does not hold the least of: no place to
+	count from, and 0 in a length, as every reader takes it (26.2043)."""
+
+
 class Unplaceable(Refused):
 	"""...and this one is not about the buffer at all.
 
@@ -503,7 +508,7 @@ def content_bits(view: View, index: int, depth: int = 0) -> int:
 			raise Unplaceable(f"placement {index} is an index table this "
 			                  "image does not size")
 		count = _evaluate(view, count_code,
-		                  lambda: _remaining_start(view, index))
+		                  lambda: _remaining_start(view, index), length=True)
 		return min(max(count, 0), 0xFFFFFFFF) * entry_bits
 	if placement.repeat_code != NONE and placement.type_struct != NONE:
 		# A `while` run's extent is however far the walk got. Falling
@@ -515,7 +520,8 @@ def content_bits(view: View, index: int, depth: int = 0) -> int:
 		# A variant stating its size is that long whichever arm is there
 		# (26.1040): MQTT's remaining length.
 		if placement.size_code != NONE:
-			return max(0, _evaluate(view, placement.size_code)) \
+			return max(0, _evaluate(view, placement.size_code,
+			                        length=True)) \
 				* BITS_PER_BYTE
 		return _variant_bits(view, index, depth)
 	if index in view.image.varints and index in view.image.region_codec:
@@ -602,7 +608,7 @@ def content_bits(view: View, index: int, depth: int = 0) -> int:
 	if placement.size_code != NONE:
 		count = _evaluate(
 			view, placement.size_code,
-			lambda: _remaining_start(view, index))
+			lambda: _remaining_start(view, index), length=True)
 		# Negative reads as zero and an overflow saturates high (14.2b).
 		# The walker evaluates in Python, which does not overflow, so the
 		# bound is here to *agree* with the three backends that do rather
@@ -790,7 +796,7 @@ def chosen_arm(view: View, index: int) -> int | None:
 	"""
 	selects, arms = view.image.arms[index]
 	if selects == NONE:
-		raise Refused(f"variant {index} has no discriminant in this image")
+		raise Uncarried(f"variant {index} has no discriminant in this image")
 
 	if selects == REMAINING:
 		value = remaining_at(view, index)
@@ -847,7 +853,7 @@ def _variant_bits(view: View, index: int, depth: int = 0) -> int:
 	"""
 	selects, arms = view.image.arms[index]
 	if selects == NONE:
-		raise Refused(f"variant {index} has no discriminant in this image")
+		raise Uncarried(f"variant {index} has no discriminant in this image")
 
 	# A discriminant the frame does not reach reads as ZERO, which is what
 	# the four backends do rather than a choice made here. Their generated
@@ -1010,7 +1016,7 @@ def _owner_view(view: View, index: int, base: int) -> View:
 	             < shape.first_placement + shape.placement_count)
 	least = view.image.structs[owner].size_min_bits
 	if least != NONE and (view.limit - view.at - base) * BITS_PER_BYTE < least:
-		raise Refused(f"the frame does not hold struct {owner}'s minimum")
+		raise Stump(f"the frame does not hold struct {owner}'s minimum")
 	return View(view.image, view.buffer, owner, view.at + base, view.limit,
 	            _handed_at(view, owner, base))
 
@@ -1145,8 +1151,10 @@ def _arm_limit(view: View, index: int, start: int) -> int:
 
 def _evaluate(view: View, code_at: int,
 		from_byte: int | Callable[[], int] = 0,
-		outer: Sequence[int] = (), nth: int | None = None) -> int:
-	"""Run one program, with `remaining` measured from `from_byte`.
+		outer: Sequence[int] = (), nth: int | None = None,
+		length: bool = False) -> int:
+	"""Run one program, with `remaining` measured from `from_byte`. A
+	`length` reads 0 where a place is refused (`Stump`).
 
 	`remaining` is "to the end of the enclosing frame" *from here*, not the
 	frame's whole length. Evaluating it as the latter made every
@@ -1155,11 +1163,19 @@ def _evaluate(view: View, code_at: int,
 	38 against 46. The member's own offset is the thing the word is relative
 	to, so it has to be passed in.
 	"""
+	def load_field_in(index: int, base: int) -> int:
+		try:
+			return _value_in(view, index, base)
+		except Stump:
+			if not length:
+				raise
+			return 0
+
 	try:
 		return vm.run(
 			view.image.code, code_at,
 			load_field = lambda i: _value_of(view, i),
-			load_field_in = lambda i, base: _value_in(view, i, base),
+			load_field_in = load_field_in,
 			offset_in  = lambda i, base: _offset_in(view, i, base),
 			size_of    = lambda i: size_bits(view, i) // BITS_PER_BYTE,
 			offset_of  = lambda i: offset_bits(view, i) // BITS_PER_BYTE,
@@ -1840,7 +1856,7 @@ def within_pin(view: View, index: int) -> bool:
 			> view.limit * BITS_PER_BYTE:
 		return False
 	count = _evaluate(view, placement.size_code,
-	                  lambda: _remaining_start(view, index))
+	                  lambda: _remaining_start(view, index), length=True)
 	return count * placement.element_bits <= placement.size_max_bits
 
 
@@ -3290,7 +3306,7 @@ def counted_run_fits(view: View, index: int, depth: int = 0,
 
 	first = (offset_bits(view, index) if start_bits is None
 	         else start_bits) // BITS_PER_BYTE
-	count = _evaluate(view, placement.size_code, lambda: first)
+	count = _evaluate(view, placement.size_code, lambda: first, length=True)
 	count = min(max(count, 0), 0xFFFFFFFF)
 	at    = view.at + first
 
@@ -3720,7 +3736,7 @@ def while_holds(sub: View, code: int, extent: int) -> bool:
 	whose struct it could not reach. The ceiling still travels.
 	"""
 	try:
-		return bool(_evaluate(sub, code, extent))
+		return bool(_evaluate(sub, code, extent, length=True))
 	except Unplaceable:
 		raise
 	except Refused:

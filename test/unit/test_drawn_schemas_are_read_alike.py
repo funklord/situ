@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import os
 import random
+import re
 import shutil
 import subprocess
 import sys
@@ -50,6 +51,10 @@ BUILD_REFUSES = ("compares a 64-bit unsigned value",
 
 #: And what an image says it has no program for, wherever it is met.
 NO_RUNS_COMPARED = "compares two byte runs, and an image compares numbers"
+
+#: And what it says of a number below a struct that takes an argument, which
+#: `test_what_is_read_through_an_argument...` asks of by name (26.1863).
+THROUGH_ONE = r"no placement for `\w+\.\w+"
 
 #: What the drawn members of newer constructs name.
 KINDS = ("enum kind : u8 { none = 0, one = 1, two = 2, nine = 9 }\n"
@@ -561,7 +566,7 @@ def messages_held(image: Image, message: bytes, index: int,
 
 
 def _read_alike(text: str, messages: list[bytes], where: Path,
-		unsaid: tuple[str, ...] = ()) -> int:
+		unsaid: tuple[str, ...] = (), through: bool = False) -> int:
 	"""How many verdicts six readers were asked for, all of them agreeing.
 	Every question of the driver is compared among the four."""
 	schema = where / "unit.situ"
@@ -583,8 +588,9 @@ def _read_alike(text: str, messages: list[bytes], where: Path,
 	# A walker that cannot say agrees with everybody, so what the image has no
 	# program for is named by whoever knows of it (26.2027).
 	left   = pack(parsed, resolve(parsed, solve(parsed)))[1].unencodable
-	assert {what for what, why in left.items()
-	        if why != NO_RUNS_COMPARED} == set(unsaid), (text, left)
+	assert {what for what, why in left.items() if why != NO_RUNS_COMPARED
+	        and not (through and re.match(THROUGH_ONE, why))} == set(unsaid), \
+		(text, left)
 	loaded = load(image)
 	walker = _build_driver(where, image, VERDICT)
 	asked  = 0
@@ -637,7 +643,8 @@ def test_what_was_found_is_read_alike(what: str, tmp_path: Path) -> None:
 	text, message = FOUND[what]
 	choose = random.Random(1)
 	assert _read_alike(text, [bytes.fromhex(message)]
-	                   + [_message(choose) for _ in range(12)], tmp_path)
+	                   + [_message(choose) for _ in range(12)], tmp_path,
+	                   through="parameter" in text)
 
 
 @pytest.mark.skipif(not fourway.COMPLETE, reason="needs gcc, g++ and rustc")

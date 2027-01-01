@@ -4340,10 +4340,18 @@ def pack(schema: ast.Schema, resolved: ResolvedSchema,
 			and placement.discriminant != "remaining" else None
 		if reads is not None and (chose is not None or not isinstance(
 				reads, (ast.NameRef, ast.Access))):
-			selects = PROGRAM_SELECTS | len(program.code)
-			program.compile(reads, lambda p: resolve_path(p, owner), consts,
-			                enum_members)
-			program.emit(Op.END)
+			start = len(program.code)
+			try:
+				program.compile(reads, lambda p: resolve_path(p, owner),
+				                consts, enum_members)
+				program.emit(Op.END)
+				selects = PROGRAM_SELECTS | start
+			except PackError as why:
+				# As a field nothing here can reach leaves it: the walker
+				# cannot tell which arm. One through a struct with an
+				# argument refused the whole image (26.2043).
+				del program.code[start:]
+				coverage.unencodable[placement.path] = str(why)
 		if placement.discriminant == "remaining":
 			# `switch (remaining)` (26.1125): no field selects the arm, the
 			# bytes from the variant to the frame's end do.

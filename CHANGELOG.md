@@ -12,6 +12,15 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- Mended: C and C++ counted an element that the frame cuts off inside its
+  struct's fixed part as one of a run walked to the end of the frame, and
+  handed out a view of it, where the struct takes an argument. Regenerate.
+  (26.2043)
+- Mended: `s0 m[n + 1]` of a struct with no members took a byte for each.
+  (26.2043)
+- Mended: Rust for a variant with `case 1, 3:` chosen by a number behind a
+  struct that takes an argument did not compile, and `situc pack` refused the
+  schema. (26.2043)
 - Mended: Rust for a size such as `12 / (n + 1)` or `9 % (n + 1)`, a literal
   divided by a field, did not compile. (26.2041)
 - Mended: a struct ending in `switch (remaining)` accepted, as the member of

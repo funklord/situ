@@ -1788,7 +1788,7 @@ def _validate_here(image: Image, view: View, struct_index: int,
 			# What the backends ask is `in_bounds(offset, size)`.
 			reach = at + (0 if image.placements[index].parameter
 			              else content_bits(view, index))
-		except TooDeep:
+		except (TooDeep, Uncarried):
 			# The ceiling, which is a statement about this walker and not
 			# about the message: past `[limit]` a message is well formed
 			# and refused anyway (26.284), which is why the four backends

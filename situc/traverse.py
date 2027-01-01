@@ -2575,11 +2575,12 @@ def padded_reach(struct: "ResolvedStruct", reach: int) -> int | None:
 	own = f"{struct.name}."
 	size = reach
 	for placement in struct.layout.placements:
+		if not placement.path.startswith(own) \
+				or "." in placement.path[len(own):]:
+			continue		# one a member takes is read here
 		if placement.parameter:
 			return None
-		if placement.offset_bits is None or placement.size_bits is None \
-				or not placement.path.startswith(own) \
-				or "." in placement.path[len(own):]:
+		if placement.offset_bits is None or placement.size_bits is None:
 			continue
 		width = placement.size_bits
 		if placement.scalar is not None:
@@ -2954,9 +2955,10 @@ def selects(held: str, value: int | None, label: Callable[[int], str] = str,
 		return f"({text})" if deny is None else f"{deny}({text})"
 	if deny is None:
 		return text
-	assert text.count(f" {joins} ") == 1, text
-	return text.replace(f" {joins} ", {
-		"==": " != ", "<=": " > ", ">=": " < "}[joins])
+	# The last of them: what it compares may compare too, and the number it is
+	# compared with does not (26.2043).
+	left, _, number = text.rpartition(f" {joins} ")
+	return left + {"==": " != ", "<=": " > ", ">=": " < "}[joins] + number
 
 
 def _closes(text: str) -> bool:
@@ -4514,7 +4516,8 @@ def element_bytes(placement: Placement) -> int:
 	One byte where there are no elements to count: an `opaque` region's size
 	expression is already a byte count.
 	"""
-	return (placement.element_bits or BITS_PER_BYTE) // BITS_PER_BYTE
+	bits = placement.element_bits
+	return (BITS_PER_BYTE if bits is None else bits) // BITS_PER_BYTE
 
 
 def bit_run(placement: Placement) -> bool:
@@ -4542,6 +4545,8 @@ def run_bytes(placement: Placement, count: str, divide: str = "/") -> str:
 		return (f"(({count}) * {placement.scalar.bits} + {BITS_PER_BYTE - 1})"
 		        f" {divide} {BITS_PER_BYTE}")
 	each = element_bytes(placement)
+	if each == 0:
+		return "0"		# of a struct with no members (26.2043)
 	return count if each == 1 else f"({count}) * {each}"
 
 

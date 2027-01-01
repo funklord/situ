@@ -8225,8 +8225,11 @@ class Emitter:
 						f"\tif (!situ_in_bounds(view, 0u, {reach}u)) {{",
 						(f"\t\treturn view.limit < {least}u ? {least}u"
 						 " : view.limit;" if rest else
-						 f"\t\treturn {constant}u;\t/* the lengths below are"
-						 " not here to read */"),
+						 # Its least, which the frame does not hold: the
+						 # fixed part alone was an element of a run where
+						 # Rust and Python had none (26.2043).
+						 f"\t\treturn {max(constant, struct.layout.size_bytes)}u;"
+						 "\t/* the lengths below are not here to read */"),
 						"\t}",
 						"",
 					])
