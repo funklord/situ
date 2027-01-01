@@ -8338,6 +8338,8 @@ asks it too, and each of these it read wrongly:
   always true: 0 is, in Lua.
 - A run whose signed count is negative took the walk backwards, and the
   dissector stopped with an error.
+- A place said by a field behind a run was the message's first byte where the
+  frame ends before that field.
 - Behind a variant of one size that no arm takes, which is a refusal, the
   members were read from where the variant starts.
 

@@ -48,6 +48,8 @@ struct truth { u8 n; u8 m; asked(k = n && m) a; asked(k = !m || n) b; u8 z; }
 /* A length the bytes make negative is none. */
 struct signed_run { i32 n [min = 1]; u8 d[n]; }
 struct runs  { signed_run a; u8 z; }
+/* What says the place is past the frame's end, which is no place. */
+struct late_place { u8 n; u8 d[n]; sign m; u8 x[2] at m.w from late_place; }
 struct s { dated a; packed b; beside c; u8 z; }
 """
 

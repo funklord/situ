@@ -6154,6 +6154,11 @@ def _located_body(resolved: ResolvedSchema, struct: ResolvedStruct,
 		                 " offset")
 	where  = (f"situ_uint(tvb, {_at(base, driver.offset_bits // BITS_PER_BYTE)}, "
 	          f"{driver.size_bits // BITS_PER_BYTE}, {little})")
+	# Behind a member the data sizes, the frame may end before it, and what
+	# is not there is no place: it read as 0, the message's first byte.
+	if base != "0":
+		end   = (driver.offset_bits + driver.size_bits) // BITS_PER_BYTE
+		where = f"tvb:len() >= {_at(base, end)} and {where} or -math.huge"
 
 	# A bare `at E` counts from the message, which is this struct's tvb
 	# only where it is the outermost (26.1612).
