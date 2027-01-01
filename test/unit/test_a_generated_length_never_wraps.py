@@ -231,6 +231,10 @@ RUST_CENSUS = {
 	# stands, and the blocks of an index, behind the same test.
 	"squashfs.situ": 16,
 	"tga.situ": 5,
+	# Read 2027-01-01: `len() - at` behind `len() < at`, a fixed struct in an
+	# arm or behind one, and a run placed by `at` behind `n > len`.
+	"pci.situ": 13,
+	"smbios.situ": 5,
 	"msgpack.situ": 7,
 	"stun.situ": 4,
 	"keystore.situ": 2,

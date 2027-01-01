@@ -8993,8 +8993,9 @@ def _variant_length(resolved: ResolvedSchema, struct: ResolvedStruct,
 			return None
 		# Held to the frame as a run's is where the number is a u64: the
 		# walk went on past 2^63, in a float (26.2078).
-		held = _clamped(sized, 1)
-		return held if "tvb:len() + 1" in held else f"math.max(0, {sized})"
+		window = _clamped(sized, 1)
+		return window if "tvb:len() + 1" in window \
+			else f"math.max(0, {sized})"
 
 	if not placement.arm_cases or placement.discriminant is None:
 		return None
