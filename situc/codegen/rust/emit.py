@@ -13269,7 +13269,8 @@ class Emitter:
 					struct, placement.size_expr):
 				counted = counted.replace("situ_rt::leaf_u(",
 				                          "situ_rt::saturate_i64(")
-			return f"situ_rt::nonneg({traverse.run_bytes(placement, counted)})"
+			return ("situ_rt::nonneg("
+			        f"{self._unparen(traverse.run_bytes(placement, counted))})")
 
 		# A nested struct with no single size. Without this the member after
 		# it had no resolvable offset and was dropped from the module.
