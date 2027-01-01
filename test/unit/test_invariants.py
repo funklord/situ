@@ -293,10 +293,13 @@ def test_an_opaque_arm_is_declined_by_all_four() -> None:
 #: else, and a value's array or annotation.
 #: And 205 and 300 with `example/kafka` (26.2007): a batch's packed bytes and
 #: its records.
+#: And 217, 293 and 306 with `example/stun` (26.2021): an
+#: attribute's numbers and bytes; its addresses' kinds and what has no value;
+#: and the addresses, an error and a list of attributes.
 ARM_SHAPES = {
-	("scalar", "not-struct", ""):                205,
-	("no-scalar", "struct", "fixed"):            286,
-	("no-scalar", "struct", "unmeasurable"):     300,
+	("scalar", "not-struct", ""):                217,
+	("no-scalar", "struct", "fixed"):            293,
+	("no-scalar", "struct", "unmeasurable"):     306,
 	("no-scalar", "not-struct", ""):              2,
 }
 

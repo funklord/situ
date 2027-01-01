@@ -1,0 +1,51 @@
+# Golden vectors for the STUN worked example.
+#
+# The first three are RFC 5769's own, 2.1 to 2.3: every value, the HMAC and
+# the FINGERPRINT are the document's. The others are written by
+# test_stun_reads_as_the_rfc_says.py and read back by tshark 4.4.
+
+# An ICE agent asks: a software name, its priority, its tie-breaker and the
+# two names of the check.
+message request 00 01 00 58 21 12 A4 42 B7 E7 A7 01 BC 34 D6 86 FA 87 DF AE 80 22 00 10 53 54 55 4E 20 74 65 73 74 20 63 6C 69 65 6E 74 00 24 00 04 6E 00 01 FF 80 29 00 08 93 2F F9 B1 51 26 3B 36 00 06 00 09 65 76 74 6A 3A 68 36 76 59 20 20 20 00 08 00 14 9A EA A7 0C BF D8 CB 56 78 1E F2 B5 B2 D3 F2 49 C1 B5 71 A2 80 28 00 04 E5 7A 3B CF
+	class = 0
+	method = 1
+	length = 88
+	cookie = 0x2112A442
+
+# The same bytes, for the CRC at their end.
+fingerprinted request_sum 00 01 00 58 21 12 A4 42 B7 E7 A7 01 BC 34 D6 86 FA 87 DF AE 80 22 00 10 53 54 55 4E 20 74 65 73 74 20 63 6C 69 65 6E 74 00 24 00 04 6E 00 01 FF 80 29 00 08 93 2F F9 B1 51 26 3B 36 00 06 00 09 65 76 74 6A 3A 68 36 76 59 20 20 20 00 08 00 14 9A EA A7 0C BF D8 CB 56 78 1E F2 B5 B2 D3 F2 49 C1 B5 71 A2 80 28 00 04 E5 7A 3B CF
+	length = 88
+	type = 0x8028
+	crc_length = 4
+
+# It is seen at 192.0.2.1, port 32853.
+message answer 01 01 00 3C 21 12 A4 42 B7 E7 A7 01 BC 34 D6 86 FA 87 DF AE 80 22 00 0B 74 65 73 74 20 76 65 63 74 6F 72 20 00 20 00 08 00 01 A1 47 E1 12 A6 43 00 08 00 14 2B 91 F5 99 FD 9E 90 C3 8C 74 89 F9 2A F9 BA 53 F0 6B E7 D7 80 28 00 04 C0 7D 4C 96
+	class = 2
+	method = 1
+	length = 60
+
+# And at 2001:db8:1234:5678:11:2233:4455:6677.
+message answer_v6 01 01 00 48 21 12 A4 42 B7 E7 A7 01 BC 34 D6 86 FA 87 DF AE 80 22 00 0B 74 65 73 74 20 76 65 63 74 6F 72 20 00 20 00 14 00 02 A1 47 01 13 A9 FA A5 D3 F1 79 BC 25 F4 B5 BE D2 B9 D9 00 08 00 14 A3 82 95 4E 4B E6 7B F1 17 84 C9 7C 82 92 C2 75 BF E3 ED 41 80 28 00 04 C8 FB 0B 4C
+	class = 2
+	method = 1
+	length = 72
+
+fingerprinted answer_v6_sum 01 01 00 48 21 12 A4 42 B7 E7 A7 01 BC 34 D6 86 FA 87 DF AE 80 22 00 0B 74 65 73 74 20 76 65 63 74 6F 72 20 00 20 00 14 00 02 A1 47 01 13 A9 FA A5 D3 F1 79 BC 25 F4 B5 BE D2 B9 D9 00 08 00 14 A3 82 95 4E 4B E6 7B F1 17 84 C9 7C 82 92 C2 75 BF E3 ED 41 80 28 00 04 C8 FB 0B 4C
+	length = 72
+
+# TURN: a server refuses to relay for who has not said who they are, with the
+# nonce to say it by.
+message unauthorized 01 13 00 28 21 12 A4 42 A0 A1 A2 A3 A4 A5 A6 A7 A8 A9 AA AB 00 09 00 10 00 00 04 01 55 6E 61 75 74 68 6F 72 69 7A 65 64 00 15 00 07 6E 6E 6E 6E 6E 6E 6E 00 80 28 00 04 C2 6B D2 4A
+	class = 3
+	method = 3
+
+# Four bytes of an address and a port, in the clear, as a server of RFC 3489
+# says them.
+plain_address in_the_clear 00 01 12 34 0A 00 00 01
+	kind = 1
+	port = 4660
+
+error_code unauthorised 00 00 04 01 55 6E 61 75 74 68 6F 72 69 7A 65 64
+	hundreds = 4
+	rest = 1
+	code = 401

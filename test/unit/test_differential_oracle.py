@@ -1375,6 +1375,8 @@ UNORACLED = {
 	             "annotation in test_dex_reads_as_dexdump_prints_it",
 	"kafka":     "tshark gives each batch and record its numbers in "
 	             "test_kafka_batches_read_as_tshark_reads",
+	"stun":      "RFC 5769 gives three messages and every value in them, and "
+	             "tshark reads others in test_stun_reads_as_the_rfc_says",
 	"classfile": "javap gives each constant of this machine's classes its "
 	             "index in test_class_files_read_as_javap_reads_them",
 	"icmpv6":    "tshark reads Linux's and dnsmasq's neighbour discovery "

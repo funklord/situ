@@ -21,6 +21,8 @@ of every file: regenerate when you take one.
   languages, and messages were judged by it. The C, C++ and Rust
   runtimes gain `situ_upto_u64` and its like: take the runtime with the
   compiler. (26.2020)
+- `example/stun` is STUN with ICE's and TURN's attributes, held to RFC 5769's
+  messages and to tshark. (26.2021)
 - **`/`, `%` or `>>` of what may be negative is refused** in a `when` that also
   asks `offset`, `size`, a count or a sum: Python answered differently from the
   others. (26.2018)

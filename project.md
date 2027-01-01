@@ -8280,6 +8280,21 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2021 STUN, whose addresses and method are not what is on the wire
+
+Status:  settled 2027-01-01
+
+`example/stun` is STUN (RFC 8489), by which a host behind a NAT learns its own address, with the attributes ICE and
+TURN add. Two of its numbers are not the numbers meant: a method is in three pieces about the two bits of its class, and
+an address is XORed with the cookie and the transaction. Both are a `let`, worked out in every language.
+
+- **Held to RFC 5769**, its request and its IPv4 and IPv6 answers, every value and the CRC, and to tshark over eight
+  messages more: each attribute, address, port and priority as it reads them. Six readers agree on 352, most of them with
+  a byte changed or cut short.
+- **It found 26.2020**: an IPv6 address wants the transaction, which an address is handed a word at a time.
+- **Left out**: MESSAGE-INTEGRITY's own check. It is an HMAC by a key the message does not carry, over a message whose
+  length is made to say that it ends there. The bytes are read, and who has the key checks them.
+
 ### 26.2020 A number past 2^31 - 1 is handed on and divided as it is
 
 Status:  settled 2027-01-01

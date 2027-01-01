@@ -1,0 +1,232 @@
+# situ wire signature v4
+# schema: stun.situ
+#
+# What the bytes mean, and nothing about what they cost. Committed and
+# checked so that a change here is a change somebody reviews.
+#
+# One line per member: where it starts, how wide it is, and every
+# constraint a sender has to satisfy or a receiver may rely on.
+# Positions are byte offsets, or byte:bit off a boundary; `~` marks one
+# the data decides rather than the schema.
+#
+# A construct whose contract is a list rather than an extent -- a
+# variant's arms, a tlv region's grammar, an indexed region's offset
+# table, the bytes a tag covers -- states it on `name what: value`
+# lines below the members, one line per entry so that a diff names the
+# entry that moved.
+
+bit_order msb_first
+endian big
+target buffer
+
+kernel fingerprint : polynomial(width = 32, poly = 0x04C11DB7, init = 0xFFFFFFFF, xorout = 0xACABAAB1, reflect)
+
+enum message_class : u8 unknown=error
+  request=0 indication=1 success=2 failure=3
+
+enum method : u16 unknown=pass
+  binding=1 allocate=3 refresh=4 send=6 data=7 create_permission=8 channel_bind=9
+
+enum family : u8 unknown=error
+  ipv4=1 ipv6=2
+
+enum attribute_type : u16 unknown=pass
+  mapped_address=1 username=6 message_integrity=8 error_code=9 unknown_attributes=10 channel_number=12 lifetime=13 xor_peer_address=18 data=19 realm=20 nonce=21 xor_relayed_address=22 requested_transport=25 integrity_sha256=28 xor_mapped_address=32 priority=36 use_candidate=37 software=32802 fingerprint=32808 ice_controlled=32809 ice_controlling=32810
+
+struct address_v4 size=4
+  @0x0000   4         u8         octets  big
+
+struct address_v6 size=16
+  @0x0000   16        u8         octets  big
+
+struct attribute size=4..65542
+  parameter -         u32        first [stream]
+  parameter -         u32        second [stream]
+  parameter -         u32        third [stream]
+  @0x0000   2         attribute_type type  big
+  @0x0002   2         u16        length  big
+  @0x0004   0..65535  variant    value  sized-by=length
+  ~         0..3      opaque     padding  sized-by=align_up(length,4)-length
+  value switch: type
+  value case 1: mapped plain_address -
+  value case 6: username u8 0..  sized-by=remaining encoding=utf8
+  value case 8: hmac_sha1 u8 20  big
+  value case 9: failure error_code -
+  value case 10: unknown attribute_type 0..65534  sized-by=length/2
+  value case 12: channel channel -
+  value case 13: seconds u32 4  big
+  value case 18: peer xored_address -  args first=first args second=second args third=third
+  value case 20: realm u8 0..  sized-by=remaining encoding=utf8
+  value case 21: nonce u8 0..  sized-by=remaining encoding=utf8
+  value case 22: relayed xored_address -  args first=first args second=second args third=third
+  value case 25: transport transport -
+  value case 28: hmac_sha256 u8 0..  sized-by=remaining
+  value case 32: reflexive xored_address -  args first=first args second=second args third=third
+  value case 36: priority u32 4  big
+  value case 37: nominated none -
+  value case 32802: software u8 0..  sized-by=remaining encoding=utf8
+  value case 32808: crc u32 4  big
+  value case 32809: controlled u64 8  big
+  value case 32810: controlling u64 8  big
+  value case default: error
+  value.mapped.address switch: kind
+  value.mapped.address case 1: v4 address_v4 -
+  value.mapped.address case 2: v6 address_v6 -
+  value.peer.address switch: kind
+  value.peer.address case 1: v4 xored_v4 -
+  value.peer.address case 2: v6 xored_v6 -  args first=first args second=second args third=third
+  value.relayed.address switch: kind
+  value.relayed.address case 1: v4 xored_v4 -
+  value.relayed.address case 2: v6 xored_v6 -  args first=first args second=second args third=third
+  value.reflexive.address switch: kind
+  value.reflexive.address case 1: v4 xored_v4 -
+  value.reflexive.address case 2: v6 xored_v6 -  args first=first args second=second args third=third
+
+struct attributes size=0..
+  parameter -         u32        first [stream]
+  parameter -         u32        second [stream]
+  parameter -         u32        third [stream]
+  @0x0000   0..       attribute  each  args first=first args second=second args third=third sized-by=remaining
+  each[].value switch: type
+  each[].value case 1: mapped plain_address -
+  each[].value case 6: username u8 0..  sized-by=remaining encoding=utf8
+  each[].value case 8: hmac_sha1 u8 20  big
+  each[].value case 9: failure error_code -
+  each[].value case 10: unknown attribute_type 0..65534  sized-by=length/2
+  each[].value case 12: channel channel -
+  each[].value case 13: seconds u32 4  big
+  each[].value case 18: peer xored_address -  args first=first args second=second args third=third
+  each[].value case 20: realm u8 0..  sized-by=remaining encoding=utf8
+  each[].value case 21: nonce u8 0..  sized-by=remaining encoding=utf8
+  each[].value case 22: relayed xored_address -  args first=first args second=second args third=third
+  each[].value case 25: transport transport -
+  each[].value case 28: hmac_sha256 u8 0..  sized-by=remaining
+  each[].value case 32: reflexive xored_address -  args first=first args second=second args third=third
+  each[].value case 36: priority u32 4  big
+  each[].value case 37: nominated none -
+  each[].value case 32802: software u8 0..  sized-by=remaining encoding=utf8
+  each[].value case 32808: crc u32 4  big
+  each[].value case 32809: controlled u64 8  big
+  each[].value case 32810: controlling u64 8  big
+  each[].value case default: error
+  each[].value.mapped.address switch: kind
+  each[].value.mapped.address case 1: v4 address_v4 -
+  each[].value.mapped.address case 2: v6 address_v6 -
+  each[].value.peer.address switch: kind
+  each[].value.peer.address case 1: v4 xored_v4 -
+  each[].value.peer.address case 2: v6 xored_v6 -  args first=first args second=second args third=third
+  each[].value.relayed.address switch: kind
+  each[].value.relayed.address case 1: v4 xored_v4 -
+  each[].value.relayed.address case 2: v6 xored_v6 -  args first=first args second=second args third=third
+  each[].value.reflexive.address switch: kind
+  each[].value.reflexive.address case 1: v4 xored_v4 -
+  each[].value.reflexive.address case 2: v6 xored_v6 -  args first=first args second=second args third=third
+  attributes refuses: attributes_bytes_after when size(attributes) < remaining
+
+struct channel size=4
+  @0x0000   2         u16        number  big min=16384 max=20479
+  @0x0002   2         u8         <reserved0>  big
+
+struct error_code size=4..
+  @0x0000   2         u8         <reserved0>  big
+  @0x0002   5bit      u5         <reserved1>  msb_first
+  @0x0002:5 3bit      u3         hundreds  msb_first min=3 max=6
+  @0x0003   1         u8         rest  max=99
+  @0x0004   0..       u8         reason  sized-by=remaining encoding=utf8
+  error_code refuses: error_code_bytes_after when size(error_code) < remaining
+
+struct fingerprinted size=28..65555
+  @0x0000   2         u8         header  big
+  @0x0002   2         u16        length  big min=8
+  @0x0004   4         u32        cookie  big must_eq=554869826
+  @0x0008   12..65539 u8         rest  big sized-by=length+4
+  ~         2         attribute_type type  big must_eq=32808
+  ~         2         u16        crc_length  big must_eq=4
+  ~         4         u8         crc  codec=fingerprint
+  crc covers: cookie header length rest summed
+
+struct message size=20..65555
+  @0x0000   2bit      u2         zero  msb_first must_eq=0
+  @0x0000:2 5bit      u5         method_high  msb_first
+  @0x0000:7 1bit      u1         class_high  msb_first
+  @0x0001   3bit      u3         method_mid  msb_first
+  @0x0001:3 1bit      u1         class_low  msb_first
+  @0x0001:4 4bit      u4         method_low  msb_first
+  @0x0002   2         u16        length  big
+  @0x0004   4         u32        cookie  big
+  @0x0008   12        u32        transaction  big
+  @0x0014   0..65535  variant    body  sized-by=length
+  body switch: cookie
+  body case 554869826: modern attributes -  args first=transaction[0] args second=transaction[1] args third=transaction[2]
+  body case default: error
+  body.modern.each[].value switch: type
+  body.modern.each[].value case 1: mapped plain_address -
+  body.modern.each[].value case 6: username u8 0..  sized-by=remaining encoding=utf8
+  body.modern.each[].value case 8: hmac_sha1 u8 20  big
+  body.modern.each[].value case 9: failure error_code -
+  body.modern.each[].value case 10: unknown attribute_type 0..65534  sized-by=length/2
+  body.modern.each[].value case 12: channel channel -
+  body.modern.each[].value case 13: seconds u32 4  big
+  body.modern.each[].value case 18: peer xored_address -  args first=first args second=second args third=third
+  body.modern.each[].value case 20: realm u8 0..  sized-by=remaining encoding=utf8
+  body.modern.each[].value case 21: nonce u8 0..  sized-by=remaining encoding=utf8
+  body.modern.each[].value case 22: relayed xored_address -  args first=first args second=second args third=third
+  body.modern.each[].value case 25: transport transport -
+  body.modern.each[].value case 28: hmac_sha256 u8 0..  sized-by=remaining
+  body.modern.each[].value case 32: reflexive xored_address -  args first=first args second=second args third=third
+  body.modern.each[].value case 36: priority u32 4  big
+  body.modern.each[].value case 37: nominated none -
+  body.modern.each[].value case 32802: software u8 0..  sized-by=remaining encoding=utf8
+  body.modern.each[].value case 32808: crc u32 4  big
+  body.modern.each[].value case 32809: controlled u64 8  big
+  body.modern.each[].value case 32810: controlling u64 8  big
+  body.modern.each[].value case default: error
+  body.modern.each[].value.mapped.address switch: kind
+  body.modern.each[].value.mapped.address case 1: v4 address_v4 -
+  body.modern.each[].value.mapped.address case 2: v6 address_v6 -
+  body.modern.each[].value.peer.address switch: kind
+  body.modern.each[].value.peer.address case 1: v4 xored_v4 -
+  body.modern.each[].value.peer.address case 2: v6 xored_v6 -  args first=first args second=second args third=third
+  body.modern.each[].value.relayed.address switch: kind
+  body.modern.each[].value.relayed.address case 1: v4 xored_v4 -
+  body.modern.each[].value.relayed.address case 2: v6 xored_v6 -  args first=first args second=second args third=third
+  body.modern.each[].value.reflexive.address switch: kind
+  body.modern.each[].value.reflexive.address case 1: v4 xored_v4 -
+  body.modern.each[].value.reflexive.address case 2: v6 xored_v6 -  args first=first args second=second args third=third
+  message refuses: unpadded when message.length % 4 != 0
+
+struct none size=0
+
+struct plain_address size=8..20
+  @0x0000   1         u8         <reserved0>  must_be_zero
+  @0x0001   1         family     kind
+  @0x0002   2         u16        port  big
+  @0x0004   4..16     variant    address
+  address switch: kind
+  address case 1: v4 address_v4 -
+  address case 2: v6 address_v6 -
+
+struct transport size=4
+  @0x0000   1         u8         protocol
+  @0x0001   3         u8         <reserved0>  big
+
+struct xored_address size=8..20
+  parameter -         u32        first [stream]
+  parameter -         u32        second [stream]
+  parameter -         u32        third [stream]
+  @0x0000   1         u8         <reserved0>  must_be_zero
+  @0x0001   1         family     kind
+  @0x0002   2         u16        sent_port  big
+  @0x0004   4..16     variant    address
+  address switch: kind
+  address case 1: v4 xored_v4 -
+  address case 2: v6 xored_v6 -  args first=first args second=second args third=third
+
+struct xored_v4 size=4
+  @0x0000   4         u32        sent  big
+
+struct xored_v6 size=16
+  parameter -         u32        first [stream]
+  parameter -         u32        second [stream]
+  parameter -         u32        third [stream]
+  @0x0000   16        u32        sent  big

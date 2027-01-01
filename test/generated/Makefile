@@ -89,7 +89,7 @@ SCHEMAS		:= test/schema/header.situ test/schema/edges.situ \
 		   example/opentype/opentype.situ example/tzif/tzif.situ \
 		   example/gettext/gettext.situ \
 		   example/classfile/classfile.situ example/cff/cff.situ example/dex/dex.situ \
-		   example/kafka/kafka.situ \
+		   example/kafka/kafka.situ example/stun/stun.situ \
 		   example/ogg/ogg.situ \
 		   example/mqtt/mqtt.situ example/mqtt5/mqtt5.situ \
 		   example/quic/quic.situ \
