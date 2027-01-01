@@ -12,6 +12,10 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- **Security:** a run of bytes that `[holds = T]` no longer opens as a `T`
+  where it has fewer bytes than a `T` takes (`..._h_view` in C and C++ and
+  `h_view` in Python answer BOUNDS, as Rust's did). A getter on such a view
+  read past the message unless it had been validated first (26.2008).
 - `example/kafka` is the record batches of Kafka's log. (26.2007)
 - **The dissector places what follows a remainder or a mask of a sum over a
   `u64`** where the readers do, and stops a `sum(run)` at the most 32 bits hold.

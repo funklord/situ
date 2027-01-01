@@ -21811,6 +21811,9 @@ class Emitter:
 		local = c_name(self._local(struct, placement))
 		tail  = self._member_tail(struct, placement)
 		args  = self._member_args(struct, placement)
+		least = traverse.size_floor(self.resolved.structs, held)
+		length = (f"{ident(self.prefix, struct.name, local, 'len')}"
+		          f"(view{args})")
 		return [
 			"",
 			f"/* {placement.path} holds a `{held}`: a view of exactly these",
@@ -21819,10 +21822,12 @@ class Emitter:
 			f"{ident(self.prefix, struct.name, local, 'view')}"
 			f"(situ_view_t view, situ_view_t *out{tail})",
 			"{",
+			# Its getters trust this, as they do what acquires one (26.2008).
+			*([f"\tif ({length} < {least}u) {{",
+			   "\t\treturn SITU_ERR_BOUNDS;",
+			   "\t}"] if least else []),
 			"\treturn situ_view_sub(view, "
-			f"{self._base_expression(struct, placement)}, "
-			f"{ident(self.prefix, struct.name, local, 'len')}(view{args}), "
-			"out);",
+			f"{self._base_expression(struct, placement)}, {length}, out);",
 			"}",
 		]
 

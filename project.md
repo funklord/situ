@@ -8280,6 +8280,34 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2008 A run with too few bytes for what it `[holds]` opened a view
+
+Status:  settled 2027-01-01
+
+`u8 h[n] [holds = pair]` has an accessor that opens the struct over the run's
+bytes, `situ_s_h_view` in C. It is what acquiring a `pair` is, and a getter of
+a member at a fixed place trusts it as it trusts that, reading without asking.
+**C and C++ never asked whether the run had as many bytes as a `pair` takes**:
+with `n` at 0 in a message of one byte the view opened and the getter of a
+`u32` read four bytes past the message (AddressSanitizer, both languages).
+Python opened it too and answered 0; Rust refused it, `Pair::new` being the
+same check.
+
+Each opens it now where the run is at least `traverse.size_floor` long and
+answers BOUNDS where it is not, as `validate` always did, since a held
+struct's own check comes first there. So only a caller who reads without
+validating could meet this, which the getters promise is safe. It stood since
+26.898, in the C and C++ of every schema that holds a struct so, DNS's address
+records among the examples.
+
+Found writing 26.2009, which opens these views in a rule: PicoLisp asks the
+length itself, and its `messages` differed from Python's. Looked for
+elsewhere and not found: a sealed region's `inside` counts its fixed members
+into its length, a `tlv` value is held to its width, a nested struct and an
+arm have had the floor since 26.1466, and 200,000 cut and random messages
+over runs of a varying struct -- counted, to the end and `while` -- read clean
+by `_at` and `_next`.
+
 ### 26.2007 Kafka's record batches, whose lengths have a sign
 
 Status:  settled 2027-01-01

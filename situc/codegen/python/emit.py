@@ -13808,12 +13808,16 @@ class Emitter:
 			return []
 		name = py_name(local_name(struct, placement))
 		spelled = py_name(held)
+		least   = traverse.size_floor(self.resolved.structs, held)
 		return [
 			"",
 			"\t@property",
 			f"\tdef {name}_view(self) -> {spelled}:",
 			f"\t\t\"\"\"The `{held}` {placement.path} holds, framed by its"
 			" bytes.\"\"\"",
+			*([f"\t\tif len(self.{name}) < {least}:",
+			   f'\t\t\traise BoundsError("{placement.path}: shorter than any'
+			   f' {held}")'] if least else []),
 			f"\t\treturn {spelled}(self._msg, self._at + self.{name}_offset,",
 			f"\t\t\tlen(self.{name}))",
 		]

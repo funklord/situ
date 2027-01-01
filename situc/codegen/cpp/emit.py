@@ -14312,12 +14312,17 @@ class Emitter:
 			return []
 		name  = bare_name(local_name(struct, placement))
 		child = f"::{self.namespace}::{self._struct_class(held)}"
+		least = traverse.size_floor(self.resolved.structs, held)
 		return [
 			"",
 			f"\t/** The `{held}` {placement.path} holds, framed by its bytes. */",
 			f"\t[[nodiscard]] ::situ::rt::err {name}_view({child} &out)"
 			" const noexcept",
 			"\t{",
+			# Its getters trust this, as they do what acquires one (26.2008).
+			*([f"\t\tif ({name}().size() < {least}u) {{",
+			   "\t\t\treturn ::situ::rt::err::bounds;",
+			   "\t\t}"] if least else []),
 			"\t\tsitu_view_t raw;",
 			"\t\tconst situ_err_t e = situ_view_sub(::situ::rt::view::raw(),",
 			f"\t\t\t{name}_offset(),"
