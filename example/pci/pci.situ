@@ -1,0 +1,250 @@
+// PCI configuration space: the 256 bytes every PCI and PCI Express function
+// answers with, by PCI Local Bus Specification 3.0 and linux/pci_regs.h.
+//
+// Here for what registers do that files do not:
+//
+// 1. Six address registers are three to six addresses: one of 64 bits takes
+//    the next register for its upper half. The header says no number of
+//    addresses, only that they are six registers together.
+//
+// 2. What a function can do stands in a linked list in the same 256 bytes.
+//    It need not go forward, and a device that answers with garbage, or one
+//    unplugged, makes a loop of it.
+
+target buffer;
+endian little;
+bit_order lsb_first;
+
+struct nothing { }
+
+struct command {
+	u1       io;
+	u1       memory;
+	u1       master;
+	u1       special_cycles;
+	u1       write_invalidate;
+	u1       palette_snoop;
+	u1       parity_response;
+	reserved u1 [preserve];
+	u1       serr;
+	u1       fast_back_to_back;
+	u1       interrupt_disable;
+	reserved u5 [preserve];
+}
+
+struct status {
+	u1       immediate_readiness;
+	reserved u2 [preserve];
+	u1       interrupt;
+	u1       has_capabilities;
+	u1       at_66_mhz;
+	reserved u1 [preserve];
+	u1       fast_back_to_back;
+	u1       master_parity_error;
+	u2       devsel;
+	u1       signaled_target_abort;
+	u1       received_target_abort;
+	u1       received_master_abort;
+	u1       signaled_system_error;
+	u1       detected_parity_error;
+}
+
+// One address, in one register or two. What is below the address is its kind.
+struct address {
+	u32 low;
+	let u8 wide = (low & 1) == 0 && ((low >> 1) & 3) == 2;
+	variant high switch (wide) {
+		case 1: u32     upper;
+		case 0: nothing none;
+	}
+}
+
+// Header type 0, a device.
+struct device {
+	address  addresses[] until sum(1 + wide) == 6;
+	u32      cardbus_cis;
+	u16      subsystem_vendor;
+	u16      subsystem;
+	u32      rom;
+}
+
+struct device_end {
+	reserved u8[7] [preserve];
+	u8       interrupt_line;
+	u8       interrupt_pin   [max = 4];
+	u8       min_grant;
+	u8       max_latency;
+}
+
+// Header type 1, a bridge to another bus.
+struct bridge {
+	address  addresses[] until sum(1 + wide) == 2;
+	u8       primary;
+	u8       secondary;
+	u8       subordinate;
+	u8       secondary_latency;
+	u8       io_base;
+	u8       io_limit;
+	status   secondary_status;
+	u16      memory_base;
+	u16      memory_limit;
+	u16      prefetch_base;
+	u16      prefetch_limit;
+	u32      prefetch_base_upper;
+	u32      prefetch_limit_upper;
+	u16      io_base_upper;
+	u16      io_limit_upper;
+}
+
+struct bridge_end {
+	reserved u8[3] [preserve];
+	u32      rom;
+	u8       interrupt_line;
+	u8       interrupt_pin   [max = 4];
+	u16      control;
+}
+
+enum feature : u8 {
+	power_management = 0x01,
+	vital_product    = 0x03,
+	msi              = 0x05,
+	vendor           = 0x09,
+	bridge_subsystem = 0x0d,
+	express          = 0x10,
+	msi_x            = 0x11,
+	default          = pass,
+}
+
+// Message signalled interrupts: an address of 32 or 64 bits, and a mask for
+// each vector where the function has one.
+struct msi {
+	u1       enabled;
+	u3       capable;
+	u3       in_use;
+	u1       wide;
+	u1       masked;
+	reserved u7 [preserve];
+	u32      address_low;
+	variant  upper switch (wide) {
+		case 1: u32     address_high;
+		case 0: nothing none;
+	}
+	u16      data;
+	variant  masks switch (masked) {
+		case 1: mask    vectors;
+		case 0: nothing unmasked;
+	}
+}
+
+struct mask {
+	reserved u16 [preserve];
+	u32      masked;
+	u32      pending;
+}
+
+struct msi_x [allow_straddle] {
+	u11      last;			// vectors less one
+	reserved u3 [preserve];
+	u1       all_masked;
+	u1       enabled;
+	u3       table_address;
+	u29      table_offset;		// in units of eight bytes
+	u3       pending_address;
+	u29      pending_offset;
+}
+
+struct power [allow_straddle] {
+	u3       version;
+	u1       clock;
+	reserved u1 [preserve];
+	u1       specific_init;
+	u3       aux_current;
+	u1       d1;
+	u1       d2;
+	u5       pme_from;
+	u2       state;
+	reserved u1 [preserve];
+	u1       no_soft_reset;
+	reserved u4 [preserve];
+	u1       pme_enabled;
+	u4       data_select;
+	u2       data_scale;
+	u1       pme_status;
+	u8       bridge_extension;
+	u8       data;
+}
+
+struct express {
+	u4       version;
+	u4       port;
+	u1       slot;
+	u5       message;
+	reserved u2 [preserve];
+	u32      device_capabilities;
+	u16      device_control;
+	u16      device_status;
+}
+
+struct vendor {
+	u8       length          [min = 3];	// with the three bytes of the head
+	u8       data[length - 3];
+}
+
+struct subsystem {
+	reserved u16 [preserve];
+	u16      vendor;
+	u16      device;
+}
+
+struct capability [limit = 48] {
+	feature       id;
+	u8            next;
+	variant body switch (id) {
+		case feature.power_management: power     management;
+		case feature.msi:              msi       signalled;
+		case feature.express:          express   link;
+		case feature.msi_x:            msi_x     table;
+		case feature.vendor:           vendor    private;
+		case feature.bridge_subsystem: subsystem board;
+		default:                       nothing   other;
+	}
+	variant then switch (next & 0xfc) {
+		case 0:  nothing    last;
+		default: capability following at next & 0xfc;
+	}
+}
+
+struct config {
+	u16      vendor;
+	u16      device_id;
+	command  control;
+	status   state;
+	u8       revision;
+	u8       interface;
+	u8       subclass;
+	u8       class;
+	u8       cache_line;
+	u8       latency;
+	u7       kind;
+	u1       several_functions;
+	u8       self_test;
+	variant header[36] switch (kind) {
+		case 0:  device device;
+		case 1:  bridge bridge;
+		default: u8     other[36];
+	}
+	u8       capabilities;			// where either kind has it
+	variant end switch (kind) {
+		case 0:  device_end device_end;
+		case 1:  bridge_end bridge_end;
+		default: u8         other_end[11];
+	}
+	variant first switch (state.has_capabilities && kind < 2) {
+		case 0: nothing    none;
+		case 1: capability list at capabilities & 0xfc;
+	}
+	u8       rest[remaining];
+}
+
+// What no slot holds reads as ones.
+when config.vendor == 0xffff refuse absent "no function answers here";

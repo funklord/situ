@@ -8286,6 +8286,28 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2060 PCI configuration space, the registers of every card
+
+Status:  settled 2027-01-01
+
+`example/pci` describes the 256 bytes a PCI or PCI Express function answers
+with. It was chosen for what registers have that files have not. Six address
+registers are three to six addresses, since one of 64 bits takes the next
+register for its upper half: `until sum(1 + wide) == 6` says so. What a
+function can do stands in a linked list that goes back and forth in the same
+bytes, and a card that was pulled out, or answers at random, makes a loop of
+it, which `validate` refuses.
+
+`lspci -F` decodes a dump as it does a card, so the test draws 300 functions
+-- every kind of address register beside every other, seven capabilities in
+any order, devices and bridges -- and holds situ to each line `lspci` prints
+about them. One thing it prints is not followed: of a dump it prints the upper
+half of an address in the last pair again, as a register of its own. The 98
+functions of the machine this was written on read as `/sys` has them too;
+what they say is not committed.
+
+The language needed nothing new. Writing it found 26.2058 and 26.2059.
+
 ### 26.2059 A number asked as a truth, and the truth as a number
 
 Status:  settled 2027-01-01

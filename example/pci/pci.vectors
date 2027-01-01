@@ -1,0 +1,67 @@
+# Golden vectors for the PCI configuration space worked example: an NVMe drive
+# and a root port as an emulator has them, in the first 128 of the 256 bytes.
+# test_pci_reads_as_lspci_does.py reads drawn ones as `lspci` does.
+
+# One 64-bit address in two registers, then one of ports, and a list that goes
+# 0x60, 0x50, 0x40.
+config a_drive 36 1B 10 00 06 04 10 00 02 02 08 01 10 00 00 00 04 00 00 00 38 00 00 00 01 C0 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 F4 1A 00 11 00 00 00 00 60 00 00 00 00 00 00 00 0B 01 00 00 11 00 40 80 00 20 00 00 00 30 00 00 00 00 00 00 01 40 03 00 08 00 00 00 00 00 00 00 00 00 00 00 05 50 81 01 00 00 E0 FE 01 00 00 00 21 40 00 00 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+	vendor = 0x1b36
+	control.master = 1
+	state.has_capabilities = 1
+	class = 1
+	kind = 0
+	header.device.addresses[0].wide = 1
+	header.device.addresses[0].high.upper = 0x38
+	header.device.addresses[1].low = 0xc001
+	header.device.subsystem_vendor = 0x1af4
+	capabilities = 0x60
+	end.device_end.interrupt_line = 11
+
+# One nobody here has a name for, and the last of its list.
+capability nothing_named 7F 00 00 00
+	id = 0x7f
+	next = 0
+
+# A bridge from bus 0 to 1, with 2 and 3 behind it, and who made the board.
+config a_port 36 1B 0C 00 07 04 10 00 00 00 04 06 10 00 01 00 00 00 80 FE 00 00 00 00 00 01 03 00 F1 01 00 00 60 FE 70 FE F1 FF 01 00 FF FF FF FF 00 00 00 00 00 00 00 00 40 00 00 00 00 00 00 00 0A 01 02 00 10 54 42 01 01 80 00 00 07 00 10 00 00 00 00 00 00 00 00 00 0D 00 00 00 36 1B 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+	kind = 1
+	header.bridge.secondary = 1
+	header.bridge.subordinate = 3
+	header.bridge.memory_base = 0xfe60
+	end.bridge_end.control = 2
+	capabilities = 0x40
+
+# The message signalled interrupts of that drive: 64 bits of address, a mask.
+msi signalled 81 01 00 00 E0 FE 01 00 00 00 21 40 00 00 02 00 00 00 00 00 00 00
+	enabled = 1
+	wide = 1
+	upper.address_high = 1
+	data = 0x4021
+	masks.vectors.masked = 2
+
+# A table of 65 in the address register 0, its pending bits behind it.
+msi_x a_table 40 80 00 20 00 00 00 30 00 00
+	last = 64
+	enabled = 1
+	table_offset = 0x400
+	pending_offset = 0x600
+
+# Asleep in D3, and not losing its registers by waking.
+power asleep 03 00 0B 00 00 00
+	version = 3
+	state = 3
+	no_soft_reset = 1
+
+# A root port of the second version, which takes 128 bytes and no less.
+express a_root_port 42 01 01 80 00 00 07 00 10 00
+	version = 2
+	port = 4
+	slot = 1
+
+# Five bytes of its maker's own.
+vendor private 08 01 02 03 04 05
+	length = 8
+	data = 01 02 03 04 05
+
+subsystem board 00 00 36 1B 00 00
+	vendor = 0x1b36

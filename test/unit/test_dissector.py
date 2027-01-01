@@ -1539,9 +1539,9 @@ def test_the_comparison_covers_enough_to_be_a_differential() -> None:
 	# THE POPULATION, so the floors cannot decay as the corpus grows. A
 	# new schema fails here, and the message says to re-measure -- which is
 	# the only moment anybody does.
-	assert len(SCHEMAS) == 100, (
+	assert len(SCHEMAS) == 101, (
 		f"the corpus holds {len(SCHEMAS)} schemas and the floors below were "
-		f"measured over 100. Re-measure and re-pin all three: a floor left "
+		f"measured over 101. Re-measure and re-pin all three: a floor left "
 		f"at an older total goes slack by exactly what the new schemas "
 		f"contribute, which is how this one came to permit a 40% loss")
 
@@ -1627,19 +1627,20 @@ def test_the_comparison_covers_enough_to_be_a_differential() -> None:
 	# `example/tga` (26.2026) 97, the same day: 16967 of 19257, 32067 walked;
 	# `example/gitdelta` (26.2028) 98, the same day: 17031 of 19329, 32199 walked;
 	# `example/msgpack` (26.2031) 99, the same day: 17156 of 19519, 32687 walked;
-	# `example/mpa` (26.2042) 100, the same day: 17422 of 19836, 33022 walked.
-	# The share is 87.8%: MessagePack brings 125 of 190 shown and mpa 266 of
-	# 317, a value of a struct that takes arguments and a computed one being
-	# shown by the one and not listed by the other.
-	assert compared >= 17292, (
+	# `example/mpa` (26.2042) 100, the same day: 17422 of 19836, 33022 walked;
+	# `example/pci` (26.2060) 101, the same day: 18025 of 20708, 33965 walked.
+	# The share is 87.0%: MessagePack brings 125 of 190 shown, mpa 266 of 317
+	# and pci 603 of 872, a value of a struct that takes arguments, a computed
+	# one and reserved bits being shown by the one and not listed by the other.
+	assert compared >= 17895, (
 		f"the two descriptions are compared over {compared} member-answers, "
-		f"down from 17422; the dissector shows {shown} rows and the walker "
+		f"down from 18025; the dissector shows {shown} rows and the walker "
 		f"renders {walked} member lines")
-	assert compared * 100 >= shown * 87, (
+	assert compared * 100 >= shown * 86, (
 		f"{compared} of the dissector's {shown} rows are compared against "
-		f"the walker, down from 87.8%")
-	assert walked >= 32792, (
-		f"the walker renders {walked} member lines, down from 33022; the "
+		f"the walker, down from 87.0%")
+	assert walked >= 33735, (
+		f"the walker renders {walked} member lines, down from 33965; the "
 		"share above can be met by the dissector showing less")
 
 

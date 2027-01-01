@@ -309,10 +309,12 @@ def test_an_opaque_arm_is_declined_by_all_four() -> None:
 #: of; and bytes, arrays, maps and extensions by a length at each width.
 #: And 248, 327 and 329 with `example/mpa` (26.2042): an MPEG audio file's tags
 #: and headers.
+#: And 252, 340 and 335 with `example/pci` (26.2060): the headers and the
+#: capabilities of a PCI function.
 ARM_SHAPES = {
-	("scalar", "not-struct", ""):                248,
-	("no-scalar", "struct", "fixed"):            327,
-	("no-scalar", "struct", "unmeasurable"):     329,
+	("scalar", "not-struct", ""):                252,
+	("no-scalar", "struct", "fixed"):            340,
+	("no-scalar", "struct", "unmeasurable"):     335,
 	("no-scalar", "not-struct", ""):              2,
 }
 

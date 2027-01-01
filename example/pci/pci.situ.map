@@ -1,0 +1,436 @@
+# situ capability map v1
+# schema: pci.situ
+# core:   offset size align repr atomic
+#
+# Core axes are always shown. Any other axis appears only where it has
+# been weakened below its strongest value.
+#
+# Offsets are byte values, or byte:bit where a field does not start on
+# a byte boundary. Sizes are bytes unless suffixed with `bit`.
+#
+# A struct's size is a bare number where it is fixed, `min..max` where
+# it is bounded, and `min..` where nothing bounds it.
+
+struct address size=4..8 mutate=Shifting repr=ValueConverted atomic=NonAtomic
+  address.low                            offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  address.high                           offset=AbsoluteStatic(0x04) size=Bounded(0, 4) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  address.high.upper                     offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  address.high.none                      offset=AbsoluteStatic(0x04) size=Fixed(0) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic
+  address.wide                           let u8 = (low & 1) == 0 && (low >> 1 & 3) == 2
+
+struct bridge size=28.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  bridge.addresses                       offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  bridge.addresses[]                     offset=FrameStatic(0x00) size=Bounded(4, 8) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting
+  bridge.addresses[].low                 offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  bridge.addresses[].high                offset=FrameStatic(0x04) size=Bounded(0, 4) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  bridge.addresses[].high.upper          offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  bridge.addresses[].high.none           offset=FrameStatic(0x04) size=Fixed(0) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic
+  bridge.primary                         offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential address=Unstable
+  bridge.secondary                       offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential address=Unstable
+  bridge.subordinate                     offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential address=Unstable
+  bridge.secondary_latency               offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential address=Unstable
+  bridge.io_base                         offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential address=Unstable
+  bridge.io_limit                        offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord access=Sequential address=Unstable
+  bridge.secondary_status                offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  bridge.secondary_status.immediate_readiness offset=FrameStatic(0x00) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  bridge.secondary_status.<reserved0>    offset=FrameStatic(0x00:1) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  bridge.secondary_status.interrupt      offset=FrameStatic(0x00:3) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  bridge.secondary_status.has_capabilities offset=FrameStatic(0x00:4) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  bridge.secondary_status.at_66_mhz      offset=FrameStatic(0x00:5) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  bridge.secondary_status.<reserved1>    offset=FrameStatic(0x00:6) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  bridge.secondary_status.fast_back_to_back offset=FrameStatic(0x00:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  bridge.secondary_status.master_parity_error offset=FrameStatic(0x01) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  bridge.secondary_status.devsel         offset=FrameStatic(0x01:1) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  bridge.secondary_status.signaled_target_abort offset=FrameStatic(0x01:3) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  bridge.secondary_status.received_target_abort offset=FrameStatic(0x01:4) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  bridge.secondary_status.received_master_abort offset=FrameStatic(0x01:5) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  bridge.secondary_status.signaled_system_error offset=FrameStatic(0x01:6) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  bridge.secondary_status.detected_parity_error offset=FrameStatic(0x01:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  bridge.memory_base                     offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  bridge.memory_limit                    offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  bridge.prefetch_base                   offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  bridge.prefetch_limit                  offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  bridge.prefetch_base_upper             offset=Dynamic size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  bridge.prefetch_limit_upper            offset=Dynamic size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  bridge.io_base_upper                   offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  bridge.io_limit_upper                  offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+
+struct bridge_end size=11 repr=ValueConverted atomic=NonAtomic
+  bridge_end.<reserved0>                 offset=AbsoluteStatic(0x00) size=Fixed(3) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
+  bridge_end.rom                         offset=AbsoluteStatic(0x03) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  bridge_end.interrupt_line              offset=AbsoluteStatic(0x07) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  bridge_end.interrupt_pin               offset=AbsoluteStatic(0x08) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  bridge_end.control                     offset=AbsoluteStatic(0x09) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+
+struct capability size=2..255 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
+  capability.id                          offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord canonical=NonCanonical
+  capability.next                        offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  capability.body                        offset=AbsoluteStatic(0x02) size=Bounded(0, 253) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  capability.body.management             offset=AbsoluteStatic(0x02) size=Fixed(6) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  capability.body.management.version     offset=AbsoluteStatic(0x02) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  capability.body.management.clock       offset=AbsoluteStatic(0x02:3) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  capability.body.management.<reserved0> offset=AbsoluteStatic(0x02:4) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  capability.body.management.specific_init offset=AbsoluteStatic(0x02:5) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  capability.body.management.aux_current offset=AbsoluteStatic(0x02:6) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  capability.body.management.d1          offset=AbsoluteStatic(0x03:1) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  capability.body.management.d2          offset=AbsoluteStatic(0x03:2) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  capability.body.management.pme_from    offset=AbsoluteStatic(0x03:3) size=Fixed(5bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  capability.body.management.state       offset=AbsoluteStatic(0x04) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  capability.body.management.<reserved1> offset=AbsoluteStatic(0x04:2) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  capability.body.management.no_soft_reset offset=AbsoluteStatic(0x04:3) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  capability.body.management.<reserved2> offset=AbsoluteStatic(0x04:4) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  capability.body.management.pme_enabled offset=AbsoluteStatic(0x05) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  capability.body.management.data_select offset=AbsoluteStatic(0x05:1) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  capability.body.management.data_scale  offset=AbsoluteStatic(0x05:5) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  capability.body.management.pme_status  offset=AbsoluteStatic(0x05:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  capability.body.management.bridge_extension offset=AbsoluteStatic(0x06) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  capability.body.management.data        offset=AbsoluteStatic(0x07) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  capability.body.signalled              offset=AbsoluteStatic(0x02) size=Bounded(8, 22) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  capability.body.signalled.enabled      offset=AbsoluteStatic(0x02) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  capability.body.signalled.capable      offset=AbsoluteStatic(0x02:1) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  capability.body.signalled.in_use       offset=AbsoluteStatic(0x02:4) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  capability.body.signalled.wide         offset=AbsoluteStatic(0x02:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  capability.body.signalled.masked       offset=AbsoluteStatic(0x03) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  capability.body.signalled.<reserved0>  offset=AbsoluteStatic(0x03:1) size=Fixed(7bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  capability.body.signalled.address_low  offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  capability.body.signalled.upper        offset=AbsoluteStatic(0x08) size=Bounded(0, 4) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  capability.body.signalled.upper.address_high offset=AbsoluteStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  capability.body.signalled.upper.none   offset=AbsoluteStatic(0x08) size=Fixed(0) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
+  capability.body.signalled.data         offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  capability.body.signalled.masks        offset=Dynamic size=Bounded(0, 10) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  capability.body.signalled.masks.vectors offset=Dynamic size=Fixed(10) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  capability.body.signalled.masks.vectors.<reserved0> offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  capability.body.signalled.masks.vectors.masked offset=FrameStatic(0x02) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic address=FrameStable
+  capability.body.signalled.masks.vectors.pending offset=FrameStatic(0x06) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic address=FrameStable
+  capability.body.signalled.masks.unmasked offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
+  capability.body.link                   offset=AbsoluteStatic(0x02) size=Fixed(10) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  capability.body.link.version           offset=AbsoluteStatic(0x02) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  capability.body.link.port              offset=AbsoluteStatic(0x02:4) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  capability.body.link.slot              offset=AbsoluteStatic(0x03) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  capability.body.link.message           offset=AbsoluteStatic(0x03:1) size=Fixed(5bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  capability.body.link.<reserved0>       offset=AbsoluteStatic(0x03:6) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  capability.body.link.device_capabilities offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  capability.body.link.device_control    offset=AbsoluteStatic(0x08) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  capability.body.link.device_status     offset=AbsoluteStatic(0x0A) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
+  capability.body.table                  offset=AbsoluteStatic(0x02) size=Fixed(10) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  capability.body.table.last             offset=AbsoluteStatic(0x02) size=Fixed(11bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  capability.body.table.<reserved0>      offset=AbsoluteStatic(0x03:3) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  capability.body.table.all_masked       offset=AbsoluteStatic(0x03:6) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  capability.body.table.enabled          offset=AbsoluteStatic(0x03:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  capability.body.table.table_address    offset=AbsoluteStatic(0x04) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  capability.body.table.table_offset     offset=AbsoluteStatic(0x04:3) size=Fixed(29bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  capability.body.table.pending_address  offset=AbsoluteStatic(0x08) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  capability.body.table.pending_offset   offset=AbsoluteStatic(0x08:3) size=Fixed(29bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  capability.body.private                offset=AbsoluteStatic(0x02) size=Bounded(1, 253) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  capability.body.private.length         offset=AbsoluteStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  capability.body.private.data           offset=AbsoluteStatic(0x03) size=Bounded(0, 252) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  capability.body.board                  offset=AbsoluteStatic(0x02) size=Fixed(6) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  capability.body.board.<reserved0>      offset=AbsoluteStatic(0x02) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
+  capability.body.board.vendor           offset=AbsoluteStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  capability.body.board.device           offset=AbsoluteStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
+  capability.body.other                  offset=AbsoluteStatic(0x02) size=Fixed(0) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic
+  capability.then                        offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable canonical=NonCanonical
+  capability.then.last                   offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
+  capability.then.following              offset=DataPlaced size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical
+
+struct command size=2 repr=ValueConverted atomic=NonAtomic
+  command.io                             offset=AbsoluteStatic(0x00) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  command.memory                         offset=AbsoluteStatic(0x00:1) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  command.master                         offset=AbsoluteStatic(0x00:2) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  command.special_cycles                 offset=AbsoluteStatic(0x00:3) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  command.write_invalidate               offset=AbsoluteStatic(0x00:4) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  command.palette_snoop                  offset=AbsoluteStatic(0x00:5) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  command.parity_response                offset=AbsoluteStatic(0x00:6) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  command.<reserved0>                    offset=AbsoluteStatic(0x00:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  command.serr                           offset=AbsoluteStatic(0x01) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  command.fast_back_to_back              offset=AbsoluteStatic(0x01:1) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  command.interrupt_disable              offset=AbsoluteStatic(0x01:2) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  command.<reserved1>                    offset=AbsoluteStatic(0x01:3) size=Fixed(5bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+
+struct config size=64.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
+  config.vendor                          offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  config.device_id                       offset=AbsoluteStatic(0x02) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
+  config.control                         offset=AbsoluteStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=NonAtomic
+  config.control.io                      offset=AbsoluteStatic(0x04) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  config.control.memory                  offset=AbsoluteStatic(0x04:1) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  config.control.master                  offset=AbsoluteStatic(0x04:2) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  config.control.special_cycles          offset=AbsoluteStatic(0x04:3) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  config.control.write_invalidate        offset=AbsoluteStatic(0x04:4) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  config.control.palette_snoop           offset=AbsoluteStatic(0x04:5) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  config.control.parity_response         offset=AbsoluteStatic(0x04:6) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  config.control.<reserved0>             offset=AbsoluteStatic(0x04:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  config.control.serr                    offset=AbsoluteStatic(0x05) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  config.control.fast_back_to_back       offset=AbsoluteStatic(0x05:1) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  config.control.interrupt_disable       offset=AbsoluteStatic(0x05:2) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  config.control.<reserved1>             offset=AbsoluteStatic(0x05:3) size=Fixed(5bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  config.state                           offset=AbsoluteStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  config.state.immediate_readiness       offset=AbsoluteStatic(0x06) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  config.state.<reserved0>               offset=AbsoluteStatic(0x06:1) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  config.state.interrupt                 offset=AbsoluteStatic(0x06:3) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  config.state.has_capabilities          offset=AbsoluteStatic(0x06:4) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  config.state.at_66_mhz                 offset=AbsoluteStatic(0x06:5) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  config.state.<reserved1>               offset=AbsoluteStatic(0x06:6) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  config.state.fast_back_to_back         offset=AbsoluteStatic(0x06:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  config.state.master_parity_error       offset=AbsoluteStatic(0x07) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  config.state.devsel                    offset=AbsoluteStatic(0x07:1) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  config.state.signaled_target_abort     offset=AbsoluteStatic(0x07:3) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  config.state.received_target_abort     offset=AbsoluteStatic(0x07:4) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  config.state.received_master_abort     offset=AbsoluteStatic(0x07:5) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  config.state.signaled_system_error     offset=AbsoluteStatic(0x07:6) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  config.state.detected_parity_error     offset=AbsoluteStatic(0x07:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  config.revision                        offset=AbsoluteStatic(0x08) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  config.interface                       offset=AbsoluteStatic(0x09) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  config.subclass                        offset=AbsoluteStatic(0x0A) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  config.class                           offset=AbsoluteStatic(0x0B) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  config.cache_line                      offset=AbsoluteStatic(0x0C) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord
+  config.latency                         offset=AbsoluteStatic(0x0D) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  config.kind                            offset=AbsoluteStatic(0x0E) size=Fixed(7bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  config.several_functions               offset=AbsoluteStatic(0x0E:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  config.self_test                       offset=AbsoluteStatic(0x0F) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  config.header                          offset=AbsoluteStatic(0x10) size=Fixed(36) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable canonical=NonCanonical
+  config.header.device                   offset=AbsoluteStatic(0x10) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  config.header.device.addresses         offset=AbsoluteStatic(0x10) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  config.header.device.addresses[]       offset=FrameStatic(0x00) size=Bounded(4, 8) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting
+  config.header.device.addresses[].low   offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  config.header.device.addresses[].high  offset=FrameStatic(0x04) size=Bounded(0, 4) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  config.header.device.addresses[].high.upper offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  config.header.device.addresses[].high.none offset=FrameStatic(0x04) size=Fixed(0) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic
+  config.header.device.cardbus_cis       offset=Dynamic size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  config.header.device.subsystem_vendor  offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  config.header.device.subsystem         offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  config.header.device.rom               offset=Dynamic size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  config.header.bridge                   offset=AbsoluteStatic(0x10) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  config.header.bridge.addresses         offset=AbsoluteStatic(0x10) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  config.header.bridge.addresses[]       offset=FrameStatic(0x00) size=Bounded(4, 8) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting
+  config.header.bridge.addresses[].low   offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  config.header.bridge.addresses[].high  offset=FrameStatic(0x04) size=Bounded(0, 4) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  config.header.bridge.addresses[].high.upper offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  config.header.bridge.addresses[].high.none offset=FrameStatic(0x04) size=Fixed(0) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic
+  config.header.bridge.primary           offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  config.header.bridge.secondary         offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  config.header.bridge.subordinate       offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  config.header.bridge.secondary_latency offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  config.header.bridge.io_base           offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  config.header.bridge.io_limit          offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  config.header.bridge.secondary_status  offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  config.header.bridge.secondary_status.immediate_readiness offset=FrameStatic(0x00) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.header.bridge.secondary_status.<reserved0> offset=FrameStatic(0x00:1) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.header.bridge.secondary_status.interrupt offset=FrameStatic(0x00:3) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.header.bridge.secondary_status.has_capabilities offset=FrameStatic(0x00:4) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.header.bridge.secondary_status.at_66_mhz offset=FrameStatic(0x00:5) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.header.bridge.secondary_status.<reserved1> offset=FrameStatic(0x00:6) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.header.bridge.secondary_status.fast_back_to_back offset=FrameStatic(0x00:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.header.bridge.secondary_status.master_parity_error offset=FrameStatic(0x01) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.header.bridge.secondary_status.devsel offset=FrameStatic(0x01:1) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.header.bridge.secondary_status.signaled_target_abort offset=FrameStatic(0x01:3) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.header.bridge.secondary_status.received_target_abort offset=FrameStatic(0x01:4) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.header.bridge.secondary_status.received_master_abort offset=FrameStatic(0x01:5) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.header.bridge.secondary_status.signaled_system_error offset=FrameStatic(0x01:6) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.header.bridge.secondary_status.detected_parity_error offset=FrameStatic(0x01:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.header.bridge.memory_base       offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  config.header.bridge.memory_limit      offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  config.header.bridge.prefetch_base     offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  config.header.bridge.prefetch_limit    offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  config.header.bridge.prefetch_base_upper offset=Dynamic size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  config.header.bridge.prefetch_limit_upper offset=Dynamic size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  config.header.bridge.io_base_upper     offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  config.header.bridge.io_limit_upper    offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  config.header.other                    offset=AbsoluteStatic(0x10) size=Fixed(36) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
+  config.capabilities                    offset=AbsoluteStatic(0x34) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord
+  config.end                             offset=AbsoluteStatic(0x35) size=Fixed(11) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  config.end.device_end                  offset=AbsoluteStatic(0x35) size=Fixed(11) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic
+  config.end.device_end.<reserved0>      offset=AbsoluteStatic(0x35) size=Fixed(7) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic
+  config.end.device_end.interrupt_line   offset=AbsoluteStatic(0x3C) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord
+  config.end.device_end.interrupt_pin    offset=AbsoluteStatic(0x3D) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  config.end.device_end.min_grant        offset=AbsoluteStatic(0x3E) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  config.end.device_end.max_latency      offset=AbsoluteStatic(0x3F) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  config.end.bridge_end                  offset=AbsoluteStatic(0x35) size=Fixed(11) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  config.end.bridge_end.<reserved0>      offset=AbsoluteStatic(0x35) size=Fixed(3) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic
+  config.end.bridge_end.rom              offset=AbsoluteStatic(0x38) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  config.end.bridge_end.interrupt_line   offset=AbsoluteStatic(0x3C) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord
+  config.end.bridge_end.interrupt_pin    offset=AbsoluteStatic(0x3D) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  config.end.bridge_end.control          offset=AbsoluteStatic(0x3E) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
+  config.end.other_end                   offset=AbsoluteStatic(0x35) size=Fixed(11) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic
+  config.first                           offset=AbsoluteStatic(0x40) size=Fixed(0) align=Aligned(8) repr=ValueConverted atomic=NonAtomic address=Unstable canonical=NonCanonical
+  config.first.none                      offset=AbsoluteStatic(0x40) size=Fixed(0) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
+  config.first.list                      offset=DataPlaced size=Bounded(2, 255) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical
+  config.first.list.id                   offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable canonical=NonCanonical
+  config.first.list.next                 offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
+  config.first.list.body                 offset=FrameStatic(0x02) size=Bounded(0, 253) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  config.first.list.body.management      offset=FrameStatic(0x02) size=Fixed(6) align=Aligned(2) repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.first.list.body.management.version offset=FrameStatic(0x02) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.first.list.body.management.clock offset=FrameStatic(0x02:3) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.first.list.body.management.<reserved0> offset=FrameStatic(0x02:4) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.first.list.body.management.specific_init offset=FrameStatic(0x02:5) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.first.list.body.management.aux_current offset=FrameStatic(0x02:6) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.first.list.body.management.d1   offset=FrameStatic(0x03:1) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.first.list.body.management.d2   offset=FrameStatic(0x03:2) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.first.list.body.management.pme_from offset=FrameStatic(0x03:3) size=Fixed(5bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.first.list.body.management.state offset=FrameStatic(0x04) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.first.list.body.management.<reserved1> offset=FrameStatic(0x04:2) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.first.list.body.management.no_soft_reset offset=FrameStatic(0x04:3) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.first.list.body.management.<reserved2> offset=FrameStatic(0x04:4) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.first.list.body.management.pme_enabled offset=FrameStatic(0x05) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.first.list.body.management.data_select offset=FrameStatic(0x05:1) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.first.list.body.management.data_scale offset=FrameStatic(0x05:5) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.first.list.body.management.pme_status offset=FrameStatic(0x05:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.first.list.body.management.bridge_extension offset=FrameStatic(0x06) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
+  config.first.list.body.management.data offset=FrameStatic(0x07) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
+  config.first.list.body.signalled       offset=FrameStatic(0x02) size=Bounded(8, 22) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  config.first.list.body.signalled.enabled offset=FrameStatic(0x02) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.first.list.body.signalled.capable offset=FrameStatic(0x02:1) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.first.list.body.signalled.in_use offset=FrameStatic(0x02:4) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.first.list.body.signalled.wide  offset=FrameStatic(0x02:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.first.list.body.signalled.masked offset=FrameStatic(0x03) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.first.list.body.signalled.<reserved0> offset=FrameStatic(0x03:1) size=Fixed(7bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.first.list.body.signalled.address_low offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  config.first.list.body.signalled.upper offset=FrameStatic(0x08) size=Bounded(0, 4) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
+  config.first.list.body.signalled.upper.address_high offset=FrameStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  config.first.list.body.signalled.upper.none offset=FrameStatic(0x08) size=Fixed(0) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable
+  config.first.list.body.signalled.data  offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  config.first.list.body.signalled.masks offset=Dynamic size=Bounded(0, 10) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  config.first.list.body.signalled.masks.vectors offset=Dynamic size=Fixed(10) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  config.first.list.body.signalled.masks.vectors.<reserved0> offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  config.first.list.body.signalled.masks.vectors.masked offset=FrameStatic(0x02) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.first.list.body.signalled.masks.vectors.pending offset=FrameStatic(0x06) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.first.list.body.signalled.masks.unmasked offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
+  config.first.list.body.link            offset=FrameStatic(0x02) size=Fixed(10) align=Aligned(2) repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.first.list.body.link.version    offset=FrameStatic(0x02) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.first.list.body.link.port       offset=FrameStatic(0x02:4) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.first.list.body.link.slot       offset=FrameStatic(0x03) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.first.list.body.link.message    offset=FrameStatic(0x03:1) size=Fixed(5bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.first.list.body.link.<reserved0> offset=FrameStatic(0x03:6) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.first.list.body.link.device_capabilities offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  config.first.list.body.link.device_control offset=FrameStatic(0x08) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  config.first.list.body.link.device_status offset=FrameStatic(0x0A) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  config.first.list.body.table           offset=FrameStatic(0x02) size=Fixed(10) align=Aligned(2) repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.first.list.body.table.last      offset=FrameStatic(0x02) size=Fixed(11bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.first.list.body.table.<reserved0> offset=FrameStatic(0x03:3) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.first.list.body.table.all_masked offset=FrameStatic(0x03:6) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.first.list.body.table.enabled   offset=FrameStatic(0x03:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.first.list.body.table.table_address offset=FrameStatic(0x04) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.first.list.body.table.table_offset offset=FrameStatic(0x04:3) size=Fixed(29bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.first.list.body.table.pending_address offset=FrameStatic(0x08) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.first.list.body.table.pending_offset offset=FrameStatic(0x08:3) size=Fixed(29bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.first.list.body.private         offset=FrameStatic(0x02) size=Bounded(1, 253) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
+  config.first.list.body.private.length  offset=FrameStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
+  config.first.list.body.private.data    offset=FrameStatic(0x03) size=Bounded(0, 252) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=FrameStable
+  config.first.list.body.board           offset=FrameStatic(0x02) size=Fixed(6) align=Aligned(2) repr=ValueConverted atomic=NonAtomic address=FrameStable
+  config.first.list.body.board.<reserved0> offset=FrameStatic(0x02) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  config.first.list.body.board.vendor    offset=FrameStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  config.first.list.body.board.device    offset=FrameStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  config.first.list.body.other           offset=FrameStatic(0x02) size=Fixed(0) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic address=FrameStable
+  config.first.list.then                 offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable canonical=NonCanonical
+  config.first.list.then.last            offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
+  config.first.list.then.following       offset=DataPlaced size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical
+  config.rest                            offset=AbsoluteStatic(0x40) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+
+struct device size=12.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  device.addresses                       offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  device.addresses[]                     offset=FrameStatic(0x00) size=Bounded(4, 8) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting
+  device.addresses[].low                 offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  device.addresses[].high                offset=FrameStatic(0x04) size=Bounded(0, 4) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  device.addresses[].high.upper          offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  device.addresses[].high.none           offset=FrameStatic(0x04) size=Fixed(0) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic
+  device.cardbus_cis                     offset=Dynamic size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  device.subsystem_vendor                offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  device.subsystem                       offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  device.rom                             offset=Dynamic size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+
+struct device_end size=11 atomic=NonAtomic
+  device_end.<reserved0>                 offset=AbsoluteStatic(0x00) size=Fixed(7) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
+  device_end.interrupt_line              offset=AbsoluteStatic(0x07) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  device_end.interrupt_pin               offset=AbsoluteStatic(0x08) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  device_end.min_grant                   offset=AbsoluteStatic(0x09) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  device_end.max_latency                 offset=AbsoluteStatic(0x0A) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+
+struct express size=10 repr=ValueConverted atomic=NonAtomic
+  express.version                        offset=AbsoluteStatic(0x00) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  express.port                           offset=AbsoluteStatic(0x00:4) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  express.slot                           offset=AbsoluteStatic(0x01) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  express.message                        offset=AbsoluteStatic(0x01:1) size=Fixed(5bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  express.<reserved0>                    offset=AbsoluteStatic(0x01:6) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  express.device_capabilities            offset=AbsoluteStatic(0x02) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  express.device_control                 offset=AbsoluteStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
+  express.device_status                  offset=AbsoluteStatic(0x08) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+
+struct mask size=10 repr=ValueConverted atomic=NonAtomic
+  mask.<reserved0>                       offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  mask.masked                            offset=AbsoluteStatic(0x02) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  mask.pending                           offset=AbsoluteStatic(0x06) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+
+struct msi size=8..22 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  msi.enabled                            offset=AbsoluteStatic(0x00) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  msi.capable                            offset=AbsoluteStatic(0x00:1) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  msi.in_use                             offset=AbsoluteStatic(0x00:4) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  msi.wide                               offset=AbsoluteStatic(0x00:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  msi.masked                             offset=AbsoluteStatic(0x01) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  msi.<reserved0>                        offset=AbsoluteStatic(0x01:1) size=Fixed(7bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  msi.address_low                        offset=AbsoluteStatic(0x02) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  msi.upper                              offset=AbsoluteStatic(0x06) size=Bounded(0, 4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  msi.upper.address_high                 offset=AbsoluteStatic(0x06) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic
+  msi.upper.none                         offset=AbsoluteStatic(0x06) size=Fixed(0) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic
+  msi.data                               offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  msi.masks                              offset=Dynamic size=Bounded(0, 10) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  msi.masks.vectors                      offset=Dynamic size=Fixed(10) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  msi.masks.vectors.<reserved0>          offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  msi.masks.vectors.masked               offset=FrameStatic(0x02) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic address=FrameStable
+  msi.masks.vectors.pending              offset=FrameStatic(0x06) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic address=FrameStable
+  msi.masks.unmasked                     offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
+
+struct msi_x size=10 repr=ValueConverted atomic=NonAtomic
+  msi_x.last                             offset=AbsoluteStatic(0x00) size=Fixed(11bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  msi_x.<reserved0>                      offset=AbsoluteStatic(0x01:3) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  msi_x.all_masked                       offset=AbsoluteStatic(0x01:6) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  msi_x.enabled                          offset=AbsoluteStatic(0x01:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  msi_x.table_address                    offset=AbsoluteStatic(0x02) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  msi_x.table_offset                     offset=AbsoluteStatic(0x02:3) size=Fixed(29bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  msi_x.pending_address                  offset=AbsoluteStatic(0x06) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  msi_x.pending_offset                   offset=AbsoluteStatic(0x06:3) size=Fixed(29bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+
+struct nothing size=0
+
+struct power size=6 repr=ValueConverted atomic=NonAtomic
+  power.version                          offset=AbsoluteStatic(0x00) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  power.clock                            offset=AbsoluteStatic(0x00:3) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  power.<reserved0>                      offset=AbsoluteStatic(0x00:4) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  power.specific_init                    offset=AbsoluteStatic(0x00:5) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  power.aux_current                      offset=AbsoluteStatic(0x00:6) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  power.d1                               offset=AbsoluteStatic(0x01:1) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  power.d2                               offset=AbsoluteStatic(0x01:2) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  power.pme_from                         offset=AbsoluteStatic(0x01:3) size=Fixed(5bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  power.state                            offset=AbsoluteStatic(0x02) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  power.<reserved1>                      offset=AbsoluteStatic(0x02:2) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  power.no_soft_reset                    offset=AbsoluteStatic(0x02:3) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  power.<reserved2>                      offset=AbsoluteStatic(0x02:4) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  power.pme_enabled                      offset=AbsoluteStatic(0x03) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  power.data_select                      offset=AbsoluteStatic(0x03:1) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  power.data_scale                       offset=AbsoluteStatic(0x03:5) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  power.pme_status                       offset=AbsoluteStatic(0x03:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  power.bridge_extension                 offset=AbsoluteStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord
+  power.data                             offset=AbsoluteStatic(0x05) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+
+struct status size=2 repr=ValueConverted atomic=NonAtomic
+  status.immediate_readiness             offset=AbsoluteStatic(0x00) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  status.<reserved0>                     offset=AbsoluteStatic(0x00:1) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  status.interrupt                       offset=AbsoluteStatic(0x00:3) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  status.has_capabilities                offset=AbsoluteStatic(0x00:4) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  status.at_66_mhz                       offset=AbsoluteStatic(0x00:5) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  status.<reserved1>                     offset=AbsoluteStatic(0x00:6) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  status.fast_back_to_back               offset=AbsoluteStatic(0x00:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  status.master_parity_error             offset=AbsoluteStatic(0x01) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  status.devsel                          offset=AbsoluteStatic(0x01:1) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  status.signaled_target_abort           offset=AbsoluteStatic(0x01:3) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  status.received_target_abort           offset=AbsoluteStatic(0x01:4) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  status.received_master_abort           offset=AbsoluteStatic(0x01:5) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  status.signaled_system_error           offset=AbsoluteStatic(0x01:6) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  status.detected_parity_error           offset=AbsoluteStatic(0x01:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+
+struct subsystem size=6 repr=ValueConverted
+  subsystem.<reserved0>                  offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  subsystem.vendor                       offset=AbsoluteStatic(0x02) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
+  subsystem.device                       offset=AbsoluteStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+
+struct vendor size=1..253 mutate=Shifting
+  vendor.length                          offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  vendor.data                            offset=AbsoluteStatic(0x01) size=Bounded(0, 252) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting

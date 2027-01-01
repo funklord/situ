@@ -1,0 +1,259 @@
+# situ wire signature v4
+# schema: pci.situ
+#
+# What the bytes mean, and nothing about what they cost. Committed and
+# checked so that a change here is a change somebody reviews.
+#
+# One line per member: where it starts, how wide it is, and every
+# constraint a sender has to satisfy or a receiver may rely on.
+# Positions are byte offsets, or byte:bit off a boundary; `~` marks one
+# the data decides rather than the schema.
+#
+# A construct whose contract is a list rather than an extent -- a
+# variant's arms, a tlv region's grammar, an indexed region's offset
+# table, the bytes a tag covers -- states it on `name what: value`
+# lines below the members, one line per entry so that a diff names the
+# entry that moved.
+
+bit_order lsb_first
+endian little
+target buffer
+
+enum feature : u8 unknown=pass
+  power_management=1 vital_product=3 msi=5 vendor=9 bridge_subsystem=13 express=16 msi_x=17
+
+struct address size=4..8
+  @0x0000   4         u32        low  little
+  @0x0004   0..4      variant    high
+  high switch: ((low & 1) == 0) & (((low >> 1) & 3) == 2)
+  high case 0: none nothing -
+  high case 1: upper u32 4  little
+
+struct bridge size=28..
+  @0x0000   0..       address    addresses  sized-by=sum(1+wide)==2
+  ~         1         u8         primary
+  ~         1         u8         secondary
+  ~         1         u8         subordinate
+  ~         1         u8         secondary_latency
+  ~         1         u8         io_base
+  ~         1         u8         io_limit
+  ~         2         status     secondary_status  little
+  ~         2         u16        memory_base  little
+  ~         2         u16        memory_limit  little
+  ~         2         u16        prefetch_base  little
+  ~         2         u16        prefetch_limit  little
+  ~         4         u32        prefetch_base_upper  little
+  ~         4         u32        prefetch_limit_upper  little
+  ~         2         u16        io_base_upper  little
+  ~         2         u16        io_limit_upper  little
+  addresses[].high switch: ((low & 1) == 0) & (((low >> 1) & 3) == 2)
+  addresses[].high case 0: none nothing -
+  addresses[].high case 1: upper u32 4  little
+  bridge refuses: bridge_addresses_past_its_sum when sum(each in bridge.addresses: 1 + each.wide) != 2
+
+struct bridge_end size=11
+  @0x0000   3         u8         <reserved0>  little preserve
+  @0x0003   4         u32        rom  little
+  @0x0007   1         u8         interrupt_line
+  @0x0008   1         u8         interrupt_pin  max=4
+  @0x0009   2         u16        control  little
+
+struct capability size=2..255 depth=unstated
+  @0x0000   1         feature    id
+  @0x0001   1         u8         next
+  @0x0002   0..253    variant    body
+  ~         0         variant    then
+  body switch: id
+  body case 1: management power -
+  body case 5: signalled msi -
+  body case 9: private vendor -
+  body case 13: board subsystem -
+  body case 16: link express -
+  body case 17: table msi_x -
+  body case default: other nothing -
+  body.signalled.upper switch: wide
+  body.signalled.upper case 0: none nothing -
+  body.signalled.upper case 1: address_high u32 4  little
+  body.signalled.masks switch: masked
+  body.signalled.masks case 0: unmasked nothing -
+  body.signalled.masks case 1: vectors mask -
+  then switch: next & 0xfc
+  then case 0: last nothing -
+  then case default: following capability -  at=next&252
+
+struct command size=2
+  @0x0000   1bit      u1         io  lsb_first
+  @0x0000:1 1bit      u1         memory  lsb_first
+  @0x0000:2 1bit      u1         master  lsb_first
+  @0x0000:3 1bit      u1         special_cycles  lsb_first
+  @0x0000:4 1bit      u1         write_invalidate  lsb_first
+  @0x0000:5 1bit      u1         palette_snoop  lsb_first
+  @0x0000:6 1bit      u1         parity_response  lsb_first
+  @0x0000:7 1bit      u1         <reserved0>  lsb_first preserve
+  @0x0001   1bit      u1         serr  lsb_first
+  @0x0001:1 1bit      u1         fast_back_to_back  lsb_first
+  @0x0001:2 1bit      u1         interrupt_disable  lsb_first
+  @0x0001:3 5bit      u5         <reserved1>  lsb_first preserve
+
+struct config size=64..
+  @0x0000   2         u16        vendor  little
+  @0x0002   2         u16        device_id  little
+  @0x0004   2         command    control  little
+  @0x0006   2         status     state  little
+  @0x0008   1         u8         revision
+  @0x0009   1         u8         interface
+  @0x000a   1         u8         subclass
+  @0x000b   1         u8         class
+  @0x000c   1         u8         cache_line
+  @0x000d   1         u8         latency
+  @0x000e   7bit      u7         kind  lsb_first
+  @0x000e:7 1bit      u1         several_functions  lsb_first
+  @0x000f   1         u8         self_test
+  @0x0010   36        variant    header  sized-by=36
+  @0x0034   1         u8         capabilities
+  @0x0035   11        variant    end
+  @0x0040   0         variant    first
+  @0x0040   0..       u8         rest  sized-by=remaining
+  header switch: kind
+  header case 0: device device -
+  header case 1: bridge bridge -
+  header case default: other u8 36  little
+  header.device.addresses[].high switch: ((low & 1) == 0) & (((low >> 1) & 3) == 2)
+  header.device.addresses[].high case 0: none nothing -
+  header.device.addresses[].high case 1: upper u32 4  little
+  header.bridge.addresses[].high switch: ((low & 1) == 0) & (((low >> 1) & 3) == 2)
+  header.bridge.addresses[].high case 0: none nothing -
+  header.bridge.addresses[].high case 1: upper u32 4  little
+  end switch: kind
+  end case 0: device_end device_end -
+  end case 1: bridge_end bridge_end -
+  end case default: other_end u8 11  little
+  first switch: state.has_capabilities && kind < 2
+  first case 0: none nothing -
+  first case 1: list capability -  at=capabilities&252
+  first.list.body switch: id
+  first.list.body case 1: management power -
+  first.list.body case 5: signalled msi -
+  first.list.body case 9: private vendor -
+  first.list.body case 13: board subsystem -
+  first.list.body case 16: link express -
+  first.list.body case 17: table msi_x -
+  first.list.body case default: other nothing -
+  first.list.body.signalled.upper switch: wide
+  first.list.body.signalled.upper case 0: none nothing -
+  first.list.body.signalled.upper case 1: address_high u32 4  little
+  first.list.body.signalled.masks switch: masked
+  first.list.body.signalled.masks case 0: unmasked nothing -
+  first.list.body.signalled.masks case 1: vectors mask -
+  first.list.then switch: next & 0xfc
+  first.list.then case 0: last nothing -
+  first.list.then case default: following capability -  at=next&252
+  config refuses: absent when config.vendor == 0xffff
+
+struct device size=12..
+  @0x0000   0..       address    addresses  sized-by=sum(1+wide)==6
+  ~         4         u32        cardbus_cis  little
+  ~         2         u16        subsystem_vendor  little
+  ~         2         u16        subsystem  little
+  ~         4         u32        rom  little
+  addresses[].high switch: ((low & 1) == 0) & (((low >> 1) & 3) == 2)
+  addresses[].high case 0: none nothing -
+  addresses[].high case 1: upper u32 4  little
+  device refuses: device_addresses_past_its_sum when sum(each in device.addresses: 1 + each.wide) != 6
+
+struct device_end size=11
+  @0x0000   7         u8         <reserved0>  little preserve
+  @0x0007   1         u8         interrupt_line
+  @0x0008   1         u8         interrupt_pin  max=4
+  @0x0009   1         u8         min_grant
+  @0x000a   1         u8         max_latency
+
+struct express size=10
+  @0x0000   4bit      u4         version  lsb_first
+  @0x0000:4 4bit      u4         port  lsb_first
+  @0x0001   1bit      u1         slot  lsb_first
+  @0x0001:1 5bit      u5         message  lsb_first
+  @0x0001:6 2bit      u2         <reserved0>  lsb_first preserve
+  @0x0002   4         u32        device_capabilities  little
+  @0x0006   2         u16        device_control  little
+  @0x0008   2         u16        device_status  little
+
+struct mask size=10
+  @0x0000   2         u16        <reserved0>  little preserve
+  @0x0002   4         u32        masked  little
+  @0x0006   4         u32        pending  little
+
+struct msi size=8..22
+  @0x0000   1bit      u1         enabled  lsb_first
+  @0x0000:1 3bit      u3         capable  lsb_first
+  @0x0000:4 3bit      u3         in_use  lsb_first
+  @0x0000:7 1bit      u1         wide  lsb_first
+  @0x0001   1bit      u1         masked  lsb_first
+  @0x0001:1 7bit      u7         <reserved0>  lsb_first preserve
+  @0x0002   4         u32        address_low  little
+  @0x0006   0..4      variant    upper
+  ~         2         u16        data  little
+  ~         0..10     variant    masks
+  upper switch: wide
+  upper case 0: none nothing -
+  upper case 1: address_high u32 4  little
+  masks switch: masked
+  masks case 0: unmasked nothing -
+  masks case 1: vectors mask -
+
+struct msi_x size=10
+  @0x0000   11bit     u11        last  little lsb_first
+  @0x0001:3 3bit      u3         <reserved0>  lsb_first preserve
+  @0x0001:6 1bit      u1         all_masked  lsb_first
+  @0x0001:7 1bit      u1         enabled  lsb_first
+  @0x0002   3bit      u3         table_address  lsb_first
+  @0x0002:3 29bit     u29        table_offset  little lsb_first
+  @0x0006   3bit      u3         pending_address  lsb_first
+  @0x0006:3 29bit     u29        pending_offset  little lsb_first
+
+struct nothing size=0
+
+struct power size=6
+  @0x0000   3bit      u3         version  lsb_first
+  @0x0000:3 1bit      u1         clock  lsb_first
+  @0x0000:4 1bit      u1         <reserved0>  lsb_first preserve
+  @0x0000:5 1bit      u1         specific_init  lsb_first
+  @0x0000:6 3bit      u3         aux_current  lsb_first
+  @0x0001:1 1bit      u1         d1  lsb_first
+  @0x0001:2 1bit      u1         d2  lsb_first
+  @0x0001:3 5bit      u5         pme_from  lsb_first
+  @0x0002   2bit      u2         state  lsb_first
+  @0x0002:2 1bit      u1         <reserved1>  lsb_first preserve
+  @0x0002:3 1bit      u1         no_soft_reset  lsb_first
+  @0x0002:4 4bit      u4         <reserved2>  lsb_first preserve
+  @0x0003   1bit      u1         pme_enabled  lsb_first
+  @0x0003:1 4bit      u4         data_select  lsb_first
+  @0x0003:5 2bit      u2         data_scale  lsb_first
+  @0x0003:7 1bit      u1         pme_status  lsb_first
+  @0x0004   1         u8         bridge_extension
+  @0x0005   1         u8         data
+
+struct status size=2
+  @0x0000   1bit      u1         immediate_readiness  lsb_first
+  @0x0000:1 2bit      u2         <reserved0>  lsb_first preserve
+  @0x0000:3 1bit      u1         interrupt  lsb_first
+  @0x0000:4 1bit      u1         has_capabilities  lsb_first
+  @0x0000:5 1bit      u1         at_66_mhz  lsb_first
+  @0x0000:6 1bit      u1         <reserved1>  lsb_first preserve
+  @0x0000:7 1bit      u1         fast_back_to_back  lsb_first
+  @0x0001   1bit      u1         master_parity_error  lsb_first
+  @0x0001:1 2bit      u2         devsel  lsb_first
+  @0x0001:3 1bit      u1         signaled_target_abort  lsb_first
+  @0x0001:4 1bit      u1         received_target_abort  lsb_first
+  @0x0001:5 1bit      u1         received_master_abort  lsb_first
+  @0x0001:6 1bit      u1         signaled_system_error  lsb_first
+  @0x0001:7 1bit      u1         detected_parity_error  lsb_first
+
+struct subsystem size=6
+  @0x0000   2         u16        <reserved0>  little preserve
+  @0x0002   2         u16        vendor  little
+  @0x0004   2         u16        device  little
+
+struct vendor size=1..253
+  @0x0000   1         u8         length  min=3
+  @0x0001   0..252    u8         data  sized-by=length-3
