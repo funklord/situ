@@ -582,6 +582,10 @@ READS_LATE: dict[tuple[str, str], str] = {
 	# a goal of fifteen takes two whatever the first says, and the second is
 	# owed once the first has said it (26.1979).
 	("edges.situ", "situ_tallied_required"): "the most an element can say",
+	# The same of a function's base addresses, which fill two registers or six
+	# (26.2060): one of 32 bits owes another, once its four bytes are here.
+	("pci.situ", "situ_bridge_required"): "the most an element can say",
+	("pci.situ", "situ_device_required"): "the most an element can say",
 	# ISO-BMFF's 64-bit size: seven bytes of 0xFF already put it past any
 	# frame, so the eighth tells `required` nothing it uses, and it asks for
 	# eight before answering. The same shape as a partial discriminant whose
