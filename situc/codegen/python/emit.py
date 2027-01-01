@@ -1094,6 +1094,11 @@ class Emitter:
 		What an `except` names is a local as well, and unbound again behind
 		it: a struct named `short` raised `UnboundLocalError` in the framing
 		of whatever holds one (26.2054).
+
+		And what a method's own signature names, where the class has a member
+		of that name: `table table at place;` gave `table_view` the type of
+		the property `table` (26.2075). A checker reads a signature in the
+		scope of the class.
 		"""
 		import ast as pyast
 
@@ -1141,6 +1146,25 @@ class Emitter:
 						and said.end_col_offset is not None:
 					spans[(said.lineno, said.col_offset + 1)] = (
 						said.end_col_offset - 1, str(said.value))
+		for held in pyast.walk(tree):
+			if not isinstance(held, pyast.ClassDef):
+				continue
+			methods = [one for one in held.body
+			           if isinstance(one, pyast.FunctionDef)]
+			clash   = {one.name for one in methods} & classes
+			if not clash:
+				continue
+			for part in (inner for one in methods
+			             for said in (one.returns,
+			                          *(arg.annotation for arg in one.args.args))
+			             if said is not None for inner in pyast.walk(said)):
+				quoted = isinstance(part, pyast.Constant)
+				name   = part.value if isinstance(part, pyast.Constant) \
+					else part.id if isinstance(part, pyast.Name) else None
+				if name in clash and isinstance(part, pyast.expr) \
+						and part.end_col_offset is not None:
+					spans[(part.lineno, part.col_offset + quoted)] = (
+						part.end_col_offset - quoted, str(name))
 		if not spans:
 			return text
 
@@ -1149,8 +1173,8 @@ class Emitter:
 			line = lines[row - 1]
 			lines[row - 1] = line[:col] + f"_situ_{name}" + line[end:]
 		named = sorted({name for _end, name in spans.values()})
-		lines.extend(["#: Classes some method here also binds as a local, for",
-		              "#: that method to call (26.992).",
+		lines.extend(["#: Classes some method here also binds as a local, or its",
+		              "#: own class as a member, for that method to name (26.992).",
 		              *(f"_situ_{name} = {name}" for name in named), ""])
 		return "\n".join(lines)
 

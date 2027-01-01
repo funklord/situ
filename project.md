@@ -8286,6 +8286,16 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2075 Python's signatures name the type and not the member
+
+Status:  settled 2027-01-01
+
+`table table at place;` gives the class a property `table` and a `table_view`
+that returns a `table`, which a type checker reads in the scope of the class:
+the property. `mypy --strict` refused the module of `example/smbios`. Such an
+annotation names the alias the emitter keeps for a class hidden by a local
+(26.992). It ran as it should before.
+
 ### 26.2074 The dissector measures what `remaining` has a part in
 
 Status:  settled 2027-01-01
