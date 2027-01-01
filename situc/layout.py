@@ -2318,10 +2318,16 @@ class Solver:
 		own = {tag.name: tag for tag in tag_fields(decl.members)
 		       if regions or tag.spans_message}
 
+		variants = {held.path for held in layout.placements
+		            if held.kind == "variant"} | {decl.name}
 		for index, held in enumerate(layout.placements):
 			if held.kind not in ("tag", "checksum"):
 				continue
-			tag = own.get(held.name)
+			# By where it is, since a nested struct may hold one of the same
+			# name: this struct's `tag` gave `inner.tag` its own coverage,
+			# and the inner region was covered by nothing (26.2044).
+			tag = own.get(held.name) \
+				if held.path.rpartition(".")[0] in variants else None
 			if tag is None:
 				# The nested struct's own layout resolved it; `tag_covers`
 				# came across with the placement, and re-deriving it here
@@ -2422,12 +2428,16 @@ class Solver:
 			"""
 			if not path.startswith(owner + "."):
 				return False
-			parts = path[len(owner) + 1:].split(".")
-			for depth in range(1, len(parts)):
-				step = by_path.get(owner + "." + ".".join(parts[:depth]))
-				if step is None or region not in step.regions:
-					return False
-			return True
+			# The step below the owner is in its region or it is not, and
+			# what is further down goes with it. A member holds the regions
+			# of each struct it is inside, outermost first, so the owner's
+			# are behind those it is itself in: a region of the same name
+			# further out is not its own (26.2044).
+			step  = by_path.get(
+				owner + "." + path[len(owner) + 1:].split(".")[0])
+			outer = by_path.get(owner)
+			return step is not None and region in step.regions[
+				len(outer.regions) if outer is not None else 0:]
 
 		for position, held in enumerate(layout.placements):
 			if held.kind not in ("tag", "checksum") or not held.tag_covers:

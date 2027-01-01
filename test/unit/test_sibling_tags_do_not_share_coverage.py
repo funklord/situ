@@ -264,3 +264,31 @@ def test_every_struct_line_naming_a_tag_is_covered_by_it_throughout() -> None:
 	# Not vacuous: the corpus really does carry these, and a rule that
 	# named nothing anywhere would satisfy the loop above silently.
 	assert named >= 9, f"only {named} struct lines name a tag"
+
+
+#: A struct with a region and a `tag`, in one that has both of its own, in
+#: one whose region and tag are named as that one's (26.2044).
+OF_ONE_NAME = """
+struct inner { u8 a; authenticated ib { u8 x; u16 y; } tag u8[2] covers(ib); }
+struct outer { u8 n; authenticated ob { u8 p; } tag u8[4] covers(ob); inner in; }
+struct deeper { authenticated ob { outer o; } tag u8[4] covers(ob); }
+"""
+
+
+def test_a_nested_tag_of_the_same_name_keeps_its_own_region() -> None:
+	"""`outer.tag` gave `inner.tag` what it covers itself, so writing
+	`in.x` left `outer.tag` stale and not the tag over it."""
+	held = _covered(OF_ONE_NAME, "outer")
+
+	assert held["p"] == ("tag",)
+	assert held["in.x"] == held["in.y"] == ("in.tag",)
+	assert held["in.a"] == held["in.tag"] == held["n"] == ()
+
+
+def test_a_region_of_the_same_name_further_out_is_not_its_own() -> None:
+	"""Everything in `o` is in `deeper`'s `ob`; only `o.p` is in `outer`'s."""
+	held = _covered(OF_ONE_NAME, "deeper")
+
+	assert held["o.n"] == held["o.tag"] == held["o.in.a"] == ("tag",)
+	assert set(held["o.p"]) == {"tag", "o.tag"}
+	assert set(held["o.in.x"]) == {"tag", "o.in.tag"}

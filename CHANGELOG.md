@@ -12,6 +12,10 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- Mended: where a struct with a tag nests another whose tag has the same name,
+  writing what the inner one covers marked the outer stale and not the inner,
+  so a message could be sealed with the inner tag unsigned. The map and the
+  wire signature change for such a schema: regenerate. (26.2044)
 - Mended: C and C++ counted an element that the frame cuts off inside its
   struct's fixed part as one of a run walked to the end of the frame, and
   handed out a view of it, where the struct takes an argument. Regenerate.

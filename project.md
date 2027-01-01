@@ -8286,6 +8286,25 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2044 A nested tag of its parent's tag's name
+
+Status:  settled 2027-01-01
+
+`struct outer { u8 n; authenticated ob { u8 p; } tag u8[4] covers(ob); inner
+in; }`, where `inner` holds a region and a `tag` too: the nested one was taken
+for the outer by its name and given the outer's coverage. So writing `in.x`
+bumped `outer.tag`, which does not cover it, and left `in.tag` fresh over bytes
+that had changed, in all four languages; and the map and the wire signature
+said so. A tag is known by its path now.
+
+The same by region: in a struct that is itself inside a region `ob` of the one
+around it, every member was in an `ob`, and the inner tag claimed them all. A
+member holds the regions of each struct it is in, outermost first, and those
+the struct itself is in are not its own.
+
+No schema here or in fuzznet's nested two tags of one name; the drawn ones
+did. `test_sibling_tags_do_not_share_coverage.py`.
+
 ### 26.2043 What the drawn schemas found with tables and `remaining` among them
 
 Status:  settled 2027-01-01
