@@ -12,6 +12,8 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- Mended: the builder of a struct with a `covers(after)` checksum stored the sum
+  of nothing, and did not compile in Rust. There is none now (26.2076).
 - Mended: `mypy` refused generated Python where a member placed by `at` has the
   name of its type (26.2075).
 - Mended: the Wireshark dissector showed a run of records as raw bytes where a

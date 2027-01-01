@@ -8286,6 +8286,15 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2076 No builder of a struct alone for `covers(after)`
+
+Status:  settled 2027-01-01
+
+The tag covers what stands behind its struct, and a builder of the struct alone
+has nothing there. C, C++ and Python wrote the sum of no bytes, which is right
+for no message, and Rust's called a method that does not exist. It is named as
+having no builder. One of the struct that holds it takes it whole, as before.
+
 ### 26.2075 Python's signatures name the type and not the member
 
 Status:  settled 2027-01-01

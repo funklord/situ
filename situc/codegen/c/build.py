@@ -2319,6 +2319,9 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 		if held.kind in ("tag", "checksum") or held.tag_covers:
 			local_name = traverse.local_name(struct, held)
 			name = ident(prefix, struct.name, local_name)
+			if held.tag_after:
+				return [], f"`{local_name}` covers what stands behind the " \
+				           "struct, which is not written with it (26.2076)"
 			if not computes_itself(header, name) \
 					and index + 1 == len(members) \
 					and _whole_bytes(held) is not None \
