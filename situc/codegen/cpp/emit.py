@@ -13877,9 +13877,12 @@ class Emitter:
 				f"\t[[nodiscard]] std::uint32_t {name}_len() const noexcept",
 				"\t{",
 				# The frame bounds it too, as C's (26.2013).
-				f"\t\treturn situ_nul_len(situ_base(raw_) + {start},",
-				f"\t\t\tsitu_min_u32({count}u,"
-				f" situ_remaining_u32(raw_.limit, {start})));",
+				*([f"\t\treturn situ_nul_len(situ_base(raw_) + {start},",
+				   f"\t\t\tsitu_min_u32({count}u,"
+				   f" situ_remaining_u32(raw_.limit, {start})));"]
+				  if self._fits(struct, placement, count) is not None else
+				  [f"\t\treturn situ_nul_len(situ_base(raw_) + {start},"
+				   f" {count}u);"]),
 				"\t}",
 			])
 		return lines

@@ -20590,9 +20590,13 @@ class Emitter:
 			"{",
 			# And by the frame: a field behind a run starts where a message
 			# cut short ends, and its capacity was read past it (26.2013).
-			f"\treturn situ_nul_len(situ_base({held}) + {base},",
-			f"\t\tsitu_min_u32({placement.array_count}u,"
-			f" situ_remaining_u32({held}.limit, {base})));",
+			*([f"\treturn situ_nul_len(situ_base({held}) + {base},",
+			   f"\t\tsitu_min_u32({placement.array_count}u,"
+			   f" situ_remaining_u32({held}.limit, {base})));"]
+			  if self._fits(struct, placement, placement.array_count, held,
+			                gated) is not None else
+			  [f"\treturn situ_nul_len(situ_base({held}) + {base},"
+			   f" {placement.array_count}u);"]),
 			"}",
 		]
 

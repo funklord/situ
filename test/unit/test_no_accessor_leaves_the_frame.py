@@ -33,6 +33,9 @@ struct fixed_header { u8 t; u32 n [max = 9]; }
 
 // A terminator looked for behind a run that took the whole frame.
 struct text_behind { u8 m[] until ","; u8 t[3] [nul_terminated]; }
+struct text_since [version = v] { u8 v; u8 t[3] [nul_terminated, since = 2]; }
+struct text_arm { u8 n; variant m[n] switch (n) { case 2: words w; default: opaque; } }
+struct words { u8 a; u8 t[3] [nul_terminated]; }
 struct digits_behind { u8 m[] until ","; decimal u16 d[4]; }
 // Digits of a later version, in a message of an older one.
 struct later_digits [version = v] {
