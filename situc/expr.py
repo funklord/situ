@@ -348,6 +348,9 @@ def interval_of(expr: ast.Expr, env: Env) -> Interval:
 		return Interval(-operand.hi - 1, -operand.lo - 1)	# `~x`, -x - 1
 
 	if isinstance(expr, ast.Binary):
+		extreme = ast.let_extreme(expr)
+		if extreme is not None:
+			return interval_of(extreme, env)
 		left      = interval_of(expr.left, env)
 		right     = interval_of(expr.right, env)
 		operation = BINARY_OPS.get(expr.op)

@@ -933,6 +933,7 @@ class Parser:
 		"""
 		namespaces.flatten(schema)
 		_read_tables(schema)
+		_number_arms_in_lets(schema)
 		kernels.resolve_signatures(schema)
 		_widen_byte_enum_fields(schema)
 		_qualify_own_enum_arms(schema)
@@ -4779,6 +4780,45 @@ def parse_text(text: str, path: str = "<input>") -> ast.Schema:
 
 #: The most numbers a table has, and the largest: as much as a size's leaf.
 TABLE_MOST, TABLE_LARGEST = 512, 0x7FFFFFFF
+
+
+def _number_arms_in_lets(schema: ast.Schema) -> None:
+	"""`mode == channel_mode.mono` in a named value, with the arm as its
+	number: no reader's arithmetic names one (26.2039)."""
+	enums = {decl.name for decl in schema.enums()
+	         if decl.backing.scalar is not None}
+	if not enums or not any(decl.lets for decl in schema.structs()):
+		return
+	from situc.expr import build_env, path_text
+	held: Env | None = None
+
+	def read(node: object, hidden: set[str]) -> object:
+		nonlocal held
+		name = path_text(node.base) if isinstance(node, ast.Access) else None
+		if name in enums and name not in hidden:
+			assert isinstance(node, ast.Access)
+			held  = held or build_env(schema)
+			value = held.enums[name].get(node.name)
+			if value is None:
+				raise error(f"enum `{name}` has no member `{node.name}`",
+				            node.span, label = "no such member")
+			return ast.IntLiteral(node.span, value, str(value))
+		return _rebuilt(node, lambda one: read(one, hidden))
+
+	for at, decl in enumerate(schema.decls):
+		if not isinstance(decl, ast.StructDecl) or not decl.lets:
+			continue
+		# A member that is a struct, whose own members are read so.
+		hidden = {member.name for member in decl.members
+		          if isinstance(member, ast.Field)
+		          and member.type_ref.scalar is None
+		          and member.type_ref.name not in enums}
+		lets = tuple(
+			one if new is one.expr else replace(
+				one, expr=cast(ast.Expr, new), written=one.shown)
+			for one in decl.lets for new in [read(one.expr, hidden)])
+		if any(one is not was for one, was in zip(lets, decl.lets)):
+			schema.decls[at] = replace(decl, lets=lets)
 
 
 def _is_table(decl: ast.Decl) -> bool:

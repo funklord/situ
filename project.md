@@ -8296,6 +8296,22 @@ divisor gives the literal the divisor's type. Found by a named value that
 divided by `max(by, 1)`; a shift of a literal was mended for the same reason in
 26.1642.
 
+### 26.2039 A named value reads an enum
+
+Status:  settled 2027-01-01
+
+`u8 d[(mode == channel_mode.mono) * 3]` was a size and `let u8 n = (mode ==
+channel_mode.mono) * 3;` was refused, so a schema whose lengths turn on an
+enum, MP3's side information, had the same arithmetic at each place. The
+solver already admits a varint and a number of a nested struct to a named
+value by its range, read as a size reads it (26.1948, 26.1995); an enum of a
+number is admitted the same way, and an arm is its number before a reader is
+asked. What is no arm is refused by name.
+
+`max(n, 1)` in a named value is arithmetic (26.1982), and a size reading it
+was refused as a division by zero, the steps' range having nought in it. The
+solver takes that arithmetic for the `max` it is.
+
 ### 26.2038 A table of numbers is a constant, and is read by an index
 
 Status:  settled 2027-01-01

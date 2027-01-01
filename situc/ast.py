@@ -2177,6 +2177,24 @@ def let_plain(expr: Expr) -> Expr:
 	return expr
 
 
+def let_extreme(expr: Binary) -> Call | None:
+	"""The `max` or `min` `let_plain` wrote as arithmetic, whose range is
+	narrower than its steps': `max(n, 1)` is a divisor (26.2039)."""
+	one, two = expr.left, expr.right
+	if expr.op != "+" or not all(
+			isinstance(side, Binary) and side.op == "*"
+			and isinstance(side.right, Binary) for side in (one, two)):
+		return None
+	assert isinstance(one, Binary) and isinstance(two, Binary)
+	first, second = one.right, two.right
+	assert isinstance(first, Binary) and isinstance(second, Binary)
+	name = {("<", ">="): "min", (">", "<="): "max"}.get((first.op, second.op))
+	if name is None or first.left != one.left or first.right != two.left \
+			or second.left != one.left or second.right != two.left:
+		return None
+	return Call(expr.span, name, (one.left, two.left))
+
+
 #: What compares, and so is 1 or 0 as it stands.
 _TRUTHS = ("==", "!=", "<", "<=", ">", ">=")
 

@@ -1690,9 +1690,11 @@ class Solver:
 		from situc.unparse import expr_to_source
 		from situc.wellformed import _check_let_order
 
+		enums   = {one.name for one in self.schema.enums()}
 		varints = {member.name for member in decl.members[:after]
 		           if isinstance(member, ast.Field) and member.array is None
-		           and member.type_ref.name in self.varints}
+		           and (member.type_ref.name in self.varints
+		                or member.type_ref.name in enums)}
 		for let in decl.lets:
 			if let.after != after:
 				continue
@@ -1713,7 +1715,7 @@ class Solver:
 						         "(26.1948)"])
 				layout.let_elements[path] = held
 			# A varint of this struct's own, whose range its type does not say
-			# to `let_field_intervals` (26.1995).
+			# to `let_field_intervals` (26.1995), nor an enum's (26.2039).
 			for name in sorted(ast.names_in(let.expr)):
 				if name in varints and name in state.fields:
 					layout.let_elements[name] = state.fields[name]

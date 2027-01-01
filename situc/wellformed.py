@@ -9124,7 +9124,10 @@ def check_lets(schema: ast.Schema) -> None:
 	by name rather than given four."""
 	consts = {decl.name for decl in schema.consts()}
 	tokens = {decl.name: decl for decl in schema.token_sets()}
-	varints = {decl.name for decl in schema.varints()}
+	# And an enum, whose number is read as a size reads it (26.2039).
+	varints = {decl.name for decl in schema.varints()} | {
+		decl.name for decl in schema.enums()
+		if decl.backing.scalar is not None}
 	for struct in schema.structs():
 		names = {getattr(member, "name", None) for member in struct.members}
 		lets_seen: set[str] = set()
@@ -9195,11 +9198,11 @@ def _check_let_expr(let: ast.Let, expr: ast.Expr,
 	def refuse(why: str, span: object) -> SituError:
 		return error(f"`let {let.name}` {why}", span,  # type: ignore[arg-type]
 		             label = "not something every reader computes alike",
-		             notes = ["a named value reads integer fields, varints, "
+		             notes = ["a named value reads integers, enums, varints, "
 		                      "parameters and text numbers declared before it, "
 		                      "an element of a run and a number of a "
-		                      "variant's arm as a size does, constants and "
-		                      "literals, through "
+		                      "variant's arm as a size does, a number of a "
+		                      "table, constants and literals, through "
 		                      + " ".join(LET_BINARY) + ", unary - ~, `min`, "
 		                      "`max`, and " + " ".join(LET_COMPARE)
 		                      + " && || ! as 1 or 0; a "
