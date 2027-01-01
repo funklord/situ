@@ -12,6 +12,8 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- A builder refuses an arm of another length than the argument that sizes its
+  variant says; it wrote a message its own reader ends elsewhere. (26.2037)
 - C and C++: a member placed by a field two structs down, `at h.i.n`, is read
   where the frame holds `n` though not all of `i`, as Python and Rust read it.
   (26.2036)

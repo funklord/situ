@@ -8282,6 +8282,20 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2037 An arm its struct's argument sizes is held to the argument
+
+Status:  settled 2027-01-01
+
+`variant data[size]` in a struct with `parameter u32 size`, MessagePack's
+extension: a builder took the argument and the arm's bytes and asked nobody
+whether they agree. The size of a variant was held to be computed from its
+arm, which it is where a field states it and cannot be where the caller does.
+Three bytes against a size of 0 were written and reported as four, of which
+the reader takes one.
+
+The message is read back to its extent now, as it is for an arm whose size
+is the discriminant, and another length is refused in all four languages.
+
 ### 26.2036 One field read through two structs asks for that field
 
 Status:  settled 2027-01-01

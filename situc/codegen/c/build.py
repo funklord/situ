@@ -2019,6 +2019,8 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 				return [], f"`{held.name}` states its size, which is the " \
 				           "arm's length and computed only where one arm " \
 				           "is written and a field states it"
+			if by_name[held.sized_by].parameter:
+				continue	# the caller's to say, and not computed
 			measures[str(held.sized_by)] = written_arm
 			if _arm_wide(written_arm):
 				solved[str(held.sized_by)] = _by_the_byte(
@@ -2501,8 +2503,12 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 				body.case      = None if case.value is None \
 					else int(case.value)
 				body.claimed   = claimed
-			if disc is not None and held.sized_by == disc.name:
-				body.held = True	# nothing is: the case is its length
+			if disc is not None and held.sized_by == disc.name \
+					or held.sized_by in by_name \
+					and by_name[held.sized_by].parameter:
+				# Nothing is: the case is its length, or an argument, and
+				# the arm was written at any other (26.2037).
+				body.held = True
 			elif body.role in (SPAN, WIDE) and any(one is body.placement
 			                               for one in measures.values()):
 				body.held = False	# its field is computed from it

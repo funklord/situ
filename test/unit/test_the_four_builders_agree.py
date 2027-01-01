@@ -1123,6 +1123,12 @@ struct last {
 	}
 }
 struct twice { u8 n; u16 words[n * 2]; u8 after; }
+struct handed {
+	parameter u8 size [stream]; u8 kind;
+	variant body[size] switch (kind) {
+		case 1: u16 words[size / 2]; case 2: u8 bytes[size]; default: f32 real;
+	}
+}
 struct asked {
 	u8 kind;
 	variant body switch (kind & 1) { case 1: u16 words[kind >> 1];
@@ -1155,7 +1161,7 @@ def test_an_arm_of_many_numbers_is_written_from_them(tmp_path: Path) -> None:
 	            in four_say(schema, out, units, []).splitlines())
 	assert {name: told for name, told in said.items()
 	        if name.split(".")[0] in ("halves", "units", "counted", "last",
-	                                  "twice")} == {
+	                                  "twice", "handed")} == {
 		"halves.words": "0100040014001515",
 		"halves.reals": "02000841a0000041a8000015",
 		"halves.real": "03000843b415161718191a15",
@@ -1166,4 +1172,8 @@ def test_an_arm_of_many_numbers_is_written_from_them(tmp_path: Path) -> None:
 		"counted.real": "12134da0a8b115",
 		"last.words": "0113001400",
 		"last.real": "1243b3141516171819",
-		"twice.": "010013001414"}
+		"twice.": "010013001414",
+		# Two words, three bytes and a number against a size of 18, which
+		# only the argument says: written short of it until 26.2037.
+		"handed.words": "refused", "handed.bytes": "refused",
+		"handed.real": "refused"}
