@@ -8286,6 +8286,30 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2046 `size(e.t)` in a rule is the element's
+
+Status:  settled 2027-01-01
+
+`when !all(e in s2.m: size(e.t) > 1)` asked Rust and Python for the size of
+`t` by the first byte of `s2`, not of the element: `self` where the rule's
+element was meant. C and C++ and the walkers read the element's.
+
+### 26.2045 An element's nested struct is found from the element
+
+Status:  settled 2027-01-01
+
+`struct s1 { u8 n; u8 t[n]; uv more; } struct s2 { u8 h; s1 m[] while
+(more.v != 0) max 9; }`: C read `more` of each element where `s2`'s own bytes
+put it, `situ_s1_more_offset(view)` and not `(element)`, so the run ended at
+another element than in C++, Rust and Python and in both walkers. The same in
+a `when` over the elements, `!all(e in s2.m: e.more.v > 3)`, and wherever else
+a field of a nested struct with no fixed place is read in a view that is not
+the function's own. Since 85a34986, two months.
+
+Found by drawing `when` rules over the drawn schemas' runs, which the drawn
+test had none of (26.1598); `test_drawn_rules_are_judged_alike.py` draws them
+over elements of fixed shape.
+
 ### 26.2044 A nested tag of its parent's tag's name
 
 Status:  settled 2027-01-01

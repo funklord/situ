@@ -7003,6 +7003,13 @@ class Emitter:
 			f"situ_min_u32({room}, " \
 			f"{self._length_expression(struct, variant, held)})"
 
+	def _base_in(self, struct: ResolvedStruct, placement: Placement,
+			held: str) -> str:
+		"""`_base_expression` in the view named `held`: a `while` over elements
+		took each one's nested struct from where the parent's frame has it
+		(26.2045)."""
+		return re.sub(r"\bview\b", held, self._base_expression(struct, placement))
+
 	def _base_expression(self, struct: ResolvedStruct, placement: Placement,
 			gated: bool = False) -> str:
 		"""Where this member starts, in bytes, as a C expression.
@@ -10887,7 +10894,7 @@ class Emitter:
 		member = traverse.member_named(struct, run)
 		name   = ident(self.prefix, struct.name,
 		               c_name(self._local(struct, member)), "tally")
-		return (f"(int64_t){name}({held}, {self._base_expression(struct, member)},"
+		return (f"(int64_t){name}({held}, {self._base_in(struct, member, held)},"
 		        f" {self._tally_goal(struct, goal, held)}"
 		        f"{self._reaching_call(struct, member)})")
 
@@ -11037,10 +11044,13 @@ class Emitter:
 			return self._tally_call(struct, *counted, held)
 		if bounded:
 			source = exact.sized(self.resolved, struct, source)
+		def in_held(text: str | None) -> str | None:
+			return text and re.sub(r"\bview\b", held, text)
+
 		if "sum(" in source or "size(" in source:
 			source, sums = with_sums(
 				source, lambda run: self._sum_run(struct, run, held),
-				lambda path: self._size_term(struct, path))
+				lambda path: in_held(self._size_term(struct, path)))
 			extra = {**(extra or {}), **sums}
 		signs: dict[str, tuple[str, bool]] = {}
 		if "[" in source:
@@ -11139,9 +11149,10 @@ class Emitter:
 				            traverse.is_signed(placement))
 			through = read_through_its_struct(struct, placement)
 			if through is not None:
+				start = self._base_in(struct, through, held)
 				return leaf(
 					f"{ident(self.prefix, struct.name, c_name(local), 'value_at')}"
-					f"({held}, {self._base_expression(struct, through)}"
+					f"({held}, {start}"
 					f"{self._handed_call(struct, through)})",
 					_reads_signed(placement))
 			if placement.since is not None and placement.scalar is not None:

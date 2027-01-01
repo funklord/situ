@@ -8212,10 +8212,15 @@ class Emitter:
 			return self._tally_call(struct, *counted, held)
 		if bounded:
 			source = exact.sized(self.resolved, struct, source)
+		def in_held(text: str | None) -> str | None:
+			# A rule over a run's elements read the size of the run's own
+			# struct's member there (26.2046).
+			return text and re.sub(r"\bself\b", held, text)
+
 		if "sum(" in source or "size(" in source:
 			source, sums = with_sums(
 				source, lambda run: self._sum_run(struct, run),
-				lambda path: self._size_term(struct, path))
+				lambda path: in_held(self._size_term(struct, path)))
 			extra = {**(extra or {}), **sums}
 		signs: dict[str, tuple[str, bool]] = {}
 		if "[" in source:

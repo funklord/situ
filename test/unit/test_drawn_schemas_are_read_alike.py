@@ -29,6 +29,7 @@ import pytest						# noqa: E402
 
 import fourway						# noqa: E402
 from situc import traverse				# noqa: E402
+from situc.codegen import differ			# noqa: E402
 from situc.cli import analyse				# noqa: E402
 from situc.diagnostics import SituError			# noqa: E402
 from situc.layout import solve				# noqa: E402
@@ -127,6 +128,42 @@ FOUND = {
 		"struct s2 { u8 w; u8 m1[w]; nests h;"
 		" u8 m2[2] at h.i.t[h.i.n].hi from s2; u8 m3[1] at h.i.n from s2; }\n",
 		"0041010120"),
+	"a run of structs with no bytes, by an expression (26.2043)": (
+		"struct none { }\nstruct s0 { }\n"
+		"struct s1 { u8 n; s0 m1[n + 1]; u8 t; }\n", "0501"),
+	"an arm of several values, switched on through two structs (26.2043)": (
+		"varint_type uvar { encoding = leb128; max_bits = 32; }\n"
+		"struct s0 [version = v] { u8 v; }\nstruct s1 { uvar m2; }\n"
+		"struct s2 { parameter u8 k [stream]; variant m0 switch (k & 0x7f) {"
+		" case 1, 3: s0 am0; case 0: u16 bm0; default: u8 cm0[k & 0x1f]; }"
+		" s1 m1; }\n"
+		"struct s3 { s2(k = 1) m1; variant m3 switch (m1.m1.m2) {"
+		" case 1, 3: s0 am3[2]; case 0: u8 bm3; default: opaque; } }\n",
+		"01030001"),
+	"an element cut before its least (26.2043)": (
+		"struct none { }\nstruct s0 { parameter u8 k [stream]; u16 m1 [max = 9];"
+		" variant r switch (remaining) { case 0: none a;"
+		" default: u8 b[remaining]; } }\n"
+		'struct s1 { s0(k = 1) m0; s0(k = m0.m1) m1[] until ";" | end; }\n'
+		"struct s2 { u8 v; parameter u8 k [stream]; u8 f; s1 m2; }\n"
+		'struct s3 { s2(k = 3) m0[] until ";" | end; }\n', "0100ff"),
+	"a run that goes on by a struct that is not there (26.2043)": (
+		"struct s0 { u8 a; u8 b; }\nstruct s1 { u8 n; u8 t[n]; s0 m3; }\n"
+		"struct s2 { s1 m0[] while (m3.a < 3); }\n"
+		"struct s3 { s1 m0[] while (m3.a == 1) max 3; u8 z; }\n", "0501"),
+	"what elements are read by behind their own lengths (26.2045)": (
+		"varint_type uvar { encoding = leb128; max_bits = 32; }\n"
+		"struct s0 { uvar m2; }\nstruct s1 { u8 n; u8 t[n]; s0 more; }\n"
+		"struct s2 { u8 h; s1 m[] while (more.m2 != 0) max 9; u8 z; }\n"
+		"struct s3 { u8 h; s1 m[2]; u8 z; }\n"
+		'when !all(e in s3.m: e.more.m2 > 3) refuse r0 "0";\n'
+		'when !all(e in s3.m: size(e.t) > 1) refuse r1 "1";\n',
+		"07010001020000010055"),
+	"a length through a struct that is not there (26.2043)": (
+		"varint_type uvar { encoding = leb128; max_bits = 32; }\n"
+		"struct s0 { uvar m2; }\n"
+		'struct s1 { u8 m0[] until ";"; s0 m1; u8 m2[m1.m2]; }\n'
+		"struct s2 { s1 h; }\n", "0100ff"),
 }
 
 #: What a run hands each of its elements a number of their own: one that may
@@ -534,6 +571,54 @@ def _schema(choose: random.Random) -> str:
 	return "\n".join([KINDS + "".join(sorted(beside)), *lines]) + "\n"
 
 
+def _rules(text: str, choose: random.Random) -> str:
+	"""`when`s over what was drawn, most of them over the elements of a run
+	(26.2045): those that are rules, of six tried."""
+	parsed  = parse_text(HEAD + text)
+	structs = resolve(parsed, solve(parsed)).structs
+	whole   = [one for name, one in structs.items() if re.fullmatch(r"s\d", name)
+	           and not any(held.parameter for held in one.layout.placements)]
+	drawn: list[str] = []
+	for at in range(6 if whole else 0):
+		struct = choose.choice(whole)
+		plain  = sorted(traverse.readable_by_name(struct))
+		runs   = [(traverse.local_name(struct, held), structs[held.type_name])
+		          for held in struct.layout.placements
+		          if held.type_name in structs and (
+			          held.array_count is not None or held.size_expr is not None
+			          or held.delimiters or held.repeat_while is not None)]
+		asks   = choose.choice(["== 1", "!= 0", "< 3", "> 1", "== 2"])
+		if runs and choose.random() < .8:
+			run, element = choose.choice(runs)
+			reads = sorted(traverse.readable_by_name(element))
+			sizes = [traverse.local_name(element, held)
+			         for held in element.layout.placements]
+			path  = f"{struct.name}.{run}"
+			told  = f"e.{choose.choice(reads)}" if reads \
+				and choose.random() < .7 else f"size(e.{choose.choice(sizes)})" \
+				if sizes else "1"
+			rule  = choose.choice([
+				f"any(e in {path}: {told} {asks})",
+				f"!all(e in {path}: {told} {asks})",
+				f"!all(e in {path}: {told} {asks})",
+				f"count(e in {path}: {told} {asks}) > 1",
+				f"!unique(e in {path}: {told})",
+				f"!all(a, b in {path}: b{told[1:]} >= a{told[1:]})",
+				f"count({path}) {asks}"])
+		elif plain:
+			rule = f"{struct.name}.{choose.choice(plain)} {asks}"
+		else:
+			continue
+		more = f'when {rule} refuse r{at} "{at}";\n'
+		try:
+			held = parse_text(HEAD + text + "".join(drawn) + more)
+			differ.generate(held, resolve(held, solve(held)), "python")
+		except SituError:
+			continue
+		drawn.append(more)
+	return text + "".join(drawn)
+
+
 def _message(choose: random.Random) -> bytes:
 	return bytes(
 		choose.choice((0, 0, 1, 1, 2, 3, 5, 9, 44, 59, 59, 255,
@@ -658,7 +743,9 @@ def test_a_drawn_schema_is_read_alike(seed: int, tmp_path: Path) -> None:
 		analyse(schema)
 	except SituError:
 		pytest.skip("not a schema: most of what is drawn says so by name")
-	_read_alike(text, [_message(choose) for _ in range(10)], tmp_path)
+	messages = [_message(choose) for _ in range(10)]
+	_read_alike(_rules(text, choose), messages, tmp_path,
+	            through="parameter" in text)
 
 
 #: Fields read through a struct that takes an argument: a length, an `at`, a

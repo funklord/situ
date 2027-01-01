@@ -12,6 +12,13 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- Mended: Rust and Python took `size(e.t)`, in a `when` over a run's elements,
+  by the enclosing struct's bytes and not the element's. Regenerate.
+  (26.2046)
+- Mended: C read a field of a nested struct, in an element of a run, from
+  where the enclosing struct's bytes would put it: a run `while (more.v != 0)`
+  ended at the wrong element, and a `when` over the elements judged wrong,
+  where a length comes before the nested struct. Regenerate. (26.2045)
 - Mended: where a struct with a tag nests another whose tag has the same name,
   writing what the inner one covers marked the outer stale and not the inner,
   so a message could be sealed with the inner tag unsigned. The map and the
