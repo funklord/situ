@@ -10975,6 +10975,18 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1999 A sum covers no varint that is broken
+
+Status:  settled 2027-01-01
+
+A span a tag covers is refused where a length in it does not fit, and a varint is no different: cut short, or in a
+longer spelling than `minimal` lets, and the span is of bytes nobody meant. XZ's index has a varint in front of what
+it counts, and a random frame through it found the walkers and C apart.
+
+- **Both walkers summed it.** A varint that cannot be read is zero bytes wide to the reader that places what
+  follows, so the span came out whole. They ask it what `validate` asks.
+- **C's `validate` and its span took `vli n[2]` in any spelling**, a run the schema counts: the test that every one
+  is in the frame was written for it alone (26.1679), and the spelling was asked beside the two others.
 ### 26.1998 A run of varints as many as arithmetic says
 
 Status:  settled 2027-01-01

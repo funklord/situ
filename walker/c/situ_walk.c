@@ -13396,6 +13396,27 @@ situ_walk_err situ_walk_sum_prefixed(const situ_walk_image *image,
 				return SITU_WALK_BOUNDS;
 			}
 		}
+		/* Nor is a varint cut short one, or a `minimal` one spelled longer
+		 * than it needs, as `walk.py` has it here (26.1999). */
+		if (varint_rules(image, i) != NULL) {
+			situ_walk_placement number;
+			uint32_t            used    = 0u;
+			uint64_t            value   = 0u;
+			int                 spelled = 1;
+
+			if (situ_walk_placement_at(image, i, &number) == SITU_WALK_OK
+			                && number.array_count == SITU_WALK_NONE
+			                && number.size_code == SITU_WALK_NONE
+			                && situ_walk_varint(image, message, len, i,
+			                                    at_bits / 8u, &used, &value)
+			                   == SITU_WALK_BOUNDS) {
+				return SITU_WALK_BOUNDS;
+			}
+			if (varint_spelled(image, message, len, shape, i, 0u, &spelled)
+			                == SITU_WALK_OK && !spelled) {
+				return SITU_WALK_CONSTRAINT;
+			}
+		}
 		/* A nested struct shorter than any of its type is no view, and each
 		 * backend's `_covered` asks for the view (26.1071): the floor the
 		 * row's fifth word carries (26.577, 26.1466) -- not where the

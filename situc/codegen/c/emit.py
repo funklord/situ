@@ -13932,6 +13932,7 @@ class Emitter:
 				f" {self._base_expression(struct, placement)}) < {least}(view)) {{",
 				"\t\treturn SITU_ERR_BOUNDS;",
 				"\t}",
+				*self._varint_spelled(struct, placement),
 			]
 
 		if not declares_its_own_length(placement):

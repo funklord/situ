@@ -551,6 +551,17 @@ def _covered_overruns(view: View, first: int, last: int) -> bool:
 				return True
 		except (Refused, Unplaceable, TooDeep):
 			pass
+		# Nor is a varint cut short one, or a `minimal` one spelled longer
+		# than it needs: the four refuse the span for either, and this
+		# summed xz's index past a count of no number (26.1999).
+		if index in image.varints:
+			try:
+				if not is_run(image, index):
+					varint(view, index)
+				if not varint_spelled(view, index):
+					return True
+			except Refused:
+				return True
 		# A nested struct shorter than any of its type is no view, and each
 		# backend's `_covered` asks for the view (26.1071): the floor the
 		# nested probe holds it to (26.1466).
