@@ -12025,6 +12025,7 @@ situ_walk_err situ_walk_gated(const situ_walk_image *image, uint32_t gate,
 /* Whether a token member spells one arm (26.1082): a u32 placement, a flags
  * byte, a length byte and that many bytes. */
 #define OP_SPELLS 0x0Du
+#define OP_LOOKUP 0x34u
 /* A `let` by its row in the lets section (26.1102), a u32 operand. */
 #define OP_LET 0x0Eu
 /* A rule over a run's elements (26.1170): + u32 row. */
@@ -12904,6 +12905,37 @@ static situ_walk_err eval_parts(const situ_walk_image *image, uint32_t at,
 			}
 			stack[depth - 1u] = (op == 0x1au) ? -stack[depth - 1u]
 			                                  : ~stack[depth - 1u];
+			continue;
+		}
+
+		/* One number of a table, and 0 past its last: so many bytes each,
+		 * how many, and those (26.2038). An index past 63 bits is past
+		 * every table, whichever way the slot says so. */
+		if (op == OP_LOOKUP) {
+			if (depth < 1u || pc + 3u > image->code_len) {
+				return SITU_WALK_MALFORMED;
+			}
+			const uint32_t each  = image->code[pc];
+			const uint32_t count = (uint32_t)image->code[pc + 1u]
+			                     | (uint32_t)image->code[pc + 2u] << 8;
+			const uint8_t *table = image->code + pc + 3u;
+			const int64_t  at    = stack[depth - 1u];
+			uint32_t       found = 0;
+
+			if (each > 4u
+			    || (uint64_t)pc + 3u + (uint64_t)each * count
+			       > image->code_len) {
+				return SITU_WALK_MALFORMED;
+			}
+			if (big[depth - 1u] == 0 && at >= 0 && at < (int64_t)count) {
+				for (uint32_t i = each; i != 0u; i--) {
+					found = found << 8
+					      | table[(uint32_t)at * each + i - 1u];
+				}
+			}
+			big[depth - 1u]   = 0;
+			stack[depth - 1u] = (int64_t)found;
+			pc += 3u + each * count;
 			continue;
 		}
 

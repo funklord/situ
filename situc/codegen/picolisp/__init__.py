@@ -32,7 +32,7 @@ from situc import (
 from situc.diagnostics import Diagnostic, SituError
 from situc.unparse import expr_to_source
 from situc.names import is_truth, parsed, read_whole
-from situc.expr import SIGNED_LIMIT, evaluate
+from situc.expr import SIGNED_LIMIT, evaluate, looked_up
 from situc.invariant import paths_in
 from situc.layout import BITS_PER_BYTE, Placement
 from situc.resolve import ResolvedSchema, ResolvedStruct
@@ -1718,6 +1718,10 @@ def _size(prefix: str, struct: ResolvedStruct, expr: ast.Expr,
 			return None if name not in read else (
 				f"(let (N (abs {read[name]}) C 0)"
 				" (while (gt0 N) (inc 'C (& N 1)) (setq N (>> 1 N))) C)")
+		# One number of a table, whose first is 1 to `get` (26.2038).
+		if isinstance(node, ast.Call) and node.name == ast.LOOKUP:
+			index = go(node.args[0], bare)
+			return None if index is None else _looked_up(node, index)
 		if isinstance(node, ast.Call) and node.name == ast.ELEMENT:
 			value = _element(prefix, struct, node, read, constants)
 			return value if value is None or place or bare else \
@@ -2786,6 +2790,14 @@ def _arms(prefix: str, struct: ResolvedStruct, variant: Placement,
 	return lines
 
 
+def _looked_up(expr: ast.Call, at: str) -> str:
+	"""One number of a table, whose first is 1 to `get`, and 0 where there is
+	none (26.2038). `get` takes a small number alone."""
+	values = looked_up(expr)
+	return (f"(let N {at} (if (and (ge0 N) (> {len(values)} N)) (get '("
+	        + " ".join(map(str, values)) + ") (inc N)) 0))")
+
+
 def _truth(expr: ast.Expr, reads: Mapping[str, str],
 		constants: Mapping[str, int], divides: bool = False,
 		amount: bool = False, taken: bool = False) -> str | None:
@@ -2825,6 +2837,8 @@ def _truth(expr: ast.Expr, reads: Mapping[str, str],
 			return node.value >= 0
 		if isinstance(node, ast.Call) and node.name in ("min", "max"):
 			return all(unsigned(one) for one in node.args)
+		if isinstance(node, ast.Call) and node.name == ast.LOOKUP:
+			return True
 		if isinstance(node, (ast.CharLiteral, ast.Remaining, ast.Call)):
 			return isinstance(node, ast.CharLiteral) or isinstance(
 				node, ast.Remaining) or node.name in (
@@ -2903,6 +2917,9 @@ def _truth(expr: ast.Expr, reads: Mapping[str, str],
 			one, two = number(node.args[0]), number(node.args[1])
 			return None if one is None or two is None else \
 				f"({node.name} {one} {two})"
+		if isinstance(node, ast.Call) and node.name == ast.LOOKUP:
+			index = number(node.args[0])
+			return None if index is None else _looked_up(node, index)
 		# `size(s)` and `size(s.m)`, worked out where they stand.
 		if isinstance(node, ast.Call):
 			return reads.get(expr_to_source(node))
@@ -4335,6 +4352,8 @@ def _let(prefix: str, struct: ResolvedStruct, decl: ast.StructDecl,
 		negate = lambda inner: f"(% (- {over} {inner}) {over})",
 		invert = lambda inner: f"(- {mask} {inner})",
 		compare = compare,
+		lookup = lambda index, values: f"(let N {index} (if (> {len(values)} N)"
+			" (get '(" + " ".join(map(str, values)) + ") (inc N)) 0))",
 		# The sign bit flipped orders the 64-bit values as signed ones.
 		compare_signed = lambda op, left, right: compare(
 			op, f"(x| {left} {SIGNED_LIMIT})", f"(x| {right} {SIGNED_LIMIT})"),

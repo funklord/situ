@@ -843,6 +843,9 @@ class Parser:
 		# A `register_block` lowers to several declarations; the rest are
 		# handed back one at a time here.
 		self._pending_block: list[ast.Decl] = []
+		# Whether this is a schema, rather than an expression a layout
+		# carries, where a `LOOKUP` is a call like any other.
+		self._whole = False
 
 	# -- token access ---------------------------------------------------
 
@@ -905,6 +908,7 @@ class Parser:
 
 	def parse(self) -> ast.Schema:
 		schema = ast.Schema(Span(self.source, 0, len(self.source.text)))
+		self._whole = True
 
 		while self.current.kind is not TokenKind.EOF or self._pending_block:
 			if self._pending_block:
@@ -928,6 +932,7 @@ class Parser:
 		about to exist, and `namespaces.flatten` would flatten half a schema.
 		"""
 		namespaces.flatten(schema)
+		_read_tables(schema)
 		kernels.resolve_signatures(schema)
 		_widen_byte_enum_fields(schema)
 		_qualify_own_enum_arms(schema)
@@ -936,7 +941,7 @@ class Parser:
 		_member_values(schema)
 		_arms_below(schema)
 		written = list(schema.decls)
-		if tallies.exact_rules(schema):
+		if tallies.exact_rules(schema) and schema.as_written is None:
 			schema.as_written = written
 		# Before the checks, so a start it hands down is held to every rule
 		# a parameter written by hand is (26.1601).
@@ -1465,9 +1470,23 @@ class Parser:
 		start = self.advance()
 		name  = self.expect_ident("a constant name")
 		self.expect_symbol("=", "after the constant name")
-		value = self.parse_expr()
+		value = (self.parse_table() if self.current.is_symbol("{")
+		         else self.parse_expr())
 		self.expect_symbol(";", "after the constant value")
 		return ast.ConstDecl(self.span_from(start), name.text, value)
+
+	def parse_table(self) -> ast.Expr:
+		"""`{ 0, 32, 40, }`: what `const kbps` is, where it is read by an
+		index (26.2038)."""
+		start = self.advance()
+		held: list[ast.Expr] = []
+		while not self.current.is_symbol("}"):
+			held.append(self.parse_expr())
+			if not self.current.is_symbol(","):
+				break
+			self.advance()
+		self.expect_symbol("}", "after the numbers of a table")
+		return ast.Call(self.span_from(start), ast.TABLE, tuple(held))
 
 	def parse_follow(self) -> ast.Follow:
 		"""`follow s.run when (cond) at (offset) [hops = N, total = M];`
@@ -4715,6 +4734,11 @@ class Parser:
 				break
 
 		close = self.expect_symbol(")", "to close the argument list")
+		if name.text == ast.LOOKUP and self._whole:
+			raise error(f"unknown function `{ast.LOOKUP}`", name.span,
+			            label = "not a builtin",
+			            notes = ["a number of a table is `table[i]`, of a"
+			                     " `const table = { 0, 32, 40 };`"])
 		return ast.Call(Span(self.source, name.span.start, close.span.end),
 		                name.text, tuple(args))
 
@@ -4751,6 +4775,103 @@ def parse(source: Source, read: set[str] | None = None) -> ast.Schema:
 
 def parse_text(text: str, path: str = "<input>") -> ast.Schema:
 	return parse(Source(path, text))
+
+
+#: The most numbers a table has, and the largest: as much as a size's leaf.
+TABLE_MOST, TABLE_LARGEST = 512, 0x7FFFFFFF
+
+
+def _is_table(decl: ast.Decl) -> bool:
+	return isinstance(decl, ast.ConstDecl) \
+		and isinstance(decl.value, ast.Call) and decl.value.name == ast.TABLE
+
+
+def _read_tables(schema: ast.Schema) -> None:
+	"""`kbps[i]`, of a `const kbps = { 0, 32, 40 };`, as the look-up it is,
+	with the numbers in it (26.2038). Nothing after this knows of a table:
+	what reads an expression finds a call of an index and numbers, and a
+	change of a number is a change of every signature that reads it.
+
+	A struct's own member of that name is the member."""
+	if not any(map(_is_table, schema.decls)):
+		return
+	from situc.expr import build_env, evaluate, path_text
+
+	written = list(schema.decls)
+	numbers: dict[str, tuple[ast.Expr, ...]] = {}
+
+	def numbers_of(decl: ast.ConstDecl, given: tuple[ast.Expr, ...],
+			ahead: list[ast.Decl]) -> tuple[ast.Expr, ...]:
+		if not 1 <= len(given) <= TABLE_MOST:
+			raise error(f"a table has 1 to {TABLE_MOST} numbers, and"
+			            f" `{decl.name}` {len(given)}", decl.span,
+			            label = "this table")
+		env = build_env(ast.Schema(decl.span, [
+			one for one in ahead if not _is_table(one)]))
+		found: list[ast.Expr] = []
+		for one in given:
+			value = evaluate(one, env)
+			if not 0 <= value <= TABLE_LARGEST:
+				raise error(f"a table's numbers are 0 to {TABLE_LARGEST}",
+				            one.span, label = f"this is {value}")
+			found.append(ast.IntLiteral(one.span, value, str(value)))
+		return tuple(found)
+
+	def read(node: object, hidden: frozenset[str]) -> object:
+		run: ast.Expr | None = None
+		index: ast.Expr | None = None
+		if isinstance(node, ast.Index):
+			run, index = node.base, node.index
+		elif isinstance(node, ast.Call) and node.name == ast.ELEMENT:
+			run, index, below = ast.element_parts(node)
+			if below and path_text(run) in numbers:
+				raise error(f"`{path_text(run)}` is a table of numbers, which"
+				            " have no members", node.span,
+				            label = f"`.{below}` of a number")
+		name = None if run is None else path_text(run)
+		if name in numbers and name not in hidden:
+			assert isinstance(node, ast.Expr)
+			if index is None:
+				raise error(f"`{name}[]` is no number of a table",
+				            node.span, label = "which one?")
+			assert name is not None
+			return ast.Lookup(node.span, ast.LOOKUP, (
+				cast(ast.Expr, read(index, hidden)), *numbers[name]), name)
+		if isinstance(node, ast.NameRef) and node.name in numbers \
+				and node.name not in hidden:
+			raise error(f"`{node.name}` is a table, and not a number",
+			            node.span, label = "a table of "
+			            f"{len(numbers[node.name])}", notes = [
+				            f"`{node.name}[i]` is one of them, and 0 past the"
+				            " last"])
+		return _rebuilt(node, lambda one: read(one, hidden))
+
+	# The constants first, in their order, as a struct may come before one.
+	known: dict[int, ast.Decl] = {}
+	for decl in written:
+		if isinstance(decl, (ast.ConstDecl, ast.EnumDecl)):
+			known[id(decl)] = new = cast(ast.Decl, read(decl, frozenset()))
+			if _is_table(new):
+				assert isinstance(new, ast.ConstDecl) \
+					and isinstance(new.value, ast.Call)
+				numbers[new.name] = numbers_of(
+					new, new.value.args, list(known.values())[:-1])
+	schema.decls.clear()
+	for decl in written:
+		if _is_table(decl):
+			continue
+		if not isinstance(decl, ast.StructDecl):
+			schema.decls.append(known.get(id(decl)) or cast(
+				ast.Decl, read(decl, frozenset())))
+			continue
+		struct = cast(ast.StructDecl, read(decl, frozenset(
+			namespaces._member_names(decl)) | {let.name for let in decl.lets}))
+		# Said as it was written, and read in what a value's readers have.
+		schema.decls.append(replace(struct, lets=tuple(
+			one if one.expr is was.expr else replace(
+				one, expr=ast.let_plain(one.expr), written=was.shown)
+			for one, was in zip(struct.lets, decl.lets))))
+	schema.as_written = written
 
 
 def _number_enum_parameters(schema: ast.Schema) -> None:

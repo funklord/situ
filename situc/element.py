@@ -108,6 +108,8 @@ def paths_in(expr: ast.Expr) -> list[ast.Access]:
 		return paths_in(expr.left) + paths_in(expr.right)
 	if isinstance(expr, ast.Unary):
 		return paths_in(expr.operand)
+	if isinstance(expr, ast.Call) and expr.name == ast.LOOKUP:
+		return paths_in(expr.args[0])
 	return []
 
 

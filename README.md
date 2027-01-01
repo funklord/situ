@@ -778,6 +778,7 @@ struct cannot describe:
 | `enum name : u8 { a = 1, default = error }` | a named value set; `default` is `error`, or `pass` to admit unknown values |
 | `tokens name { helo = "HELO" }` | a set of text keywords of differing length, matched against a delimited member |
 | `const name = expr;` | a compile-time constant |
+| `const kbps = { 0, 32, 40, 48 };` | a table of numbers, read as `kbps[index]`, which is 0 where the table has no such one |
 | `endian_marker name : u16 { little = 0x4949, big = 0x4D4D }` | a byte order the *data* declares |
 | `varint_type name { encoding = leb128; max_bits = 64; }` | a variable-length integer encoding |
 | `codec name { ... }` and `impl name extern "sym";` | a transform's property signature, and what implements it |
@@ -1158,7 +1159,9 @@ values; `popcount` over a bitmap; `size`, `offset` and `count` over the layout;
 `sum` over a table of lengths. A size, a count, an `at` and an argument read
 one element of a run too, `lens[k]` or `table[k].length`, which is 0 where
 there is no element `k`; a `when s.k >= s.n refuse ...` refuses the message.
-They read a member of an earlier variant's arm the same way, `opt.len`, 0 where
+A table of the schema's own, `const kbps = { 0, 32, 40 };`, is read by any
+expression, `kbps[index]`, a `when` and a `let` included.
+Sizes read a member of an earlier variant's arm the same way, `opt.len`, 0 where
 another arm is chosen, and either of them in a struct declared earlier,
 `header.table[k].length`.
 

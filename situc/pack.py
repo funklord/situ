@@ -38,7 +38,7 @@ from situc import ast, chars, interior, tally as tallies, traverse
 from situc.grammar import Flat as GrammarFlat, flat as grammar_flat, of as grammar_of
 from situc.capability import DOMAINS, Axis
 from situc.diagnostics import SituError
-from situc.expr import evaluate, ordered_unsigned
+from situc.expr import evaluate, looked_up, ordered_unsigned
 from situc.invariant import paths_in
 from situc.layout import (BITS_PER_BYTE, Placement, TlvGrammar, ValueRule,
                           expansion_is_closed_form)
@@ -504,6 +504,9 @@ class Op:
 	MAX		= 0x31
 	ALIGN_UP	= 0x32
 	POPCOUNT	= 0x33
+	#: One number of a table, its index popped, and 0 where there is none
+	#: (26.2038). The numbers follow, each of so many bytes, little-endian.
+	LOOKUP		= 0x34		# + u8 bytes each, u16 how many, those
 	#: The rest of the program computes as a named value does (26.1056):
 	#: modulo 2^64 on the bits, unsigned `/` `%` `>>`, and `/` and `%` by
 	#: zero 0 -- the four backends' `traverse.LetSpelling`, not the
@@ -981,6 +984,16 @@ class Program:
 					f"`{expr.name}({path})` names a field of a nested struct, "
 					f"and this opcode carries no base")
 			self.emit(PATH_CALLS[expr.name], index)
+			return
+		if expr.name == ast.LOOKUP:
+			values = looked_up(expr)
+			each   = next(size for size in (1, 2, 4)
+			              if max(values) < 1 << size * 8)
+			self.compile(expr.args[0], resolve_path, consts, enum_members)
+			self.emit(Op.LOOKUP)
+			self.code += _struct.pack("<BH", each, len(values))
+			self.code += b"".join(one.to_bytes(each, "little")
+			                      for one in values)
 			return
 		if expr.name == "popcount" and len(expr.args) == 1:
 			self.compile(expr.args[0], resolve_path, consts, enum_members)

@@ -614,6 +614,11 @@ def element_at(data: memoryview, index: int, count: int, stride: int,
 	return int.from_bytes(data[start:start + width], "big" if big else "little")
 
 
+def lookup(table: tuple[int, ...], index: int) -> int:
+	"""One number of a table, and 0 past its last (26.2038)."""
+	return table[index] if 0 <= index < len(table) else 0
+
+
 def advance(at: int, by: int, limit: int) -> int:
 	"""Advance an offset by a length the message chose, and stop at the end.
 

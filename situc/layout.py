@@ -720,10 +720,11 @@ class Placement:
 	def located_shown(self) -> str | None:
 		"""`located` for a comment or a message: an arm's member as the
 		schema has it, `opt.len` (26.1896)."""
-		if self.located_ast is None or not elements.reads_an_arm(
-				self.located_ast):
+		if self.located_ast is None or not (
+				elements.reads_an_arm(self.located_ast)
+				or elements.calls_in(self.located_ast, ast.LOOKUP)):
 			return self.located
-		return unparse.expr_to_source(self.located_ast)
+		return unparse.expr_shown(self.located_ast)
 
 	@property
 	def chosen_by(self) -> str:
@@ -3089,7 +3090,9 @@ class Solver:
 			discriminant  = expr_to_source(
 				chosen, explicit=counts_a_truth(chosen)),
 			discriminant_name = switched_to_source(variant)
-			                    if variant.named or variant.written else None,
+			                    if variant.named or variant.written
+			                    or elements.calls_in(chosen, ast.LOOKUP)
+			                    else None,
 			discriminant_written = None if variant.written is None
 			                       else expr_to_source(variant.written),
 			# `default` last wherever it was written: it is every value no
@@ -3449,6 +3452,8 @@ class Solver:
 				held(expr.right)
 			elif isinstance(expr, ast.Unary):
 				held(expr.operand)
+			elif isinstance(expr, ast.Call) and expr.name == ast.LOOKUP:
+				held(expr.args[0])
 			elif not isinstance(expr, (ast.NameRef, ast.Access,
 			                           ast.IntLiteral)):
 				raise error(
@@ -6011,7 +6016,8 @@ def _expression_source(size: ast.Expr | None,
 
 	# `explicit=True`: this text is handed to four host compilers, whose
 	# precedence tables are not all situ's. See `expr_to_source`.
-	return expr_to_source(size, explicit=explicit)
+	return expr_to_source(size, explicit=True) if explicit \
+		else unparse.expr_shown(size)
 
 
 def _reads_remaining(expr: ast.Expr) -> bool:
@@ -6206,10 +6212,7 @@ def _never_negative(size: ast.Expr) -> list[str]:
 	messages it was about."""
 	if not isinstance(size, ast.Binary) or size.op != "-":
 		return ["`[min = N]` on the fields it reads raises what it can be"]
-	from situc.unparse import expr_to_source
-
-	whole, less = (expr_to_source(one, explicit=True)
-	               for one in (size.left, size.right))
+	whole, less = (unparse.expr_shown(one) for one in (size.left, size.right))
 	notes = [f"write it `[max({whole}, {less}) - {less}]`, and refuse the "
 	         f"message where `{whole} < {less}` in a `when`"]
 	if isinstance(size.left, ast.NameRef) \

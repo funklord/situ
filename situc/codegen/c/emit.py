@@ -1374,6 +1374,8 @@ class Emitter:
 			compare_signed = lambda op, left, right:
 				f"(uint64_t)((int64_t){left} {op} (int64_t){right})",
 			token = token,
+			lookup = lambda index, values: "(uint64_t)" + c_spelling(
+				ast.LOOKUP, [f"(int64_t){index}", *map(str, values)]),
 			element = lambda source, index:
 				f"(uint64_t){self._element(struct, source, index, 'view')[0]}")
 		consts = dict(self.resolved.layout.env.consts)

@@ -5473,7 +5473,7 @@ def _check_located(member: ast.Member, located: ast.Expr,
 	# good name invites and the type checker did not see, both returning
 	# a list.
 	for call in _calls_in(located):
-		if call.name == ast.ELEMENT:
+		if call.name in (ast.ELEMENT, ast.LOOKUP):
 			continue		# what the solver answers for (26.1895)
 		raise error(
 			f"`{call.name}` is not something an `at` may call",
@@ -5878,7 +5878,7 @@ def _check_arguments(schema: ast.Schema, struct: ast.StructDecl,
 			# zero" -- HTTP/2's padded HEADERS hands its field block what
 			# the pad length leaves (26.1182). The range check below bounds
 			# the result as it bounds a size.
-			if call.name in ("max", "min", ast.ELEMENT):
+			if call.name in ("max", "min", ast.ELEMENT, ast.LOOKUP):
 				continue
 			# A struct handing down where it begins, to a member counted
 			# from it two structs down (26.1601).
@@ -9163,6 +9163,9 @@ def _check_let_order(let: ast.Let, expr: ast.Expr,
 	if isinstance(expr, ast.Unary):
 		_check_let_order(let, expr.operand, fields)
 		return
+	if isinstance(expr, ast.Call) and expr.name == ast.LOOKUP:
+		_check_let_order(let, expr.args[0], fields)
+		return
 	if not isinstance(expr, ast.Binary):
 		return
 	_check_let_order(let, expr.left, fields)
@@ -9275,6 +9278,9 @@ def _check_let_expr(let: ast.Let, expr: ast.Expr,
 				or scalar is None or scalar.kind.name not in ("UINT", "SINT"):
 			raise refuse(f"reads `{expr.name}`, which is not one integer "
 			             "in the frame", expr.span)
+		return
+	if isinstance(expr, ast.Call) and expr.name == ast.LOOKUP:
+		_check_let_expr(let, expr.args[0], ahead, consts, tokens, varints)
 		return
 	if isinstance(expr, ast.Call) and expr.name == ast.ELEMENT:
 		return		# the solver's to judge, which knows what is there (26.1948)

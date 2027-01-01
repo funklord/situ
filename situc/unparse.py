@@ -11,6 +11,8 @@ starting point for `situc doc`.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from situc import ast, namespaces
 from situc.types import BITS_PER_BYTE, pinned_shown
 
@@ -658,7 +660,7 @@ def _codec_args(codec: str, args: tuple[ast.Attr, ...]) -> str:
 
 def switched_to_source(variant: ast.Variant) -> str:
 	"""What a variant switches on, as its schema says it."""
-	return variant.named or expr_to_source(
+	return variant.named or expr_shown(
 		variant.written or variant.discriminant)
 
 
@@ -774,6 +776,25 @@ def expr_to_source(expr: ast.Expr, *, explicit: bool = False) -> str:
 	return _expr(expr, parent_binding=0, explicit=explicit, wrap=False)
 
 
+def expr_shown(expr: ast.Expr) -> str:
+	"""An expression for somebody to read: a number of a table as the schema
+	has it, `kbps[i]`, where `expr_to_source` has every number (26.2038)."""
+	def named(node: ast.Expr) -> ast.Expr:
+		if isinstance(node, ast.Lookup) and node.table:
+			return ast.Index(node.span, ast.NameRef(node.span, node.table),
+			                 named(node.args[0]))
+		if isinstance(node, ast.Call):
+			return replace(node, args=tuple(map(named, node.args)))
+		if isinstance(node, ast.Unary):
+			return replace(node, operand=named(node.operand))
+		if isinstance(node, ast.Binary):
+			return replace(node, left=named(node.left),
+			               right=named(node.right))
+		return node
+
+	return expr_to_source(named(expr))
+
+
 def _expr(expr: ast.Expr, parent_binding: int, explicit: bool = False,
 		wrap: bool = True) -> str:
 	if isinstance(expr, ast.IntLiteral):
@@ -826,6 +847,9 @@ def _expr(expr: ast.Expr, parent_binding: int, explicit: bool = False,
 		return (f"{_expr(run, _ATOM_BINDING, explicit)}"
 		        f"[{expr_to_source(index, explicit=explicit)}]"
 		        + (f".{path}" if path else ""))
+
+	if isinstance(expr, ast.Call) and expr.name == ast.TABLE:
+		return "{ " + ", ".join(map(expr_to_source, expr.args)) + " }"
 
 	if isinstance(expr, ast.Call):
 		args = ", ".join(expr_to_source(arg, explicit=explicit)

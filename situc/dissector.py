@@ -2624,6 +2624,10 @@ def _lua_expr(node: "ast.Expr | None", names: dict[str, str],
 		inner = _lua_number(node.args[0], names, widths)
 		return None if inner is None else \
 			lua_spelling(node.name, [inner, expr_to_source(node.args[1])])
+	if isinstance(node, ast.Call) and node.name == ast.LOOKUP:
+		inner = _lua_number(node.args[0], names, widths)
+		return None if inner is None else lua_spelling(
+			node.name, [inner, *map(expr_to_source, node.args[1:])])
 	# `min` and `max` are Lua's own; pcapng's options are `max(... , 0)`
 	# around a quotient, which is what sends them here (26.1435).
 	if isinstance(node, ast.Call) and node.name in ("min", "max") \
@@ -7553,6 +7557,8 @@ def _let_wide(struct: ResolvedStruct, let: "ast.Let",
 		negate = lambda inner: f"(situ_zero64 - {inner})",
 		invert = lambda inner: f"({inner}):bnot()",
 		compare = compare, compare_signed = compare_signed,
+		lookup = lambda index, values: "situ_w64(" + lua_spelling(
+			ast.LOOKUP, [f"({index}):tonumber()", *map(str, values)]) + ")",
 		element = element)
 	try:
 		value = traverse.let_source(let.expr, spell, dict(_CONSTS),

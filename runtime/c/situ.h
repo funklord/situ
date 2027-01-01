@@ -870,6 +870,23 @@ static inline int64_t situ_upto_i64(uint32_t bits, int64_t value)
 	return value > most ? most : value < -most ? -most : value;
 }
 
+/* One number of a table, and 0 past its last (26.2038). The table is the
+ * bytes of a literal, `each` to a number, the largest first. */
+static inline int64_t situ_lookup_i64(const char *table, uint32_t each,
+                                      uint32_t count, int64_t index)
+{
+	uint32_t found = 0;
+
+	if (index < 0 || index >= (int64_t)count) {
+		return 0;
+	}
+	for (uint32_t at = 0; at < each; at++) {
+		found = (found << 8)
+		      | (uint8_t)table[(uint32_t)index * each + at];
+	}
+	return (int64_t)found;
+}
+
 /* How many bits are set, for `popcount` (26.899). */
 static inline int64_t situ_popcount_i64(int64_t value)
 {

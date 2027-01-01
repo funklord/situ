@@ -33,7 +33,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from situc import ast, element, traverse
-from situc.expr import Interval, let_interval
+from situc.expr import Interval, let_interval, looked_up
 from situc.names import (
 	c_spelling, low_bits, parsed, read_whole, rust_spelling, unwrap_parens,
 )
@@ -254,6 +254,7 @@ def held_products(expr: ast.Expr, struct: ResolvedStruct,
 			size = (max(sizes) if node.name in ("min", "max") else
 			        sum(sizes) if node.name == "align_up" else
 			        64 if node.name == "popcount" else
+			        max(looked_up(node)) if node.name == ast.LOOKUP else
 			        _LEAF if node.name in ("size", "offset") else
 			        # Of bytes or of 16-bit numbers, as sizes are summed.
 			        1 << 47 if node.name == "sum" else most)
@@ -398,6 +399,10 @@ def taken_whole(expr: ast.Expr, struct: ResolvedStruct,
 				return None
 			found = ((0, 1) if node.op == "!" else
 			         (-inner[1] - 1, -inner[0] + 1))
+		elif isinstance(node, ast.Call) and node.name == ast.LOOKUP:
+			if span(node.args[0]) is None:
+				return None
+			found = (0, max(looked_up(node)))
 		elif isinstance(node, ast.Call) and node.name in (
 				"min", "max", "align_up", "popcount"):
 			held = [span(arg) for arg in node.args]
@@ -505,7 +510,7 @@ class Exact:
 		if isinstance(expr, ast.Unary):
 			return self._unary(expr)
 		if isinstance(expr, ast.Call) and expr.name in (
-				"min", "max", "align_up", "popcount"):
+				"min", "max", "align_up", "popcount", ast.LOOKUP):
 			return self._call(expr)
 		return self._leaf(expr)
 
@@ -648,6 +653,23 @@ class Exact:
 		             f"{self._as(held, 'wide')})", "wide", *_held(span))
 
 	def _call(self, expr: ast.Call) -> Value:
+		if expr.name == ast.LOOKUP:
+			index = self.value(expr.args[0])
+			most  = len(expr.args) - 1
+			if index.kind == "wide":
+				# Past every table or in 64 bits: -1 is past it too.
+				wide = (f"(situ_int128_cmp({index.text}, situ_int128_i64({most}))"
+				        f" < 0 && situ_int128_cmp({index.text},"
+				        " situ_int128_i64(0)) >= 0"
+				        f" ? (int64_t)situ_int128_low({index.text}) : -1)")
+			elif index.within(INT64):
+				wide = self._cast("i64", index.text)
+			else:
+				# Unsigned past 2^63 is a number below zero, and as absent.
+				wide = self._cast("i64", self._as(index, "u64"))
+			values = looked_up(expr)
+			return Value(c_spelling(ast.LOOKUP, [wide, *map(str, values)]),
+			             "i64", 0, max(values))
 		args = [self.value(arg) for arg in expr.args]
 		if expr.name == "popcount":
 			text = (f"situ_int128_low({args[0].text})" if args[0].kind == "wide"
@@ -839,8 +861,10 @@ class Spans:
 				(0, 1) if expr.op == "!" else (-held.high, -held.low)
 				if expr.op == "-" else (-held.high - 1, -held.low - 1)))
 		if isinstance(expr, ast.Call) and expr.name in (
-				"min", "max", "align_up", "popcount"):
+				"min", "max", "align_up", "popcount", ast.LOOKUP):
 			args = [self.of(arg) for arg in expr.args]
+			if expr.name == ast.LOOKUP:
+				return Value("", None, 0, max(looked_up(expr)))
 			if expr.name == "popcount":
 				return Value("", None, 0, 64)
 			if expr.name == "align_up":
@@ -1098,6 +1122,11 @@ def _rust_text(expr: ast.Expr, kind: str, spans: Spans,
 			return f"({op}{number(node.operand, typed_by)})"
 		if isinstance(node, ast.Call) and node.name == "popcount":
 			return f"({number(node.args[0], f'_{kind}')}.count_ones() as {kind})"
+		if isinstance(node, ast.Call) and node.name == ast.LOOKUP:
+			found = rust_spelling(node.name, [
+				number(node.args[0], f"_{kind}"),
+				*map(str, looked_up(node))])
+			return found if kind == "i64" else f"{kind}::from({found})"
 		if isinstance(node, ast.Call) and node.name in (
 				"min", "max", "align_up"):
 			spelled = rust_spelling(node.name, [

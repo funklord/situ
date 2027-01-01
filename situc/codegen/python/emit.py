@@ -711,6 +711,8 @@ class Emitter:
 			"\tadvance, sum_run,",
 			*(["\telement_at as _situ_element,"]
 			  if traverse.reads_an_element(self.resolved) else []),
+			*(["\tlookup as _situ_lookup,"]
+			  if traverse.reads_a_table(self.schema) else []),
 			"\tas_enum,",
 			"\tascii_valid, bcd_decode, bcd_encode, bcd_valid, known_enum,",
 			*(["\tfloat_from_bits, float_to_bits,"] if self._has_float() else []),
@@ -3617,6 +3619,8 @@ class Emitter:
 				f"(1 if ({left} ^ {SIGN64:#x}) {op} ({right} ^ {SIGN64:#x})"
 				" else 0)",
 			token = token,
+			lookup = lambda index, values: python_spelling(
+				ast.LOOKUP, [index, *map(str, values)]),
 			element = lambda source, index:
 				f"({self._element(struct, source, index, 'self')} & {mask})")
 		orderable = let_ranges(struct, decl)

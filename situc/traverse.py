@@ -33,6 +33,7 @@ from situc.types import (ScalarKind, ScalarType, literal_bytes, lookup,
 from math import lcm
 
 from situc.expr import (Env, Interval, comparison_order, let_field_intervals,
+                        looked_up,
                         path_text, signed_formula, signed_operation)
 from situc.names import EACH_TOKEN, elements_named, parsed, with_elements
 from situc.layout import (BITS_PER_BYTE, Arm, KnownTag, Placement, TlvGrammar,
@@ -1788,7 +1789,7 @@ def directly_under(struct: ResolvedStruct,
 #: Functions a size expression may call that read nothing but their
 #: arguments, so a length built from them is readable once its fields are.
 #: `sum` and `popcount` are absent on purpose: each reads a run.
-_PURE_CALLS = frozenset({"min", "max", "align_up"})
+_PURE_CALLS = frozenset({"min", "max", "align_up", ast.LOOKUP})
 
 
 def length_readable_from(struct: ResolvedStruct, placement: Placement,
@@ -5560,6 +5561,22 @@ def reads_an_element(resolved: ResolvedSchema) -> bool:
 	           for source in sources_read(one))
 
 
+def reads_a_table(schema: ast.Schema) -> bool:
+	"""Whether anything here reads a number out of a table (26.2038)."""
+	todo: list[object] = list(schema.decls)
+	while todo:
+		held = todo.pop()
+		if isinstance(held, ast.Call) and held.name == ast.LOOKUP:
+			return True
+		if isinstance(held, tuple):
+			todo.extend(held)
+		elif dataclasses.is_dataclass(held):
+			todo.extend(getattr(held, one.name)
+			            for one in dataclasses.fields(held)
+			            if one.name != "span")
+	return False
+
+
 def sources_read(member: Placement) -> tuple[str, ...]:
 	"""The expressions that size or place a member, or that it hands on."""
 	return (member.size_expr or "", member.located or "",
@@ -7976,7 +7993,7 @@ def hands_its_index(placement: Placement) -> bool:
 
 
 #: What an expression over arguments alone may call: no byte is read by it.
-_PURE = frozenset({"popcount", "min", "max"})
+_PURE = frozenset({"popcount", "min", "max", ast.LOOKUP})
 
 
 def one_size(structs: dict[str, "ResolvedStruct"],
@@ -8961,6 +8978,9 @@ class LetSpelling:
 	#: (the read, its index) as `with_elements` hands them: an element of a
 	#: run or a number of an arm, widened as `read` widens (26.1948).
 	element: "Callable[[str, str], str] | None" = None
+	#: (the index, every number of the table): one of them, and 0 where the
+	#: index, taken as signed, is none of theirs (26.2038).
+	lookup: "Callable[[str, tuple[int, ...]], str] | None" = None
 
 
 LET_COMPARE = ("==", "!=", "<", "<=", ">", ">=")
@@ -9154,6 +9174,11 @@ def let_source(expr: "ast.Expr", spell: LetSpelling,
 		return spell.element(
 			expr_to_source(expr, explicit=True),
 			expr_to_source(ast.element_parts(expr)[1], explicit=True))
+	if isinstance(expr, ast.Call) and expr.name == ast.LOOKUP:
+		assert spell.lookup is not None, "a backend that cannot spell it"
+		return spell.lookup(
+			let_source(expr.args[0], spell, consts, tokens, fields),
+			looked_up(expr))
 	if isinstance(expr, ast.Access):
 		return spell.read(path_text(expr) or "")		# `hdr.len` (26.1948)
 	raise ValueError(f"not a named value's arithmetic: {expr!r}")

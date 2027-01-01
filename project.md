@@ -1330,7 +1330,8 @@ reg_setting    = ( "width" | "access_width" | "reset" ) "=" number ";"
 
 qualified     = [ ident "::" ] ident ;
 
-const_decl    = "const" ident "=" expr ";" ;
+const_decl    = "const" ident "=" ( expr | table ) ";" ;
+table         = "{" expr { "," expr } [ "," ] "}" ;
 
 (* 26.1473: a regular language over bytes, in situc/grammar.py's syntax
    inside the string; a run's `[matches = ident]` is held to it. *)
@@ -3153,6 +3154,9 @@ Permitted:
   the struct's own extent where a `when` reads `s` -- which is what
   `struct s [fills_frame]` states without the author writing it (26.981)
 - `min`, `max`, `align_up(x, n)`
+- `table[x]`, of a `const table = { 0, 32, 40 };`: the table's number `x`,
+  counted from 0, and 0 where it has no such one, a negative `x` among them
+  (26.2038). Anywhere a number is computed, and the only use of a table
 - `popcount(x)`: the bits set in an unsigned value, for a presence bitmap
   counting what follows it (26.899)
 - `sum(run)` in a size: the elements of a counted run of unsigned integers
@@ -8281,6 +8285,42 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 ### 26.199 Two claims the falsifier never attacked, and never said so
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
+
+### 26.2038 A table of numbers is a constant, and is read by an index
+
+Status:  settled 2027-01-01
+
+Nothing in the language turned a code into the number a standard's table has
+for it. MP3, AC-3 and AMR state a frame's length that way, CAN FD its DLC, and
+no arithmetic says any of them; what was left was a `variant` with an arm for
+each code, sixteen arms of one member of which nothing after it could be named.
+
+`const dlc = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 20, 24, 32, 48, 64 };` is a
+table, and `dlc[code]` its number: in a size, a count, an `at`, an argument, a
+`switch`, a `let` and a `when`, over any index those compute.
+
+- **0 past the last, and before the first**, as an element of a run read by
+  index is (26.1895): a read that fails would need each of the six to refuse
+  alike at each place, and the schema that minds says `when code > 15 refuse`.
+- **A table's numbers are 0 to 2^31 - 1 and at most 512**, a size's leaf, so
+  that no expression around one has to be held again. A wider or a signed one
+  has not been met.
+- **It is a constant and not a run**: `dlc` alone is refused, and a member of
+  the same name is the member.
+
+The parser writes `dlc[code]` as a call of the index and all the numbers, so
+that each pass and each backend met one more built-in and none a declaration;
+the wire signature then has the numbers, and a table changed is a signature
+changed. Its name is kept beside it for what is read by people. C and C++ read
+a string literal through `situ_lookup_i64`, which a header may use within an
+expression in both and the linker keeps once; the packed image has an opcode
+with the numbers after it, which a walker of before refuses as unknown.
+
+A size that reads a table is not run backwards: a builder takes the code and
+holds the bytes to it, as for any size it cannot invert.
+
+`test_a_table_is_read_by_an_index.py`, whose lengths are worked out by hand,
+and the drawn schemas read one in an eighth of their numbers.
 
 ### 26.2037 An arm its struct's argument sizes is held to the argument
 

@@ -62,6 +62,9 @@ PART = 0x1D
 ADD, SUB, MUL, DIV, MOD, AND, OR, XOR, SHL, SHR, NEG, NOT = range(0x10, 0x1C)
 EQ, NE, LT, LE, GT, GE, LAND, LOR = range(0x20, 0x28)
 MIN, MAX, ALIGN_UP, POPCOUNT = range(0x30, 0x34)
+#: One number of a table, its index popped, 0 where there is none (26.2038):
+#: + u8 bytes each, u16 how many, and those, little-endian.
+LOOKUP = 0x34
 #: The rest of the program computes as a named value does (26.1059):
 #: modulo 2^64 on the bits, `/` `%` `>>` unsigned, and `/` and `%` by zero
 #: 0 -- `traverse.LetSpelling`, which all four backends spell. A length
@@ -388,6 +391,17 @@ def run(code: bytes, at: int, load_field: Callable[[int], int],
 				stack.append((-value if op == NEG else ~value) & _U64)
 			else:
 				stack.append(-value if op == NEG else ~value)
+			continue
+		if op == LOOKUP:
+			each, count = _struct.unpack_from("<BH", code, pc)
+			table = bytes(code[pc + 3:pc + 3 + each * count])
+			pc   += 3 + each * count
+			if not stack or len(table) != each * count:
+				raise VmError("a look-up without an index or its table")
+			index = stack.pop()
+			stack.append(int.from_bytes(
+				table[index * each:(index + 1) * each], "little")
+				if 0 <= index < count else 0)
 			continue
 		if op == POPCOUNT:
 			if not stack:

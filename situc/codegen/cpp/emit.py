@@ -13794,6 +13794,10 @@ class Emitter:
 				f"static_cast<{wide}>(static_cast<std::int64_t>({left})"
 				f" {op} static_cast<std::int64_t>({right}))",
 			token = token,
+			lookup = lambda index, values: f"static_cast<{wide}>("
+				+ c_spelling(ast.LOOKUP, [
+					f"static_cast<std::int64_t>({index})",
+					*map(str, values)]) + ")",
 			element = lambda source, index:
 				f"static_cast<{wide}>({self._element(struct, source, index)[0]})")
 		orderable = let_ranges(struct, decl)

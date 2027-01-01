@@ -55,7 +55,8 @@ NO_RUNS_COMPARED = "compares two byte runs, and an image compares numbers"
 KINDS = ("enum kind : u8 { none = 0, one = 1, two = 2, nine = 9 }\n"
          "enum step : i8 { back = -1, stay = 0, on = 1 }\n"
          "enum wide : u16 { low = 1, high = 0x0102 }\n"
-         "varint_type uvar { encoding = leb128; max_bits = 32; }\n")
+         "varint_type uvar { encoding = leb128; max_bits = 32; }\n"
+         "const few = { 1, 0, 3, 2, 5, 1, 4, 300 };\n")
 
 #: What an element is read of, beside the numbers (26.1895).
 ROW = "struct row { u8 off; i16 low; u3 hi; u5 lo; u16 len; }"
@@ -177,7 +178,10 @@ def _schema(choose: random.Random) -> str:
 			argued.add(name)
 
 		def number() -> str:
-			return choose.choice(held) if held else str(choose.randrange(1, 4))
+			read = choose.choice(held) if held else str(choose.randrange(1, 4))
+			# And what a table has there, by it or by a sum (26.2038).
+			return read if choose.random() < .88 else choose.choice([
+				f"few[{read}]", f"few[{read} + 1]", f"few[{read} & 7]"])
 
 		def use(struct: str) -> str:
 			return f"{struct}(k = {number()})" if struct in argued else struct

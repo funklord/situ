@@ -31,7 +31,7 @@ from situc.traverse import (
 	bit_run, element_bytes, indexed_elements, is_own_member, local_name,
 	own_members, tlv_single_tags,
 )
-from situc.unparse import expr_to_source, use_to_source
+from situc.unparse import expr_shown, expr_to_source, use_to_source
 from situc import __version__
 
 #: The RFC convention. Everything below assumes two characters to a bit; the
@@ -456,7 +456,7 @@ def _messages(schema: ast.Schema, struct: ResolvedStruct,
 	# severities are a scale rather than a set.
 	order = {ast.Severity.REFUSE: 0, ast.Severity.WARN: 1, ast.Severity.NOTE: 2}
 	for when in sorted(held, key=lambda one: (order[one.severity], one.name)):
-		rule = expr_to_source(when.expr)
+		rule = expr_shown(when.expr)
 		if fmt == "markdown":
 			lines.extend([f"- **{when.severity.value} `{when.name}`** --"
 			              f" {when.text}", f"  - `when {rule}`"])

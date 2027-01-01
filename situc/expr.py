@@ -735,6 +735,19 @@ def _call_interval(expr: ast.Call, env: Env) -> Interval:
 		if held is not None:
 			return held
 
+	if expr.name == ast.LOOKUP:
+		# One of them, or 0 past the last (26.2038): of those an index in
+		# its range reaches.
+		index  = interval_of(expr.args[0], env)
+		values = looked_up(expr)
+		low    = max(index.lo, 0) if index.lo_known else 0
+		high   = len(values) if index.hi is None else index.hi + 1
+		reached = [*values[low:max(high, low)]]
+		if not reached or not index.lo_known or index.lo < 0 \
+				or high > len(values):
+			reached.append(0)
+		return Interval(min(reached), max(reached))
+
 	if expr.name in VALUE_BUILTINS:
 		_check_arity(expr, VALUE_BUILTINS[expr.name])
 		args = [interval_of(arg, env) for arg in expr.args]
@@ -1063,7 +1076,18 @@ def _applied(expr: ast.Call, args: list[int]) -> int:
 	return _align_up(expr, args[0], args[1])
 
 
+def looked_up(expr: ast.Call) -> tuple[int, ...]:
+	"""The numbers of the table a `LOOKUP` reads, which the parser wrote."""
+	return tuple(one.value for one in expr.args[1:]
+	             if isinstance(one, ast.IntLiteral))
+
+
 def _call(expr: ast.Call, env: Env) -> int:
+	if expr.name == ast.LOOKUP:
+		values = looked_up(expr)
+		index  = evaluate(expr.args[0], env)
+		return values[index] if 0 <= index < len(values) else 0
+
 	if expr.name in VALUE_BUILTINS:
 		_check_arity(expr, VALUE_BUILTINS[expr.name])
 		return _applied(expr, [evaluate(arg, env) for arg in expr.args])
@@ -1387,6 +1411,9 @@ def let_interval(expr: ast.Expr, fields: dict[str, Interval],
 			                  asked(node.right))
 		if isinstance(node, ast.Unary):
 			return ast.Unary(node.span, node.op, asked(node.operand))
+		if isinstance(node, ast.Call) and node.name == ast.LOOKUP:
+			return ast.Call(node.span, node.name,
+			                (asked(node.args[0]), *node.args[1:]))
 		return node
 
 	try:

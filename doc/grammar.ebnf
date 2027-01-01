@@ -78,7 +78,9 @@ decl		= namespace_decl
 	| follow_decl
 	| join_decl ;
 
-const_decl	= "const" ident "=" expr ";" ;
+(* A table, which is read by an index, `kbps[i]`, and never whole. *)
+const_decl	= "const" ident "=" ( expr | table ) ";" ;
+table		= "{" expr { "," expr } [ "," ] "}" ;
 
 grammar_decl	= "grammar" ident "=" string ";" ;
 

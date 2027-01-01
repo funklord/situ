@@ -2864,6 +2864,9 @@ class Emitter:
 			compare_signed = lambda op, left, right:
 				f"(((({left}) as i64) {op} (({right}) as i64)) as u64)",
 			token = token,
+			lookup = lambda index, values: "("
+				+ rust_spelling(ast.LOOKUP, [index, *map(str, values)])
+				+ " as u64)",
 			element = element)
 		orderable = let_ranges(struct, decl)
 		consts = dict(self.resolved.layout.env.consts)

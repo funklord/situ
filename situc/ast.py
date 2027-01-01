@@ -154,6 +154,14 @@ class Call(Expr):
 
 
 @dataclass(frozen=True)
+class Lookup(Call):
+	"""One number of a table (26.2038): a `LOOKUP`, and what its schema calls
+	the table, for showing it. What is computed is said by the arguments."""
+
+	table: str = ""
+
+
+@dataclass(frozen=True)
 class Quantified(Expr):
 	"""`any(r in s.rules: r.right == none)` -- a rule over a run's elements.
 
@@ -232,6 +240,15 @@ class Index(Expr):
 #: what the index reads are seen wherever a size's fields are; not a name
 #: anybody can write (26.1895).
 ELEMENT = "[]"
+
+
+#: What a `const` of several numbers is, `{ 0, 32, 40 }` (26.2038): a call, as
+#: every pass goes through one's arguments. Not a name anybody can write.
+TABLE = "{}"
+
+#: And one of those numbers, `kbps[i]`: the index and then all of them, zero
+#: where there is no such one. Nobody writes it so.
+LOOKUP = "lookup"
 
 
 #: `index` in what a run hands its elements: which of them, from 0, as a call
@@ -2153,6 +2170,10 @@ def let_plain(expr: Expr) -> Expr:
 			expr.span, "+",
 			Binary(expr.span, "*", one, Binary(expr.span, first, one, two)),
 			Binary(expr.span, "*", two, Binary(expr.span, second, one, two)))
+	if isinstance(expr, Call) and expr.name == LOOKUP:
+		index = let_plain(expr.args[0])
+		return expr if index is expr.args[0] \
+			else replace(expr, args=(index, *expr.args[1:]))
 	return expr
 
 

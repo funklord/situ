@@ -12,6 +12,10 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- New: `const dlc = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 20, 24, 32, 48, 64 };`
+  is a table, and `dlc[code]` a number of it wherever one is computed, 0 where
+  it has none at that index. C and Rust call a new function of the runtime,
+  so take the runtime with the compiler. (26.2038)
 - A builder refuses an arm of another length than the argument that sizes its
   variant says; it wrote a message its own reader ends elsewhere. (26.2037)
 - C and C++: a member placed by a field two structs down, `at h.i.n`, is read

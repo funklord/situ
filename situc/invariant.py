@@ -665,6 +665,9 @@ def _linear(expr: ast.Expr) -> tuple[_Form | None, str | None]:
 		if expr.name == ast.ELEMENT:
 			return None, ("reads one element of a run, so it cannot be run "
 			              "backwards")
+		if isinstance(expr, ast.Lookup):
+			return None, (f"reads the table `{expr.table}`, so it cannot be run "
+			              "backwards")
 		return None, f"calls `{expr.name}`, so it cannot be run backwards"
 
 	return None, "is not arithmetic over one field and constants"

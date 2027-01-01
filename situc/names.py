@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import functools
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import replace
 from typing import TypeVar
 
@@ -310,6 +310,7 @@ def element_value(load: str, shift: int, bits: int, signed: bool,
 #: How many arguments each value builtin takes. `situc.expr` is authoritative
 #: about which exist; this is what a backend has to be able to spell.
 CALL_ARITY = {"min": 2, "max": 2, "align_up": 2, "popcount": 1,
+              ast.LOOKUP: 2,		# the index, and then the table (26.2038)
               "situ_div0": 2, "situ_mod0": 2, "situ_shl0": 2, "situ_shr0": 2,
               "situ_bits": 1, "situ_low": 1, "situ_number": 1,
               "situ_add": 2, "situ_sub": 2, "situ_mul": 2, "situ_exact": 1,
@@ -821,9 +822,25 @@ def _low_of(text: str, reads: tuple[tuple[str, str], ...],
 	return _grouped(text) if whole == text else cast.format(whole)
 
 
+def c_table(numbers: Iterable[int]) -> tuple[str, int, int]:
+	"""A table's numbers as the bytes of a C string, big-endian, with how many
+	bytes each takes and how many there are: a literal a header may use in the
+	middle of an expression in C and in C++ alike, and which no compiler calls
+	unused (26.2038)."""
+	held = tuple(numbers)
+	each = next(size for size in (1, 2, 4) if max(held) < 1 << size * 8)
+	return ('"' + "".join(f"\\{byte:03o}" for one in held
+	                      for byte in one.to_bytes(each, "big")) + '"',
+	        each, len(held))
+
+
 def c_spelling(name: str, args: list[str]) -> str:
 	"""C and C++: a conditional operator, and unsigned literals for the flags
 	this project builds generated code under."""
+	if name == ast.LOOKUP:
+		text, each, count = c_table(map(int, args[1:]))
+		return (f"situ_lookup_i64({text}, {each}u, {count}u,"
+		        f" {unwrap_parens(args[0])})")
 	if name in ("situ_div0", "situ_mod0"):
 		op = "/" if name == "situ_div0" else "%"
 		return f"(({args[1]}) == 0 ? 0 : ({args[0]}) {op} ({args[1]}))"
@@ -923,6 +940,9 @@ def rust_spelling(name: str, args: list[str]) -> str:
 	the reason that matters: generated code that warns teaches a reader to
 	ignore warnings.
 	"""
+	if name == ast.LOOKUP:
+		return (f"situ_rt::lookup(&[{', '.join(args[1:])}],"
+		        f" {unwrap_parens(args[0])})")
 	if name in ("situ_div0", "situ_mod0"):
 		op = "checked_div" if name == "situ_div0" else "checked_rem"
 		return f"({args[0]}).{op}({unwrap_parens(args[1])}).unwrap_or(0)"
@@ -1003,6 +1023,9 @@ def unwrap_parens(text: str) -> str:
 
 
 def python_spelling(name: str, args: list[str]) -> str:
+	if name == ast.LOOKUP:
+		return (f"_situ_lookup(({', '.join(args[1:])},),"
+		        f" {unwrap_parens(args[0])})")
 	if name in ("situ_div0", "situ_mod0"):
 		op = "//" if name == "situ_div0" else "%"
 		return f"(({args[0]}) {op} ({args[1]}) if ({args[1]}) else 0)"
@@ -1033,6 +1056,9 @@ def python_spelling(name: str, args: list[str]) -> str:
 
 
 def lua_spelling(name: str, args: list[str]) -> str:
+	if name == ast.LOOKUP:
+		return (f"(({{[0] = {', '.join(args[1:])}}})"
+		        f"[{unwrap_parens(args[0])}] or 0)")
 	if name in ("situ_div0", "situ_mod0"):
 		op = "//" if name == "situ_div0" else "%"
 		return (f"(function(l, r) if r == 0 then return 0 end; "
