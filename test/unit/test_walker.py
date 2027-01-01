@@ -364,7 +364,7 @@ def test_the_walker_agrees_with_the_compiled_backends(
 
 	for packet in ([draw(rng) for _ in range(12)] + versioned + stamped
 	               + cut_vectors(schema) + sized):
-		answer   = answers(command["c"], packet, tmp_path)
+		answer   = answers(command["c"], packet, tmp_path, quieted=False)
 		compiled = _by_member(answer)
 		walked   = _by_member(report.listing(image, packet, prefix=ahead,
 		                                     argued=argued))

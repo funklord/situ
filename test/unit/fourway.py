@@ -416,7 +416,8 @@ def _quieted(number: re.Match[str]) -> str:
 		and bits < 1 << 32 else number.group()
 
 
-def answers(command: list[str], packet: bytes, cwd: Path) -> str:
+def answers(command: list[str], packet: bytes, cwd: Path,
+		quieted: bool = True) -> str:
 	"""What one backend says about one buffer.
 
 	A driver that dies is a failure of the same kind a disagreement is -- a
@@ -426,9 +427,13 @@ def answers(command: list[str], packet: bytes, cwd: Path) -> str:
 	And so is one that never answers: every backend's framing once spun on a
 	run whose element framed to nothing (2026-11-24), and with no bound here
 	the suite hung with it. Two minutes is far past any one packet.
+
+	`quieted` is for what stands beside Python (`_quieted`); a walker reads
+	the bits as C does, and is asked about them as they are.
 	"""
 	result = subprocess.run([*command, packet.hex()], capture_output=True,
 	                        text=True, cwd=cwd, timeout=120)
 	if result.returncode != 0:
 		raise BuildFailed(command[0], result.stderr)
-	return re.sub(r"\b\d{10}\b", _quieted, result.stdout)
+	return re.sub(r"\b\d{10}\b", _quieted, result.stdout) if quieted \
+		else result.stdout
