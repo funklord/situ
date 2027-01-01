@@ -467,6 +467,22 @@ VIEW_NAMES = frozenset({
 })
 
 
+def future_apart(files: dict[str, str]) -> dict[str, str]:
+	"""Every file of one build, where a class of it is named `annotations`.
+
+	It is the name each file's first import binds, and bound twice to a type
+	checker; what the import does, it does under any name (26.2004). The
+	files beside the accessors take the class with `import *`, and so do not
+	name what they are given.
+	"""
+	if not any(re.search(r"(?m)^class annotations\b", text)
+	           for text in files.values()):
+		return files
+	return {name: text.replace(f"{FUTURE}\n",
+	                           f"{FUTURE} as _situ_annotations\n", 1)
+	        for name, text in files.items()}
+
+
 def _bytes_overrides(text: str) -> str:
 	"""A member named `bytes` hides the view's own, as it is meant to, and a
 	checker is told so where its type is another (26.2004). It looks at the
@@ -1165,13 +1181,8 @@ class Emitter:
 				text = text.replace("\nfrom situ_runtime import",
 				                    f"_situ_{name} = {name}\n"
 				                    "\nfrom situ_runtime import", 1)
-		# A class of the name the first import binds is that name twice to a
-		# type checker; what the import does, it does under any (26.2004).
 		classes = {py_name(name) for name in self.structs} \
 			| {py_name(decl.name) for decl in self.schema.enums()}
-		if "annotations" in classes:
-			text = text.replace(
-				FUTURE, f"{FUTURE} as _situ_annotations", 1)
 		# A class named for a type of what `required` takes, which the
 		# members above cannot tell: there the name is the builtin's.
 		for name in ("bytes", "bytearray", "memoryview"):

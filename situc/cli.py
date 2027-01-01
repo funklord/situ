@@ -1584,6 +1584,11 @@ def _cmd_build(args: argparse.Namespace) -> int:
 		# move into its view, and the public names with them (26.1521).
 		files = typed.finish(files, resolved, args.schema.stem, args.prefix)
 
+	if args.target == "python":
+		from situc.codegen.python.emit import future_apart
+
+		files = future_apart(files)
+
 	args.out.mkdir(parents=True, exist_ok=True)
 	for name, text in files.items():
 		(args.out / name).write_text(worded(text), encoding="ascii")

@@ -53,3 +53,28 @@ def test_it_imports_and_type_checks(name: str, tmp_path: Path) -> None:
 			[sys.executable, *command], cwd=tmp_path, capture_output=True,
 			text=True, timeout=120, env={**os.environ, where: runtime})
 		assert ran.returncode == 0, ran.stdout + ran.stderr
+
+
+def test_every_file_beside_it_type_checks(tmp_path: Path) -> None:
+	"""The framing, the edits and the builder each import the class."""
+	pytest.importorskip("mypy")
+	schema = tmp_path / "named.situ"
+	schema.write_text(
+		"target buffer;\nendian big;\n"
+		"struct annotations { u16 size; u8 rest[size]; }\n",
+		encoding="ascii")
+	runtime = str(ROOT / "runtime" / "python")
+	situc   = str(ROOT / "bin" / "situc")
+	for command in ([situc, "build", str(schema), "--target", "python",
+	                 "--layer", "relate", "--out", str(tmp_path)],
+	                [situc, "gen-checks", str(schema), "--target", "python",
+	                 "--out", str(tmp_path)],
+	                ["-m", "mypy", "--strict", str(tmp_path)]):
+		ran = subprocess.run(
+			[sys.executable, *command], cwd=tmp_path, capture_output=True,
+			text=True, timeout=120, env={**os.environ, "MYPYPATH": runtime})
+		assert ran.returncode == 0, ran.stdout + ran.stderr
+	beside = {one.stem for one in tmp_path.glob("named_*.py")}
+	assert len(beside) > 2, beside
+	assert any("import annotations as _situ_annotations" in one.read_text()
+	           for one in tmp_path.glob("named_*.py"))

@@ -8328,7 +8328,8 @@ Status:  settled 2027-01-01
 Both ran, and a program that type checks with its generated code did not pass.
 
 - `struct annotations`, which a dex file has, is the name the module's first import binds: 15 errors. The import is
-  `as` another name where a class takes it.
+  `as` another name where a class takes it, in the files that import the class too: `_frame`, `_edit` and `_build`
+  each did and were missed at first (the gate, on dex).
 - A member `bytes` takes the place of the view's own `bytes`, as it is meant to. Where its type is another, a number
   or a run of structs, the method says so to the checker.
 - `struct bytes` made `required`'s argument the struct; the builtin is meant there.
