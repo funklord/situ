@@ -8286,6 +8286,24 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2071 `example/smbios`, read as dmidecode reads it
+
+Status:  settled 2027-01-01
+
+The tables dmidecode reads, in the file its `--dump-bin` writes, by either
+entry point. Each revision of the standard made a structure longer and no field
+says which one a structure is of but its length: `[version = length]` names it,
+and `u32 size_2 [since = 34]` is a field that a memory device of 34 bytes is
+the first to have. A version counted in bytes needed nothing new.
+
+One committed dump is what QEMU gives a guest. 60 more are drawn, of ten kinds
+of structure at every length a revision gave them, and every string, found by
+its number, and every number dmidecode prints as one are as it says. Not
+compared are the names it has for a number, which are a table of its own. Its
+`newer` is what a later revision added.
+
+Writing it found 26.2069 and 26.2070.
+
 ### 26.2070 A member named as its own type
 
 Status:  settled 2027-01-01

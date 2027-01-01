@@ -1381,6 +1381,8 @@ UNORACLED = {
 	             "ImageMagick's in test_tga_reads_as_pillow_does",
 	"pci":       "lspci decodes what test_pci_reads_as_lspci_does draws",
 	"sctp":      "tshark decodes what test_sctp_reads_as_tshark_does draws",
+	"smbios":    "dmidecode decodes what test_smbios_reads_as_dmidecode_does "
+	             "draws",
 	"ubx":       "tshark decodes what test_ubx_reads_as_tshark_does draws",
 	"mpa":       "ffmpeg writes and ffprobe reads what "
 	             "test_mpa_reads_frames_where_ffprobe_does reads",

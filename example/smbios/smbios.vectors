@@ -1,0 +1,16 @@
+# Golden vectors for the SMBIOS worked example: the tables QEMU gives its
+# guests, as `dmidecode --dump-bin` keeps them.
+# test_smbios_reads_as_dmidecode_does.py reads drawn ones as dmidecode does.
+
+# `qemu-system-x86_64 -machine q35 -m 3G -smp 2` and a name for each of its
+# parts by `-smbios`, its entry point saying where the table is in the file.
+dump qemu 5F 53 4D 5F 37 1F 02 08 42 00 00 00 00 00 00 00 5F 44 4D 49 5F 6C A7 01 20 00 00 00 0C 00 28 00 00 18 00 00 01 02 00 E8 03 00 08 00 00 00 00 00 00 00 00 14 03 04 FF FF 41 63 6D 65 00 31 2E 32 00 30 31 2F 30 32 2F 32 30 32 36 00 00 01 1B 00 01 01 02 03 04 33 22 11 00 55 44 77 66 88 99 AA BB CC DD EE FF 06 00 00 41 63 6D 65 00 54 68 69 6E 67 00 70 63 2D 71 33 35 2D 31 30 2E 30 00 34 32 00 00 02 0F 00 02 01 02 03 00 00 01 00 00 03 0A 00 41 63 6D 65 00 42 6F 61 72 64 00 70 63 2D 71 33 35 2D 31 30 2E 30 00 00 03 16 00 03 01 01 02 00 00 03 03 03 02 00 00 00 00 00 00 00 00 00 41 63 6D 65 00 70 63 2D 71 33 35 2D 31 30 2E 30 00 00 04 2A 00 04 01 03 FE 02 B1 0F 06 00 FD FB 8B 17 03 00 00 00 10 0E 60 09 41 01 FF FF FF FF FF FF 00 00 00 02 02 02 02 00 01 00 43 50 55 20 30 00 41 63 6D 65 00 70 63 2D 71 33 35 2D 31 30 2E 30 00 00 0B 05 00 0E 02 6F 6E 65 00 74 77 6F 00 00 10 17 00 10 01 03 06 00 00 30 00 FE FF 01 00 00 00 00 00 00 00 00 00 00 00 11 28 00 11 00 10 FE FF FF FF FF FF 00 0C 09 00 01 00 07 02 00 80 0C 02 00 00 03 00 00 00 00 00 80 0C 00 00 00 00 00 00 44 49 4D 4D 20 30 00 4D 65 6D 00 50 31 00 00 13 1F 00 13 00 00 00 00 FF FF 1F 00 00 10 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 13 1F 01 13 00 00 40 00 FF FF 4F 00 00 10 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 20 0B 00 20 00 00 00 00 00 00 00 00 00 7F 04 00 7F 00 00
+	entry.entry_32.major = 2
+	entry.entry_32.minor = 8
+	entry.entry_32.legacy.table_size = 423
+	entry.entry_32.legacy.count = 12
+	entry.entry_32.table.each[0].type = 0
+	entry.entry_32.table.each[0].body.firmware.major = 3
+	entry.entry_32.table.each[4].body.processor.most_speed = 3600
+	entry.entry_32.table.each[7].body.memory_device.speed = 3200
+	entry.entry_32.table.each[7].strings.each[2].said = 50 31

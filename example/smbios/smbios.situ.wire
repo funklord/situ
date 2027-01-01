@@ -1,0 +1,384 @@
+# situ wire signature v4
+# schema: smbios.situ
+#
+# What the bytes mean, and nothing about what they cost. Committed and
+# checked so that a change here is a change somebody reviews.
+#
+# One line per member: where it starts, how wide it is, and every
+# constraint a sender has to satisfy or a receiver may rely on.
+# Positions are byte offsets, or byte:bit off a boundary; `~` marks one
+# the data decides rather than the schema.
+#
+# A construct whose contract is a list rather than an extent -- a
+# variant's arms, a tlv region's grammar, an indexed region's offset
+# table, the bytes a tag covers -- states it on `name what: value`
+# lines below the members, one line per entry so that a diff names the
+# entry that moved.
+
+bit_order lsb_first
+endian little
+target file
+
+kernel byte_sum_8 : byte_sum(width = 8, negate)
+
+enum structure_kind : u8 unknown=pass
+  firmware=0 system=1 board=2 chassis=3 processor=4 cache=7 connector=8 slot=9 vendor_strings=11 memory_array=16 memory_device=17 memory_range=19 boot=32 end=127
+
+struct board size=4.. version=length
+  parameter -         u8         length
+  @0x0000   1         u8         manufacturer
+  @0x0001   1         u8         product
+  @0x0002   1         u8         version
+  @0x0003   1         u8         serial
+  @0x0004   1         u8         asset  since=9
+  @0x0005   1         u8         features  since=10
+  @0x0006   1         u8         location  since=11
+  @0x0007   2         u16        chassis  little since=13
+  @0x0009   1         u8         kind  since=14
+  @0x000a   1         u8         held_count  since=15
+  @0x000b   0..510    u16        held  sized-by=held_count since=15
+  ~         0..       u8         newer  sized-by=remaining since=15
+
+struct boot size=7..
+  @0x0000   6         u8         reserved_bytes  little
+  @0x0006   1         u8         status
+  @0x0007   0..       u8         more  sized-by=remaining
+
+struct cache size=11.. version=length
+  parameter -         u8         length
+  @0x0000   1         u8         socket
+  @0x0001   2         u16        configuration  little
+  @0x0003   2         u16        most  little
+  @0x0005   2         u16        installed  little
+  @0x0007   2         u16        supported_kind  little
+  @0x0009   2         u16        kind  little
+  @0x000b   1         u8         speed  since=19
+  @0x000c   1         u8         correction  since=19
+  @0x000d   1         u8         holds  since=19
+  @0x000e   1         u8         ways  since=19
+  @0x000f   4         u32        most_2  little since=27
+  @0x0013   4         u32        installed_2  little since=27
+  @0x0017   0..       u8         newer  sized-by=remaining since=27
+
+struct chassis size=5.. version=length
+  parameter -         u8         length
+  @0x0000   1         u8         manufacturer
+  @0x0001   7bit      u7         kind  lsb_first
+  @0x0001:7 1bit      u1         lock  lsb_first
+  @0x0002   1         u8         version
+  @0x0003   1         u8         serial
+  @0x0004   1         u8         asset
+  @0x0005   1         u8         boot_state  since=13
+  @0x0006   1         u8         power_state  since=13
+  @0x0007   1         u8         thermal_state  since=13
+  @0x0008   1         u8         security  since=13
+  @0x0009   4         u32        vendor  little since=17
+  @0x000d   1         u8         height  since=18
+  @0x000e   1         u8         cords  since=19
+  @0x000f   1         u8         part_count  since=21
+  @0x0010   1         u8         part_size  since=21
+  @0x0011   0..65025  u8         parts  sized-by=part_count*part_size since=21
+  ~         0..       u8         newer  sized-by=remaining since=21
+
+struct connector size=5..
+  @0x0000   1         u8         inside
+  @0x0001   1         u8         inside_kind
+  @0x0002   1         u8         outside
+  @0x0003   1         u8         outside_kind
+  @0x0004   1         u8         port
+  @0x0005   0..       u8         newer  sized-by=remaining
+
+struct dump size=24..31
+  @0x0000   4         u32        anchor  little peek
+  @0x0000   24..31    variant    entry
+  entry switch: anchor
+  entry case 1598903135: entry_32 entry_32 -
+  entry case default: entry_64 entry_64 -
+  entry.entry_32.table.each[].body switch: type
+  entry.entry_32.table.each[].body case 0: firmware firmware -  args length=length
+  entry.entry_32.table.each[].body case 1: system system -  args length=length
+  entry.entry_32.table.each[].body case 2: board board -  args length=length
+  entry.entry_32.table.each[].body case 3: chassis chassis -  args length=length
+  entry.entry_32.table.each[].body case 4: processor processor -  args length=length
+  entry.entry_32.table.each[].body case 7: cache cache -  args length=length
+  entry.entry_32.table.each[].body case 8: connector connector -
+  entry.entry_32.table.each[].body case 9: slot slot -  args length=length
+  entry.entry_32.table.each[].body case 11: vendor_strings vendor_strings -
+  entry.entry_32.table.each[].body case 16: memory_array memory_array -  args length=length
+  entry.entry_32.table.each[].body case 17: memory_device memory_device -  args length=length
+  entry.entry_32.table.each[].body case 19: memory_range memory_range -  args length=length
+  entry.entry_32.table.each[].body case 32: boot boot -
+  entry.entry_32.table.each[].body case default: unknown u8 0..251  sized-by=length-4
+  entry.entry_32.table.each[].strings switch: first
+  entry.entry_32.table.each[].strings case 0: none u8 2  little must_eq="\0\0"
+  entry.entry_32.table.each[].strings case default: each text until:00
+  entry.entry_64.table.each[].body switch: type
+  entry.entry_64.table.each[].body case 0: firmware firmware -  args length=length
+  entry.entry_64.table.each[].body case 1: system system -  args length=length
+  entry.entry_64.table.each[].body case 2: board board -  args length=length
+  entry.entry_64.table.each[].body case 3: chassis chassis -  args length=length
+  entry.entry_64.table.each[].body case 4: processor processor -  args length=length
+  entry.entry_64.table.each[].body case 7: cache cache -  args length=length
+  entry.entry_64.table.each[].body case 8: connector connector -
+  entry.entry_64.table.each[].body case 9: slot slot -  args length=length
+  entry.entry_64.table.each[].body case 11: vendor_strings vendor_strings -
+  entry.entry_64.table.each[].body case 16: memory_array memory_array -  args length=length
+  entry.entry_64.table.each[].body case 17: memory_device memory_device -  args length=length
+  entry.entry_64.table.each[].body case 19: memory_range memory_range -  args length=length
+  entry.entry_64.table.each[].body case 32: boot boot -
+  entry.entry_64.table.each[].body case default: unknown u8 0..251  sized-by=length-4
+  entry.entry_64.table.each[].strings switch: first
+  entry.entry_64.table.each[].strings case 0: none u8 2  little must_eq="\0\0"
+  entry.entry_64.table.each[].strings case default: each text until:00
+  entry.entry_32.sum covers: entry.entry_32.anchor entry.entry_32.formatted entry.entry_32.legacy entry.entry_32.legacy.anchor entry.entry_32.legacy.count entry.entry_32.legacy.place entry.entry_32.legacy.revision entry.entry_32.legacy.sum entry.entry_32.legacy.table_size entry.entry_32.legacy.whole entry.entry_32.length entry.entry_32.longest entry.entry_32.major entry.entry_32.minor entry.entry_32.revision entry.entry_32.whole
+  entry.entry_32.legacy.sum covers: entry.entry_32.legacy.anchor entry.entry_32.legacy.count entry.entry_32.legacy.place entry.entry_32.legacy.revision entry.entry_32.legacy.table_size entry.entry_32.legacy.whole
+  entry.entry_64.sum covers: entry.entry_64.anchor entry.entry_64.document entry.entry_64.length entry.entry_64.major entry.entry_64.minor entry.entry_64.most_size entry.entry_64.place entry.entry_64.reserved_byte entry.entry_64.revision entry.entry_64.whole
+
+struct entry_32 size=31
+  @0x0000   4         u8         anchor  little must_eq="_SM_"
+  @0x0004   1         u8         sum  codec=byte_sum_8 self_as=0
+  @0x0005   1         u8         length  must_eq=31
+  @0x0006   1         u8         major
+  @0x0007   1         u8         minor
+  @0x0008   2         u16        longest  little
+  @0x000a   1         u8         revision
+  @0x000b   5         u8         formatted  little
+  @0x0010   15        legacy     legacy  little
+  ~         5..       table      table  little at=legacy.place
+  table.each[].body switch: type
+  table.each[].body case 0: firmware firmware -  args length=length
+  table.each[].body case 1: system system -  args length=length
+  table.each[].body case 2: board board -  args length=length
+  table.each[].body case 3: chassis chassis -  args length=length
+  table.each[].body case 4: processor processor -  args length=length
+  table.each[].body case 7: cache cache -  args length=length
+  table.each[].body case 8: connector connector -
+  table.each[].body case 9: slot slot -  args length=length
+  table.each[].body case 11: vendor_strings vendor_strings -
+  table.each[].body case 16: memory_array memory_array -  args length=length
+  table.each[].body case 17: memory_device memory_device -  args length=length
+  table.each[].body case 19: memory_range memory_range -  args length=length
+  table.each[].body case 32: boot boot -
+  table.each[].body case default: unknown u8 0..251  sized-by=length-4
+  table.each[].strings switch: first
+  table.each[].strings case 0: none u8 2  little must_eq="\0\0"
+  table.each[].strings case default: each text until:00
+  sum covers: anchor formatted legacy legacy.anchor legacy.count legacy.place legacy.revision legacy.sum legacy.table_size legacy.whole length longest major minor revision whole
+  legacy.sum covers: legacy.anchor legacy.count legacy.place legacy.revision legacy.table_size legacy.whole
+
+struct entry_64 size=24
+  @0x0000   5         u8         anchor  little must_eq="_SM3_"
+  @0x0005   1         u8         sum  codec=byte_sum_8 self_as=0
+  @0x0006   1         u8         length  must_eq=24
+  @0x0007   1         u8         major
+  @0x0008   1         u8         minor
+  @0x0009   1         u8         document
+  @0x000a   1         u8         revision
+  @0x000b   1         u8         reserved_byte
+  @0x000c   4         u32        most_size  little
+  @0x0010   8         u64        place  little
+  ~         5..       table      table  little at=place
+  table.each[].body switch: type
+  table.each[].body case 0: firmware firmware -  args length=length
+  table.each[].body case 1: system system -  args length=length
+  table.each[].body case 2: board board -  args length=length
+  table.each[].body case 3: chassis chassis -  args length=length
+  table.each[].body case 4: processor processor -  args length=length
+  table.each[].body case 7: cache cache -  args length=length
+  table.each[].body case 8: connector connector -
+  table.each[].body case 9: slot slot -  args length=length
+  table.each[].body case 11: vendor_strings vendor_strings -
+  table.each[].body case 16: memory_array memory_array -  args length=length
+  table.each[].body case 17: memory_device memory_device -  args length=length
+  table.each[].body case 19: memory_range memory_range -  args length=length
+  table.each[].body case 32: boot boot -
+  table.each[].body case default: unknown u8 0..251  sized-by=length-4
+  table.each[].strings switch: first
+  table.each[].strings case 0: none u8 2  little must_eq="\0\0"
+  table.each[].strings case default: each text until:00
+  sum covers: anchor document length major minor most_size place reserved_byte revision whole
+
+struct firmware size=14.. version=length
+  parameter -         u8         length
+  @0x0000   1         u8         vendor
+  @0x0001   1         u8         version
+  @0x0002   2         u16        segment  little
+  @0x0004   1         u8         released
+  @0x0005   1         u8         rom_size
+  @0x0006   8         u64        characteristics  little
+  @0x000e   1         u8         extension_1  since=19
+  @0x000f   1         u8         extension_2  since=20
+  @0x0010   1         u8         major  since=24
+  @0x0011   1         u8         minor  since=24
+  @0x0012   1         u8         embedded_major  since=24
+  @0x0013   1         u8         embedded_minor  since=24
+  @0x0014   2         u16        rom  little since=26
+  @0x0016   0..       u8         newer  sized-by=remaining since=26
+
+struct legacy size=15
+  @0x0000   5         u8         anchor  little must_eq="_DMI_"
+  @0x0005   1         u8         sum  codec=byte_sum_8 self_as=0
+  @0x0006   2         u16        table_size  little
+  @0x0008   4         u32        place  little
+  @0x000c   2         u16        count  little
+  @0x000e   1         u8         revision
+  sum covers: anchor count place revision table_size whole
+
+struct memory_array size=11.. version=length
+  parameter -         u8         length
+  @0x0000   1         u8         location
+  @0x0001   1         u8         use
+  @0x0002   1         u8         correction
+  @0x0003   4         u32        most  little
+  @0x0007   2         u16        error  little
+  @0x0009   2         u16        device_count  little
+  @0x000b   8         u64        most_bytes  little since=23
+  @0x0013   0..       u8         newer  sized-by=remaining since=23
+
+struct memory_device size=17.. version=length
+  parameter -         u8         length
+  @0x0000   2         u16        array  little
+  @0x0002   2         u16        error  little
+  @0x0004   2         u16        total_width  little
+  @0x0006   2         u16        data_width  little
+  @0x0008   2         u16        size  little
+  @0x000a   1         u8         form
+  @0x000b   1         u8         set
+  @0x000c   1         u8         locator
+  @0x000d   1         u8         bank
+  @0x000e   1         u8         kind
+  @0x000f   2         u16        detail  little
+  @0x0011   2         u16        speed  little since=23
+  @0x0013   1         u8         manufacturer  since=27
+  @0x0014   1         u8         serial  since=27
+  @0x0015   1         u8         asset  since=27
+  @0x0016   1         u8         part  since=27
+  @0x0017   1         u8         attributes  since=28
+  @0x0018   4         u32        size_2  little since=34
+  @0x001c   2         u16        set_speed  little since=34
+  @0x001e   2         u16        least_voltage  little since=40
+  @0x0020   2         u16        most_voltage  little since=40
+  @0x0022   2         u16        set_voltage  little since=40
+  @0x0024   0..       u8         newer  sized-by=remaining since=40
+
+struct memory_range size=11.. version=length
+  parameter -         u8         length
+  @0x0000   4         u32        first  little
+  @0x0004   4         u32        last  little
+  @0x0008   2         u16        array  little
+  @0x000a   1         u8         width
+  @0x000b   8         u64        first_bytes  little since=31
+  @0x0013   8         u64        last_bytes  little since=31
+  @0x001b   0..       u8         newer  sized-by=remaining since=31
+
+struct processor size=22.. version=length
+  parameter -         u8         length
+  @0x0000   1         u8         socket
+  @0x0001   1         u8         kind
+  @0x0002   1         u8         family
+  @0x0003   1         u8         manufacturer
+  @0x0004   8         u64        identity  little
+  @0x000c   1         u8         version
+  @0x000d   1         u8         voltage
+  @0x000e   2         u16        external_clock  little
+  @0x0010   2         u16        most_speed  little
+  @0x0012   2         u16        speed  little
+  @0x0014   1         u8         status
+  @0x0015   1         u8         upgrade
+  @0x0016   2         u16        cache_1  little since=32
+  @0x0018   2         u16        cache_2  little since=32
+  @0x001a   2         u16        cache_3  little since=32
+  @0x001c   1         u8         serial  since=35
+  @0x001d   1         u8         asset  since=35
+  @0x001e   1         u8         part  since=35
+  @0x001f   1         u8         cores  since=40
+  @0x0020   1         u8         cores_enabled  since=40
+  @0x0021   1         u8         threads  since=40
+  @0x0022   2         u16        characteristics  little since=40
+  @0x0024   2         u16        family_2  little since=42
+  @0x0026   2         u16        cores_2  little since=48
+  @0x0028   2         u16        cores_enabled_2  little since=48
+  @0x002a   2         u16        threads_2  little since=48
+  @0x002c   0..       u8         newer  sized-by=remaining since=48
+
+struct slot size=8.. version=length
+  parameter -         u8         length
+  @0x0000   1         u8         name
+  @0x0001   1         u8         kind
+  @0x0002   1         u8         width
+  @0x0003   1         u8         use
+  @0x0004   1         u8         reach
+  @0x0005   2         u16        number  little
+  @0x0007   1         u8         characteristics
+  @0x0008   1         u8         characteristics_2  since=13
+  @0x0009   2         u16        segment  little since=17
+  @0x000b   1         u8         bus  since=17
+  @0x000c   3bit      u3         function  lsb_first since=17
+  @0x000c:3 5bit      u5         device  lsb_first since=17
+  @0x000d   0..       u8         newer  sized-by=remaining since=17
+
+struct structure size=5..
+  @0x0000   1         structure_kind type
+  @0x0001   1         u8         length  min=4
+  @0x0002   2         u16        handle  little
+  @0x0004   0..251    variant    body  sized-by=length-4
+  ~         1         u8         first  peek
+  ~         1..       variant    strings
+  body switch: type
+  body case 0: firmware firmware -  args length=length
+  body case 1: system system -  args length=length
+  body case 2: board board -  args length=length
+  body case 3: chassis chassis -  args length=length
+  body case 4: processor processor -  args length=length
+  body case 7: cache cache -  args length=length
+  body case 8: connector connector -
+  body case 9: slot slot -  args length=length
+  body case 11: vendor_strings vendor_strings -
+  body case 16: memory_array memory_array -  args length=length
+  body case 17: memory_device memory_device -  args length=length
+  body case 19: memory_range memory_range -  args length=length
+  body case 32: boot boot -
+  body case default: unknown u8 0..251  sized-by=length-4
+  strings switch: first
+  strings case 0: none u8 2  little must_eq="\0\0"
+  strings case default: each text until:00
+
+struct system size=4.. version=length
+  parameter -         u8         length
+  @0x0000   1         u8         manufacturer
+  @0x0001   1         u8         product
+  @0x0002   1         u8         version
+  @0x0003   1         u8         serial
+  @0x0004   16        u8         uuid  little since=25
+  @0x0014   1         u8         wake_up  since=25
+  @0x0015   1         u8         sku  since=27
+  @0x0016   1         u8         family  since=27
+  @0x0017   0..       u8         newer  sized-by=remaining since=27
+
+struct table size=5..
+  @0x0000   5..       structure  each  little while=type!=127
+  each[].body switch: type
+  each[].body case 0: firmware firmware -  args length=length
+  each[].body case 1: system system -  args length=length
+  each[].body case 2: board board -  args length=length
+  each[].body case 3: chassis chassis -  args length=length
+  each[].body case 4: processor processor -  args length=length
+  each[].body case 7: cache cache -  args length=length
+  each[].body case 8: connector connector -
+  each[].body case 9: slot slot -  args length=length
+  each[].body case 11: vendor_strings vendor_strings -
+  each[].body case 16: memory_array memory_array -  args length=length
+  each[].body case 17: memory_device memory_device -  args length=length
+  each[].body case 19: memory_range memory_range -  args length=length
+  each[].body case 32: boot boot -
+  each[].body case default: unknown u8 0..251  sized-by=length-4
+  each[].strings switch: first
+  each[].strings case 0: none u8 2  little must_eq="\0\0"
+  each[].strings case default: each text until:00
+
+struct text size=1..
+  @0x0000   until:00  u8         said
+
+struct vendor_strings size=1..
+  @0x0000   1         u8         count
+  @0x0001   0..       u8         newer  sized-by=remaining

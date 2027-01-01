@@ -1,0 +1,329 @@
+// SMBIOS: what the firmware says of the machine it runs on, which is where
+// dmidecode reads the board's name, the processors and each memory module.
+//
+// Here for a struct whose version is its length. Each revision of the standard
+// made a structure longer, firmware writes one as long as the revision it was
+// written for, and a reader knows which fields are there by the length alone:
+// `[since = 27]` is a field that a memory device of 27 bytes is the first to
+// have. And for the strings, which are behind the fields and named by their
+// number, and where none at all is two zeros and not one.
+//
+// The file is the one `dmidecode --dump-bin` writes: the entry point, and the
+// table at the address it states, 32.
+
+target file;
+endian little;
+bit_order lsb_first;
+
+codec byte_sum_8 { kernel = byte_sum(width = 8, negate); }
+impl byte_sum_8 derived;
+
+enum structure_kind : u8 {
+	firmware       = 0,
+	system         = 1,
+	board          = 2,
+	chassis        = 3,
+	processor      = 4,
+	cache          = 7,
+	connector      = 8,
+	slot           = 9,
+	vendor_strings = 11,
+	memory_array   = 16,
+	memory_device  = 17,
+	memory_range   = 19,
+	boot           = 32,
+	end            = 127,
+	default        = pass,
+}
+
+struct dump {
+	peek u32 anchor;
+	variant entry switch (anchor) {
+		case 0x5F4D535F: entry_32 entry_32;		// "_SM_"
+		default:         entry_64 entry_64;
+	}
+}
+
+// A string is named by its place among the structure's, from 1; 0 is none.
+
+struct firmware [version = length] {
+	parameter u8 length;
+	u8  vendor;
+	u8  version;
+	u16 segment;
+	u8  released;
+	u8  rom_size;			// 64 KiB more than so many, 0xFF where `rom` says it
+	u64 characteristics;
+	u8  extension_1     [since = 19];
+	u8  extension_2     [since = 20];
+	u8  major           [since = 24];	// 0xFF where there is none
+	u8  minor           [since = 24];
+	u8  embedded_major  [since = 24];
+	u8  embedded_minor  [since = 24];
+	u16 rom             [since = 26];
+	u8  newer[remaining] [since = 26];
+}
+
+struct system [version = length] {
+	parameter u8 length;
+	u8  manufacturer;
+	u8  product;
+	u8  version;
+	u8  serial;
+	u8  uuid[16]        [since = 25];
+	u8  wake_up         [since = 25];
+	u8  sku             [since = 27];
+	u8  family          [since = 27];
+	u8  newer[remaining] [since = 27];
+}
+
+struct board [version = length] {
+	parameter u8 length;
+	u8  manufacturer;
+	u8  product;
+	u8  version;
+	u8  serial;
+	u8  asset           [since = 9];
+	u8  features        [since = 10];
+	u8  location        [since = 11];
+	u16 chassis         [since = 13];
+	u8  kind            [since = 14];
+	u8  held_count      [since = 15];
+	u16 held[held_count] [since = 15];
+	u8  newer[remaining] [since = 15];
+}
+
+struct chassis [version = length] {
+	parameter u8 length;
+	u8  manufacturer;
+	u7  kind;
+	u1  lock;
+	u8  version;
+	u8  serial;
+	u8  asset;
+	u8  boot_state      [since = 13];
+	u8  power_state     [since = 13];
+	u8  thermal_state   [since = 13];
+	u8  security        [since = 13];
+	u32 vendor          [since = 17];
+	u8  height          [since = 18];	// in units of 44.45 mm
+	u8  cords           [since = 19];
+	u8  part_count      [since = 21];
+	u8  part_size       [since = 21];
+	u8  parts[part_count * part_size] [since = 21];
+	u8  newer[remaining] [since = 21];
+}
+
+struct processor [version = length] {
+	parameter u8 length;
+	u8  socket;
+	u8  kind;
+	u8  family;
+	u8  manufacturer;
+	u64 identity;
+	u8  version;
+	u8  voltage;
+	u16 external_clock;		// MHz
+	u16 most_speed;
+	u16 speed;
+	u8  status;
+	u8  upgrade;
+	u16 cache_1         [since = 32];	// 0xFFFF is none
+	u16 cache_2         [since = 32];
+	u16 cache_3         [since = 32];
+	u8  serial          [since = 35];
+	u8  asset           [since = 35];
+	u8  part            [since = 35];
+	u8  cores           [since = 40];
+	u8  cores_enabled   [since = 40];
+	u8  threads         [since = 40];
+	u16 characteristics [since = 40];
+	u16 family_2        [since = 42];
+	u16 cores_2         [since = 48];
+	u16 cores_enabled_2 [since = 48];
+	u16 threads_2       [since = 48];
+	u8  newer[remaining] [since = 48];
+}
+
+struct cache [version = length] {
+	parameter u8 length;
+	u8  socket;
+	u16 configuration;
+	u16 most;
+	u16 installed;
+	u16 supported_kind;
+	u16 kind;
+	u8  speed           [since = 19];	// ns
+	u8  correction      [since = 19];
+	u8  holds           [since = 19];
+	u8  ways            [since = 19];
+	u32 most_2          [since = 27];
+	u32 installed_2     [since = 27];
+	u8  newer[remaining] [since = 27];
+}
+
+struct connector {
+	u8  inside;
+	u8  inside_kind;
+	u8  outside;
+	u8  outside_kind;
+	u8  port;
+	u8  newer[remaining];
+}
+
+struct slot [version = length] {
+	parameter u8 length;
+	u8  name;
+	u8  kind;
+	u8  width;
+	u8  use;
+	u8  reach;
+	u16 number;
+	u8  characteristics;
+	u8  characteristics_2 [since = 13];
+	u16 segment         [since = 17];
+	u8  bus             [since = 17];
+	u3  function        [since = 17];
+	u5  device          [since = 17];
+	u8  newer[remaining] [since = 17];
+}
+
+struct vendor_strings {
+	u8  count;
+	u8  newer[remaining];
+}
+
+struct memory_array [version = length] {
+	parameter u8 length;
+	u8  location;
+	u8  use;
+	u8  correction;
+	u32 most;			// KiB, 0x80000000 where `most_bytes` says it
+	u16 error;			// 0xFFFE is none provided, 0xFFFF no error
+	u16 device_count;
+	u64 most_bytes      [since = 23];
+	u8  newer[remaining] [since = 23];
+}
+
+struct memory_device [version = length] {
+	parameter u8 length;
+	u16 array;
+	u16 error;
+	u16 total_width;
+	u16 data_width;
+	u16 size;			// MiB, or KiB with the top bit; 0x7FFF where `size_2` says it
+	u8  form;
+	u8  set;
+	u8  locator;
+	u8  bank;
+	u8  kind;
+	u16 detail;
+	u16 speed           [since = 23];	// MT/s
+	u8  manufacturer    [since = 27];
+	u8  serial          [since = 27];
+	u8  asset           [since = 27];
+	u8  part            [since = 27];
+	u8  attributes      [since = 28];
+	u32 size_2          [since = 34];	// MiB
+	u16 set_speed       [since = 34];
+	u16 least_voltage   [since = 40];	// mV
+	u16 most_voltage    [since = 40];
+	u16 set_voltage     [since = 40];
+	u8  newer[remaining] [since = 40];
+}
+
+struct memory_range [version = length] {
+	parameter u8 length;
+	u32 first;			// KiB, 0xFFFFFFFF where `first_bytes` says it
+	u32 last;
+	u16 array;
+	u8  width;
+	u64 first_bytes     [since = 31];
+	u64 last_bytes      [since = 31];
+	u8  newer[remaining] [since = 31];
+}
+
+struct boot {
+	u8  reserved_bytes[6];
+	u8  status;
+	u8  more[remaining];
+}
+
+struct text {
+	u8 said[] until "\0";
+}
+
+struct structure {
+	structure_kind type;
+	u8             length [min = 4];
+	u16            handle;
+	variant body[length - 4] switch (type) {
+		case structure_kind.firmware:       firmware(length = length)      firmware;
+		case structure_kind.system:         system(length = length)        system;
+		case structure_kind.board:          board(length = length)         board;
+		case structure_kind.chassis:        chassis(length = length)       chassis;
+		case structure_kind.processor:      processor(length = length)     processor;
+		case structure_kind.cache:          cache(length = length)         cache;
+		case structure_kind.connector:      connector                      connector;
+		case structure_kind.slot:           slot(length = length)          slot;
+		case structure_kind.vendor_strings: vendor_strings                 vendor_strings;
+		case structure_kind.memory_array:   memory_array(length = length)  memory_array;
+		case structure_kind.memory_device:  memory_device(length = length) memory_device;
+		case structure_kind.memory_range:   memory_range(length = length)  memory_range;
+		case structure_kind.boot:           boot                           boot;
+		default:                            u8  unknown[length - 4];
+	}
+	peek u8 first;
+	variant strings switch (first) {
+		case 0:  u8   none[2] [must_eq = "\0\0"];
+		default: text each[] until "\0";
+	}
+}
+
+struct table {
+	structure each[] while (type != structure_kind.end);
+}
+
+// What 2.1 to 3.x call the intermediate anchor: the second half of an entry
+// point of 32 bits, with a sum of its own.
+struct legacy {
+	authenticated whole {
+		u8 anchor[5] [must_eq = "_DMI_"];
+		checksum u8 sum[1] covers(whole) is byte_sum_8 [self_as = 0];
+		u16 table_size;
+		u32 place;
+		u16 count;
+		u8  revision;
+	}
+}
+
+struct entry_32 {
+	authenticated whole {
+		u8 anchor[4] [must_eq = "_SM_"];
+		checksum u8 sum[1] covers(whole) is byte_sum_8 [self_as = 0];
+		u8     length [must_eq = 31];
+		u8     major;
+		u8     minor;
+		u16    longest;
+		u8     revision;
+		u8     formatted[5];
+		legacy legacy;
+	}
+	table table at legacy.place;
+}
+
+struct entry_64 {
+	authenticated whole {
+		u8 anchor[5] [must_eq = "_SM3_"];
+		checksum u8 sum[1] covers(whole) is byte_sum_8 [self_as = 0];
+		u8  length [must_eq = 24];
+		u8  major;
+		u8  minor;
+		u8  document;
+		u8  revision;
+		u8  reserved_byte;
+		u32 most_size;
+		u64 place;
+	}
+	table table at place;
+}
