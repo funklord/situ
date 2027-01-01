@@ -1,0 +1,332 @@
+// u-blox's UBX, what a GNSS receiver says beside NMEA's text, as the protocol
+// descriptions of its generations 8 to 10 have it.
+//
+// Here for its checksum: two sums modulo 256, of the bytes and of the first
+// sum after each byte, which `fletcher` is. And for a class and a number that
+// are read together, as one big-endian kind in a little-endian message.
+
+target buffer;
+endian little;
+bit_order lsb_first;
+
+codec ubx_sums {
+	kernel = fletcher(width = 16, modulus = 256);
+}
+impl ubx_sums derived;
+
+// The class in the high byte, the message in the low one.
+enum message_kind : u16 {
+	nav_posecef = 0x0101,
+	nav_dop     = 0x0104,
+	nav_pvt     = 0x0107,
+	nav_odo     = 0x0109,
+	nav_velecef = 0x0111,
+	nav_timegps = 0x0120,
+	nav_timeutc = 0x0121,
+	nav_sbas    = 0x0132,
+	nav_sat     = 0x0135,
+	nav_eoe     = 0x0161,
+	rxm_sfrbx   = 0x0213,
+	rxm_rawx    = 0x0215,
+	ack_nak     = 0x0500,
+	ack_ack     = 0x0501,
+	cfg_gnss    = 0x063E,
+	default     = pass,
+}
+
+enum system : u8 {
+	gps     = 0,
+	sbas    = 1,
+	galileo = 2,
+	beidou  = 3,
+	imes    = 4,
+	qzss    = 5,
+	glonass = 6,
+	default = pass,
+}
+
+enum fix : u8 {
+	none          = 0,
+	dead_reckoned = 1,
+	two_d         = 2,
+	three_d       = 3,
+	combined      = 4,
+	time_only     = 5,
+	default       = pass,
+}
+
+// Centimetres from the centre of the Earth, and how far that may be off.
+struct position_ecef {
+	u32 time_of_week;		// milliseconds
+	i32 x;
+	i32 y;
+	i32 z;
+	u32 accuracy;
+}
+
+struct velocity_ecef {
+	u32 time_of_week;
+	i32 x;				// centimetres a second
+	i32 y;
+	i32 z;
+	u32 accuracy;
+}
+
+// Dilutions of precision, in hundredths.
+struct dilution {
+	u32 time_of_week;
+	u16 geometric;
+	u16 position;
+	u16 time;
+	u16 vertical;
+	u16 horizontal;
+	u16 northing;
+	u16 easting;
+}
+
+// Position, velocity and time: the one message most programs ask for.
+struct solution {
+	u32  time_of_week;
+	u16  year;
+	u8   month;
+	u8   day;
+	u8   hour;
+	u8   minute;
+	u8   second;		// 60 in a leap second
+	bit  date_valid;
+	bit  time_valid;
+	bit  fully_resolved;
+	bit  magnetic_valid;
+	u4   reserved_valid;
+	u32  time_accuracy;		// nanoseconds
+	i32  nanosecond;		// of the second, and may be below zero
+	fix  kind;
+	bit  fix_ok;
+	bit  differential;
+	u3   power_state;
+	bit  heading_valid;
+	u2   carrier;		// 0 none, 1 floating, 2 fixed
+	u5   reserved_flags;
+	bit  confirmed_available;
+	bit  date_confirmed;
+	bit  time_confirmed;
+	u8   satellites;
+	i32  longitude;		// 1e-7 degrees
+	i32  latitude;
+	i32  height;			// millimetres over the ellipsoid
+	i32  height_sea;		// and over mean sea level
+	u32  horizontal_accuracy;
+	u32  vertical_accuracy;
+	i32  north;			// millimetres a second
+	i32  east;
+	i32  down;
+	i32  ground_speed;
+	i32  heading_motion;		// 1e-5 degrees
+	u32  speed_accuracy;
+	u32  heading_accuracy;
+	u16  dilution;		// hundredths
+	bit  place_invalid;
+	u4   correction_age;
+	u3   reserved_flags3;
+	u8   reserved_flags4;
+	u32  reserved;
+	i32  heading_vehicle;
+	i16  declination;		// hundredths of a degree
+	u16  declination_accuracy;
+}
+
+struct odometer {
+	u8  version;
+	u24 reserved;
+	u32 time_of_week;
+	u32 distance;			// metres
+	u32 total;
+	u32 deviation;
+}
+
+struct time_gps {
+	u32 time_of_week;
+	i32 nanosecond;
+	i16 week;
+	i8  leap_seconds;
+	bit time_valid;
+	bit week_valid;
+	bit leap_valid;
+	u5  reserved;
+	u32 accuracy;
+}
+
+struct time_utc {
+	u32 time_of_week;
+	u32 accuracy;
+	i32 nanosecond;
+	u16 year;
+	u8  month;
+	u8  day;
+	u8  hour;
+	u8  minute;
+	u8  second;
+	bit time_valid;
+	bit week_valid;
+	bit utc_valid;
+	bit reserved;
+	u4  standard;
+}
+
+struct correction {
+	u8  satellite;
+	u8  flags;
+	u8  deviation;
+	i8  system;
+	u8  services;
+	u8  reserved;
+	i16 pseudorange;		// centimetres
+	u16 reserved_2;
+	i16 ionosphere;
+}
+
+struct corrections {
+	u32 time_of_week;
+	u8  satellite;
+	u8  mode;
+	i8  system;
+	u8  services;
+	u8  count;
+	u24 reserved;
+	correction each[count];
+}
+
+struct satellite {
+	system gnss;
+	u8   number;
+	u8   strength;		// dB-Hz
+	i8   elevation;
+	i16  azimuth;
+	i16  residual;		// decimetres
+	u3   quality;
+	bit  used;
+	u2   health;
+	bit  corrected;
+	bit  smoothed;
+	u3   orbit;
+	bit  ephemeris;
+	bit  almanac;
+	u3   reserved;
+	u16  corrected_by;
+}
+
+struct satellites {
+	u32 time_of_week;
+	u8  version;
+	u8  count;
+	u16 reserved;
+	satellite each[count];
+}
+
+// What one satellite sent: the words of a subframe, as they came.
+struct subframe {
+	system gnss;
+	u8  number;
+	u8  signal;
+	u8  frequency;
+	u8  count;
+	u8  channel;
+	u8  version;
+	u8  reserved;
+	u32 words[count];
+}
+
+// What a receiver measured before it worked anything out, for a program
+// that will do better with it than the receiver could.
+struct measurement {
+	f64 pseudorange;		// metres
+	f64 carrier_phase;		// cycles
+	f32 doppler;			// Hz
+	system gnss;
+	u8  number;
+	u8  signal;
+	u8  frequency;
+	u16 locked;			// milliseconds
+	u8  strength;
+	u4  pseudorange_deviation;
+	u4  reserved_1;
+	u4  phase_deviation;
+	u4  reserved_2;
+	u4  doppler_deviation;
+	u4  reserved_3;
+	bit pseudorange_valid;
+	bit phase_valid;
+	bit half_cycle;
+	bit half_cycle_subtracted;
+	u4  reserved_4;
+	u8  reserved_5;
+}
+
+struct measurements {
+	f64 received;			// seconds of the week
+	u16 week;
+	i8  leap_seconds;
+	u8  count;
+	bit leap_known;
+	bit clock_reset;
+	u6  reserved_status;
+	u8  version;
+	u16 reserved;
+	measurement each[count];
+}
+
+struct gnss_block {
+	system gnss;
+	u8  reserved_channels;
+	u8  most_channels;
+	u8  reserved;
+	bit enabled;
+	u7  reserved_2;
+	u8  reserved_4;
+	u8  signals;
+	u8  reserved_3;
+}
+
+struct gnss_settings {
+	u8 version;
+	u8 channels;
+	u8 channels_used;
+	u8 count;
+	gnss_block each[count];
+}
+
+// Which message of ours a receiver took, or would not.
+struct answer {
+	message_kind of [endian = big];
+}
+
+struct frame {
+	u16 sync [must_eq = 0xB562, endian = big];
+	authenticated summed {
+		message_kind kind [endian = big];
+		u16 length;
+		variant body[length] switch (kind) {
+			case message_kind.nav_posecef: position_ecef position;
+			case message_kind.nav_dop:     dilution      dilutions;
+			case message_kind.nav_pvt:     solution      solved;
+			case message_kind.nav_odo:     odometer      travelled;
+			case message_kind.nav_velecef: velocity_ecef velocity;
+			case message_kind.nav_timegps: time_gps      gps;
+			case message_kind.nav_timeutc: time_utc      utc;
+			case message_kind.nav_sbas:    corrections   corrected;
+			case message_kind.nav_sat:     satellites    seen;
+			case message_kind.nav_eoe:     u32           epoch_end;
+			case message_kind.rxm_sfrbx:   subframe      sent;
+			case message_kind.rxm_rawx:    measurements  measured;
+			case message_kind.ack_nak:     answer        refused;
+			case message_kind.ack_ack:     answer        accepted;
+			case message_kind.cfg_gnss:    gnss_settings gnss;
+			default:                       opaque;
+		}
+	}
+	checksum u8 sums[2] covers(summed) is ubx_sums;
+}
+
+require size(solution) == 92;
+require size(measurement) == 32;
+require size(satellite) == 12;

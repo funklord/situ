@@ -249,6 +249,7 @@ class Placement:
 #: does not know.
 KERNEL_NONE, KERNEL_POLYNOMIAL, KERNEL_ONES_COMPLEMENT = 0, 1, 2
 KERNEL_BYTE_SUM = 3
+KERNEL_FLETCHER = 4
 
 
 @dataclass(frozen=True)

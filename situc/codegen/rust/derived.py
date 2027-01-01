@@ -1295,6 +1295,8 @@ def _for_kernel(decl: ast.CodecDecl, prefix: str) -> list[str] | None:
 		return _ones_complement(decl, prefix)
 	if kernel.family is ast.KernelFamily.BYTE_SUM:
 		return _byte_sum(decl, prefix)
+	if kernel.family is ast.KernelFamily.FLETCHER:
+		return _fletcher(decl, prefix)
 	if kernel.family is ast.KernelFamily.LZ77:
 		return lz77.generate(decl)
 	if kernel.family is ast.KernelFamily.TABLE:
@@ -1547,6 +1549,61 @@ def _byte_sum(decl: ast.CodecDecl, prefix: str) -> list[str] | None:
 		f"\t\tsum = sum.wrapping_add({word}::from(byte));",
 		"\t}",
 		f"\t{final}",
+		"}",
+	]
+
+
+def _fletcher(decl: ast.CodecDecl, prefix: str) -> list[str] | None:
+	"""Two sums, the second of the first. The C backend's comment says why
+	the division waits."""
+	name    = _ident(prefix, decl.name)
+	width   = number(decl, "width")
+	word    = f"u{width}"
+	modulus = number(decl, "modulus")
+	return [
+		"",
+		f"/// {decl.name}: two {width // 2}-bit sums modulo {modulus}, the"
+		" second of the first.",
+		"#[must_use]",
+		f"pub fn {name}(data: &[u8]) -> {word} {{",
+		f"\t{name}_holed(data, 0, 0, 0)",
+		"}",
+		"",
+		"/// The same with the `hole_len` bytes at `hole_at` read as `fill`.",
+		"#[must_use]",
+		f"pub fn {name}_holed(data: &[u8], hole_at: usize,"
+		f" hole_len: usize, fill: u8) -> {word} {{",
+		f"\t{name}_spans(data, &[], hole_at, hole_len, fill)",
+		"}",
+		"",
+		"/// The same over `a` followed by `b`, with the hole indexed against",
+		"/// that concatenation.",
+		"#[must_use]",
+		f"pub fn {name}_spans(a: &[u8], b: &[u8], hole_at: usize,"
+		f" hole_len: usize, fill: u8) -> {word} {{",
+		f"\tlet mut one: u64 = {number(decl, 'init')};",
+		"\tlet mut two: u64 = 0;",
+		"\tlet mut add = |data: &[u8]| {",
+		"\t\tfor some in data.chunks(0x0100_0000) {",
+		"\t\t\tfor byte in some {",
+		"\t\t\t\tone += u64::from(*byte);",
+		"\t\t\t\ttwo += one;",
+		"\t\t\t}",
+		f"\t\t\tone %= {modulus};",
+		f"\t\t\ttwo %= {modulus};",
+		"\t\t}",
+		"\t};",
+		"\tlet len = a.len() + b.len();",
+		"\tlet h0 = hole_at.min(len);",
+		"\tlet h1 = h0.saturating_add(hole_len).min(len);",
+		"\tadd(&a[..h0.min(a.len())]);",
+		"\tadd(&b[..h0.saturating_sub(a.len())]);",
+		"\tfor _ in h0..h1 {",
+		"\t\tadd(&[fill]);",
+		"\t}",
+		"\tadd(&a[h1.min(a.len())..]);",
+		"\tadd(&b[h1.saturating_sub(a.len())..]);",
+		f"\t(two << {width // 2} | one) as {word}",
 		"}",
 	]
 

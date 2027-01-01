@@ -1843,6 +1843,10 @@ class KernelFamily(Enum):
 	#: header (26.893). No end-around carry, which is the whole difference
 	#: from the family above, and no word order: a sum of bytes has none.
 	BYTE_SUM    = "byte_sum"
+	#: Two sums, of the bytes and of the first sum after each byte, modulo
+	#: the same number: Fletcher's, Adler-32, a u-blox message's (26.2067).
+	#: The second knows where a byte stood, which a plain sum does not.
+	FLETCHER    = "fletcher"
 	LINEAR      = "linear_block"
 	SHIFT       = "shift_register"
 	PERMUTATION = "permutation"

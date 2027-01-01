@@ -27,6 +27,12 @@ target file;
 endian little;
 bit_order msb_first;
 
+// Of all behind it. Not `adler32`, which C's runtime has a function of.
+codec adler_32 {
+	kernel = fletcher(width = 32, modulus = 65521, init = 1);
+}
+impl adler_32 derived;
+
 varint_type uleb { encoding = leb128;  max_bits = 32; }
 varint_type sleb { encoding = sleb128; max_bits = 32; }
 
@@ -298,10 +304,14 @@ when any(one in class_defs.each: one.class >= class_defs.types)
 struct map_item { u16 type; u16 unused; u32 count; u32 place; }
 struct map_list { u32 count; map_item each[count]; }
 
+struct lead {
+	u8 magic[4]   [must_eq = "dex\n"];
+	u8 version[4];		// three digits and a zero
+	checksum u8 adler[4] covers(after) is adler_32;
+}
+
 struct dex {
-	u8  magic[4]   [must_eq = "dex\n"];
-	u8  version[4];		// three digits and a zero
-	u32 adler32;		// of all behind it
+	lead lead;
 	u8  signature[20];	// SHA-1, of all behind it
 	u32 file_size;
 	u32 header_size [must_eq = 0x70];
@@ -344,6 +354,6 @@ require size(map_item) == 12;
 require offset(dex.class_count) == 96;
 
 identify dex(d: dex) {
-	sufficient d.magic;
+	sufficient d.lead.magic;
 	supporting extension "dex";
 }

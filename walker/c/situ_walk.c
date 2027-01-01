@@ -13309,6 +13309,7 @@ situ_walk_err situ_walk_relate(const situ_walk_image *image, uint32_t which,
 #define KERNEL_POLYNOMIAL      1u
 #define KERNEL_ONES_COMPLEMENT 2u
 #define KERNEL_BYTE_SUM        3u
+#define KERNEL_FLETCHER        4u
 
 static uint64_t width_mask(uint32_t width)
 {
@@ -13396,7 +13397,8 @@ situ_walk_err situ_walk_sum_prefixed(const situ_walk_image *image,
 	const int32_t  reflect = (int32_t)u32_at(kernel + 28);
 
 	if (family != KERNEL_POLYNOMIAL && family != KERNEL_ONES_COMPLEMENT
-	                && family != KERNEL_BYTE_SUM) {
+	                && family != KERNEL_BYTE_SUM
+	                && family != KERNEL_FLETCHER) {
 		return SITU_WALK_UNSUPPORTED;
 	}
 	if (width == 0u || width > 32u || shift < 0 || (flags & 0xE0u) != 0u) {
@@ -13651,6 +13653,23 @@ situ_walk_err situ_walk_sum_prefixed(const situ_walk_image *image,
 		}
 		*out = (uint32_t)((reflect != 0 ? (uint64_t)0 - total : total)
 		                  & mask);
+		return SITU_WALK_OK;
+	}
+
+	/* Two sums, the second of the first; `xorout` is their modulus and
+	 * `start` where the first begins (26.2067). */
+	if (family == KERNEL_FLETCHER) {
+		uint64_t one = start;
+		uint64_t two = 0u;
+		if (xorout == 0u) {
+			return SITU_WALK_UNSUPPORTED;
+		}
+		for (uint32_t i = 0u; i < total_len; i++) {
+			one = (one + covered_byte(ahead, ahead_len, bytes, i, holed,
+			                          hole_at, hole_len, fill)) % xorout;
+			two = (two + one) % xorout;
+		}
+		*out = (uint32_t)((two << width / 2u | one) & mask);
 		return SITU_WALK_OK;
 	}
 

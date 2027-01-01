@@ -13,6 +13,7 @@
 
 # codecs. `trusted` means the properties are declared and
 # unverified: run `situc gen-codec-tests` to falsify a lying one.
+codec adler_32 derived expansion=+4 seekable=linear granularity=block systematic deterministic
 codec base16 derived expansion=ratio_exact(8,4) seekable=linear granularity=symbol(4) invertible deterministic
 codec base16_lower derived expansion=ratio_exact(8,4) seekable=linear granularity=symbol(4) invertible deterministic
 codec base32 derived expansion=ratio_padded(8,5) seekable=linear granularity=block(5) invertible deterministic
@@ -38,6 +39,7 @@ codec crc7_mmc derived expansion=+7 bits seekable=linear granularity=block syste
 codec crc8_maxim derived expansion=+1 seekable=linear granularity=block systematic deterministic
 codec crc8_smbus derived expansion=+1 seekable=linear granularity=block systematic deterministic
 codec deflate derived expansion=unbounded seekable=none granularity=stream invertible
+codec fletcher_16 derived expansion=+2 seekable=linear granularity=block systematic deterministic
 codec framed unbound expansion=ratio_exact(2,1)+8 seekable=permuted granularity=block deterministic
 codec hamming_7_4 derived expansion=ratio_exact(7,4) seekable=linear granularity=bit(4) systematic invertible deterministic
 codec hdlc_bit_stuffing derived expansion=ratio_bounded(6,5) seekable=none granularity=bit(1) invertible deterministic

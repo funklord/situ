@@ -1,0 +1,30 @@
+# Golden vectors for the UBX worked example: a sky, a position and a receipt.
+# test_ubx_reads_as_tshark_does.py reads drawn messages as tshark does.
+
+# Two satellites: one the fix is made from, and one below the horizon.
+frame sky B5 62 01 35 20 00 00 70 99 14 01 02 00 00 00 0C 2C 3D CB 00 F9 FF 1F 19 00 00 02 05 00 A5 00 00 00 00 10 00 00 00 A2 A4
+	kind = 0x0135
+	length = 32
+	body.seen.time_of_week = 345600000
+	body.seen.each[0].gnss = 0
+	body.seen.each[0].number = 12
+	body.seen.each[0].elevation = 61
+	body.seen.each[0].residual = -7
+	body.seen.each[0].quality = 7
+	body.seen.each[0].used = 1
+	body.seen.each[1].elevation = -91
+	sums = A2 A4
+
+# The leap second at the end of 2026, had there been one.
+frame here B5 62 01 07 5C 00 00 70 99 14 EA 07 0C 1F 17 3B 3C 37 19 00 00 00 7E FF FF FF 03 83 EA 0E B0 0C C5 0A C8 EE 5C 23 43 95 00 00 C4 3A 00 00 34 08 00 00 E4 0C 00 00 0C 00 00 00 FB FF FF FF 03 00 00 00 0D 00 00 00 40 54 89 00 B4 00 00 00 80 4F 12 00 79 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 75 27
+	body.solved.year = 2026
+	body.solved.second = 60
+	body.solved.nanosecond = -130
+	body.solved.carrier = 2
+	body.solved.longitude = 180686000
+	body.solved.latitude = 593293000
+
+# It took the settings it was sent.
+frame taken B5 62 05 01 02 00 06 3E 4C 75
+	kind = 0x0501
+	body.accepted.of = 0x063E

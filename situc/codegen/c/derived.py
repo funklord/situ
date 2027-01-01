@@ -328,11 +328,14 @@ def declarations(schema: ast.Schema, prefix: str) -> list[str]:
 				" uint32_t blen, uint32_t hole_at, uint32_t hole_len,"
 				" uint8_t fill);",
 			])
-		elif decl.kernel.family is ast.KernelFamily.BYTE_SUM:
+		elif decl.kernel.family in (ast.KernelFamily.BYTE_SUM,
+		                            ast.KernelFamily.FLETCHER):
 			word = f"uint{number(decl, 'width')}_t"
+			what = ("byte-sum" if decl.kernel.family
+			        is ast.KernelFamily.BYTE_SUM else "Fletcher")
 			lines.extend([
 				"",
-				f"/* `{decl.name}`: derived from a byte-sum kernel. */",
+				f"/* `{decl.name}`: derived from a {what} kernel. */",
 				f"{word} {ident(prefix, decl.name)}"
 				"(const uint8_t *data, uint32_t len);",
 				f"{word} {ident(prefix, decl.name, 'holed')}"
@@ -411,6 +414,7 @@ DIGEST_FAMILIES = frozenset({
 	ast.KernelFamily.POLYNOMIAL,
 	ast.KernelFamily.ONES_COMPLEMENT,
 	ast.KernelFamily.BYTE_SUM,
+	ast.KernelFamily.FLETCHER,
 	ast.KernelFamily.LINEAR,
 })
 
@@ -628,6 +632,8 @@ def _for_kernel(decl: ast.CodecDecl, prefix: str) -> list[str] | None:
 		return _ones_complement(decl, prefix)
 	if kernel.family is ast.KernelFamily.BYTE_SUM:
 		return _byte_sum(decl, prefix)
+	if kernel.family is ast.KernelFamily.FLETCHER:
+		return _fletcher(decl, prefix)
 	if kernel.family is ast.KernelFamily.LZ77:
 		return lz77.generate(decl, prefix)
 	return _stuffing(decl, prefix)
@@ -684,6 +690,89 @@ def _byte_sum(decl: ast.CodecDecl, prefix: str) -> list[str] | None:
 		"\t             + (uint64_t)fill * (h1 - h0);",
 		"",
 		f"\treturn ({word})({final});",
+		"}",
+		"",
+		f"{word} {name}_holed(const uint8_t *data, uint32_t len,"
+		" uint32_t hole_at, uint32_t hole_len, uint8_t fill)",
+		"{",
+		f"\treturn {name}_spans(data, len, NULL, 0, hole_at, hole_len, fill);",
+		"}",
+		"",
+		f"{word} {name}(const uint8_t *data, uint32_t len)",
+		"{",
+		f"\treturn {name}_holed(data, len, 0, 0, 0);",
+		"}",
+	]
+
+
+def _fletcher(decl: ast.CodecDecl, prefix: str) -> list[str] | None:
+	"""Two sums modulo one number, the second of the first (26.2067).
+
+	The division is what it costs, so it is made once in 2^24 bytes: the
+	second sum of that many is below 2^56."""
+	name    = ident(prefix, decl.name)
+	width   = number(decl, "width")
+	word    = f"uint{width}_t"
+	modulus = number(decl, "modulus")
+	return [
+		"",
+		f"/* {decl.name}: two {width // 2}-bit sums modulo {modulus}, the"
+		" second of the first. */",
+		f"static void {name}_range(uint64_t *one, uint64_t *two,"
+		" const uint8_t *data, uint32_t len)",
+		"{",
+		"\tuint64_t a = *one;",
+		"\tuint64_t b = *two;",
+		"",
+		"\twhile (len > 0u) {",
+		"\t\tconst uint32_t n = len < 0x1000000u ? len : 0x1000000u;",
+		"\t\tuint32_t i;",
+		"",
+		"\t\tfor (i = 0u; i < n; i++) {",
+		"\t\t\ta += data[i];",
+		"\t\t\tb += a;",
+		"\t\t}",
+		f"\t\ta %= {modulus}u;",
+		f"\t\tb %= {modulus}u;",
+		"\t\tdata += n;",
+		"\t\tlen  -= n;",
+		"\t}",
+		"\t*one = a;",
+		"\t*two = b;",
+		"}",
+		"",
+		f"static void {name}_joined(uint64_t *one, uint64_t *two,"
+		" const uint8_t *a, uint32_t alen, const uint8_t *b, uint32_t lo,"
+		" uint32_t hi)",
+		"{",
+		"\tif (lo < alen && lo < hi) {",
+		"\t\tconst uint32_t end = hi < alen ? hi : alen;",
+		"",
+		f"\t\t{name}_range(one, two, a + lo, end - lo);",
+		"\t\tlo = end;",
+		"\t}",
+		"\tif (lo < hi) {",
+		f"\t\t{name}_range(one, two, b + (lo - alen), hi - lo);",
+		"\t}",
+		"}",
+		"",
+		f"{word} {name}_spans"
+		"(const uint8_t *a, uint32_t alen, const uint8_t *b, uint32_t blen,"
+		" uint32_t hole_at, uint32_t hole_len, uint8_t fill)",
+		"{",
+		"\tconst uint32_t len = alen + blen;",
+		"\tconst uint32_t h0 = hole_at < len ? hole_at : len;",
+		"\tconst uint32_t h1 = hole_len > len - h0 ? len : h0 + hole_len;",
+		f"\tuint64_t one = {number(decl, 'init')}u;",
+		"\tuint64_t two = 0u;",
+		"\tuint32_t k;",
+		"",
+		f"\t{name}_joined(&one, &two, a, alen, b, 0u, h0);",
+		"\tfor (k = h0; k < h1; k++) {",
+		f"\t\t{name}_range(&one, &two, &fill, 1u);",
+		"\t}",
+		f"\t{name}_joined(&one, &two, a, alen, b, h1, len);",
+		f"\treturn ({word})(two << {width // 2} | one);",
 		"}",
 		"",
 		f"{word} {name}_holed(const uint8_t *data, uint32_t len,"

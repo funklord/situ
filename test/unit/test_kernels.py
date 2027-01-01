@@ -1100,6 +1100,7 @@ codec crc      { kernel = polynomial(width = 16, poly = 0x1021,
                                      init = 0xFFFF); }
 codec sum16    { kernel = ones_complement(width = 16, complement); }
 codec sum8     { kernel = byte_sum(width = 8, negate); }
+codec adler    { kernel = fletcher(width = 32, modulus = 65521, init = 1); }
 codec inflate  { kernel = lz77(code = deflate); }
 
 impl inter derived;
@@ -1112,6 +1113,7 @@ impl cobs derived;
 impl hdlc derived;
 impl sum16 derived;
 impl sum8 derived;
+impl adler derived;
 impl inflate derived;
 
 struct s { u8 a; }

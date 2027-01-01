@@ -303,7 +303,9 @@ def _printed(path: Path) -> list[str]:
 def test_the_committed_class_is_what_its_source_says(generated: Any) -> None:
 	data = _small()
 	view = Reading(generated, data)
-	assert view.view.adler32 == zlib.adler32(data[12:])
+	view.view.lead.adler_check()
+	assert int.from_bytes(view.view.lead.adler, "little") \
+		== view.view.lead.adler_compute() == zlib.adler32(data[12:])
 	assert view.view.file_size == len(data)
 	assert view.told() == [
 		"Annotations on field #0 'name'",

@@ -4070,7 +4070,7 @@ def _checkable(struct: ResolvedStruct) -> list[Checked]:
 				or (tag.offset_bits or 0) % BITS_PER_BYTE:
 			continue
 		family = codec.kernel.family
-		if family is ast.KernelFamily.BYTE_SUM:
+		if family in (ast.KernelFamily.BYTE_SUM, ast.KernelFamily.FLETCHER):
 			if number(codec, "width") != tag.size_bits:
 				continue
 		elif family is ast.KernelFamily.POLYNOMIAL:
@@ -4289,6 +4289,22 @@ def _check_helpers() -> list[str]:
 				*([f"\ttotal = ({modulus} - total) % {modulus}"]
 				  if negate else []),
 				"\treturn total",
+				"end",
+			]
+			continue
+		if kernel.family is ast.KernelFamily.FLETCHER:
+			modulus = number(codec, "modulus")
+			lines += [
+				f"-- {name}: two sums modulo {modulus}, the second of the"
+				" first.",
+				f"{fn} = function(tvb, from, to, hole_at, hole_n, fill)",
+				f"\tlocal one, two = {number(codec, 'init')}, 0",
+				"\tfor i = from, to - 1 do",
+				"\t\tone = (one + situ_check_byte(tvb, i, hole_at,"
+				f" hole_n, fill)) % {modulus}",
+				f"\t\ttwo = (two + one) % {modulus}",
+				"\tend",
+				f"\treturn two * {1 << number(codec, 'width') // 2} + one",
 				"end",
 			]
 			continue

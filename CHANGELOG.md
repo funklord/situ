@@ -12,6 +12,15 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- New: `kernel = fletcher(width, modulus, init)`, a sum of the bytes and a sum
+  of that sum: Adler-32, Fletcher-16, u-blox's. `std/kernels.situ` has
+  `adler_32` and `fletcher_16`. A packed image with one needs a walker of this
+  release; an older one says it cannot compute it (26.2067).
+- New: `example/ubx`, a u-blox receiver's messages as tshark reads them, and
+  `example/dex` checks its Adler-32: `version` is `lead.version` there
+  (26.2067).
+- Mended: Python's check of a `covers(after)` in a struct of one size whose
+  tables are placed by `at` raised AttributeError (26.2067).
 - New: `[endian = big]` on a member whose type is an enum of more than one byte
   (26.2066).
 - C++: `a && b` in a named value is written `&&`, not `&`, which clang warned of

@@ -313,10 +313,12 @@ def test_an_opaque_arm_is_declined_by_all_four() -> None:
 #: capabilities of a PCI function.
 #: And 265, 342 and 345 with `example/sctp` (26.2062): a packet's
 #: chunks, parameters and causes, one of which holds a chunk as `opaque`.
+#: And 266, 351 and 350 with `example/ubx` (26.2067): the messages of a
+#: u-blox receiver.
 ARM_SHAPES = {
-	("scalar", "not-struct", ""):                265,
-	("no-scalar", "struct", "fixed"):            342,
-	("no-scalar", "struct", "unmeasurable"):     345,
+	("scalar", "not-struct", ""):                266,
+	("no-scalar", "struct", "fixed"):            351,
+	("no-scalar", "struct", "unmeasurable"):     350,
 	("no-scalar", "not-struct", ""):              3,
 }
 

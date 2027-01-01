@@ -1604,11 +1604,14 @@ class Emitter:
 		placement = entry.placement
 		local     = c_name(self._local(struct, placement))
 		name      = placement.name
-		covers    = ", ".join(f"`{region}`" for region in placement.tag_covers)
+		covers    = ", ".join(f"`{region}`" for region in placement.tag_covers) \
+			or ("what is before it" if placement.tag_before else
+			    "what is after this struct" if placement.tag_after else
+			    "the whole message" if placement.tag_message else "nothing")
 		spans     = self._covered_spans(struct, placement)
 
 		lines = [
-			f"/* {name} covers {covers or 'nothing'}.",
+			f"/* {name} covers {covers}.",
 			" *",
 			" * The span below is what the algorithm runs over. Write the result",
 			f" * through {ident(self.prefix, struct.name, local, 'ptr')}() and then",

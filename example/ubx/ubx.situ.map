@@ -1,0 +1,511 @@
+# situ capability map v1
+# schema: ubx.situ
+# core:   offset size align repr atomic
+#
+# Core axes are always shown. Any other axis appears only where it has
+# been weakened below its strongest value.
+#
+# Offsets are byte values, or byte:bit where a field does not start on
+# a byte boundary. Sizes are bytes unless suffixed with `bit`.
+#
+# A struct's size is a bare number where it is fixed, `min..max` where
+# it is bounded, and `min..` where nothing bounds it.
+
+# codecs. `trusted` means the properties are declared and
+# unverified: run `situc gen-codec-tests` to falsify a lying one.
+codec ubx_sums derived expansion=+2 seekable=linear granularity=block systematic deterministic
+
+struct answer size=2 repr=ValueConverted canonical=NonCanonical
+  answer.of                              offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord canonical=NonCanonical
+
+struct correction size=12 repr=ValueConverted
+  correction.satellite                   offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  correction.flags                       offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  correction.deviation                   offset=AbsoluteStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  correction.system                      offset=AbsoluteStatic(0x03) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  correction.services                    offset=AbsoluteStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord
+  correction.reserved                    offset=AbsoluteStatic(0x05) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  correction.pseudorange                 offset=AbsoluteStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
+  correction.reserved_2                  offset=AbsoluteStatic(0x08) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  correction.ionosphere                  offset=AbsoluteStatic(0x0A) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
+
+struct corrections size=12..3072 mutate=Shifting repr=ValueConverted atomic=NonAtomic
+  corrections.time_of_week               offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  corrections.satellite                  offset=AbsoluteStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord
+  corrections.mode                       offset=AbsoluteStatic(0x05) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  corrections.system                     offset=AbsoluteStatic(0x06) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  corrections.services                   offset=AbsoluteStatic(0x07) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  corrections.count                      offset=AbsoluteStatic(0x08) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  corrections.reserved                   offset=AbsoluteStatic(0x09) size=Fixed(3) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  corrections.each                       offset=AbsoluteStatic(0x0C) size=Bounded(0, 3060) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  corrections.each[]                     offset=FrameStatic(0x00) size=Fixed(12) align=Aligned(8) repr=ValueConverted atomic=NonAtomic
+  corrections.each[].satellite           offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  corrections.each[].flags               offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  corrections.each[].deviation           offset=FrameStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  corrections.each[].system              offset=FrameStatic(0x03) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  corrections.each[].services            offset=FrameStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord
+  corrections.each[].reserved            offset=FrameStatic(0x05) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  corrections.each[].pseudorange         offset=FrameStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
+  corrections.each[].reserved_2          offset=FrameStatic(0x08) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  corrections.each[].ionosphere          offset=FrameStatic(0x0A) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
+
+struct dilution size=18 repr=ValueConverted
+  dilution.time_of_week                  offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  dilution.geometric                     offset=AbsoluteStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  dilution.position                      offset=AbsoluteStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
+  dilution.time                          offset=AbsoluteStatic(0x08) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  dilution.vertical                      offset=AbsoluteStatic(0x0A) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
+  dilution.horizontal                    offset=AbsoluteStatic(0x0C) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  dilution.northing                      offset=AbsoluteStatic(0x0E) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
+  dilution.easting                       offset=AbsoluteStatic(0x10) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+
+struct frame size=8..65543 mutate=Immutable address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
+  frame.sync                             offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  frame.summed                           offset=AbsoluteStatic(0x02) size=Bounded(4, 65539) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting auth=Covered(sums)
+  frame.kind                             offset=AbsoluteStatic(0x02) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord canonical=NonCanonical auth=Covered(sums)
+  frame.length                           offset=AbsoluteStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord auth=Covered(sums)
+  frame.body                             offset=AbsoluteStatic(0x06) size=Bounded(0, 65535) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical auth=Covered(sums)
+  frame.body.position                    offset=AbsoluteStatic(0x06) size=Fixed(20) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.position.time_of_week       offset=AbsoluteStatic(0x06) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.position.x                  offset=AbsoluteStatic(0x0A) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.position.y                  offset=AbsoluteStatic(0x0E) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.position.z                  offset=AbsoluteStatic(0x12) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.position.accuracy           offset=AbsoluteStatic(0x16) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.dilutions                   offset=AbsoluteStatic(0x06) size=Fixed(18) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.dilutions.time_of_week      offset=AbsoluteStatic(0x06) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.dilutions.geometric         offset=AbsoluteStatic(0x0A) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord auth=Covered(sums)
+  frame.body.dilutions.position          offset=AbsoluteStatic(0x0C) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord auth=Covered(sums)
+  frame.body.dilutions.time              offset=AbsoluteStatic(0x0E) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord auth=Covered(sums)
+  frame.body.dilutions.vertical          offset=AbsoluteStatic(0x10) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord auth=Covered(sums)
+  frame.body.dilutions.horizontal        offset=AbsoluteStatic(0x12) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord auth=Covered(sums)
+  frame.body.dilutions.northing          offset=AbsoluteStatic(0x14) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord auth=Covered(sums)
+  frame.body.dilutions.easting           offset=AbsoluteStatic(0x16) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord auth=Covered(sums)
+  frame.body.solved                      offset=AbsoluteStatic(0x06) size=Fixed(92) align=Aligned(2) repr=ValueConverted atomic=NonAtomic canonical=NonCanonical auth=Covered(sums)
+  frame.body.solved.time_of_week         offset=AbsoluteStatic(0x06) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.solved.year                 offset=AbsoluteStatic(0x0A) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord auth=Covered(sums)
+  frame.body.solved.month                offset=AbsoluteStatic(0x0C) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.solved.day                  offset=AbsoluteStatic(0x0D) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.solved.hour                 offset=AbsoluteStatic(0x0E) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.solved.minute               offset=AbsoluteStatic(0x0F) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.solved.second               offset=AbsoluteStatic(0x10) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.solved.date_valid           offset=AbsoluteStatic(0x11) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.solved.time_valid           offset=AbsoluteStatic(0x11:1) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.solved.fully_resolved       offset=AbsoluteStatic(0x11:2) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.solved.magnetic_valid       offset=AbsoluteStatic(0x11:3) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.solved.reserved_valid       offset=AbsoluteStatic(0x11:4) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.solved.time_accuracy        offset=AbsoluteStatic(0x12) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.solved.nanosecond           offset=AbsoluteStatic(0x16) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.solved.kind                 offset=AbsoluteStatic(0x1A) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord canonical=NonCanonical auth=Covered(sums)
+  frame.body.solved.fix_ok               offset=AbsoluteStatic(0x1B) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.solved.differential         offset=AbsoluteStatic(0x1B:1) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.solved.power_state          offset=AbsoluteStatic(0x1B:2) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.solved.heading_valid        offset=AbsoluteStatic(0x1B:5) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.solved.carrier              offset=AbsoluteStatic(0x1B:6) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.solved.reserved_flags       offset=AbsoluteStatic(0x1C) size=Fixed(5bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.solved.confirmed_available  offset=AbsoluteStatic(0x1C:5) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.solved.date_confirmed       offset=AbsoluteStatic(0x1C:6) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.solved.time_confirmed       offset=AbsoluteStatic(0x1C:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.solved.satellites           offset=AbsoluteStatic(0x1D) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.solved.longitude            offset=AbsoluteStatic(0x1E) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.solved.latitude             offset=AbsoluteStatic(0x22) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.solved.height               offset=AbsoluteStatic(0x26) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.solved.height_sea           offset=AbsoluteStatic(0x2A) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.solved.horizontal_accuracy  offset=AbsoluteStatic(0x2E) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.solved.vertical_accuracy    offset=AbsoluteStatic(0x32) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.solved.north                offset=AbsoluteStatic(0x36) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.solved.east                 offset=AbsoluteStatic(0x3A) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.solved.down                 offset=AbsoluteStatic(0x3E) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.solved.ground_speed         offset=AbsoluteStatic(0x42) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.solved.heading_motion       offset=AbsoluteStatic(0x46) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.solved.speed_accuracy       offset=AbsoluteStatic(0x4A) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.solved.heading_accuracy     offset=AbsoluteStatic(0x4E) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.solved.dilution             offset=AbsoluteStatic(0x52) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord auth=Covered(sums)
+  frame.body.solved.place_invalid        offset=AbsoluteStatic(0x54) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.solved.correction_age       offset=AbsoluteStatic(0x54:1) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.solved.reserved_flags3      offset=AbsoluteStatic(0x54:5) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.solved.reserved_flags4      offset=AbsoluteStatic(0x55) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.solved.reserved             offset=AbsoluteStatic(0x56) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.solved.heading_vehicle      offset=AbsoluteStatic(0x5A) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.solved.declination          offset=AbsoluteStatic(0x5E) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord auth=Covered(sums)
+  frame.body.solved.declination_accuracy offset=AbsoluteStatic(0x60) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord auth=Covered(sums)
+  frame.body.travelled                   offset=AbsoluteStatic(0x06) size=Fixed(20) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.travelled.version           offset=AbsoluteStatic(0x06) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.travelled.reserved          offset=AbsoluteStatic(0x07) size=Fixed(3) align=Aligned(1) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.travelled.time_of_week      offset=AbsoluteStatic(0x0A) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.travelled.distance          offset=AbsoluteStatic(0x0E) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.travelled.total             offset=AbsoluteStatic(0x12) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.travelled.deviation         offset=AbsoluteStatic(0x16) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.velocity                    offset=AbsoluteStatic(0x06) size=Fixed(20) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.velocity.time_of_week       offset=AbsoluteStatic(0x06) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.velocity.x                  offset=AbsoluteStatic(0x0A) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.velocity.y                  offset=AbsoluteStatic(0x0E) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.velocity.z                  offset=AbsoluteStatic(0x12) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.velocity.accuracy           offset=AbsoluteStatic(0x16) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.gps                         offset=AbsoluteStatic(0x06) size=Fixed(16) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.gps.time_of_week            offset=AbsoluteStatic(0x06) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.gps.nanosecond              offset=AbsoluteStatic(0x0A) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.gps.week                    offset=AbsoluteStatic(0x0E) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord auth=Covered(sums)
+  frame.body.gps.leap_seconds            offset=AbsoluteStatic(0x10) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.gps.time_valid              offset=AbsoluteStatic(0x11) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.gps.week_valid              offset=AbsoluteStatic(0x11:1) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.gps.leap_valid              offset=AbsoluteStatic(0x11:2) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.gps.reserved                offset=AbsoluteStatic(0x11:3) size=Fixed(5bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.gps.accuracy                offset=AbsoluteStatic(0x12) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.utc                         offset=AbsoluteStatic(0x06) size=Fixed(20) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.utc.time_of_week            offset=AbsoluteStatic(0x06) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.utc.accuracy                offset=AbsoluteStatic(0x0A) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.utc.nanosecond              offset=AbsoluteStatic(0x0E) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.utc.year                    offset=AbsoluteStatic(0x12) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord auth=Covered(sums)
+  frame.body.utc.month                   offset=AbsoluteStatic(0x14) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.utc.day                     offset=AbsoluteStatic(0x15) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.utc.hour                    offset=AbsoluteStatic(0x16) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.utc.minute                  offset=AbsoluteStatic(0x17) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.utc.second                  offset=AbsoluteStatic(0x18) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.utc.time_valid              offset=AbsoluteStatic(0x19) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.utc.week_valid              offset=AbsoluteStatic(0x19:1) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.utc.utc_valid               offset=AbsoluteStatic(0x19:2) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.utc.reserved                offset=AbsoluteStatic(0x19:3) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.utc.standard                offset=AbsoluteStatic(0x19:4) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.corrected                   offset=AbsoluteStatic(0x06) size=Bounded(12, 3072) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting auth=Covered(sums)
+  frame.body.corrected.time_of_week      offset=AbsoluteStatic(0x06) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.corrected.satellite         offset=AbsoluteStatic(0x0A) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.corrected.mode              offset=AbsoluteStatic(0x0B) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.corrected.system            offset=AbsoluteStatic(0x0C) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.corrected.services          offset=AbsoluteStatic(0x0D) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.corrected.count             offset=AbsoluteStatic(0x0E) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.corrected.reserved          offset=AbsoluteStatic(0x0F) size=Fixed(3) align=Aligned(1) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.corrected.each              offset=AbsoluteStatic(0x12) size=Bounded(0, 3060) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting auth=Covered(sums)
+  frame.body.corrected.each[]            offset=FrameStatic(0x00) size=Fixed(12) align=Aligned(8) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.corrected.each[].satellite  offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.corrected.each[].flags      offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.corrected.each[].deviation  offset=FrameStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.corrected.each[].system     offset=FrameStatic(0x03) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.corrected.each[].services   offset=FrameStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.corrected.each[].reserved   offset=FrameStatic(0x05) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.corrected.each[].pseudorange offset=FrameStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord auth=Covered(sums)
+  frame.body.corrected.each[].reserved_2 offset=FrameStatic(0x08) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord auth=Covered(sums)
+  frame.body.corrected.each[].ionosphere offset=FrameStatic(0x0A) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord auth=Covered(sums)
+  frame.body.seen                        offset=AbsoluteStatic(0x06) size=Bounded(8, 3068) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical auth=Covered(sums)
+  frame.body.seen.time_of_week           offset=AbsoluteStatic(0x06) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.seen.version                offset=AbsoluteStatic(0x0A) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.seen.count                  offset=AbsoluteStatic(0x0B) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.seen.reserved               offset=AbsoluteStatic(0x0C) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord auth=Covered(sums)
+  frame.body.seen.each                   offset=AbsoluteStatic(0x0E) size=Bounded(0, 3060) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical auth=Covered(sums)
+  frame.body.seen.each[]                 offset=FrameStatic(0x00) size=Fixed(12) align=Aligned(8) repr=ValueConverted atomic=NonAtomic canonical=NonCanonical auth=Covered(sums)
+  frame.body.seen.each[].gnss            offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord canonical=NonCanonical auth=Covered(sums)
+  frame.body.seen.each[].number          offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.seen.each[].strength        offset=FrameStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.seen.each[].elevation       offset=FrameStatic(0x03) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.seen.each[].azimuth         offset=FrameStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord auth=Covered(sums)
+  frame.body.seen.each[].residual        offset=FrameStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord auth=Covered(sums)
+  frame.body.seen.each[].quality         offset=FrameStatic(0x08) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.seen.each[].used            offset=FrameStatic(0x08:3) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.seen.each[].health          offset=FrameStatic(0x08:4) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.seen.each[].corrected       offset=FrameStatic(0x08:6) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.seen.each[].smoothed        offset=FrameStatic(0x08:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.seen.each[].orbit           offset=FrameStatic(0x09) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.seen.each[].ephemeris       offset=FrameStatic(0x09:3) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.seen.each[].almanac         offset=FrameStatic(0x09:4) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.seen.each[].reserved        offset=FrameStatic(0x09:5) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.seen.each[].corrected_by    offset=FrameStatic(0x0A) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord auth=Covered(sums)
+  frame.body.epoch_end                   offset=AbsoluteStatic(0x06) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.sent                        offset=AbsoluteStatic(0x06) size=Bounded(8, 1028) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical auth=Covered(sums)
+  frame.body.sent.gnss                   offset=AbsoluteStatic(0x06) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord canonical=NonCanonical auth=Covered(sums)
+  frame.body.sent.number                 offset=AbsoluteStatic(0x07) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.sent.signal                 offset=AbsoluteStatic(0x08) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.sent.frequency              offset=AbsoluteStatic(0x09) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.sent.count                  offset=AbsoluteStatic(0x0A) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.sent.channel                offset=AbsoluteStatic(0x0B) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.sent.version                offset=AbsoluteStatic(0x0C) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.sent.reserved               offset=AbsoluteStatic(0x0D) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.sent.words                  offset=AbsoluteStatic(0x0E) size=Bounded(0, 1020) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting auth=Covered(sums)
+  frame.body.measured                    offset=AbsoluteStatic(0x06) size=Bounded(16, 8176) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical auth=Covered(sums)
+  frame.body.measured.received           offset=AbsoluteStatic(0x06) size=Fixed(8) align=Aligned(2) repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.measured.week               offset=AbsoluteStatic(0x0E) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord auth=Covered(sums)
+  frame.body.measured.leap_seconds       offset=AbsoluteStatic(0x10) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.measured.count              offset=AbsoluteStatic(0x11) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.measured.leap_known         offset=AbsoluteStatic(0x12) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.measured.clock_reset        offset=AbsoluteStatic(0x12:1) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.measured.reserved_status    offset=AbsoluteStatic(0x12:2) size=Fixed(6bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.measured.version            offset=AbsoluteStatic(0x13) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.measured.reserved           offset=AbsoluteStatic(0x14) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord auth=Covered(sums)
+  frame.body.measured.each               offset=AbsoluteStatic(0x16) size=Bounded(0, 8160) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical auth=Covered(sums)
+  frame.body.measured.each[]             offset=FrameStatic(0x00) size=Fixed(32) align=Aligned(8) repr=ValueConverted atomic=NonAtomic canonical=NonCanonical auth=Covered(sums)
+  frame.body.measured.each[].pseudorange offset=FrameStatic(0x00) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=AtomicWord auth=Covered(sums)
+  frame.body.measured.each[].carrier_phase offset=FrameStatic(0x08) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=AtomicWord auth=Covered(sums)
+  frame.body.measured.each[].doppler     offset=FrameStatic(0x10) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord auth=Covered(sums)
+  frame.body.measured.each[].gnss        offset=FrameStatic(0x14) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord canonical=NonCanonical auth=Covered(sums)
+  frame.body.measured.each[].number      offset=FrameStatic(0x15) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.measured.each[].signal      offset=FrameStatic(0x16) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.measured.each[].frequency   offset=FrameStatic(0x17) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.measured.each[].locked      offset=FrameStatic(0x18) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord auth=Covered(sums)
+  frame.body.measured.each[].strength    offset=FrameStatic(0x1A) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.measured.each[].pseudorange_deviation offset=FrameStatic(0x1B) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.measured.each[].reserved_1  offset=FrameStatic(0x1B:4) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.measured.each[].phase_deviation offset=FrameStatic(0x1C) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.measured.each[].reserved_2  offset=FrameStatic(0x1C:4) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.measured.each[].doppler_deviation offset=FrameStatic(0x1D) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.measured.each[].reserved_3  offset=FrameStatic(0x1D:4) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.measured.each[].pseudorange_valid offset=FrameStatic(0x1E) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.measured.each[].phase_valid offset=FrameStatic(0x1E:1) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.measured.each[].half_cycle  offset=FrameStatic(0x1E:2) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.measured.each[].half_cycle_subtracted offset=FrameStatic(0x1E:3) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.measured.each[].reserved_4  offset=FrameStatic(0x1E:4) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.measured.each[].reserved_5  offset=FrameStatic(0x1F) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.refused                     offset=AbsoluteStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=NonAtomic canonical=NonCanonical auth=Covered(sums)
+  frame.body.refused.of                  offset=AbsoluteStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord canonical=NonCanonical auth=Covered(sums)
+  frame.body.accepted                    offset=AbsoluteStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=NonAtomic canonical=NonCanonical auth=Covered(sums)
+  frame.body.accepted.of                 offset=AbsoluteStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord canonical=NonCanonical auth=Covered(sums)
+  frame.body.gnss                        offset=AbsoluteStatic(0x06) size=Bounded(4, 2044) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical auth=Covered(sums)
+  frame.body.gnss.version                offset=AbsoluteStatic(0x06) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.gnss.channels               offset=AbsoluteStatic(0x07) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.gnss.channels_used          offset=AbsoluteStatic(0x08) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.gnss.count                  offset=AbsoluteStatic(0x09) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.gnss.each                   offset=AbsoluteStatic(0x0A) size=Bounded(0, 2040) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical auth=Covered(sums)
+  frame.body.gnss.each[]                 offset=FrameStatic(0x00) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=NonAtomic canonical=NonCanonical auth=Covered(sums)
+  frame.body.gnss.each[].gnss            offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord canonical=NonCanonical auth=Covered(sums)
+  frame.body.gnss.each[].reserved_channels offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.gnss.each[].most_channels   offset=FrameStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.gnss.each[].reserved        offset=FrameStatic(0x03) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.gnss.each[].enabled         offset=FrameStatic(0x04) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.gnss.each[].reserved_2      offset=FrameStatic(0x04:1) size=Fixed(7bit) align=Unaligned repr=ValueConverted atomic=NonAtomic auth=Covered(sums)
+  frame.body.gnss.each[].reserved_4      offset=FrameStatic(0x05) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.gnss.each[].signals         offset=FrameStatic(0x06) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.body.gnss.each[].reserved_3      offset=FrameStatic(0x07) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sums)
+  frame.sums                             offset=Dynamic size=Fixed(2) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Immutable address=Unstable
+
+struct gnss_block size=8 repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
+  gnss_block.gnss                        offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord canonical=NonCanonical
+  gnss_block.reserved_channels           offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  gnss_block.most_channels               offset=AbsoluteStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  gnss_block.reserved                    offset=AbsoluteStatic(0x03) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  gnss_block.enabled                     offset=AbsoluteStatic(0x04) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  gnss_block.reserved_2                  offset=AbsoluteStatic(0x04:1) size=Fixed(7bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  gnss_block.reserved_4                  offset=AbsoluteStatic(0x05) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  gnss_block.signals                     offset=AbsoluteStatic(0x06) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  gnss_block.reserved_3                  offset=AbsoluteStatic(0x07) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+
+struct gnss_settings size=4..2044 mutate=Shifting repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
+  gnss_settings.version                  offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  gnss_settings.channels                 offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  gnss_settings.channels_used            offset=AbsoluteStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  gnss_settings.count                    offset=AbsoluteStatic(0x03) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  gnss_settings.each                     offset=AbsoluteStatic(0x04) size=Bounded(0, 2040) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  gnss_settings.each[]                   offset=FrameStatic(0x00) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
+  gnss_settings.each[].gnss              offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord canonical=NonCanonical
+  gnss_settings.each[].reserved_channels offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  gnss_settings.each[].most_channels     offset=FrameStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  gnss_settings.each[].reserved          offset=FrameStatic(0x03) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  gnss_settings.each[].enabled           offset=FrameStatic(0x04) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  gnss_settings.each[].reserved_2        offset=FrameStatic(0x04:1) size=Fixed(7bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  gnss_settings.each[].reserved_4        offset=FrameStatic(0x05) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  gnss_settings.each[].signals           offset=FrameStatic(0x06) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  gnss_settings.each[].reserved_3        offset=FrameStatic(0x07) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+
+struct measurement size=32 repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
+  measurement.pseudorange                offset=AbsoluteStatic(0x00) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  measurement.carrier_phase              offset=AbsoluteStatic(0x08) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  measurement.doppler                    offset=AbsoluteStatic(0x10) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  measurement.gnss                       offset=AbsoluteStatic(0x14) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord canonical=NonCanonical
+  measurement.number                     offset=AbsoluteStatic(0x15) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  measurement.signal                     offset=AbsoluteStatic(0x16) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  measurement.frequency                  offset=AbsoluteStatic(0x17) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  measurement.locked                     offset=AbsoluteStatic(0x18) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  measurement.strength                   offset=AbsoluteStatic(0x1A) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  measurement.pseudorange_deviation      offset=AbsoluteStatic(0x1B) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  measurement.reserved_1                 offset=AbsoluteStatic(0x1B:4) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  measurement.phase_deviation            offset=AbsoluteStatic(0x1C) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  measurement.reserved_2                 offset=AbsoluteStatic(0x1C:4) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  measurement.doppler_deviation          offset=AbsoluteStatic(0x1D) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  measurement.reserved_3                 offset=AbsoluteStatic(0x1D:4) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  measurement.pseudorange_valid          offset=AbsoluteStatic(0x1E) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  measurement.phase_valid                offset=AbsoluteStatic(0x1E:1) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  measurement.half_cycle                 offset=AbsoluteStatic(0x1E:2) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  measurement.half_cycle_subtracted      offset=AbsoluteStatic(0x1E:3) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  measurement.reserved_4                 offset=AbsoluteStatic(0x1E:4) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  measurement.reserved_5                 offset=AbsoluteStatic(0x1F) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+
+struct measurements size=16..8176 mutate=Shifting repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
+  measurements.received                  offset=AbsoluteStatic(0x00) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  measurements.week                      offset=AbsoluteStatic(0x08) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  measurements.leap_seconds              offset=AbsoluteStatic(0x0A) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  measurements.count                     offset=AbsoluteStatic(0x0B) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  measurements.leap_known                offset=AbsoluteStatic(0x0C) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  measurements.clock_reset               offset=AbsoluteStatic(0x0C:1) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  measurements.reserved_status           offset=AbsoluteStatic(0x0C:2) size=Fixed(6bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  measurements.version                   offset=AbsoluteStatic(0x0D) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  measurements.reserved                  offset=AbsoluteStatic(0x0E) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
+  measurements.each                      offset=AbsoluteStatic(0x10) size=Bounded(0, 8160) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  measurements.each[]                    offset=FrameStatic(0x00) size=Fixed(32) align=Aligned(8) repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
+  measurements.each[].pseudorange        offset=FrameStatic(0x00) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  measurements.each[].carrier_phase      offset=FrameStatic(0x08) size=Fixed(8) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  measurements.each[].doppler            offset=FrameStatic(0x10) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  measurements.each[].gnss               offset=FrameStatic(0x14) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord canonical=NonCanonical
+  measurements.each[].number             offset=FrameStatic(0x15) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  measurements.each[].signal             offset=FrameStatic(0x16) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  measurements.each[].frequency          offset=FrameStatic(0x17) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  measurements.each[].locked             offset=FrameStatic(0x18) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  measurements.each[].strength           offset=FrameStatic(0x1A) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  measurements.each[].pseudorange_deviation offset=FrameStatic(0x1B) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  measurements.each[].reserved_1         offset=FrameStatic(0x1B:4) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  measurements.each[].phase_deviation    offset=FrameStatic(0x1C) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  measurements.each[].reserved_2         offset=FrameStatic(0x1C:4) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  measurements.each[].doppler_deviation  offset=FrameStatic(0x1D) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  measurements.each[].reserved_3         offset=FrameStatic(0x1D:4) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  measurements.each[].pseudorange_valid  offset=FrameStatic(0x1E) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  measurements.each[].phase_valid        offset=FrameStatic(0x1E:1) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  measurements.each[].half_cycle         offset=FrameStatic(0x1E:2) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  measurements.each[].half_cycle_subtracted offset=FrameStatic(0x1E:3) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  measurements.each[].reserved_4         offset=FrameStatic(0x1E:4) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  measurements.each[].reserved_5         offset=FrameStatic(0x1F) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+
+struct odometer size=20 repr=ValueConverted atomic=NonAtomic
+  odometer.version                       offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  odometer.reserved                      offset=AbsoluteStatic(0x01) size=Fixed(3) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  odometer.time_of_week                  offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  odometer.distance                      offset=AbsoluteStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  odometer.total                         offset=AbsoluteStatic(0x0C) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  odometer.deviation                     offset=AbsoluteStatic(0x10) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+
+struct position_ecef size=20 repr=ValueConverted
+  position_ecef.time_of_week             offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  position_ecef.x                        offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  position_ecef.y                        offset=AbsoluteStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  position_ecef.z                        offset=AbsoluteStatic(0x0C) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  position_ecef.accuracy                 offset=AbsoluteStatic(0x10) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+
+struct satellite size=12 repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
+  satellite.gnss                         offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord canonical=NonCanonical
+  satellite.number                       offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  satellite.strength                     offset=AbsoluteStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  satellite.elevation                    offset=AbsoluteStatic(0x03) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  satellite.azimuth                      offset=AbsoluteStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  satellite.residual                     offset=AbsoluteStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
+  satellite.quality                      offset=AbsoluteStatic(0x08) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  satellite.used                         offset=AbsoluteStatic(0x08:3) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  satellite.health                       offset=AbsoluteStatic(0x08:4) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  satellite.corrected                    offset=AbsoluteStatic(0x08:6) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  satellite.smoothed                     offset=AbsoluteStatic(0x08:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  satellite.orbit                        offset=AbsoluteStatic(0x09) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  satellite.ephemeris                    offset=AbsoluteStatic(0x09:3) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  satellite.almanac                      offset=AbsoluteStatic(0x09:4) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  satellite.reserved                     offset=AbsoluteStatic(0x09:5) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  satellite.corrected_by                 offset=AbsoluteStatic(0x0A) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
+
+struct satellites size=8..3068 mutate=Shifting repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
+  satellites.time_of_week                offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  satellites.version                     offset=AbsoluteStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord
+  satellites.count                       offset=AbsoluteStatic(0x05) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  satellites.reserved                    offset=AbsoluteStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
+  satellites.each                        offset=AbsoluteStatic(0x08) size=Bounded(0, 3060) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical
+  satellites.each[]                      offset=FrameStatic(0x00) size=Fixed(12) align=Aligned(8) repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
+  satellites.each[].gnss                 offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord canonical=NonCanonical
+  satellites.each[].number               offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  satellites.each[].strength             offset=FrameStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  satellites.each[].elevation            offset=FrameStatic(0x03) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  satellites.each[].azimuth              offset=FrameStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  satellites.each[].residual             offset=FrameStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
+  satellites.each[].quality              offset=FrameStatic(0x08) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  satellites.each[].used                 offset=FrameStatic(0x08:3) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  satellites.each[].health               offset=FrameStatic(0x08:4) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  satellites.each[].corrected            offset=FrameStatic(0x08:6) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  satellites.each[].smoothed             offset=FrameStatic(0x08:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  satellites.each[].orbit                offset=FrameStatic(0x09) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  satellites.each[].ephemeris            offset=FrameStatic(0x09:3) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  satellites.each[].almanac              offset=FrameStatic(0x09:4) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  satellites.each[].reserved             offset=FrameStatic(0x09:5) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  satellites.each[].corrected_by         offset=FrameStatic(0x0A) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
+
+struct solution size=92 repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
+  solution.time_of_week                  offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  solution.year                          offset=AbsoluteStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  solution.month                         offset=AbsoluteStatic(0x06) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  solution.day                           offset=AbsoluteStatic(0x07) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  solution.hour                          offset=AbsoluteStatic(0x08) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  solution.minute                        offset=AbsoluteStatic(0x09) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  solution.second                        offset=AbsoluteStatic(0x0A) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  solution.date_valid                    offset=AbsoluteStatic(0x0B) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  solution.time_valid                    offset=AbsoluteStatic(0x0B:1) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  solution.fully_resolved                offset=AbsoluteStatic(0x0B:2) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  solution.magnetic_valid                offset=AbsoluteStatic(0x0B:3) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  solution.reserved_valid                offset=AbsoluteStatic(0x0B:4) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  solution.time_accuracy                 offset=AbsoluteStatic(0x0C) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  solution.nanosecond                    offset=AbsoluteStatic(0x10) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  solution.kind                          offset=AbsoluteStatic(0x14) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord canonical=NonCanonical
+  solution.fix_ok                        offset=AbsoluteStatic(0x15) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  solution.differential                  offset=AbsoluteStatic(0x15:1) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  solution.power_state                   offset=AbsoluteStatic(0x15:2) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  solution.heading_valid                 offset=AbsoluteStatic(0x15:5) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  solution.carrier                       offset=AbsoluteStatic(0x15:6) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  solution.reserved_flags                offset=AbsoluteStatic(0x16) size=Fixed(5bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  solution.confirmed_available           offset=AbsoluteStatic(0x16:5) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  solution.date_confirmed                offset=AbsoluteStatic(0x16:6) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  solution.time_confirmed                offset=AbsoluteStatic(0x16:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  solution.satellites                    offset=AbsoluteStatic(0x17) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  solution.longitude                     offset=AbsoluteStatic(0x18) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  solution.latitude                      offset=AbsoluteStatic(0x1C) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  solution.height                        offset=AbsoluteStatic(0x20) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  solution.height_sea                    offset=AbsoluteStatic(0x24) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  solution.horizontal_accuracy           offset=AbsoluteStatic(0x28) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  solution.vertical_accuracy             offset=AbsoluteStatic(0x2C) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  solution.north                         offset=AbsoluteStatic(0x30) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  solution.east                          offset=AbsoluteStatic(0x34) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  solution.down                          offset=AbsoluteStatic(0x38) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  solution.ground_speed                  offset=AbsoluteStatic(0x3C) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  solution.heading_motion                offset=AbsoluteStatic(0x40) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  solution.speed_accuracy                offset=AbsoluteStatic(0x44) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  solution.heading_accuracy              offset=AbsoluteStatic(0x48) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  solution.dilution                      offset=AbsoluteStatic(0x4C) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  solution.place_invalid                 offset=AbsoluteStatic(0x4E) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  solution.correction_age                offset=AbsoluteStatic(0x4E:1) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  solution.reserved_flags3               offset=AbsoluteStatic(0x4E:5) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  solution.reserved_flags4               offset=AbsoluteStatic(0x4F) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  solution.reserved                      offset=AbsoluteStatic(0x50) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  solution.heading_vehicle               offset=AbsoluteStatic(0x54) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  solution.declination                   offset=AbsoluteStatic(0x58) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  solution.declination_accuracy          offset=AbsoluteStatic(0x5A) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
+
+struct subframe size=8..1028 mutate=Shifting repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
+  subframe.gnss                          offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord canonical=NonCanonical
+  subframe.number                        offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  subframe.signal                        offset=AbsoluteStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  subframe.frequency                     offset=AbsoluteStatic(0x03) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  subframe.count                         offset=AbsoluteStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord
+  subframe.channel                       offset=AbsoluteStatic(0x05) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  subframe.version                       offset=AbsoluteStatic(0x06) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  subframe.reserved                      offset=AbsoluteStatic(0x07) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  subframe.words                         offset=AbsoluteStatic(0x08) size=Bounded(0, 1020) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+
+struct time_gps size=16 repr=ValueConverted atomic=NonAtomic
+  time_gps.time_of_week                  offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  time_gps.nanosecond                    offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  time_gps.week                          offset=AbsoluteStatic(0x08) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  time_gps.leap_seconds                  offset=AbsoluteStatic(0x0A) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  time_gps.time_valid                    offset=AbsoluteStatic(0x0B) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  time_gps.week_valid                    offset=AbsoluteStatic(0x0B:1) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  time_gps.leap_valid                    offset=AbsoluteStatic(0x0B:2) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  time_gps.reserved                      offset=AbsoluteStatic(0x0B:3) size=Fixed(5bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  time_gps.accuracy                      offset=AbsoluteStatic(0x0C) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+
+struct time_utc size=20 repr=ValueConverted atomic=NonAtomic
+  time_utc.time_of_week                  offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  time_utc.accuracy                      offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  time_utc.nanosecond                    offset=AbsoluteStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  time_utc.year                          offset=AbsoluteStatic(0x0C) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  time_utc.month                         offset=AbsoluteStatic(0x0E) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  time_utc.day                           offset=AbsoluteStatic(0x0F) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  time_utc.hour                          offset=AbsoluteStatic(0x10) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  time_utc.minute                        offset=AbsoluteStatic(0x11) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  time_utc.second                        offset=AbsoluteStatic(0x12) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  time_utc.time_valid                    offset=AbsoluteStatic(0x13) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  time_utc.week_valid                    offset=AbsoluteStatic(0x13:1) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  time_utc.utc_valid                     offset=AbsoluteStatic(0x13:2) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  time_utc.reserved                      offset=AbsoluteStatic(0x13:3) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  time_utc.standard                      offset=AbsoluteStatic(0x13:4) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+
+struct velocity_ecef size=20 repr=ValueConverted
+  velocity_ecef.time_of_week             offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  velocity_ecef.x                        offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  velocity_ecef.y                        offset=AbsoluteStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  velocity_ecef.z                        offset=AbsoluteStatic(0x0C) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  velocity_ecef.accuracy                 offset=AbsoluteStatic(0x10) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord

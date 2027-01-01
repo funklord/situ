@@ -292,7 +292,7 @@ seekable	= "linear" | "permuted" | "blockwise" "(" size_or_any ")" ;
  * which is the whole difference between the two codec tiers. *)
 kernel		= kernel_family [ "(" [ attr { "," attr } ] ")" ] ;
 kernel_family	= "table" | "polynomial" | "ones_complement" | "byte_sum"
-	| "linear_block" | "shift_register" | "permutation" | "stuffing"
+	| "fletcher" | "linear_block" | "shift_register" | "permutation" | "stuffing"
 	| "lz77" ;
 
 (* Properties compose pointwise and conservatively. *)

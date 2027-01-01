@@ -1,0 +1,277 @@
+# situ wire signature v4
+# schema: ubx.situ
+#
+# What the bytes mean, and nothing about what they cost. Committed and
+# checked so that a change here is a change somebody reviews.
+#
+# One line per member: where it starts, how wide it is, and every
+# constraint a sender has to satisfy or a receiver may rely on.
+# Positions are byte offsets, or byte:bit off a boundary; `~` marks one
+# the data decides rather than the schema.
+#
+# A construct whose contract is a list rather than an extent -- a
+# variant's arms, a tlv region's grammar, an indexed region's offset
+# table, the bytes a tag covers -- states it on `name what: value`
+# lines below the members, one line per entry so that a diff names the
+# entry that moved.
+
+bit_order lsb_first
+endian little
+target buffer
+
+kernel ubx_sums : fletcher(width = 16, modulus = 256)
+
+enum message_kind : u16 unknown=pass
+  nav_posecef=257 nav_dop=260 nav_pvt=263 nav_odo=265 nav_velecef=273 nav_timegps=288 nav_timeutc=289 nav_sbas=306 nav_sat=309 nav_eoe=353 rxm_sfrbx=531 rxm_rawx=533 ack_nak=1280 ack_ack=1281 cfg_gnss=1598
+
+enum system : u8 unknown=pass
+  gps=0 sbas=1 galileo=2 beidou=3 imes=4 qzss=5 glonass=6
+
+enum fix : u8 unknown=pass
+  none=0 dead_reckoned=1 two_d=2 three_d=3 combined=4 time_only=5
+
+struct answer size=2
+  @0x0000   2         message_kind of  big
+
+struct correction size=12
+  @0x0000   1         u8         satellite
+  @0x0001   1         u8         flags
+  @0x0002   1         u8         deviation
+  @0x0003   1         i8         system
+  @0x0004   1         u8         services
+  @0x0005   1         u8         reserved
+  @0x0006   2         i16        pseudorange  little
+  @0x0008   2         u16        reserved_2  little
+  @0x000a   2         i16        ionosphere  little
+
+struct corrections size=12..3072
+  @0x0000   4         u32        time_of_week  little
+  @0x0004   1         u8         satellite
+  @0x0005   1         u8         mode
+  @0x0006   1         i8         system
+  @0x0007   1         u8         services
+  @0x0008   1         u8         count
+  @0x0009   3         u24        reserved  little
+  @0x000c   0..3060   correction each  sized-by=count
+
+struct dilution size=18
+  @0x0000   4         u32        time_of_week  little
+  @0x0004   2         u16        geometric  little
+  @0x0006   2         u16        position  little
+  @0x0008   2         u16        time  little
+  @0x000a   2         u16        vertical  little
+  @0x000c   2         u16        horizontal  little
+  @0x000e   2         u16        northing  little
+  @0x0010   2         u16        easting  little
+
+struct frame size=8..65543
+  @0x0000   2         u16        sync  big must_eq=46434
+  @0x0002   2         message_kind kind  big
+  @0x0004   2         u16        length  little
+  @0x0006   0..65535  variant    body  sized-by=length
+  ~         2         u8         sums  codec=ubx_sums
+  body switch: kind
+  body case 257: position position_ecef -
+  body case 260: dilutions dilution -
+  body case 263: solved solution -
+  body case 265: travelled odometer -
+  body case 273: velocity velocity_ecef -
+  body case 288: gps time_gps -
+  body case 289: utc time_utc -
+  body case 306: corrected corrections -
+  body case 309: seen satellites -
+  body case 353: epoch_end u32 4  little
+  body case 531: sent subframe -
+  body case 533: measured measurements -
+  body case 1280: refused answer -
+  body case 1281: accepted answer -
+  body case 1598: gnss gnss_settings -
+  body case default: opaque
+  sums covers: body body.accepted body.accepted.of body.corrected body.corrected.count body.corrected.each body.corrected.each[] body.corrected.each[].deviation body.corrected.each[].flags body.corrected.each[].ionosphere body.corrected.each[].pseudorange body.corrected.each[].reserved body.corrected.each[].reserved_2 body.corrected.each[].satellite body.corrected.each[].services body.corrected.each[].system body.corrected.mode body.corrected.reserved body.corrected.satellite body.corrected.services body.corrected.system body.corrected.time_of_week body.dilutions body.dilutions.easting body.dilutions.geometric body.dilutions.horizontal body.dilutions.northing body.dilutions.position body.dilutions.time body.dilutions.time_of_week body.dilutions.vertical body.epoch_end body.gnss body.gnss.channels body.gnss.channels_used body.gnss.count body.gnss.each body.gnss.each[] body.gnss.each[].enabled body.gnss.each[].gnss body.gnss.each[].most_channels body.gnss.each[].reserved body.gnss.each[].reserved_2 body.gnss.each[].reserved_3 body.gnss.each[].reserved_4 body.gnss.each[].reserved_channels body.gnss.each[].signals body.gnss.version body.gps body.gps.accuracy body.gps.leap_seconds body.gps.leap_valid body.gps.nanosecond body.gps.reserved body.gps.time_of_week body.gps.time_valid body.gps.week body.gps.week_valid body.measured body.measured.clock_reset body.measured.count body.measured.each body.measured.each[] body.measured.each[].carrier_phase body.measured.each[].doppler body.measured.each[].doppler_deviation body.measured.each[].frequency body.measured.each[].gnss body.measured.each[].half_cycle body.measured.each[].half_cycle_subtracted body.measured.each[].locked body.measured.each[].number body.measured.each[].phase_deviation body.measured.each[].phase_valid body.measured.each[].pseudorange body.measured.each[].pseudorange_deviation body.measured.each[].pseudorange_valid body.measured.each[].reserved_1 body.measured.each[].reserved_2 body.measured.each[].reserved_3 body.measured.each[].reserved_4 body.measured.each[].reserved_5 body.measured.each[].signal body.measured.each[].strength body.measured.leap_known body.measured.leap_seconds body.measured.received body.measured.reserved body.measured.reserved_status body.measured.version body.measured.week body.position body.position.accuracy body.position.time_of_week body.position.x body.position.y body.position.z body.refused body.refused.of body.seen body.seen.count body.seen.each body.seen.each[] body.seen.each[].almanac body.seen.each[].azimuth body.seen.each[].corrected body.seen.each[].corrected_by body.seen.each[].elevation body.seen.each[].ephemeris body.seen.each[].gnss body.seen.each[].health body.seen.each[].number body.seen.each[].orbit body.seen.each[].quality body.seen.each[].reserved body.seen.each[].residual body.seen.each[].smoothed body.seen.each[].strength body.seen.each[].used body.seen.reserved body.seen.time_of_week body.seen.version body.sent body.sent.channel body.sent.count body.sent.frequency body.sent.gnss body.sent.number body.sent.reserved body.sent.signal body.sent.version body.sent.words body.solved body.solved.carrier body.solved.confirmed_available body.solved.correction_age body.solved.date_confirmed body.solved.date_valid body.solved.day body.solved.declination body.solved.declination_accuracy body.solved.differential body.solved.dilution body.solved.down body.solved.east body.solved.fix_ok body.solved.fully_resolved body.solved.ground_speed body.solved.heading_accuracy body.solved.heading_motion body.solved.heading_valid body.solved.heading_vehicle body.solved.height body.solved.height_sea body.solved.horizontal_accuracy body.solved.hour body.solved.kind body.solved.latitude body.solved.longitude body.solved.magnetic_valid body.solved.minute body.solved.month body.solved.nanosecond body.solved.north body.solved.place_invalid body.solved.power_state body.solved.reserved body.solved.reserved_flags body.solved.reserved_flags3 body.solved.reserved_flags4 body.solved.reserved_valid body.solved.satellites body.solved.second body.solved.speed_accuracy body.solved.time_accuracy body.solved.time_confirmed body.solved.time_of_week body.solved.time_valid body.solved.vertical_accuracy body.solved.year body.travelled body.travelled.deviation body.travelled.distance body.travelled.reserved body.travelled.time_of_week body.travelled.total body.travelled.version body.utc body.utc.accuracy body.utc.day body.utc.hour body.utc.minute body.utc.month body.utc.nanosecond body.utc.reserved body.utc.second body.utc.standard body.utc.time_of_week body.utc.time_valid body.utc.utc_valid body.utc.week_valid body.utc.year body.velocity body.velocity.accuracy body.velocity.time_of_week body.velocity.x body.velocity.y body.velocity.z kind length summed
+
+struct gnss_block size=8
+  @0x0000   1         system     gnss
+  @0x0001   1         u8         reserved_channels
+  @0x0002   1         u8         most_channels
+  @0x0003   1         u8         reserved
+  @0x0004   1bit      bit        enabled  lsb_first
+  @0x0004:1 7bit      u7         reserved_2  lsb_first
+  @0x0005   1         u8         reserved_4
+  @0x0006   1         u8         signals
+  @0x0007   1         u8         reserved_3
+
+struct gnss_settings size=4..2044
+  @0x0000   1         u8         version
+  @0x0001   1         u8         channels
+  @0x0002   1         u8         channels_used
+  @0x0003   1         u8         count
+  @0x0004   0..2040   gnss_block each  sized-by=count
+
+struct measurement size=32
+  @0x0000   8         f64        pseudorange  little
+  @0x0008   8         f64        carrier_phase  little
+  @0x0010   4         f32        doppler  little
+  @0x0014   1         system     gnss
+  @0x0015   1         u8         number
+  @0x0016   1         u8         signal
+  @0x0017   1         u8         frequency
+  @0x0018   2         u16        locked  little
+  @0x001a   1         u8         strength
+  @0x001b   4bit      u4         pseudorange_deviation  lsb_first
+  @0x001b:4 4bit      u4         reserved_1  lsb_first
+  @0x001c   4bit      u4         phase_deviation  lsb_first
+  @0x001c:4 4bit      u4         reserved_2  lsb_first
+  @0x001d   4bit      u4         doppler_deviation  lsb_first
+  @0x001d:4 4bit      u4         reserved_3  lsb_first
+  @0x001e   1bit      bit        pseudorange_valid  lsb_first
+  @0x001e:1 1bit      bit        phase_valid  lsb_first
+  @0x001e:2 1bit      bit        half_cycle  lsb_first
+  @0x001e:3 1bit      bit        half_cycle_subtracted  lsb_first
+  @0x001e:4 4bit      u4         reserved_4  lsb_first
+  @0x001f   1         u8         reserved_5
+
+struct measurements size=16..8176
+  @0x0000   8         f64        received  little
+  @0x0008   2         u16        week  little
+  @0x000a   1         i8         leap_seconds
+  @0x000b   1         u8         count
+  @0x000c   1bit      bit        leap_known  lsb_first
+  @0x000c:1 1bit      bit        clock_reset  lsb_first
+  @0x000c:2 6bit      u6         reserved_status  lsb_first
+  @0x000d   1         u8         version
+  @0x000e   2         u16        reserved  little
+  @0x0010   0..8160   measurement each  sized-by=count
+
+struct odometer size=20
+  @0x0000   1         u8         version
+  @0x0001   3         u24        reserved  little
+  @0x0004   4         u32        time_of_week  little
+  @0x0008   4         u32        distance  little
+  @0x000c   4         u32        total  little
+  @0x0010   4         u32        deviation  little
+
+struct position_ecef size=20
+  @0x0000   4         u32        time_of_week  little
+  @0x0004   4         i32        x  little
+  @0x0008   4         i32        y  little
+  @0x000c   4         i32        z  little
+  @0x0010   4         u32        accuracy  little
+
+struct satellite size=12
+  @0x0000   1         system     gnss
+  @0x0001   1         u8         number
+  @0x0002   1         u8         strength
+  @0x0003   1         i8         elevation
+  @0x0004   2         i16        azimuth  little
+  @0x0006   2         i16        residual  little
+  @0x0008   3bit      u3         quality  lsb_first
+  @0x0008:3 1bit      bit        used  lsb_first
+  @0x0008:4 2bit      u2         health  lsb_first
+  @0x0008:6 1bit      bit        corrected  lsb_first
+  @0x0008:7 1bit      bit        smoothed  lsb_first
+  @0x0009   3bit      u3         orbit  lsb_first
+  @0x0009:3 1bit      bit        ephemeris  lsb_first
+  @0x0009:4 1bit      bit        almanac  lsb_first
+  @0x0009:5 3bit      u3         reserved  lsb_first
+  @0x000a   2         u16        corrected_by  little
+
+struct satellites size=8..3068
+  @0x0000   4         u32        time_of_week  little
+  @0x0004   1         u8         version
+  @0x0005   1         u8         count
+  @0x0006   2         u16        reserved  little
+  @0x0008   0..3060   satellite  each  sized-by=count
+
+struct solution size=92
+  @0x0000   4         u32        time_of_week  little
+  @0x0004   2         u16        year  little
+  @0x0006   1         u8         month
+  @0x0007   1         u8         day
+  @0x0008   1         u8         hour
+  @0x0009   1         u8         minute
+  @0x000a   1         u8         second
+  @0x000b   1bit      bit        date_valid  lsb_first
+  @0x000b:1 1bit      bit        time_valid  lsb_first
+  @0x000b:2 1bit      bit        fully_resolved  lsb_first
+  @0x000b:3 1bit      bit        magnetic_valid  lsb_first
+  @0x000b:4 4bit      u4         reserved_valid  lsb_first
+  @0x000c   4         u32        time_accuracy  little
+  @0x0010   4         i32        nanosecond  little
+  @0x0014   1         fix        kind
+  @0x0015   1bit      bit        fix_ok  lsb_first
+  @0x0015:1 1bit      bit        differential  lsb_first
+  @0x0015:2 3bit      u3         power_state  lsb_first
+  @0x0015:5 1bit      bit        heading_valid  lsb_first
+  @0x0015:6 2bit      u2         carrier  lsb_first
+  @0x0016   5bit      u5         reserved_flags  lsb_first
+  @0x0016:5 1bit      bit        confirmed_available  lsb_first
+  @0x0016:6 1bit      bit        date_confirmed  lsb_first
+  @0x0016:7 1bit      bit        time_confirmed  lsb_first
+  @0x0017   1         u8         satellites
+  @0x0018   4         i32        longitude  little
+  @0x001c   4         i32        latitude  little
+  @0x0020   4         i32        height  little
+  @0x0024   4         i32        height_sea  little
+  @0x0028   4         u32        horizontal_accuracy  little
+  @0x002c   4         u32        vertical_accuracy  little
+  @0x0030   4         i32        north  little
+  @0x0034   4         i32        east  little
+  @0x0038   4         i32        down  little
+  @0x003c   4         i32        ground_speed  little
+  @0x0040   4         i32        heading_motion  little
+  @0x0044   4         u32        speed_accuracy  little
+  @0x0048   4         u32        heading_accuracy  little
+  @0x004c   2         u16        dilution  little
+  @0x004e   1bit      bit        place_invalid  lsb_first
+  @0x004e:1 4bit      u4         correction_age  lsb_first
+  @0x004e:5 3bit      u3         reserved_flags3  lsb_first
+  @0x004f   1         u8         reserved_flags4
+  @0x0050   4         u32        reserved  little
+  @0x0054   4         i32        heading_vehicle  little
+  @0x0058   2         i16        declination  little
+  @0x005a   2         u16        declination_accuracy  little
+
+struct subframe size=8..1028
+  @0x0000   1         system     gnss
+  @0x0001   1         u8         number
+  @0x0002   1         u8         signal
+  @0x0003   1         u8         frequency
+  @0x0004   1         u8         count
+  @0x0005   1         u8         channel
+  @0x0006   1         u8         version
+  @0x0007   1         u8         reserved
+  @0x0008   0..1020   u32        words  sized-by=count
+
+struct time_gps size=16
+  @0x0000   4         u32        time_of_week  little
+  @0x0004   4         i32        nanosecond  little
+  @0x0008   2         i16        week  little
+  @0x000a   1         i8         leap_seconds
+  @0x000b   1bit      bit        time_valid  lsb_first
+  @0x000b:1 1bit      bit        week_valid  lsb_first
+  @0x000b:2 1bit      bit        leap_valid  lsb_first
+  @0x000b:3 5bit      u5         reserved  lsb_first
+  @0x000c   4         u32        accuracy  little
+
+struct time_utc size=20
+  @0x0000   4         u32        time_of_week  little
+  @0x0004   4         u32        accuracy  little
+  @0x0008   4         i32        nanosecond  little
+  @0x000c   2         u16        year  little
+  @0x000e   1         u8         month
+  @0x000f   1         u8         day
+  @0x0010   1         u8         hour
+  @0x0011   1         u8         minute
+  @0x0012   1         u8         second
+  @0x0013   1bit      bit        time_valid  lsb_first
+  @0x0013:1 1bit      bit        week_valid  lsb_first
+  @0x0013:2 1bit      bit        utc_valid  lsb_first
+  @0x0013:3 1bit      bit        reserved  lsb_first
+  @0x0013:4 4bit      u4         standard  lsb_first
+
+struct velocity_ecef size=20
+  @0x0000   4         u32        time_of_week  little
+  @0x0004   4         i32        x  little
+  @0x0008   4         i32        y  little
+  @0x000c   4         i32        z  little
+  @0x0010   4         u32        accuracy  little

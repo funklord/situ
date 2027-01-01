@@ -1157,6 +1157,8 @@ def _for_kernel(decl: ast.CodecDecl, prefix: str) -> list[str] | None:
 		return _ones_complement(decl, prefix)
 	if kernel.family is ast.KernelFamily.BYTE_SUM:
 		return _byte_sum(decl, prefix)
+	if kernel.family is ast.KernelFamily.FLETCHER:
+		return _fletcher(decl, prefix)
 	if kernel.family is ast.KernelFamily.LZ77:
 		return lz77.generate(decl)
 	if kernel.family is ast.KernelFamily.TABLE:
@@ -1369,6 +1371,38 @@ def _byte_sum(decl: ast.CodecDecl, prefix: str) -> list[str] | None:
 		"\tfor index in range(len(a) + len(b)):",
 		"\t\ttotal += _span_byte(a, b, index, hole_at, hole_len, fill)",
 		f"\treturn ({final}) & {mask:#x}",
+	]
+
+
+def _fletcher(decl: ast.CodecDecl, prefix: str) -> list[str] | None:
+	"""Two sums, the second of the first, divided once: Python's numbers do
+	not run out. The C backend's comment carries the rest."""
+	name    = _ident(prefix, decl.name)
+	width   = number(decl, "width")
+	modulus = number(decl, "modulus")
+	return [
+		"",
+		"",
+		f"def {name}(data: bytes) -> int:",
+		f'\t"""The {decl.name} of `data`."""',
+		f"\treturn {name}_holed(data, 0, 0, 0)",
+		"",
+		"",
+		f"def {name}_holed(data: bytes, hole_at: int, hole_len: int,"
+		f" fill: int) -> int:",
+		f'\t"""The {decl.name} of `data`, with a hole read as `fill`."""',
+		f"\treturn {name}_spans(data, b\"\", hole_at, hole_len, fill)",
+		"",
+		"",
+		f"def {name}_spans(a: bytes, b: bytes, hole_at: int, hole_len: int,"
+		f" fill: int) -> int:",
+		f'\t"""The {decl.name} of `a` followed by `b`, with a hole in it."""',
+		f"\tone = {number(decl, 'init')}",
+		"\ttwo = 0",
+		"\tfor index in range(len(a) + len(b)):",
+		"\t\tone += _span_byte(a, b, index, hole_at, hole_len, fill)",
+		"\t\ttwo += one",
+		f"\treturn two % {modulus} << {width // 2} | one % {modulus}",
 	]
 
 

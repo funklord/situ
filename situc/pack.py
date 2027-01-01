@@ -1596,6 +1596,7 @@ def _assemble(sections: list[tuple[int, bytes, int]], metadata: bool) -> bytes:
 #: arithmetic (26.579).
 KERNEL_NONE, KERNEL_POLYNOMIAL, KERNEL_ONES_COMPLEMENT = 0, 1, 2
 KERNEL_BYTE_SUM = 3
+KERNEL_FLETCHER = 4
 
 
 def _kernel_row(schema: "ast.Schema", named: str,
@@ -1661,6 +1662,11 @@ def _kernel_row(schema: "ast.Schema", named: str,
 		return _struct.pack("<IIIII", KERNEL_BYTE_SUM, number(decl, "width"),
 		                    0, 0, _u32(None)) \
 			+ _struct.pack("<ii", 0, 1 if kernel.flag("negate") else 0)
+	if family == "FLETCHER":
+		# What the first sum starts at, and the modulus in `xorout`.
+		return _struct.pack("<IIIII", KERNEL_FLETCHER, number(decl, "width"),
+		                    number(decl, "init"), number(decl, "modulus"),
+		                    _u32(None)) + _struct.pack("<ii", 0, 0)
 	return _struct.pack("<IIIII", KERNEL_NONE, 0, 0, 0, _u32(None)) \
 		+ _struct.pack("<ii", 0, 0)
 

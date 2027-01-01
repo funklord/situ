@@ -3836,8 +3836,12 @@ class Emitter:
 		if top and (placement.tag_after or placement.tag_message):
 			start = self._offset_expression(struct, placement) or "0"
 			wide  = ((placement.size_bits or 0) + 7) // 8
+			# A struct of one size may have no `_extent`: a file's header, whose
+			# tables are where it says (26.2067).
+			past  = (str(struct.layout.size_bytes)
+			         if struct.layout.is_fixed_size else "self._extent")
 			body  = ([
-				"\t\tlo  = self._at + self._extent",
+				f"\t\tlo  = self._at + {past}",
 				"\t\tend = len(self._msg.buffer)",
 				"\t\tif lo > end:",
 				f'\t\t\traise BoundsError("{placement.name}: this struct'

@@ -8286,6 +8286,42 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2067 A kernel of two sums: Adler-32, Fletcher's, a u-blox message's
+
+Status:  settled 2027-01-01
+
+`kernel = fletcher(width = 32, modulus = 65521, init = 1)` is Adler-32: a sum
+of the bytes, and a sum of that sum after every byte, each modulo one number.
+Fletcher-16 is the same with 16 and 255, and the two bytes that end every
+message of a u-blox receiver with 16 and 256. `width` is of both, the second
+sum in the high half, and the modulus has to be stated: it is the whole
+difference between them, and a wrong one agrees over a short message of small
+bytes.
+
+Until now such a sum was a number nobody checked. `example/dex` had `u32
+adler32` with a comment; it has a `lead` of magic, version and `checksum u8
+adler[4] covers(after) is adler_32` now, and `situc verify` refuses a `.dex`
+with one byte wrong. C's runtime has had `situ_adler32` and two of Fletcher's
+since 26.15, for a caller to call; a codec of one of those names meets them,
+so `std/kernels.situ` has `adler_32` and `fletcher_16`.
+
+In all four languages, both walkers and the dissector. C and Rust divide once
+in 2^24 bytes, whose second sum is below 2^56; Python once. Adler-32 is held to
+Python's `zlib`, over split spans with a hole as well, Fletcher-16 to its
+published values, and u-blox's to tshark (`example/ubx`): 14 kinds of message,
+153 of its fields, and its word on each sum, right and wrong. tshark 4.4 reads
+the tracking bits of every record of RXM-RAWX from the first record, so those
+are compared there alone.
+
+Not Fletcher's over 16-bit words, which nothing asked for, and not the two
+bytes of an OSPF or IS-IS advertisement, which stand inside what they cover and
+are solved for rather than summed.
+
+Two faults of `covers(after)` with it. Python's `adler_covered` asked `_extent`
+of a struct of one size that has none, a file's header whose tables are where
+it says, and raised AttributeError. And C's comment said that such a tag, and
+`covers(before)`'s and `covers(message)`'s, "covers nothing".
+
 ### 26.2066 A named number has an order of its own
 
 Status:  settled 2027-01-01

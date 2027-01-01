@@ -40,7 +40,7 @@ and `test_walker` holds that line to C's `_compute`, and
 
 from __future__ import annotations
 
-from walker.image import (KERNEL_BYTE_SUM, KERNEL_NONE, KERNEL_ONES_COMPLEMENT,
+from walker.image import (KERNEL_BYTE_SUM, KERNEL_FLETCHER, KERNEL_NONE, KERNEL_ONES_COMPLEMENT,
                           KERNEL_POLYNOMIAL, Image, Kernel, NONE)
 
 
@@ -148,6 +148,8 @@ def compute(image: Image, tag: int, covered: bytes,
 		return _ones_complement(kernel, covered)
 	if kernel.family == KERNEL_BYTE_SUM:
 		return byte_sum(kernel, covered)
+	if kernel.family == KERNEL_FLETCHER:
+		return fletcher(kernel, covered)
 	raise Uncomputable(f"kernel family {kernel.family} is not one this "
 	                   f"walker computes")
 
@@ -203,6 +205,18 @@ def byte_sum(kernel: Kernel, covered: bytes) -> int:
 	says so (26.893)."""
 	total = sum(covered)
 	return (-total if kernel.reflect else total) & ((1 << kernel.width) - 1)
+
+
+def fletcher(kernel: Kernel, covered: bytes) -> int:
+	"""Two sums, the second of the first, modulo what the row has where a
+	CRC has its last XOR (26.2067)."""
+	if kernel.xorout == 0:
+		raise Uncomputable("its sums have no modulus")
+	one, two = kernel.start, 0
+	for byte in covered:
+		one += byte
+		two += one
+	return two % kernel.xorout << kernel.width // 2 | one % kernel.xorout
 
 
 def _ones_complement(kernel: Kernel, covered: bytes) -> int:

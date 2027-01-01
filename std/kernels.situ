@@ -419,6 +419,19 @@ codec checksum8 {
 }
 impl checksum8 derived;
 
+// Two sums, the second of the first after every byte, so that it knows where
+// each byte stood: zlib's and .dex's Adler-32, and Fletcher's own over bytes
+// (26.2067). The second is the high half. A u-blox message's is the same with
+// `modulus = 256`. Not `adler32`: C's runtime has a function of that name.
+codec adler_32 {
+	kernel = fletcher(width = 32, modulus = 65521, init = 1);
+}
+impl adler_32 derived;
+codec fletcher_16 {
+	kernel = fletcher(width = 16, modulus = 255);
+}
+impl fletcher_16 derived;
+
 // The inside of a JSON string, RFC 8259 section 7: the one-letter escapes,
 // `\uXXXX`, and a surrogate pair as one character (26.892). Six bytes for one
 // is `\u0000`. Framing a string is `[escape = "\\"]`, and this is what turns

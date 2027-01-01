@@ -187,6 +187,7 @@ KERNEL_ARGUMENTS: dict[ast.KernelFamily, frozenset[str]] = {
 	ast.KernelFamily.ONES_COMPLEMENT: frozenset({"width", "complement",
 	                                             "zero_means_none"}),
 	ast.KernelFamily.BYTE_SUM: frozenset({"width", "negate"}),
+	ast.KernelFamily.FLETCHER: frozenset({"width", "modulus", "init"}),
 	ast.KernelFamily.PERMUTATION: frozenset({"rows", "columns", "span"}),
 	ast.KernelFamily.STUFFING:    frozenset({
 		"worst_case", "per", "unit", "code"}),
@@ -440,6 +441,53 @@ def _byte_sum(decl: ast.CodecDecl, kernel: ast.Kernel) -> Derived:
 			label = "not 8, 16, 32 or 64 bits",
 			notes = ["the sum is stored as a field, and every format using "
 			         "one stores a whole word"],
+		)
+	return Derived(
+		expansion        = ast.Expansion.FIXED_ADD,
+		expansion_add    = width,	# BITS (0046)
+		seekable         = ast.Seekable.LINEAR,
+		granularity      = ast.Granularity.BLOCK,
+		granularity_size = None,
+		systematic       = True,
+		invertible       = False,
+		deterministic    = True,
+	)
+
+
+def _fletcher(decl: ast.CodecDecl, kernel: ast.Kernel) -> Derived:
+	"""Two running sums modulo one number, the second over the first (26.2067).
+
+	`width` is of both, the second in the high half: 16 for Fletcher-16 and
+	u-blox's, 32 for Adler-32. The modulus is stated because it is the whole
+	difference between them -- 255, 256 and 65521 -- and a guess at it would
+	agree over a short message of small bytes."""
+	width = _positive(kernel, "width", decl)
+	if width not in (16, 32):
+		raise error(
+			f"`{decl.name}` has a {width}-bit pair of sums",
+			kernel.span,
+			label = "not 16 or 32 bits",
+			notes = ["`width` is of the two sums together, each half of it, "
+			         "and every format using one stores 16 or 32 bits"],
+		)
+	half    = width // 2
+	modulus = (_positive(kernel, "modulus", decl)
+	           if kernel.argument("modulus") is not None else None)
+	if modulus is not None and not 2 <= modulus <= 1 << half:
+		raise error(
+			f"`{decl.name}` adds modulo {modulus}",
+			kernel.span,
+			label = f"not from 2 to {1 << half}",
+			notes = [f"each sum is kept in {half} bits, half of `width`"],
+		)
+	started = kernel.argument("init")
+	if started is not None and modulus is not None and not (
+			isinstance(started, ast.IntLiteral)
+			and 0 <= started.value < modulus):
+		raise error(
+			f"`{decl.name}` starts its first sum past its modulus",
+			kernel.span,
+			label = f"`init` is a number below {modulus}",
 		)
 	return Derived(
 		expansion        = ast.Expansion.FIXED_ADD,
@@ -951,6 +999,7 @@ KERNEL_REQUIRED_FOR_DERIVED: dict[ast.KernelFamily, tuple[str, ...]] = {
 	ast.KernelFamily.SHIFT: ("taps", "width", "seed"),
 	ast.KernelFamily.ONES_COMPLEMENT: ("width",),
 	ast.KernelFamily.BYTE_SUM: ("width",),
+	ast.KernelFamily.FLETCHER: ("width", "modulus"),
 }
 
 
@@ -968,6 +1017,7 @@ _FAMILIES = {
 	ast.KernelFamily.SHIFT:       _shift_register,
 	ast.KernelFamily.ONES_COMPLEMENT: _ones_complement,
 	ast.KernelFamily.BYTE_SUM: _byte_sum,
+	ast.KernelFamily.FLETCHER: _fletcher,
 	ast.KernelFamily.PERMUTATION: _permutation,
 	ast.KernelFamily.STUFFING:    _stuffing,
 	ast.KernelFamily.LZ77:        _lz77,
