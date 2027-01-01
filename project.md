@@ -8386,6 +8386,27 @@ argument (26.1863) the drawn test lets pass, by that reason and no other.
 
 `test_drawn_schemas_are_read_alike.py`, the four of this number.
 
+### 26.2042 `example/mpa`, MPEG audio
+
+Status:  settled 2027-01-01
+
+What an `.mp3` holds: frames of layers I to III at the three generations of
+sample rates, the count of them an encoder puts in the first, and a title in
+the last 128 bytes. No frame says its length. It is the bit rate and the sample
+rate, each a code for a number in a table of the standard, which tables of
+numbers were made for (26.2038); layer III's side information is a length by
+an enum (26.2039); and a file ending in half a title is refused under an ID3
+tag as it is without one (26.2040).
+
+`test_mpa_reads_frames_where_ffprobe_does.py` has ffmpeg write eight files, by
+two encoders at five sample rates, and holds each frame's place and length to
+ffprobe's and the count to the encoder's own. Lengths by the standard's formula
+are asked of each layer and version beside that, as no encoder here writes
+layer I.
+
+Left out: a frame of a rate the encoder chose (code 0), whose length only the
+next frame's place says, and what the side information holds.
+
 ### 26.2041 Rust divides a literal
 
 Status:  settled 2027-01-01

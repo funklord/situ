@@ -1,0 +1,129 @@
+# situ wire signature v4
+# schema: mpa.situ
+#
+# What the bytes mean, and nothing about what they cost. Committed and
+# checked so that a change here is a change somebody reviews.
+#
+# One line per member: where it starts, how wide it is, and every
+# constraint a sender has to satisfy or a receiver may rely on.
+# Positions are byte offsets, or byte:bit off a boundary; `~` marks one
+# the data decides rather than the schema.
+#
+# A construct whose contract is a list rather than an extent -- a
+# variant's arms, a tlv region's grammar, an indexed region's offset
+# table, the bytes a tag covers -- states it on `name what: value`
+# lines below the members, one line per entry so that a diff names the
+# entry that moved.
+
+bit_order msb_first
+endian big
+target buffer
+
+enum mpa_mode : u2 unknown=error
+  stereo=0 joint_stereo=1 dual_channel=2 mono=3
+
+enum mpa_mark : u8[4] unknown=error
+  varying="Xing" same="Info"
+
+struct mpa_audio size=0..
+  @0x0000   before:544147|end mpa_frame  frames
+  ~         0..128    variant    last
+  frames[].check switch: unprotected
+  frames[].check case 0: crc16 u16 2  big
+  frames[].check case 1: none nothing -
+  frames[].check case default: error
+  last switch: remaining
+  last case 0: none nothing -
+  last case 128: title mpa_title -
+  last case default: error
+
+struct mpa_frame size=4..32298
+  @0x0000   1         u8         sync  must_eq=255
+  @0x0001   3bit      u3         sync_too  msb_first must_eq=7
+  @0x0001:3 2bit      u2         version  msb_first
+  @0x0001:5 2bit      u2         layer  msb_first min=1
+  @0x0001:7 1bit      bool       unprotected  msb_first
+  @0x0002   4bit      u4         bit_rate  msb_first min=1 max=14
+  @0x0002:4 2bit      u2         sample_rate  msb_first max=2
+  @0x0002:6 1bit      u1         padding  msb_first
+  @0x0002:7 1bit      u1         private  msb_first
+  @0x0003   2bit      mpa_mode   mode  msb_first
+  @0x0003:2 2bit      u2         mode_extension  msb_first
+  @0x0003:4 1bit      bool       copyright  msb_first
+  @0x0003:5 1bit      bool       original  msb_first
+  @0x0003:6 2bit      u2         emphasis  msb_first
+  @0x0004   0..2      variant    check
+  ~         0..32     u8         side_information  sized-by=(layer==1)*lookup((version==3)*2+(mode==3),17,9,32,17)&4294967295
+  ~         0..32260  u8         samples_coded  sized-by=max(((lookup(version*4+layer,0,576,1152,384,0,0,0,0,0,576,1152,384,0,1152,1152,384)&4294967295)*125*(lookup(lookup(version*4+layer,0,5,5,4,0,0,0,0,0,5,5,4,0,3,2,1)*16+bit_rate,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,32,64,96,128,160,192,224,256,288,320,352,384,416,448,0,0,32,48,56,64,80,96,112,128,160,192,224,256,320,384,0,0,32,40,48,56,64,80,96,112,128,160,192,224,256,320,0,0,32,48,56,64,80,96,112,128,144,160,176,192,224,256,0,0,8,16,24,32,40,48,56,64,80,96,112,128,144,160,0)&4294967295)/(lookup(version*4+layer,0,1,1,4,0,0,0,0,0,1,1,4,0,1,1,4)*(lookup(version*4+sample_rate,11025,12000,8000,0,0,0,0,0,22050,24000,16000,0,44100,48000,32000,0)&4294967295)*(lookup(version*4+layer,0,1,1,4,0,0,0,0,0,1,1,4,0,1,1,4)*(lookup(version*4+sample_rate,11025,12000,8000,0,0,0,0,0,22050,24000,16000,0,44100,48000,32000,0)&4294967295)>8000)+8000*(lookup(version*4+layer,0,1,1,4,0,0,0,0,0,1,1,4,0,1,1,4)*(lookup(version*4+sample_rate,11025,12000,8000,0,0,0,0,0,22050,24000,16000,0,44100,48000,32000,0)&4294967295)<=8000))+padding)*lookup(version*4+layer,0,1,1,4,0,0,0,0,0,1,1,4,0,1,1,4)&4294967295,4+2*(unprotected==0)+((layer==1)*lookup((version==3)*2+(mode==3),17,9,32,17)&4294967295)&4294967295)-(4+2*(unprotected==0)+((layer==1)*lookup((version==3)*2+(mode==3),17,9,32,17)&4294967295)&4294967295)
+  check switch: unprotected
+  check case 0: crc16 u16 2  big
+  check case 1: none nothing -
+  check case default: error
+  mpa_frame refuses: no_such_version when mpa_frame.version == 1
+
+struct mpa_summary size=8..
+  @0x0000   4         mpa_mark   mark  big
+  @0x0004   3         u24        <reserved0>  big
+  @0x0007   4bit      u4         <reserved1>  msb_first
+  @0x0007:4 1bit      bool       has_quality  msb_first
+  @0x0007:5 1bit      bool       has_seek  msb_first
+  @0x0007:6 1bit      bool       has_bytes  msb_first
+  @0x0007:7 1bit      bool       has_frames  msb_first
+  @0x0008   0..4      variant    frames
+  ~         0..4      variant    length
+  ~         0..100    variant    seek
+  ~         0..4      variant    quality
+  ~         0..       u8         rest  sized-by=remaining
+  frames switch: has_frames
+  frames case 0: no_count nothing -
+  frames case 1: frame_count u32 4  big
+  frames case default: error
+  length switch: has_bytes
+  length case 0: no_length nothing -
+  length case 1: byte_count u32 4  big
+  length case default: error
+  seek switch: has_seek
+  seek case 0: no_seek nothing -
+  seek case 1: hundredths u8 100  big
+  seek case default: error
+  quality switch: has_quality
+  quality case 0: no_quality nothing -
+  quality case 1: scale u32 4  big
+  quality case default: error
+
+struct mpa_tagged size=10..
+  @0x0000   3         u8         magic  big must_eq="ID3"
+  @0x0003   1         u8         major
+  @0x0004   1         u8         revision
+  @0x0005   3bit      u3         flags  msb_first
+  @0x0005:3 1bit      bool       has_footer  msb_first
+  @0x0005:4 4bit      u4         <reserved0>  msb_first
+  @0x0006   1bit      u1         <reserved1>  msb_first must_be_zero
+  @0x0006:1 7bit      u7         size_0  msb_first
+  @0x0007   1bit      u1         <reserved2>  msb_first must_be_zero
+  @0x0007:1 7bit      u7         size_1  msb_first
+  @0x0008   1bit      u1         <reserved3>  msb_first must_be_zero
+  @0x0008:1 7bit      u7         size_2  msb_first
+  @0x0009   1bit      u1         <reserved4>  msb_first must_be_zero
+  @0x0009:1 7bit      u7         size_3  msb_first
+  @0x000a   0..268435465 u8         tag  sized-by=(size_0<<21|size_1<<14|size_2<<7|size_3)+10*has_footer
+  ~         0..       mpa_audio  audio
+  audio.frames[].check switch: unprotected
+  audio.frames[].check case 0: crc16 u16 2  big
+  audio.frames[].check case 1: none nothing -
+  audio.frames[].check case default: error
+  audio.last switch: remaining
+  audio.last case 0: none nothing -
+  audio.last case 128: title mpa_title -
+  audio.last case default: error
+
+struct mpa_title size=128
+  @0x0000   3         u8         magic  big must_eq="TAG"
+  @0x0003   30        u8         title  big
+  @0x0021   30        u8         artist  big
+  @0x003f   30        u8         album  big
+  @0x005d   4         u8         year  big
+  @0x0061   30        u8         comment  big
+  @0x007f   1         u8         genre
+
+struct nothing size=0

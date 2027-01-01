@@ -93,6 +93,7 @@ SCHEMAS		:= test/schema/header.situ test/schema/edges.situ \
 		   example/squashfs/squashfs.situ example/tga/tga.situ \
 		   example/gitdelta/gitdelta.situ \
 		   example/ogg/ogg.situ example/msgpack/msgpack.situ \
+		   example/mpa/mpa.situ \
 		   example/mqtt/mqtt.situ example/mqtt5/mqtt5.situ \
 		   example/quic/quic.situ \
 		   example/x509/x509.situ example/xz/xz.situ \

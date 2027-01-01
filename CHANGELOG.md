@@ -12,6 +12,8 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- New example: `mpa`, the frames of an `.mp3` or `.mp2`, held to ffprobe.
+  (26.2042)
 - Mended: a `when` that reads a member of a variant's arm read that of a nested
   struct instead, where that has a variant and an arm of the same names.
   Regenerate. (26.2047)

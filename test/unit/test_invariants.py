@@ -307,9 +307,11 @@ def test_an_opaque_arm_is_declined_by_all_four() -> None:
 #: And 243, 320 and 329 with `example/msgpack` (26.2031): a
 #: number at each width and a short text; what its first byte is the whole
 #: of; and bytes, arrays, maps and extensions by a length at each width.
+#: And 248, 327 and 329 with `example/mpa` (26.2042): an MPEG audio file's tags
+#: and headers.
 ARM_SHAPES = {
-	("scalar", "not-struct", ""):                243,
-	("no-scalar", "struct", "fixed"):            320,
+	("scalar", "not-struct", ""):                248,
+	("no-scalar", "struct", "fixed"):            327,
 	("no-scalar", "struct", "unmeasurable"):     329,
 	("no-scalar", "not-struct", ""):              2,
 }

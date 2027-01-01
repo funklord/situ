@@ -1,0 +1,194 @@
+// MPEG audio, which is what an `.mp3` holds: ISO/IEC 11172-3 and 13818-3,
+// layers I, II and III, and the half sample rates that were added beside them.
+//
+// A file is frames and nothing else. No frame says how long it is: its four
+// bytes have a code for the bit rate and one for the sample rate, and the
+// standard's tables turn those into the length, so a reader that has no
+// tables cannot find the second frame.
+
+target buffer;
+endian big;
+bit_order msb_first;
+
+// The version and the layer as the header has them, in one number each
+// table is read by: `version * 4 + layer`. Version 0 is the 2.5 nobody
+// standardised, 2 is MPEG-2 and 3 MPEG-1; layer 1 is III, 2 is II and 3 is
+// I. Version 1 and layer 0 are nothing.
+
+// Which row of `kbps` a frame's bit rate is in.
+const rate_row = {
+	0, 5, 5, 4,
+	0, 0, 0, 0,
+	0, 5, 5, 4,
+	0, 3, 2, 1,
+};
+
+// 2.4.2.3, sixteen to a row: a code of 0 is a rate the encoder chose, and 15
+// is nothing.
+const kbps = {
+	0,  0,  0,  0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0, 0,
+	0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448, 0,
+	0, 32, 48, 56,  64,  80,  96, 112, 128, 160, 192, 224, 256, 320, 384, 0,
+	0, 32, 40, 48,  56,  64,  80,  96, 112, 128, 160, 192, 224, 256, 320, 0,
+	0, 32, 48, 56,  64,  80,  96, 112, 128, 144, 160, 176, 192, 224, 256, 0,
+	0,  8, 16, 24,  32,  40,  48,  56,  64,  80,  96, 112, 128, 144, 160, 0,
+};
+
+// Four to a version.
+const sample_rates = {
+	11025, 12000,  8000, 0,
+	    0,     0,     0, 0,
+	22050, 24000, 16000, 0,
+	44100, 48000, 32000, 0,
+};
+
+// How many samples a frame is of each channel, and how many bytes a slot is,
+// which is what the padding adds one of.
+const samples_in = {
+	0,  576, 1152, 384,
+	0,    0,    0,   0,
+	0,  576, 1152, 384,
+	0, 1152, 1152, 384,
+};
+const slot_bytes = {
+	0, 1, 1, 4,
+	0, 0, 0, 0,
+	0, 1, 1, 4,
+	0, 1, 1, 4,
+};
+
+// How long layer III's side information is, by `(version == 3) * 2 + mono`.
+const side_bytes = { 17, 9, 32, 17 };
+
+enum mpa_mode : u2 {
+	stereo       = 0,
+	joint_stereo = 1,
+	dual_channel = 2,
+	mono         = 3,
+}
+
+struct nothing {
+}
+
+struct mpa_frame {
+	// Eleven ones, which the next byte has three of.
+	u8       sync           [must_eq = 0xFF];
+	u3       sync_too       [must_eq = 7];
+	u2       version;
+	u2       layer          [min = 1];
+	bool     unprotected;
+	// 15 would be a byte of ones more than a frame may begin with, and a code
+	// of 0, a rate no table has, leaves the length to be searched for.
+	u4       bit_rate       [min = 1, max = 14];
+	u2       sample_rate    [max = 2];
+	u1       padding;
+	u1       private;
+	mpa_mode mode;
+	u2       mode_extension;
+	bool     copyright;
+	bool     original;
+	u2       emphasis;
+
+	let u32 kilobits_per_second = kbps[rate_row[version * 4 + layer] * 16
+	                                   + bit_rate];
+	let u32 hertz   = sample_rates[version * 4 + sample_rate];
+	let u32 samples = samples_in[version * 4 + layer];
+	// 2.4.3.1, in slots, cut to a whole one, and then in bytes.
+	let u32 bytes   = (samples * 125 * kilobits_per_second
+	                   / max(slot_bytes[version * 4 + layer] * hertz, 8000)
+	                   + padding)
+	                  * slot_bytes[version * 4 + layer];
+
+	let u32 side    = (layer == 1)
+	                  * side_bytes[(version == 3) * 2 + (mode == mpa_mode.mono)];
+	let u32 ahead   = 4 + 2 * (unprotected == 0) + side;
+
+	// What the header and layer III's side information are checked by. Which
+	// bits it is over is a layer's own, so it is given and not judged here.
+	variant check switch (unprotected) {
+		case 0:  u16     crc16;
+		case 1:  nothing none;
+		default: error;
+	}
+
+	// Layer III says here where in the frames before this one its samples
+	// begin, and how each granule was coded.
+	u8 side_information[side];
+	u8 samples_coded[max(bytes, ahead) - ahead];
+}
+
+when mpa_frame.version == 1 refuse no_such_version
+	"a version of MPEG audio there is not";
+
+enum mpa_mark : u8[4] {
+	varying = "Xing",
+	same    = "Info",
+	default = error,
+}
+
+// What a program that wrote a file put in its first frame, which is silent:
+// how many frames follow and how many bytes, without which a file of varying
+// bit rate has to be walked to know how long it plays. `Info` says the same
+// of one whose rate does not vary. It stands where a layer III frame's
+// samples do, and so is read over `samples_coded`.
+struct mpa_summary {
+	mpa_mark  mark;
+	reserved  u24;
+	reserved  u4;
+	bool      has_quality;
+	bool      has_seek;
+	bool      has_bytes;
+	bool      has_frames;
+	variant frames  switch (has_frames)  {
+		case 1: u32 frame_count;	case 0: nothing no_count;	default: error; }
+	variant length  switch (has_bytes)   {
+		case 1: u32 byte_count;		case 0: nothing no_length;	default: error; }
+	variant seek    switch (has_seek)    {
+		case 1: u8  hundredths[100];	case 0: nothing no_seek;	default: error; }
+	variant quality switch (has_quality) {
+		case 1: u32 scale;		case 0: nothing no_quality;	default: error; }
+	u8        rest[remaining];
+}
+
+// The title and the rest, in the last 128 bytes, as ID3 was before it had a
+// version: Latin-1, in spaces or zeros to its width.
+struct mpa_title {
+	u8 magic[3]  [must_eq = "TAG"];
+	u8 title[30];
+	u8 artist[30];
+	u8 album[30];
+	u8 year[4];
+	u8 comment[30];
+	u8 genre;
+}
+
+struct mpa_audio {
+	mpa_frame frames[] before "TAG" | end;
+	variant   last switch (remaining) {
+		case 0:   nothing   none;
+		case 128: mpa_title title;
+		default:  error;
+	}
+}
+
+// An ID3v2 tag before the frames, which `example/id3` reads: how long it is,
+// seven bits to a byte, is all that is needed to come past it.
+struct mpa_tagged {
+	u8   magic[3]  [must_eq = "ID3"];
+	u8   major;
+	u8   revision;
+	u3   flags;
+	bool has_footer;
+	reserved u4;
+	reserved u1    [must_be_zero];
+	u7   size_0;
+	reserved u1    [must_be_zero];
+	u7   size_1;
+	reserved u1    [must_be_zero];
+	u7   size_2;
+	reserved u1    [must_be_zero];
+	u7   size_3;
+	u8   tag[((size_0 << 21) | (size_1 << 14) | (size_2 << 7) | size_3)
+	         + 10 * has_footer];
+	mpa_audio audio;
+}

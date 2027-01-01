@@ -1,0 +1,154 @@
+# situ capability map v1
+# schema: mpa.situ
+# core:   offset size align repr atomic
+#
+# Core axes are always shown. Any other axis appears only where it has
+# been weakened below its strongest value.
+#
+# Offsets are byte values, or byte:bit where a field does not start on
+# a byte boundary. Sizes are bytes unless suffixed with `bit`.
+#
+# A struct's size is a bare number where it is fixed, `min..max` where
+# it is bounded, and `min..` where nothing bounds it.
+
+struct mpa_audio size=0.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic effect=EffectOnRead
+  mpa_audio.frames                       offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
+  mpa_audio.frames[]                     offset=FrameStatic(0x00) size=Bounded(4, 32298) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  mpa_audio.frames[].sync                offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  mpa_audio.frames[].sync_too            offset=FrameStatic(0x01) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mpa_audio.frames[].version             offset=FrameStatic(0x01:3) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mpa_audio.frames[].layer               offset=FrameStatic(0x01:5) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mpa_audio.frames[].unprotected         offset=FrameStatic(0x01:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mpa_audio.frames[].bit_rate            offset=FrameStatic(0x02) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mpa_audio.frames[].sample_rate         offset=FrameStatic(0x02:4) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mpa_audio.frames[].padding             offset=FrameStatic(0x02:6) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mpa_audio.frames[].private             offset=FrameStatic(0x02:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mpa_audio.frames[].mode                offset=FrameStatic(0x03) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mpa_audio.frames[].mode_extension      offset=FrameStatic(0x03:2) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mpa_audio.frames[].copyright           offset=FrameStatic(0x03:4) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mpa_audio.frames[].original            offset=FrameStatic(0x03:5) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mpa_audio.frames[].emphasis            offset=FrameStatic(0x03:6) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mpa_audio.frames[].check               offset=FrameStatic(0x04) size=Bounded(0, 2) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  mpa_audio.frames[].check.crc16         offset=FrameStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  mpa_audio.frames[].check.none          offset=FrameStatic(0x04) size=Fixed(0) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic
+  mpa_audio.frames[].side_information    offset=Dynamic size=Bounded(0, 32) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  mpa_audio.frames[].samples_coded       offset=Dynamic size=Bounded(0, 32260) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  mpa_audio.last                         offset=Scanned size=Bounded(0, 128) align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  mpa_audio.last.none                    offset=Scanned size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential address=Unstable
+  mpa_audio.last.title                   offset=Scanned size=Fixed(128) align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential address=Unstable
+  mpa_audio.last.title.magic             offset=FrameStatic(0x00) size=Fixed(3) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable
+  mpa_audio.last.title.title             offset=FrameStatic(0x03) size=Fixed(30) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic address=FrameStable
+  mpa_audio.last.title.artist            offset=FrameStatic(0x21) size=Fixed(30) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic address=FrameStable
+  mpa_audio.last.title.album             offset=FrameStatic(0x3F) size=Fixed(30) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic address=FrameStable
+  mpa_audio.last.title.year              offset=FrameStatic(0x5D) size=Fixed(4) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic address=FrameStable
+  mpa_audio.last.title.comment           offset=FrameStatic(0x61) size=Fixed(30) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic address=FrameStable
+  mpa_audio.last.title.genre             offset=FrameStatic(0x7F) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
+
+struct mpa_frame size=4..32298 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  mpa_frame.sync                         offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  mpa_frame.sync_too                     offset=AbsoluteStatic(0x01) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mpa_frame.version                      offset=AbsoluteStatic(0x01:3) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mpa_frame.layer                        offset=AbsoluteStatic(0x01:5) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mpa_frame.unprotected                  offset=AbsoluteStatic(0x01:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mpa_frame.bit_rate                     offset=AbsoluteStatic(0x02) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mpa_frame.sample_rate                  offset=AbsoluteStatic(0x02:4) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mpa_frame.padding                      offset=AbsoluteStatic(0x02:6) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mpa_frame.private                      offset=AbsoluteStatic(0x02:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mpa_frame.mode                         offset=AbsoluteStatic(0x03) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mpa_frame.mode_extension               offset=AbsoluteStatic(0x03:2) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mpa_frame.copyright                    offset=AbsoluteStatic(0x03:4) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mpa_frame.original                     offset=AbsoluteStatic(0x03:5) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mpa_frame.emphasis                     offset=AbsoluteStatic(0x03:6) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mpa_frame.check                        offset=AbsoluteStatic(0x04) size=Bounded(0, 2) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  mpa_frame.check.crc16                  offset=AbsoluteStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  mpa_frame.check.none                   offset=AbsoluteStatic(0x04) size=Fixed(0) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic
+  mpa_frame.side_information             offset=Dynamic size=Bounded(0, 32) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  mpa_frame.samples_coded                offset=Dynamic size=Bounded(0, 32260) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  mpa_frame.kilobits_per_second          let u32 = kbps[rate_row[version * 4 + layer] * 16 + bit_rate]
+  mpa_frame.hertz                        let u32 = sample_rates[version * 4 + sample_rate]
+  mpa_frame.samples                      let u32 = samples_in[version * 4 + layer]
+  mpa_frame.bytes                        let u32 = ((samples_in[version * 4 + layer] & 4294967295) * 125 * (kbps[rate_row[version * 4 + layer] * 16 + bit_rate] & 4294967295) / max(slot_bytes[version * 4 + layer] * (sample_rates[version * 4 + sample_rate] & 4294967295), 8000) + padding) * slot_bytes[version * 4 + layer]
+  mpa_frame.side                         let u32 = (layer == 1) * side_bytes[(version == 3) * 2 + (mode == mpa_mode.mono)]
+  mpa_frame.ahead                        let u32 = 4 + 2 * (unprotected == 0) + ((layer == 1) * side_bytes[(version == 3) * 2 + (mode == mpa_mode.mono)] & 4294967295)
+
+struct mpa_summary size=8.. mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  mpa_summary.mark                       offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
+  mpa_summary.<reserved0>                offset=AbsoluteStatic(0x04) size=Fixed(3) align=Aligned(4) repr=ValueConverted atomic=NonAtomic
+  mpa_summary.<reserved1>                offset=AbsoluteStatic(0x07) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mpa_summary.has_quality                offset=AbsoluteStatic(0x07:4) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mpa_summary.has_seek                   offset=AbsoluteStatic(0x07:5) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mpa_summary.has_bytes                  offset=AbsoluteStatic(0x07:6) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mpa_summary.has_frames                 offset=AbsoluteStatic(0x07:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mpa_summary.frames                     offset=AbsoluteStatic(0x08) size=Bounded(0, 4) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  mpa_summary.frames.frame_count         offset=AbsoluteStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  mpa_summary.frames.no_count            offset=AbsoluteStatic(0x08) size=Fixed(0) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
+  mpa_summary.length                     offset=Dynamic size=Bounded(0, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  mpa_summary.length.byte_count          offset=Dynamic size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  mpa_summary.length.no_length           offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
+  mpa_summary.seek                       offset=Dynamic size=Bounded(0, 100) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  mpa_summary.seek.hundredths            offset=Dynamic size=Fixed(100) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
+  mpa_summary.seek.no_seek               offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
+  mpa_summary.quality                    offset=Dynamic size=Bounded(0, 4) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  mpa_summary.quality.scale              offset=Dynamic size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  mpa_summary.quality.no_quality         offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
+  mpa_summary.rest                       offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+
+struct mpa_tagged size=10.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic effect=EffectOnRead
+  mpa_tagged.magic                       offset=AbsoluteStatic(0x00) size=Fixed(3) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
+  mpa_tagged.major                       offset=AbsoluteStatic(0x03) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  mpa_tagged.revision                    offset=AbsoluteStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord
+  mpa_tagged.flags                       offset=AbsoluteStatic(0x05) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mpa_tagged.has_footer                  offset=AbsoluteStatic(0x05:3) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mpa_tagged.<reserved0>                 offset=AbsoluteStatic(0x05:4) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mpa_tagged.<reserved1>                 offset=AbsoluteStatic(0x06) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mpa_tagged.size_0                      offset=AbsoluteStatic(0x06:1) size=Fixed(7bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mpa_tagged.<reserved2>                 offset=AbsoluteStatic(0x07) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mpa_tagged.size_1                      offset=AbsoluteStatic(0x07:1) size=Fixed(7bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mpa_tagged.<reserved3>                 offset=AbsoluteStatic(0x08) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mpa_tagged.size_2                      offset=AbsoluteStatic(0x08:1) size=Fixed(7bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mpa_tagged.<reserved4>                 offset=AbsoluteStatic(0x09) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mpa_tagged.size_3                      offset=AbsoluteStatic(0x09:1) size=Fixed(7bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  mpa_tagged.tag                         offset=AbsoluteStatic(0x0A) size=Bounded(0, 268435465) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  mpa_tagged.audio                       offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
+  mpa_tagged.audio.frames                offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
+  mpa_tagged.audio.frames[]              offset=FrameStatic(0x00) size=Bounded(4, 32298) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  mpa_tagged.audio.frames[].sync         offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
+  mpa_tagged.audio.frames[].sync_too     offset=FrameStatic(0x01) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  mpa_tagged.audio.frames[].version      offset=FrameStatic(0x01:3) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  mpa_tagged.audio.frames[].layer        offset=FrameStatic(0x01:5) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  mpa_tagged.audio.frames[].unprotected  offset=FrameStatic(0x01:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  mpa_tagged.audio.frames[].bit_rate     offset=FrameStatic(0x02) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  mpa_tagged.audio.frames[].sample_rate  offset=FrameStatic(0x02:4) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  mpa_tagged.audio.frames[].padding      offset=FrameStatic(0x02:6) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  mpa_tagged.audio.frames[].private      offset=FrameStatic(0x02:7) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  mpa_tagged.audio.frames[].mode         offset=FrameStatic(0x03) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  mpa_tagged.audio.frames[].mode_extension offset=FrameStatic(0x03:2) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  mpa_tagged.audio.frames[].copyright    offset=FrameStatic(0x03:4) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  mpa_tagged.audio.frames[].original     offset=FrameStatic(0x03:5) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  mpa_tagged.audio.frames[].emphasis     offset=FrameStatic(0x03:6) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  mpa_tagged.audio.frames[].check        offset=FrameStatic(0x04) size=Bounded(0, 2) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
+  mpa_tagged.audio.frames[].check.crc16  offset=FrameStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  mpa_tagged.audio.frames[].check.none   offset=FrameStatic(0x04) size=Fixed(0) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic address=FrameStable
+  mpa_tagged.audio.frames[].side_information offset=Dynamic size=Bounded(0, 32) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  mpa_tagged.audio.frames[].samples_coded offset=Dynamic size=Bounded(0, 32260) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  mpa_tagged.audio.last                  offset=Scanned size=Bounded(0, 128) align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  mpa_tagged.audio.last.none             offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
+  mpa_tagged.audio.last.title            offset=Dynamic size=Fixed(128) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
+  mpa_tagged.audio.last.title.magic      offset=FrameStatic(0x00) size=Fixed(3) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable
+  mpa_tagged.audio.last.title.title      offset=FrameStatic(0x03) size=Fixed(30) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic address=FrameStable
+  mpa_tagged.audio.last.title.artist     offset=FrameStatic(0x21) size=Fixed(30) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic address=FrameStable
+  mpa_tagged.audio.last.title.album      offset=FrameStatic(0x3F) size=Fixed(30) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic address=FrameStable
+  mpa_tagged.audio.last.title.year       offset=FrameStatic(0x5D) size=Fixed(4) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic address=FrameStable
+  mpa_tagged.audio.last.title.comment    offset=FrameStatic(0x61) size=Fixed(30) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic address=FrameStable
+  mpa_tagged.audio.last.title.genre      offset=FrameStatic(0x7F) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
+
+struct mpa_title size=128 atomic=NonAtomic
+  mpa_title.magic                        offset=AbsoluteStatic(0x00) size=Fixed(3) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
+  mpa_title.title                        offset=AbsoluteStatic(0x03) size=Fixed(30) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic
+  mpa_title.artist                       offset=AbsoluteStatic(0x21) size=Fixed(30) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic
+  mpa_title.album                        offset=AbsoluteStatic(0x3F) size=Fixed(30) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic
+  mpa_title.year                         offset=AbsoluteStatic(0x5D) size=Fixed(4) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic
+  mpa_title.comment                      offset=AbsoluteStatic(0x61) size=Fixed(30) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic
+  mpa_title.genre                        offset=AbsoluteStatic(0x7F) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+
+struct nothing size=0

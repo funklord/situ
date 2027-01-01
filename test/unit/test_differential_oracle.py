@@ -1379,6 +1379,8 @@ UNORACLED = {
 	             "tshark reads others in test_stun_reads_as_the_rfc_says",
 	"tga":       "Pillow reads the pixels of its own images and of "
 	             "ImageMagick's in test_tga_reads_as_pillow_does",
+	"mpa":       "ffmpeg writes and ffprobe reads what "
+	             "test_mpa_reads_frames_where_ffprobe_does reads",
 	"msgpack":   "the msgpack library writes and reads what "
 	             "test_msgpack_reads_as_its_library_does reads",
 	"gitdelta":  "git packs what test_gitdelta_reads_as_git_does applies, "

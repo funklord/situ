@@ -1,0 +1,38 @@
+# Golden vectors for the MPEG audio worked example. The frames are the
+# shortest there are, 8 kbit/s at 24 kHz in MPEG-2's layer III, whose length is
+# 72 * 8000 / 24000 by 2.4.3.1; test_mpa_reads_frames_where_ffprobe_does.py
+# reads what an encoder writes.
+
+# 24 bytes, of which the side information is 9 for the one channel.
+mpa_frame shortest FF F3 14 C0 01 02 03 04 05 06 07 08 09 55 55 55 55 55 55 55 55 55 55 55
+	version = 2
+	layer = 1
+	kilobits_per_second = 8
+	hertz = 24000
+	samples = 576
+	bytes = 24
+	side_information = 01 02 03 04 05 06 07 08 09
+	samples_coded = 55 55 55 55 55 55 55 55 55 55 55
+
+# The same with a check word, which takes two bytes of the samples'.
+mpa_frame checked FF F2 14 C0 12 34 00 00 00 00 00 00 00 00 00 55 55 55 55 55 55 55 55 55
+	unprotected = 0
+	check.crc16 = 0x1234
+	bytes = 24
+	samples_coded = 55 55 55 55 55 55 55 55 55
+
+# Both, and an ID3v1 title behind them.
+mpa_audio a_file FF F3 14 C0 01 02 03 04 05 06 07 08 09 55 55 55 55 55 55 55 55 55 55 55 FF F2 14 C0 12 34 00 00 00 00 00 00 00 00 00 55 55 55 55 55 55 55 55 55 54 41 47 74 6F 6E 65 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 6E 6F 62 6F 64 79 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 6E 6F 6E 65 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 32 30 32 37 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 FF
+	frames[0].bytes = 24
+	frames[1].check.crc16 = 0x1234
+	last.title.genre = 255
+
+# An ID3v2 tag ahead, of three bytes.
+mpa_tagged a_tagged_file 49 44 33 04 00 00 00 00 00 03 61 62 63 FF F3 14 C0 01 02 03 04 05 06 07 08 09 55 55 55 55 55 55 55 55 55 55 55
+	tag = 61 62 63
+	audio.frames[0].hertz = 24000
+
+# What an encoder puts in a silent first frame: 41 frames and 17,000 bytes.
+mpa_summary summary 58 69 6E 67 00 00 00 03 00 00 00 29 00 00 42 68
+	frames.frame_count = 41
+	length.byte_count = 17000
