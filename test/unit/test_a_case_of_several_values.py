@@ -18,6 +18,7 @@ from pathlib import Path
 
 import pytest
 
+import fourway
 from situc import ast, unparse, wire
 from situc.diagnostics import SituError
 from situc.layout import solve
@@ -248,3 +249,24 @@ def test_one_value_a_case_is_read_as_it_was() -> None:
 	assert variant.written is None
 	assert isinstance(variant.discriminant, ast.NameRef)
 	assert not variant.arms[0].stands
+
+
+@pytest.mark.parametrize("cases", [
+	"case 1, 73: u8 x; case 0, 4 .. 63: u16 y;",
+	"case 1 .. 9: u8 x;",
+	"case 0x10, 0x33: u8 x;",
+	"case 0x10 .. 0x2F, 0x31: u8 x;",
+])
+def test_what_a_mask_never_leaves_is_not_asked(cases: str,
+		tmp_path: Path) -> None:
+	"""gcc says a comparison with it has one answer, and its warnings are
+	errors here (26.2085)."""
+	mask = "0x30" if "0x" in cases else "3"
+	schema = tmp_path / "t.situ"
+	schema.write_text(
+		f"{HEAD}{TYPES}struct s {{\n\tu8 k; variant v switch (k & {mask})"
+		f" {{ {cases} default: opaque; }}\n}}\n", encoding="ascii")
+	commands = fourway.build(tmp_path, schema)
+	said = {name: [fourway.answers(argv, bytes([first, 1, 2, 3]), tmp_path)
+	               for first in range(64)] for name, argv in commands.items()}
+	assert len(said) >= 4 and len(set(map(tuple, said.values()))) == 1

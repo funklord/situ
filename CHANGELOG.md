@@ -14,6 +14,9 @@ of every file: regenerate when you take one.
 
 - Mended: Rust's `validate` of an arm taken by several values, behind a length,
   did not compile under `-D warnings` (26.2087).
+- `opaque m[0];` is refused, as `u8 m[0];` is (26.2086).
+- Mended: `switch (k & 3)` with `case 1 .. 2, 9` gave C that did not compile
+  under `-Wall -Werror`: 9 is not compared with (26.2085).
 - Mended: PicoLisp refused a run of a closed enum over `i8` that holds one of
   its members below zero (26.2084).
 - Mended: a rule of ninety or more terms joined by `&&` or `||` ended `situc`

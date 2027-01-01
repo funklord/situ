@@ -8294,6 +8294,25 @@ Status:  settled 2027-01-02
 `match if ((a >= 1 && a <= 2) || a == 9) { .. }`, and rustc refuses the outer
 pair under `-D warnings`. Found by the draws of 26.2082.
 
+### 26.2086 An `opaque` of no bytes is refused, as an array is
+
+Status:  settled 2027-01-02
+
+`u8 m[0];` has always been refused, as it holds nothing and can never be read.
+`opaque m[0];` was accepted, and C, C++ and Rust then asked whether what is
+left is less than none, which each compiler refuses under its strict flags.
+
+### 26.2085 A listed value a mask never leaves is not compared with
+
+Status:  settled 2027-01-02
+
+`switch (k & 3) { case 1 .. 2, 9: ... }` compared `k & 3` with 9 too, which gcc says has one answer: the
+generated C did not compile under `-Wall -Werror`. A range past the mask was already held to it
+(26.2057), and a value or a range no masked number is in is left out of the comparison now.
+
+Rejected: refusing it, as `case 9` of a variant without lists is (26.1973). The schemas 26.2057 keeps
+say otherwise, `case 0, 4 .. 63` and a dead `case 128 .. 255` under `k & 3`, and are read and built.
+
 ### 26.2084 PicoLisp holds a run of a signed enum to its bytes
 
 Status:  settled 2027-01-02

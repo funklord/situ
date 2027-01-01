@@ -1799,6 +1799,15 @@ class Solver:
 		if size.lo < 0:
 			raise error("an opaque region may not have a negative size",
 			            member.size.span, label = f"range is {size.render()}")
+		if size.is_point and size.value() == 0:
+			raise error(
+				"opaque length is zero",
+				member.size.span,
+				label = "evaluates to 0",
+				notes = ["a zero-length region occupies no bytes and can never "
+				         "be read or written; remove it instead, as an array "
+				         "of none (26.2086)"],
+			)
 		# `opaque o[remaining]` ends its frame as `u8 o[remaining]` does and
 		# leaves the same members after it their bytes. Its size was written
 		# down as none, and only C measured one (26.1835).
@@ -3390,6 +3399,20 @@ class Solver:
 			end = int(evaluate(expr.right, self.result.env))
 			return end == (lowest if expr.op == ">=" else highest)
 
+		def past(expr: ast.Expr) -> bool:
+			"""Whether no masked value is this one, or any of these."""
+			if not isinstance(expr, ast.Binary) or mask is None:
+				return False
+			if expr.op == "||":
+				return past(expr.left) and past(expr.right)
+			if expr.op == "&&":
+				return isinstance(expr.left, ast.Binary) \
+					and expr.left.op == ">=" and expr.left.span \
+					== expr.right.span and int(evaluate(
+						expr.left.right, self.result.env)) > mask
+			return expr.op == "==" and bool(
+				int(evaluate(expr.right, self.result.env)) & ~mask)
+
 		def kept(expr: ast.Expr) -> ast.Expr:
 			if not isinstance(expr, ast.Binary):
 				return expr
@@ -3413,6 +3436,13 @@ class Solver:
 					return kept(expr.right)
 				return expr.left if idle(expr.right) \
 					else replace(expr, right = kept(expr.right))
+			if expr.op == "||" and mask is not None:
+				# `k & 3` is never the 9 of `case 1, 9`, and gcc says so of
+				# a comparison that asks (26.2085).
+				sides = [side for side in (expr.left, expr.right)
+				         if not past(side)]
+				if len(sides) == 1:
+					return kept(sides[0])
 			if expr.op in ("||", "+", "*"):
 				return replace(expr, left = kept(expr.left),
 				               right = kept(expr.right))

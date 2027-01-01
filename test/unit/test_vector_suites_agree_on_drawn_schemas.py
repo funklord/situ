@@ -95,6 +95,16 @@ def test_what_did_not_compile_is_compared(tmp_path: Path, target: str) -> None:
 		_run(schema, target, tmp_path / "again")
 
 
+def test_an_opaque_of_none_is_refused(tmp_path: Path) -> None:
+	"""As `u8 z[0]` is; C, C++ and Rust each asked whether its length is
+	below none, which their compilers refuse (26.2086)."""
+	schema = tmp_path / "none.situ"
+	schema.write_text("target buffer;\nstruct s { u8 n; opaque z[0]; }\n",
+	                  encoding="ascii")
+	with pytest.raises(SituError, match="opaque length is zero"):
+		analyse(schema)
+
+
 def test_a_number_is_spelled_as_c_takes_it() -> None:
 	assert [c_number(one) for one in (
 		"7", "0xFFFFFFFFFFFFFFFF", "9223372036854775807", "9223372036854775808",
