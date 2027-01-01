@@ -30,9 +30,9 @@ from situc.codegen import (byte_run, comparable, enum_constants,
 from situc.codegen.c.names import bare_name
 from situc.codegen.cpp.names import class_name, type_word
 from situc.codegen.c.vectors import (Case, _check, _symbol, an_arm,
-                                     element_step, getter_of_element,
-                                     is_placed, placed_leaf, vector_steps,
-                                     written)
+                                     c_number, element_step,
+                                     getter_of_element, is_placed,
+                                     placed_leaf, vector_steps, written)
 from situc.codegen.cpp.emit import ctype
 from situc.resolve import ResolvedSchema
 
@@ -308,6 +308,7 @@ def _expectations(resolved: ResolvedSchema, constants: dict[str, int],
 		                     nested=True, text=True)
 		if literal is None:
 			continue
+		literal = c_number(literal)
 		if not lines:
 			lines.append("")
 		reach, holder, leaf = _reach(resolved, case, path)

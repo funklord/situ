@@ -8286,6 +8286,27 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2082 Vector suites over drawn schemas
+
+Status:  settled 2027-01-02
+
+As 26.2078 did for the dissector: a schema and its messages are drawn, every
+member the Python reader has is stated as a vector, and the suite of each
+language has to compile, run and agree. Three hundred drawn schemas found two
+faults, both of spelling and neither of reading:
+
+- **An `opaque` of a size that stands did not compile in C.** `opaque m[5];`
+  was asked through a `_get` nothing declares; it is read as its bytes are
+  (26.1835), and `_byte_run` asks that now. One whose size the data decides,
+  `opaque m[n];`, was declined as "a run of wider elements" in the other four
+  and is compared too.
+- **A decimal past INT64_MAX did not compile in C or C++** under `-Werror`,
+  nor the least of an `i64`: the constant is too large for its type without a
+  `u`, and C has no negative constants. `c_number` spells both.
+
+`test_vector_suites_agree_on_drawn_schemas` keeps four of them and draws more
+with `SITU_DRAWN`.
+
 ### 26.2081 The C fuzz harness walks a run of records in an arm
 
 Status:  settled 2027-01-01

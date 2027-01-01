@@ -331,7 +331,8 @@ def _byte_run(resolved: ResolvedSchema, struct: str, path: str) -> int | None:
 	found = written(resolved, f"{struct}.{path}")
 	if found is None:
 		return None
-	placement = found.placement
+	# `opaque m[5]` is read as its bytes are (26.2082).
+	placement = traverse.opaque_as_bytes(found.placement)
 	scalar    = placement.scalar
 	if scalar is None or scalar.bits != 8 or placement.array_count is None:
 		return None
@@ -604,7 +605,7 @@ def _expectation_lines(resolved: ResolvedSchema, case: Case, path: str,
 	if index is not None and asked == name \
 			and not an_arm(resolved, case.struct, path):
 		return [f"\tsitu_check_eq({ident(prefix, case.struct, name, 'get')}"
-		        f"({held}, {index}u), {value});"]
+		        f"({held}, {index}u), {c_number(value)});"]
 	local = c_name(name)
 	count = _byte_run(resolved, case.struct, path)
 
@@ -663,7 +664,7 @@ def _expectation_lines(resolved: ResolvedSchema, case: Case, path: str,
 				+ ident(prefix, case.struct,
 				        *((local, "get") if asked == name else (name, "at")))
 				+ f"({held}, {which}&got), SITU_OK);",
-				f"\t\tsitu_check_eq(got, {value});",
+				f"\t\tsitu_check_eq(got, {c_number(value)});",
 				"\t}",
 			]
 		if found is not None and found.placement.radix is not None:
@@ -675,11 +676,11 @@ def _expectation_lines(resolved: ResolvedSchema, case: Case, path: str,
 				"",
 				f"\t\tsitu_check_eq({ident(prefix, case.struct, local, 'get')}"
 				f"({held}, &got), SITU_OK);",
-				f"\t\tsitu_check_eq(got, {value});",
+				f"\t\tsitu_check_eq(got, {c_number(value)});",
 				"\t}",
 			]
 		return [f"\tsitu_check_eq({ident(prefix, case.struct, local, 'get')}"
-		        f"({held}), {value});"]
+		        f"({held}), {c_number(value)});"]
 
 	data = _hex(value)
 	if an_arm(resolved, case.struct, path):
@@ -744,9 +745,22 @@ def _placed_lines(resolved: ResolvedSchema, case: Case, path: str,
 		"",
 		f"\t\tsitu_check_eq({ident(prefix, case.struct, local, 'value')}"
 		f"(&msg, {held}, &got), SITU_OK);",
-		f"\t\tsitu_check_eq(got, {value});",
+		f"\t\tsitu_check_eq(got, {c_number(value)});",
 		"\t}",
 	]
+
+
+def c_number(value: str) -> str:
+	"""A number of an expectation as C and C++ take it. A decimal past
+	INT64_MAX is a constant too large for its type without a `u`, and the
+	least `i64` is the minus of one (26.2082)."""
+	try:
+		number = int(value)
+	except ValueError:
+		return value		# hex, or an enum's constant
+	if number >= 1 << 63:
+		return f"{number}u"
+	return "(-9223372036854775807 - 1)" if number == -(1 << 63) else value
 
 
 def _ctype(scalar: object) -> str:

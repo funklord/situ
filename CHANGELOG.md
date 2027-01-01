@@ -12,6 +12,9 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- Mended: `situc gen-tests` compares an `opaque` member as its bytes in every
+  language, where in C it did not compile; and a number past 2^63 - 1, or the
+  least `i64`, draws no warning in the C and C++ suites (26.2082).
 - Mended: the C fuzz harness of a schema with a delimited run of structs in a
   variant's arm did not compile (26.2081).
 - Mended: a vector suite in C++ or Rust that states a `[since]` member inside

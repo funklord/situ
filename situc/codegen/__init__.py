@@ -326,7 +326,7 @@ def unfixed_run(resolved: ResolvedSchema, struct: str,
 	found = written(resolved, f"{struct}.{path}")
 	if found is None:
 		return None
-	placement = found.placement
+	placement = traverse.opaque_as_bytes(found.placement)
 	if placement.array_count is not None or placement.radix is not None:
 		return None
 	if placement.delimiters or placement.sized_by or placement.size_expr:
