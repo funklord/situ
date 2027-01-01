@@ -6879,18 +6879,22 @@ def version_steps(struct: ResolvedStruct) \
 	Returned as the version field, the end of the members every version
 	carries, and one `(since, end)` step per version that adds members --
 	`end` being where a message of that version or later stops. Only where
-	that is the whole answer: every own member at a static byte offset and
-	of one size, the versioned ones a tail with nothing unversioned after
-	them, and no `[since]` anywhere but on an own member. Anything else is
-	None, and the caller answers as it did before.
+	that is the whole answer: every own member at a static offset and of
+	one size, the versioned ones a tail with nothing unversioned after
+	them, each version's end on a byte, and no `[since]` anywhere but on an
+	own member. Anything else is None, and the caller answers as it did
+	before. A member of bits in front was asked for a byte of its own, and
+	the dissector took every version for the newest (26.2078); so it did of
+	one placed by `at`, which takes no bytes here.
 	"""
-	members = own_members(struct)
+	placed  = {held.path for held in own_members(struct)
+	           if held.located is not None}
+	members = [held for held in own_members(struct)
+	           if held.path not in placed]
 	if not members or any(held.offset_bits is None or not held.is_fixed_size
-	                      or held.offset_bits % BITS_PER_BYTE
-	                      or held.size_bits % BITS_PER_BYTE
 	                      for held in members):
 		return None
-	own = {held.path for held in members}
+	own = {held.path for held in members} | placed
 	if any(entry.placement.since and entry.placement.path not in own
 	       and not of_a_struct_inside(struct, entry.placement)
 	       for entry in struct.entries):
@@ -6909,14 +6913,17 @@ def version_steps(struct: ResolvedStruct) \
 		return None
 
 	def end(held: Placement) -> int:
-		return ((held.offset_bits or 0) + held.size_bits) // BITS_PER_BYTE
+		return (held.offset_bits or 0) + held.size_bits
 
 	base  = max((end(held) for held in members if not held.since), default=0)
 	steps = []
 	for since in sorted({held.since or 0 for held in versioned}):
 		steps.append((since, max(base, *(end(held) for held in versioned
 		                                 if (held.since or 0) <= since))))
-	return field, base, tuple(steps)
+	if any(bits % BITS_PER_BYTE for bits in (base, *(at for _, at in steps))):
+		return None
+	return field, base // BITS_PER_BYTE, tuple(
+		(since, at // BITS_PER_BYTE) for since, at in steps)
 
 
 def versioned_tail(structs: dict[str, ResolvedStruct],

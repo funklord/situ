@@ -8286,6 +8286,33 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2078 The dissector over drawn schemas
+
+Status:  settled 2027-01-01
+
+The dissector was compared with the walker over the committed schemas only;
+the six readers had drawn ones. `test_a_dissector_agrees_on_drawn_schemas`
+asks it too, and each of these it read wrongly:
+
+- `u8 m[n] at k from s`, `k` an argument, was read at the number in the bytes
+  where the argument would stand. In arithmetic, `at start + k`, which is all
+  the corpus has, it was right.
+- A struct of versions with a field of bits, or a member placed by `at`, in
+  front of its `[since]` fields was as long as its newest version, whatever
+  its own, so what stands behind it was read late. `version_steps` asked each
+  member for whole bytes of its own; it needs each version to end on one. The
+  backends came to the right answer another way, and none of them changes.
+- A variant sized by a u64 moved the walk past 2^63, where Lua has floats.
+- A number joined by `&&` or `||` in what a struct is handed, `k = n && m`, was
+  always true: 0 is, in Lua.
+- A run whose signed count is negative took the walk backwards, and the
+  dissector stopped with an error.
+- Behind a variant of one size that no arm takes, which is a refusal, the
+  members were read from where the variant starts.
+
+A member placed by `at` whose size the dissector cannot read now says so, as
+any other does, where it was shown to the frame's end in silence.
+
 ### 26.2077 A named value's `&&` is `&&` in C too
 
 Status:  settled 2027-01-01

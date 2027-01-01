@@ -12,6 +12,10 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- Mended: the dissector read a member placed `at` an argument from the wrong
+  place, and took a struct with bits or a placed member before its `[since]`
+  fields to be as long as its newest version, and an argument `n && m` to be
+  1 always (26.2078).
 - Mended: in C as in C++, a named value's `&&` is written `&&`, for clang
   (26.2077).
 - Mended: the builder of a struct with a `covers(after)` checksum stored the sum

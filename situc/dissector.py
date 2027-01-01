@@ -47,7 +47,7 @@ from situc.types import ScalarKind
 from situc.tlv_read import TypedRead, typed_reads
 from situc.relation import conversation_key
 from situc.names import (
-	UnknownName, compared, counts_a_truth, expand_calls, is_truth,
+	UnknownName, asked_as_truths, compared, counts_a_truth, expand_calls, is_truth,
 	low_bits, lua_spelling, over_fields, parsed,
 	EACH_TOKEN, render_delimiter, elements_named, with_elements, with_index,
 	with_sums,
@@ -6135,7 +6135,9 @@ def _located_body(resolved: ResolvedSchema, struct: ResolvedStruct,
 			                   where)
 		return from_here(where)
 
-	if driver is None or driver.offset_bits is None \
+	# An argument is in no message, and `at k` read a byte where it would
+	# stand (26.2078).
+	if driver is None or driver.parameter or driver.offset_bits is None \
 			or driver.offset_bits % BITS_PER_BYTE \
 			or driver.size_bits is None or driver.size_bits % BITS_PER_BYTE \
 			or driver.size_bits // BITS_PER_BYTE > 4 or _host_order(driver):
@@ -6225,6 +6227,9 @@ def _located_lines(resolved: ResolvedSchema, struct: ResolvedStruct,
 	lines = [f"\t-- {placement.path}: placed at `{placement.located_shown}`",
 	         f"\tlocal {local}_at = {where}"]
 	if extent is None:
+		# Said as it is of a member in its order; one line of the list, since
+		# what follows this member is still where it is.
+		lines[0] += f", its size not read here;\n{_RAW}"
 		lines.append(f"\tlocal {local}_n = tvb:len() - {local}_at")
 		extent = f"{local}_n"
 	else:
@@ -7790,6 +7795,10 @@ def _over_fields(struct: ResolvedStruct, source: str, base: str,
 	file still parts from the compiled backends -- Lua's is float division,
 	theirs truncates -- and no schema in this repository has one (26.37).
 	"""
+	# A bare number in `&&` is asked whether it is 0, which Lua calls true:
+	# `k = n && m`, handed to a struct, was always 1 (26.2078).
+	source = asked_as_truths(source)
+	tree   = None if tree is None else compared(tree)
 	lets = _let_reads(struct, base, source)
 	if lets:
 		extra = {**lets, **(extra or {})}
@@ -8748,7 +8757,7 @@ def _clamped(count: str, each: int) -> str:
 	# And never below zero, which a length the message makes negative reads
 	# as (14.2b): a TCP option of length 1 measured its value at -1, and a
 	# record shorter than its own header walked a run backwards (26.1765).
-	falls = " - " in count or "(-" in count
+	falls = " - " in count or "(-" in count or "situ_signed(" in count
 	held = f"math.max(0, math.min({count}, tvb:len() + 1))" if wide \
 		else f"math.max(0, {count})" if falls else count
 	if each == 1:
@@ -8974,7 +8983,12 @@ def _variant_length(resolved: ResolvedSchema, struct: ResolvedStruct,
 	# `variant body[length]` (26.1040): as long as it says.
 	if placement.size_expr is not None:
 		sized = _number_over(struct, placement.size_expr, base)
-		return None if sized is None else f"math.max(0, {sized})"
+		if sized is None:
+			return None
+		# Held to the frame as a run's is where the number is a u64: the
+		# walk went on past 2^63, in a float (26.2078).
+		held = _clamped(sized, 1)
+		return held if "tvb:len() + 1" in held else f"math.max(0, {sized})"
 
 	if not placement.arm_cases or placement.discriminant is None:
 		return None
@@ -9034,13 +9048,15 @@ def _no_arm_taken(struct: ResolvedStruct,
 	named = next((entry.placement for entry in struct.entries
 	              if entry.placement.path
 	              == f"{struct.name}.{placement.discriminant}"), None)
-	if named is not None and named.offset_bits is not None \
+	base  = None if named is None else _base_of(struct, named)
+	if named is not None and base is not None \
+			and named.offset_bits is not None \
 			and named.offset_bits % BITS_PER_BYTE == 0 \
 			and named.size_bits % BITS_PER_BYTE == 0 and named.size_bits:
 		start  = named.offset_bits // BITS_PER_BYTE
 		length = named.size_bits // BITS_PER_BYTE
-		over   = f"tvb({start}, {length})"
-		held   = f"tvb:len() >= {start + length} and {test}"
+		over   = f"tvb({_at(base, start)}, {length})"
+		held   = f"tvb:len() >= {_at(base, start + length)} and {test}"
 	said = (f"`{local}`: no arm takes this value of"
 	        f" `{placement.chosen_by}`, a message this dissector"
 	        " cannot read")
@@ -9306,6 +9322,12 @@ def _variant(resolved: ResolvedSchema, struct: ResolvedStruct,
 	if first:
 		return [f"\t-- {placement.path}: every arm selects nothing"]
 
+	# One no arm takes is refused, and what follows a variant of one size
+	# is still behind it, as the readers have it (26.2078).
+	if placement.is_fixed_size and placement.size_bits and not last \
+			and not {"\telse", "\tif true then"} & set(lines):
+		lines.extend(["\telse", "\t\tat = at"
+		              f" + {placement.size_bits // BITS_PER_BYTE}"])
 	lines.append("\tend")
 	return lines
 
