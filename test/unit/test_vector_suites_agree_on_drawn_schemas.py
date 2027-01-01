@@ -18,8 +18,10 @@ import pytest
 import test_every_vector_target_builds_and_runs as suites
 from situc import traverse, verify
 from situc.cli import analyse
-from situc.codegen.c.vectors import c_number
+from situc.codegen.c.vectors import Case, _nested_of, c_number, \
+	element_step, getter_of_element, written
 from situc.codegen.python.emit import py_name
+from situc.codegen.python.vectors import reader_of
 from situc.diagnostics import SituError
 from situc.parser import parse
 from situc.resolve import ResolvedSchema
@@ -28,15 +30,22 @@ from test_drawn_schemas_are_read_alike import HEAD, _message, _rules, \
 	_schema, _seeds
 
 #: An `opaque` of a size that stands did not compile in C, nor a number past
-#: INT64_MAX or the least of an `i64` in C and C++.
+#: INT64_MAX or the least of an `i64` in C and C++. PicoLisp held each byte of a
+#: run of a signed enum to -1, and no byte is (26.2084).
+#: And `t`'s arm, of several values behind a length, was asked in Rust in a pair
+#: of parentheses too many (26.2087).
 STATED = """target buffer;
 endian big;
 enum e : u64 { a = 0xFFFFFFFFFFFFFFFE, default = pass }
+enum step : i8 { back = -1, stay = 0, on = 1 }
 struct in { u64 v; i64 m; opaque p[2]; }
-struct s { u8 n; u64 v; e k; i64 m; in i; opaque a[3]; opaque b[n]; u8 c; }
+struct s { u8 n; u64 v; e k; i64 m; in i; opaque a[3]; opaque b[n]; u8 c; step w[2]; }
+struct one { u8 a [max = 200]; }
+struct t { u8 f; u8 g[f]; u8 k;
+           variant m[k] switch (k) { case 1 .. 2, 9: one a; default: error; } }
 """
 
-STATED_SAID = """s one 02 FEFFFFFFFFFFFF09 FFFFFFFFFFFFFFFE 8000000000000000 FFFFFFFFFFFFFFFF 8000000000000000 11 22 AA BB CC DD EE 07
+STATED_SAID = """s one 02 FEFFFFFFFFFFFF09 FFFFFFFFFFFFFFFE 8000000000000000 FFFFFFFFFFFFFFFF 8000000000000000 11 22 AA BB CC DD EE 07 01 FF
 	v = 18374686479671623433
 	k = 18446744073709551614
 	m = -9223372036854775808
@@ -46,6 +55,9 @@ STATED_SAID = """s one 02 FEFFFFFFFFFFFF09 FFFFFFFFFFFFFFFE 8000000000000000 FFF
 	a = AA BB CC
 	b = DD EE
 	c = 7
+	w = 01 FF
+t two 01 AA 01 07
+	m.a.a = 7
 """
 
 
@@ -74,7 +86,7 @@ def test_what_did_not_compile_is_compared(tmp_path: Path, target: str) -> None:
 	schema.with_suffix(".vectors").write_text(STATED_SAID, encoding="ascii")
 	text = _run(schema, target, tmp_path / "out")
 	if target != "c":
-		assert "9 field expectation(s)" in text
+		assert "11 field expectation(s)" in text
 	wrong = STATED_SAID.replace("v = 18374686479671623433",
 	                            "v = 18374686479671623432", 1)
 	assert wrong != STATED_SAID
@@ -122,17 +134,17 @@ def _paths(resolved: ResolvedSchema, struct: str, before: str = "",
 def _value(resolved: ResolvedSchema, view: object, struct: str,
 		path: str) -> str | None:
 	"""What the Python reader answers, spelled as a vector states it."""
-	found = verify.written(resolved, f"{struct}.{path}")
+	found = written(resolved, f"{struct}.{path}")
 	if found is None:
 		return None
-	nested = verify._nested_of(resolved, struct, path)
-	name, index = verify.element_step(path if nested is None else nested[0])
+	nested = _nested_of(resolved, struct, path)
+	name, index = element_step(path if nested is None else nested[0])
 	if nested is not None:
-		held = getattr(view, verify.reader_of(resolved, struct, name))
+		held = getattr(view, reader_of(resolved, struct, name))
 		return _value(resolved, held if index is None else held(index),
 		              nested[1], nested[2])
 	asked = (f"{path}_value" if traverse.located_value(found.placement)
-	         else verify.getter_of_element(resolved, struct, path))
+	         else getter_of_element(resolved, struct, path))
 	read = getattr(view, py_name(asked))
 	if index is not None:
 		read = read(index)
@@ -158,7 +170,7 @@ def _stated(schema: Path, seed: int) -> list[str]:
 			message = _message(choice)
 			for end in range(1, len(message) + 1):
 				data = message[:end]
-				case = verify.Case(name, f"n{kept}", data, line=1)
+				case = Case(name, f"n{kept}", data, line=1)
 				if verify._outcome(parsed, module, resolved, macros, held,
 				                   struct, case, {}).refusal is None:
 					break

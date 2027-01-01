@@ -8286,6 +8286,23 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2087 Rust asks for an arm of several values without a pair too many
+
+Status:  settled 2027-01-02
+
+`case 1 .. 2, 9:` of a struct behind a length: `validate` opens the arm in
+`match if ((a >= 1 && a <= 2) || a == 9) { .. }`, and rustc refuses the outer
+pair under `-D warnings`. Found by the draws of 26.2082.
+
+### 26.2084 PicoLisp holds a run of a signed enum to its bytes
+
+Status:  settled 2027-01-02
+
+Found by the same draws (26.2082): `step m[2]` of `enum step : i8 { back = -1,
+stay = 0, on = 1 }` was refused by PicoLisp's `validate` in a message whose
+byte is 0xFF. The members are numbers with their sign and the run is its bytes
+without one; the others read each element. The list is the members' bytes now.
+
 ### 26.2083 A rule of many terms is written flat, and followed
 
 Status:  settled 2027-01-02

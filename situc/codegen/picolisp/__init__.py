@@ -5314,7 +5314,9 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				if spelled:
 					checks.append(spelled % f"(head {span} (nth Msg (inc (+ At {at}))))")
 				if elements:
-					checks.append(f"\t\t(fully '((B) (member B '({' '.join(map(str, elements))})))"
+					# The bytes as they are, where the enum's may be signed.
+					bytes_of = " ".join(str(one & 0xFF) for one in elements)
+					checks.append(f"\t\t(fully '((B) (member B '({bytes_of})))"
 					              f" (head {span} (nth Msg (inc (+ At {at})))))")
 				if asks is None or not whole:
 					complete = _without(missing, f"{placement.path}, a run it cannot check whole")

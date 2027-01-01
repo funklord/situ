@@ -11113,7 +11113,7 @@ class Emitter:
 			present = self._arm_guard(struct, variant, arm, selected=True,
 			                          placement=placement)
 			if present is not None and present not in ("true", "false"):
-				scrutinee = (f"if {present} {{ self.{name}() }}"
+				scrutinee = (f"if {unwrap_parens(present)} {{ self.{name}() }}"
 				             " else { Err(Error::Version) }")
 		return [
 			f"\t\t// {placement.path}: the arm the discriminant selects",
