@@ -12,6 +12,8 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- **A `let`, an enum's member or a relation may name a constant of its own
+  namespace**, as they may outside one; they were refused. (26.2024)
 - **A size that multiplies does not wrap, and `validate` refuses it.** `u64
   samples[width * height]` at 2^31 by 2^31 came to nothing in C, C++, Rust and
   the dissector: the message was accepted, and what follows the run was read

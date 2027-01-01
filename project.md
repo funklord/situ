@@ -8280,6 +8280,19 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2024 A constant named inside a namespace by a `let`, an enum or a relation
+
+Status:  settled 2027-01-01
+
+`namespace zz { const K = 3; struct s { u16 w; let u16 low = w & K; } }` was refused: "`let low` reads `K`, which is not a
+field declared before it". Flattening renames a block's declarations and every reference to them, and passed over three
+places that may hold one: a `let`, the value of an enum's member, and the body of a relation. So a schema that stood by
+itself could not be imported into a block. A relation's parameters stand before any type of their name, as before.
+
+- **Found by** the test that takes every example into a namespace, whose first `let` over a constant was squashfs's.
+- **Twenty things that may name a constant** were then asked inside a block and out: a count, a size, a place, `[max]`,
+  `when`, a case, an argument and the rest compile alike. `while (t != K)` and `max_bits = K` are refused in both.
+
 ### 26.2023 A size that multiplies passes 64 bits, and was read as next to nothing
 
 Status:  settled 2027-01-01

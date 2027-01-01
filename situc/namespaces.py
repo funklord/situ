@@ -159,9 +159,18 @@ def rewrite(decl: ast.Decl, name_of: Callable[[str], str],
 		               name    = name_of(decl.name),
 		               members = tuple(_rewrite_member(member, name_of, own)
 		                               for member in decl.members),
+		               lets    = tuple(replace(let, expr = _rewrite_expr(
+		                                       let.expr, name_of, own))
+		                               for let in decl.lets),
 		               attrs   = _rewrite_attrs(decl.attrs, name_of))
 
-	if isinstance(decl, (ast.EnumDecl, ast.TokensDecl, ast.VarintDecl,
+	if isinstance(decl, ast.EnumDecl):
+		named = _Fields(frozenset(one.name for one in decl.members))
+		return replace(decl, name = name_of(decl.name), members = tuple(
+			replace(one, value = _rewrite_expr(one.value, name_of, named))
+			for one in decl.members))
+
+	if isinstance(decl, (ast.TokensDecl, ast.VarintDecl,
 	                     ast.EndianMarkerDecl,
 	                     ast.CodecDecl)):
 		return replace(decl, name = name_of(decl.name))
@@ -238,16 +247,22 @@ def rewrite(decl: ast.Decl, name_of: Callable[[str], str],
 		                             type_name=name_of(decl.param.type_name)))
 
 	if isinstance(decl, ast.Relation):
-		# The name and the parameter *types* are namespace-scoped. The body is
-		# deliberately not rewritten: its paths are rooted at parameter names,
-		# which are local to the relation and mean nothing outside it. Passing
-		# them through `name_of` would qualify `request` into
-		# `outer::request` and produce a relation whose body referred to
-		# nothing -- the one case where leaving an expression alone is the
-		# correct rewrite.
+		# The name and the parameter *types* are namespace-scoped. The body's
+		# paths are rooted at parameter names, which are local to the relation
+		# and mean nothing outside it, so those are left alone whatever the
+		# namespace declares of the name. What else it names is the
+		# namespace's: a constant in it was "not a message this relation was
+		# given" (26.2024).
+		params = {param.name for param in decl.params}
+
+		def within(name: str) -> str:
+			return name if name in params else name_of(name)
+
 		return replace(
 			decl,
 			name   = name_of(decl.name),
+			body   = tuple(replace(must, expr = _rewrite_expr(must.expr, within))
+			               for must in decl.body),
 			params = tuple(replace(param, type_name = name_of(param.type_name))
 			               for param in decl.params),
 		)

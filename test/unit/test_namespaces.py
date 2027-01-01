@@ -496,3 +496,49 @@ def test_a_field_is_read_before_a_type_of_its_name(what: str) -> None:
 
 	assert image(head + "namespace zz {\n" + HIDDEN[what] + "\n}\n") \
 		== image(head + HIDDEN[what])
+
+
+NAMED = {
+	"a named value":
+	             "struct s { u16 w; let u16 low = w & K; u8 d[low]; }",
+	"an enum's member":
+	             "enum f : u8 { c = K, d = K + 1, default = error, }\n"
+	             "struct s { f x; }",
+}
+
+
+@pytest.mark.parametrize("what", NAMED)
+def test_a_constant_is_read_in_the_block_it_is_declared_in(what: str) -> None:
+	"""By each thing that may name one, as it reads it outside: a `let`, an
+	enum's member and a relation each took `K` for a name nobody had declared
+	(26.2024)."""
+	from situc.pack import pack
+
+	head = "target buffer;\nendian big;\n"
+	body = "const K = 3;\n" + ENUM + NAMED[what]
+
+	def image(text: str) -> bytes:
+		schema = parse_text(text)
+		return pack(schema, resolve(schema, solve(schema)))[0]
+
+	assert image(head + "namespace zz {\n" + body + "\n}\n") \
+		== image(head + body)
+
+
+def test_a_relation_reads_a_constant_of_its_block() -> None:
+	"""Its parameters stand before a type of the same name there (26.2024)."""
+	from situc.codegen.python import relate
+
+	head = "target buffer;\nendian big;\n"
+	body = ("const K = 3;\nstruct s { u16 t; }\nstruct q { u8 u; }\n"
+	        "relation r(q: s, p: s) { must p.t == q.t + K; }")
+
+	def module(text: str) -> str:
+		schema = parse_text(text)
+		return "".join(relate.generate(
+			schema, resolve(schema, solve(schema)), "unit").values())
+
+	plain = module(head + body)
+	assert "if not (v_0 == (v_1 + 3)):" in plain
+	assert module(head + "namespace zz {\n" + body + "\n}\n") \
+		.replace("zz_", "").replace("zz::", "") == plain
