@@ -92,6 +92,13 @@ FOUND = {
 		"struct s0 { i32 m1[1]; }\n"
 		"struct s1 [version = v] { u8 v; u8 w; s0 late[2] [since = 2]; }\n"
 		"struct s2 { u8 a; s1 one; }\n", "02000001"),
+	"a label a switch reads, behind two runs (26.2019)": (
+		'enum mark : u8[2] { ab = "\\x01\\x01", cd = "\\x00\\x01",'
+		" default = pass }\n"
+		"struct s0 { parameter u8 k [stream]; u8 w[k]; }\n"
+		"struct s1 { u8 n; u8 b[n]; u16 t[3]; s0(k = min(t[index], 5)) c[3];"
+		" mark m; variant q switch (m) { case mark.cd: u32 qa;"
+		" default: u8 qb; } u8 late[n]; }\n", "010200000001000007000109080706"),
 	"a number at a parameter, below another struct (26.1852)": (
 		"struct s0 { parameter u8 k [stream]; u8 m0; u16 m1 at k [min = 1]; }\n"
 		"struct s1 { s0(k = 3) m0; s0(k = 2) m1; }\n", "0101020304"),

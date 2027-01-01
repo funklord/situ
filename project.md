@@ -8280,6 +8280,15 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2019 Python asks a label of bytes where a cursor found it
+
+Status:  settled 2027-01-01
+
+`mark m; variant q switch (m) { ... } u8 late[n];` with `m` a label of bytes (26.1970) behind a counted run and a run whose
+elements say how long they are: the walk that finds `late` reads `m` where it stands, `self.m_from(...)`, and only a
+varint and a number in digits had such a reader written. `late` raised `AttributeError`. A drawn rule found it, at seed
+2651, and the rule had no part in it. It is no older than 26.1977, and in no release.
+
 ### 26.2018 A negative number was divided in a rule that also asked an offset or a count
 
 Status:  settled 2027-01-01

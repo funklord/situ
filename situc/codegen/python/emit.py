@@ -10061,6 +10061,13 @@ class Emitter:
 			              f"{held}.{helper}_marked({marks}, ", text)
 		return text
 
+	def _is_read_label(self, struct: ResolvedStruct,
+			placement: Placement) -> bool:
+		"""A label of bytes a length reads: its own bytes, which a cursor
+		asks for where it has found them, `m_from(marks[0])` (26.2019)."""
+		return placement.array_count is not None and any(
+			one.path == placement.path for one in self._reads(struct))
+
 	def _measured_from(self, struct: ResolvedStruct, placement: Placement,
 			lines: list[str]) -> list[str]:
 		"""The accessors in `lines` that find `placement` for themselves,
@@ -10074,7 +10081,8 @@ class Emitter:
 		if not self._passes(struct) or placement.offset_bits is not None \
 				or (placement.varint is None and placement.radix is None
 				    and (not placement.delimiters
-				         or arm_of(struct, placement) is None)):
+				         or arm_of(struct, placement) is None)
+				    and not self._is_read_label(struct, placement)):
 			return []
 		base = self._offset_expression(struct, placement)
 		if base is None:
