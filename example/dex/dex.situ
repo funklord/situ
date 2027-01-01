@@ -336,6 +336,13 @@ struct dex {
 		at class_place;
 }
 
+// The sizes the format's tables are indexed by.
+require size(string_id) == 4;
+require size(proto_id) == 12;
+require size(class_def) == 32;
+require size(map_item) == 12;
+require offset(dex.class_count) == 96;
+
 identify dex(d: dex) {
 	sufficient d.magic;
 	supporting extension "dex";
