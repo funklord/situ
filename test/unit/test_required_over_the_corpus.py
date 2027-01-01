@@ -595,6 +595,10 @@ READS_LATE: dict[tuple[str, str], str] = {
 	# past what arithmetic over a length is held to. Its interior's length
 	# is said whole since 26.1685, so the fourth byte counts there.
 	("ssh.situ", "situ_sealed_packet_required"): "a length settled by three bytes",
+	# A count of 2^31 or more is held to what arithmetic over one is, so three
+	# bytes of 0xFF say the same whatever the fourth is (26.2031).
+	("msgpack.situ", "situ_items_32_required"): "a count settled by three bytes",
+	("msgpack.situ", "situ_pairs_32_required"): "a count settled by three bytes",
 	# WebSocket's 64-bit length, the same: with its top seven bytes 0xFF it
 	# is past `max_bits = 63` and any frame, and the eighth is still asked.
 	("websocket.situ", "situ_frame_required"): "a 64-bit length settled by seven bytes",

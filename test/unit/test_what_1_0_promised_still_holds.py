@@ -176,14 +176,26 @@ def _moved(where: str, was: object, now: object,
 		return []
 	return [f"{where}: {was!r} -> {now!r}"]
 
+#: A contract whose lines are of another form now, and how many of them.
+#: `--check` names each, and the file is written again once.
+RESTATED = {
+	# An arm that is `opaque` read `error` in a signature (26.2032).
+	"test/schema/edges.situ": (2, "a signature from before situc 1.26 said"),
+}
+
 
 @pytest.mark.parametrize(
 	"name", [one for one in SCHEMAS if f"{one}.wire" in SHIPPED["files"]],
 	ids=lambda name: Path(name).stem)
 def test_its_wire_contract_is_current(name: str, shipped: Path,
 		capsys: pytest.CaptureFixture[str]) -> None:
-	assert main(["wire", str(shipped / name), "--check"]) == 0, \
-		capsys.readouterr().out
+	lines, why = RESTATED.get(name, (0, ""))
+	code = main(["wire", str(shipped / name), "--check"])
+	said = capsys.readouterr().out
+	assert code == (1 if lines else 0), said
+	if lines:
+		assert f"0 breaking, {lines} compatible" in said \
+			and said.count(why) == lines, said
 
 
 def test_a_difference_is_seen(shipped: Path, tmp_path: Path) -> None:
