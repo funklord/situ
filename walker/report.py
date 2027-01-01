@@ -38,7 +38,7 @@ from walker.walk import (BCD, BITS_PER_BYTE, DESCENT, Refused, TooDeep,
                          acquire, digits_of,
                          BYTES_HIGH, BYTES_LOW, parse_digits, parse_scaled_digits,
                          read_bytes, read_scalar, discriminant, _value_of,
-                         _arm_predates, _ceiling, _evaluate, _read_at,
+                         _arm_predates, arm_records, _ceiling, _evaluate, _read_at,
                          _sizes_in_bytes,
                          counted_run_fits, element_starts, element_steps,
                          element_lead, offset_bits, record_run_count,
@@ -921,11 +921,17 @@ def _arm_runs(image: Image,
 			# Before the width clauses, and before the count one: a
 			# delimited arm has neither a count nor a size program, so
 			# asking those first classifies it as a scalar and drops it.
-			if chosen in image.delimiters:
+			if chosen in image.delimiters and arm.type_struct == NONE:
 				found.append((chosen, selects, asked, "delimited"))
 				continue
 			if arm.kind == OPAQUE:
 				found.append((chosen, selects, asked, "bytes"))
+				continue
+			if arm.type_struct != NONE and (
+					arm.array_count != NONE or arm.size_code != NONE
+					or arm.repeat_code != NONE
+					or chosen in image.delimiters):
+				found.append((chosen, selects, asked, "records"))
 				continue
 			if arm.element_bits == NONE or arm.element_bits > 64:
 				continue
@@ -3982,6 +3988,11 @@ def _members(image: Image, view: View, struct_index: int,
 			elif shape == "bytes":
 				held = len(_run_bytes(view, arm)) if chosen else 0
 				line = f"{local} ok={1 if chosen else 0} len={held}"
+			elif shape == "records":
+				count, held, last = arm_records(view, arm) if chosen \
+					else (0, 0, 0)
+				line = (f"{local} ok={int(chosen)} count={count}"
+				        f" bytes={held} next={count} last={last}")
 			elif shape == "bit_run":
 				these = _bit_run(view, arm) if chosen else "count=0 of="
 				line  = f"{local} ok={1 if chosen else 0} {these}"

@@ -8286,6 +8286,18 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2068 The walker counts the records of an arm
+
+Status:  settled 2027-01-01
+
+26.2064 had the four backends asked for the records of a run in a variant's arm
+-- how many, their bytes, how many by cursor, the last -- and the walker was
+not: it said nothing of `detail_addresses`, `body_causes` and four more in the
+corpus, and the comparison passes over what one side does not answer. It walks
+them now, by the same stops as the accessors: the count, the terminator, the
+`while`, and the end of the variant where it states one. 8004 answers over 720
+messages, most of them damaged, are C's.
+
 ### 26.2067 A kernel of two sums: Adler-32, Fletcher's, a u-blox message's
 
 Status:  settled 2027-01-01

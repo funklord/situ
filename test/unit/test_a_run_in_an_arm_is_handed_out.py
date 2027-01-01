@@ -17,6 +17,13 @@ import pytest
 
 import fourway
 
+from situc.layout import solve
+from situc.pack import pack
+from situc.parser import parse_text
+from situc.resolve import resolve
+from walker import report
+from walker.image import load
+
 #: What each arm holds, by the discriminant's value: the declaration, where
 #: `c` is the bytes of the arm and `n` how many records it was given; whether
 #: its records are of one size; and what stands behind them.
@@ -137,7 +144,11 @@ def test_every_language_says_the_same_of_damaged_messages(
 	path = tmp_path / "s.situ"
 	path.write_text(schema(sized))
 	commands = fourway.build(tmp_path, path)
+	parsed   = parse_text(schema(sized))
+	image    = load(pack(parsed, resolve(parsed, solve(parsed)),
+	                     metadata=True)[0])
 	draw = random.Random(3602)
+	compared = 0
 	for _ in range(200):
 		data = bytearray(drawn(draw, sized)[0])
 		if draw.random() < .7:
@@ -147,3 +158,12 @@ def test_every_language_says_the_same_of_damaged_messages(
 		said = {language: fourway.answers(command, bytes(data), tmp_path)
 		        for language, command in commands.items()}
 		assert len(set(said.values())) == 1, (bytes(data).hex(), said)
+		# And the walker, which has no accessor and answers the question
+		# (26.2068).
+		asked, walked = (
+			{line for line in text.splitlines()
+			 if re.match(r"v_\w+ ok=\d count=\d+ bytes=", line)}
+			for text in (said["c"], report.listing(image, bytes(data))))
+		assert asked <= walked, (bytes(data).hex(), asked - walked)
+		compared += len(asked)
+	assert compared > 150 * (len(ARMS) - 1)

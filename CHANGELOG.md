@@ -12,6 +12,8 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- Mended: the walker's listing has the records of a run in an arm
+  (26.2068).
 - New: `kernel = fletcher(width, modulus, init)`, a sum of the bytes and a sum
   of that sum: Adler-32, Fletcher-16, u-blox's. `std/kernels.situ` has
   `adler_32` and `fletcher_16`. A packed image with one needs a walker of this

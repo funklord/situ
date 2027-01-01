@@ -3667,6 +3667,44 @@ def sized_run_count(view: View, index: int, depth: int = 0) -> int:
 	return count
 
 
+def arm_records(view: View, index: int) -> tuple[int, int, int]:
+	"""How many records the run in this arm holds, their bytes together and
+	the last one's: what the accessors of 26.2064 hand out, which is what is
+	there and not what a count says. The caller asks whether the arm is the
+	one present."""
+	image     = view.image
+	placement = image.placements[index]
+	at        = view.at + offset_bits(view, index) // BITS_PER_BYTE
+	end       = _arm_limit(view, index, at)
+	within    = View(image, view.buffer, view.struct, view.at, end, view.args,
+	                 view.sizes)
+	if index in image.delimiters:
+		most = _record_run_walk(within, index)[0]
+	elif placement.repeat_code != NONE:
+		most = _while_walk(within, index)[0]
+	elif placement.array_count != NONE:
+		most = placement.array_count
+	elif _sizes_in_bytes(image, placement.size_code):
+		most = end - at
+	else:
+		most = max(_count(view, index), 0)
+	count = last = 0
+	start = at
+	while count < most and at < end:
+		one = View(image, view.buffer, placement.type_struct, at, end,
+		           child_args(view, index, count))
+		try:
+			extent = struct_extent(one, 1)
+		except Unplaceable:
+			raise
+		except Refused:
+			break
+		if extent <= 0 or at + extent > end:
+			break
+		count, at, last = count + 1, at + extent, extent
+	return count, at - start, last
+
+
 def _while_walk(view: View, index: int,
 		depth: int = 0) -> tuple[int, int, bool]:
 	"""How many elements a `while` run holds, how far it reaches, and whether
