@@ -178,6 +178,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema,
 	global _UNROOTED
 	schema, resolved = described(schema, resolved)
 	_hidden.clear()
+	_hidden.update(LUA_GLOBALS & {_lua(name) for name in resolved.structs})
 	text = _generate(schema, resolved, basename)
 	while hides := _hides(text, resolved):
 		_hidden.update(hides)
@@ -10490,6 +10491,17 @@ def _local(struct: ResolvedStruct, placement: Placement) -> str:
 #: proto of one of these was hidden inside its own dissector, so `struct tree`
 #: made `tree:add(tree, tvb())` add the tree to itself and not load (26.908).
 LUA_TAKEN = frozenset({"tree", "tvb", "pinfo", "subtree", "at"})
+
+#: The globals a dissector calls, Lua's and Wireshark's: SMBIOS's `struct
+#: table` was the proto where `table.pack` was meant (26.2079).
+LUA_GLOBALS = frozenset({
+	"ByteArray", "Dissector", "DissectorTable", "Field", "Int64", "Pref",
+	"Proto", "ProtoExpert", "ProtoField", "UInt64", "assert", "base",
+	"error", "expert", "ftypes", "ipairs", "load", "math", "next", "os",
+	"pairs", "pcall", "rawget", "rawset", "require", "select",
+	"setmetatable", "string", "table", "tonumber", "tostring", "type",
+	"unpack",
+})
 
 LUA_KEYWORDS = frozenset({
 	"and", "break", "do", "else", "elseif", "end", "false", "for", "function",

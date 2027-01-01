@@ -488,7 +488,7 @@ def future_apart(files: dict[str, str]) -> dict[str, str]:
 	           for text in files.values()):
 		return files
 	return {name: text.replace(f"{FUTURE}\n",
-	                           f"{FUTURE} as _situ_annotations\n", 1)
+	                           f"{FUTURE} as _situ_future\n", 1)
 	        for name, text in files.items()}
 
 

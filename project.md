@@ -8286,6 +8286,19 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2079 Two more names a generated file needs for itself
+
+Status:  settled 2027-01-01
+
+SMBIOS has a `struct table`, whose proto hid Lua's `table` from the
+`table.pack` that hands a struct its arguments: the dissector stopped at the
+first message. A struct named as a global the file may call is spelled with an
+underscore in it, as one a local hides is (26.2051).
+
+And since 26.2075 a struct named `annotations`, beside a member of its name,
+was given `_situ_annotations` in a signature, which was what the file's first
+import is called where such a struct exists. The import is `_situ_future` now.
+
 ### 26.2078 The dissector over drawn schemas
 
 Status:  settled 2027-01-01

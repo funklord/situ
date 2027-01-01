@@ -39,6 +39,9 @@ struct beside [version = v] { u8 v; u8 m[2] at 3 from beside; u8 late [since = 2
 struct sign  { u8 g; u8 w; }
 struct taken { leb n; sign m; variant v switch (m.w) { case 1: i32 a;
                default: error; } u16 z; }
+/* `table.pack` was asked of the struct (26.2079). */
+struct table { parameter u8 k [stream]; u8 d[k]; }
+struct holds { u8 n; table(k = n) t; u8 z; }
 /* A number in `&&` is asked whether it is 0, which Lua calls true. */
 struct asked { parameter u8 k [stream]; u8 d[k]; }
 struct truth { u8 n; u8 m; asked(k = n && m) a; asked(k = !m || n) b; u8 z; }

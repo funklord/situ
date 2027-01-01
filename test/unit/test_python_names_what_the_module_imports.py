@@ -76,5 +76,5 @@ def test_every_file_beside_it_type_checks(tmp_path: Path) -> None:
 		assert ran.returncode == 0, ran.stdout + ran.stderr
 	beside = {one.stem for one in tmp_path.glob("named_*.py")}
 	assert len(beside) > 2, beside
-	assert any("import annotations as _situ_annotations" in one.read_text()
+	assert any("import annotations as _situ_future" in one.read_text()
 	           for one in tmp_path.glob("named_*.py"))
