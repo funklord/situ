@@ -302,9 +302,11 @@ def test_an_opaque_arm_is_declined_by_all_four() -> None:
 #: And 223, 310 and 312 with `example/tga` (26.2026): a map,
 #: plain pixels and a packet's one or many; then what each has where it has
 #: none, and the run-length packets.
+#: And 230, 317 and 312 with `example/gitdelta` (26.2028): a copy's
+#: seven bytes, and what stands where one is not.
 ARM_SHAPES = {
-	("scalar", "not-struct", ""):                223,
-	("no-scalar", "struct", "fixed"):            310,
+	("scalar", "not-struct", ""):                230,
+	("no-scalar", "struct", "fixed"):            317,
 	("no-scalar", "struct", "unmeasurable"):     312,
 	("no-scalar", "not-struct", ""):              2,
 }

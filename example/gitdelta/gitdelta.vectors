@@ -1,0 +1,23 @@
+# Golden vectors for the git delta worked example, written by hand. git makes
+# the same of the first: test_gitdelta_reads_as_git_does.py hands it over, and
+# reads what git itself wrote.
+
+# "line one\nline two\n" from "line one\nline 2\n": fourteen bytes of it,
+# and four of its own.
+delta one_line 10 12 90 0E 04 74 77 6F 0A
+	base_size = 16
+	made_size = 18
+	each[0].copies = 1
+	each[0].offset = 0
+	each[0].makes = 14
+	each[1].copies = 0
+	each[1].inserted = 74 77 6F 0A
+
+# 65536 bytes from 256, of which neither number has all its bytes here.
+delta sixty_four_kilobytes 80 80 08 80 80 04 82 01
+	base_size = 131072
+	made_size = 65536
+	each[0].offset = 256
+	each[0].stated = 0
+	each[0].makes = 65536
+	each[0].ends = 65792

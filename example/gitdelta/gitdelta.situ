@@ -1,0 +1,62 @@
+// A git delta: what a pack holds of an object that resembles another one,
+// once inflated. Two sizes, then instructions that copy a stretch of the
+// other object or insert bytes of their own.
+//
+// Here for two things no other format of the corpus has:
+//
+// 1. A number of which only the bytes that are not zero are in the message,
+//    a bit for each saying whether it is. An offset of 65536 takes one byte.
+//
+// 2. An end stated in what the instructions make: they stop where their
+//    sizes add up to the object's, and neither how many there are nor how
+//    many bytes they take is anywhere.
+//
+// Every version of git before 2.14 took the instruction 0 as it came; it is
+// reserved, and refused here as patch_delta() refuses it. A copy that ends
+// past the object it copies from is read outside it: patch_delta() checks
+// each, and so does the rule `outside`.
+//
+// Reference: gitformat-pack(5), "Deltified representation".
+
+target buffer;
+endian little;
+bit_order msb_first;
+
+varint_type size {
+	encoding = leb128;
+	max_bits = 64;
+}
+
+struct nothing { }
+
+// A copy's low four flags are the bytes of its offset, and the next three
+// those of its size, of which none at all says 65536.
+struct instruction {
+	u1  copies;
+	u7  low;
+	variant at0 switch (copies * (low & 1))       { case 1: u8 a; default: nothing no_a; }
+	variant at1 switch (copies * (low >> 1 & 1))  { case 1: u8 b; default: nothing no_b; }
+	variant at2 switch (copies * (low >> 2 & 1))  { case 1: u8 c; default: nothing no_c; }
+	variant at3 switch (copies * (low >> 3 & 1))  { case 1: u8 d; default: nothing no_d; }
+	variant of0 switch (copies * (low >> 4 & 1))  { case 1: u8 e; default: nothing no_e; }
+	variant of1 switch (copies * (low >> 5 & 1))  { case 1: u8 f; default: nothing no_f; }
+	variant of2 switch (copies * (low >> 6 & 1))  { case 1: u8 g; default: nothing no_g; }
+	u8  inserted[(copies == 0) * low];
+	let u32 offset = at0.a | at1.b << 8 | at2.c << 16 | at3.d << 24;
+	let u32 stated = of0.e | of1.f << 8 | of2.g << 16;
+	let u32 makes  = copies * (stated + (stated == 0) * 0x10000)
+	                 + (copies == 0) * low;
+	let u64 ends   = copies * (offset + makes);	// in the other object
+}
+
+when instruction.copies == 0 && instruction.low == 0
+	refuse reserved "an instruction of nothing is reserved";
+
+struct delta [fills_frame] {
+	size         base_size;
+	size         made_size;
+	instruction  each[] until sum(makes) == made_size;
+}
+
+when any(i in delta.each: i.ends > delta.base_size)
+	refuse outside "a copy ends past the object it copies from";

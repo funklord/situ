@@ -1379,6 +1379,8 @@ UNORACLED = {
 	             "tshark reads others in test_stun_reads_as_the_rfc_says",
 	"tga":       "Pillow reads the pixels of its own images and of "
 	             "ImageMagick's in test_tga_reads_as_pillow_does",
+	"gitdelta":  "git packs what test_gitdelta_reads_as_git_does applies, "
+	             "and refuses what it refuses",
 	"squashfs":  "unsquashfs lists every path of four images in "
 	             "test_squashfs_reads_as_unsquashfs_lists",
 	"classfile": "javap gives each constant of this machine's classes its "

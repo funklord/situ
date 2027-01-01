@@ -12,6 +12,7 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- `example/gitdelta` is a git pack's delta, held to git both ways. (26.2028)
 - **A rule over a run, and a run's own end, read a value the element names
   with `let`**: `any(i in s.r: i.total > s.lim)`, `until sum(total) == n`,
   `while (total > 0)`; and a rule there reads a varint of the struct the run is

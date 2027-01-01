@@ -1,0 +1,74 @@
+# situ capability map v1
+# schema: gitdelta.situ
+# core:   offset size align repr atomic
+#
+# Core axes are always shown. Any other axis appears only where it has
+# been weakened below its strongest value.
+#
+# Offsets are byte values, or byte:bit where a field does not start on
+# a byte boundary. Sizes are bytes unless suffixed with `bit`.
+#
+# A struct's size is a bare number where it is fixed, `min..max` where
+# it is bounded, and `min..` where nothing bounds it.
+
+struct delta size=2.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
+  delta.base_size                        offset=AbsoluteStatic(0x00) size=Bounded(1, 10) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack canonical=NonCanonical
+  delta.made_size                        offset=Dynamic size=Bounded(1, 10) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=Unstable canonical=NonCanonical
+  delta.each                             offset=Dynamic size=Unbounded align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
+  delta.each[]                           offset=FrameStatic(0x00) size=Bounded(1, 135) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  delta.each[].copies                    offset=FrameStatic(0x00) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  delta.each[].low                       offset=FrameStatic(0x00:1) size=Fixed(7bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  delta.each[].at0                       offset=FrameStatic(0x01) size=Bounded(0, 1) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
+  delta.each[].at0.a                     offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
+  delta.each[].at0.no_a                  offset=FrameStatic(0x01) size=Fixed(0) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic address=FrameStable
+  delta.each[].at1                       offset=Dynamic size=Bounded(0, 1) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  delta.each[].at1.b                     offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  delta.each[].at1.no_b                  offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
+  delta.each[].at2                       offset=Dynamic size=Bounded(0, 1) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  delta.each[].at2.c                     offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  delta.each[].at2.no_c                  offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
+  delta.each[].at3                       offset=Dynamic size=Bounded(0, 1) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  delta.each[].at3.d                     offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  delta.each[].at3.no_d                  offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
+  delta.each[].of0                       offset=Dynamic size=Bounded(0, 1) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  delta.each[].of0.e                     offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  delta.each[].of0.no_e                  offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
+  delta.each[].of1                       offset=Dynamic size=Bounded(0, 1) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  delta.each[].of1.f                     offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  delta.each[].of1.no_f                  offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
+  delta.each[].of2                       offset=Dynamic size=Bounded(0, 1) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  delta.each[].of2.g                     offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  delta.each[].of2.no_g                  offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
+  delta.each[].inserted                  offset=Dynamic size=Bounded(0, 127) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+
+struct instruction size=1..135 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  instruction.copies                     offset=AbsoluteStatic(0x00) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  instruction.low                        offset=AbsoluteStatic(0x00:1) size=Fixed(7bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  instruction.at0                        offset=AbsoluteStatic(0x01) size=Bounded(0, 1) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  instruction.at0.a                      offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  instruction.at0.no_a                   offset=AbsoluteStatic(0x01) size=Fixed(0) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic
+  instruction.at1                        offset=Dynamic size=Bounded(0, 1) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  instruction.at1.b                      offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  instruction.at1.no_b                   offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
+  instruction.at2                        offset=Dynamic size=Bounded(0, 1) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  instruction.at2.c                      offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  instruction.at2.no_c                   offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
+  instruction.at3                        offset=Dynamic size=Bounded(0, 1) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  instruction.at3.d                      offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  instruction.at3.no_d                   offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
+  instruction.of0                        offset=Dynamic size=Bounded(0, 1) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  instruction.of0.e                      offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  instruction.of0.no_e                   offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
+  instruction.of1                        offset=Dynamic size=Bounded(0, 1) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  instruction.of1.f                      offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  instruction.of1.no_f                   offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
+  instruction.of2                        offset=Dynamic size=Bounded(0, 1) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  instruction.of2.g                      offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  instruction.of2.no_g                   offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
+  instruction.inserted                   offset=Dynamic size=Bounded(0, 127) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  instruction.offset                     let u32 = at0.a | at1.b << 8 | at2.c << 16 | at3.d << 24
+  instruction.stated                     let u32 = of0.e | of1.f << 8 | of2.g << 16
+  instruction.makes                      let u32 = copies * (((of0.e | of1.f << 8 | of2.g << 16) & 4294967295) + (((of0.e | of1.f << 8 | of2.g << 16) & 4294967295) == 0) * 0x10000) + (copies == 0) * low
+  instruction.ends                       let u64 = copies * (((at0.a | at1.b << 8 | at2.c << 16 | at3.d << 24) & 4294967295) + (copies * (((of0.e | of1.f << 8 | of2.g << 16) & 4294967295) + (((of0.e | of1.f << 8 | of2.g << 16) & 4294967295) == 0) * 0x10000) + (copies == 0) * low & 4294967295))
+
+struct nothing size=0

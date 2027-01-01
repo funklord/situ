@@ -1,0 +1,87 @@
+# situ wire signature v4
+# schema: gitdelta.situ
+#
+# What the bytes mean, and nothing about what they cost. Committed and
+# checked so that a change here is a change somebody reviews.
+#
+# One line per member: where it starts, how wide it is, and every
+# constraint a sender has to satisfy or a receiver may rely on.
+# Positions are byte offsets, or byte:bit off a boundary; `~` marks one
+# the data decides rather than the schema.
+#
+# A construct whose contract is a list rather than an extent -- a
+# variant's arms, a tlv region's grammar, an indexed region's offset
+# table, the bytes a tag covers -- states it on `name what: value`
+# lines below the members, one line per entry so that a diff names the
+# entry that moved.
+
+bit_order msb_first
+endian little
+target buffer
+
+varint size : leb128 bits=64 bytes=10
+
+struct delta size=2..
+  @0x0000   1..10     size       base_size  varint=size
+  ~         1..10     size       made_size  varint=size
+  ~         0..       instruction each  sized-by=sum(makes)==made_size
+  each[].at0 switch: copies * (low & 1)
+  each[].at0 case 1: a u8 1
+  each[].at0 case default: no_a nothing -
+  each[].at1 switch: copies * (low >> 1 & 1)
+  each[].at1 case 1: b u8 1
+  each[].at1 case default: no_b nothing -
+  each[].at2 switch: copies * (low >> 2 & 1)
+  each[].at2 case 1: c u8 1
+  each[].at2 case default: no_c nothing -
+  each[].at3 switch: copies * (low >> 3 & 1)
+  each[].at3 case 1: d u8 1
+  each[].at3 case default: no_d nothing -
+  each[].of0 switch: copies * (low >> 4 & 1)
+  each[].of0 case 1: e u8 1
+  each[].of0 case default: no_e nothing -
+  each[].of1 switch: copies * (low >> 5 & 1)
+  each[].of1 case 1: f u8 1
+  each[].of1 case default: no_f nothing -
+  each[].of2 switch: copies * (low >> 6 & 1)
+  each[].of2 case 1: g u8 1
+  each[].of2 case default: no_g nothing -
+  delta refuses: delta_bytes_after when size(delta) < remaining
+  delta refuses: delta_each_past_its_sum when sum(each in delta.each: each.makes) != delta.made_size
+  delta refuses: outside when any(i in delta.each: i.ends > delta.base_size)
+
+struct instruction size=1..135
+  @0x0000   1bit      u1         copies  msb_first
+  @0x0000:1 7bit      u7         low  msb_first
+  @0x0001   0..1      variant    at0
+  ~         0..1      variant    at1
+  ~         0..1      variant    at2
+  ~         0..1      variant    at3
+  ~         0..1      variant    of0
+  ~         0..1      variant    of1
+  ~         0..1      variant    of2
+  ~         0..127    u8         inserted  sized-by=(copies==0)*low
+  at0 switch: copies * (low & 1)
+  at0 case 1: a u8 1
+  at0 case default: no_a nothing -
+  at1 switch: copies * (low >> 1 & 1)
+  at1 case 1: b u8 1
+  at1 case default: no_b nothing -
+  at2 switch: copies * (low >> 2 & 1)
+  at2 case 1: c u8 1
+  at2 case default: no_c nothing -
+  at3 switch: copies * (low >> 3 & 1)
+  at3 case 1: d u8 1
+  at3 case default: no_d nothing -
+  of0 switch: copies * (low >> 4 & 1)
+  of0 case 1: e u8 1
+  of0 case default: no_e nothing -
+  of1 switch: copies * (low >> 5 & 1)
+  of1 case 1: f u8 1
+  of1 case default: no_f nothing -
+  of2 switch: copies * (low >> 6 & 1)
+  of2 case 1: g u8 1
+  of2 case default: no_g nothing -
+  instruction refuses: reserved when instruction.copies == 0 && instruction.low == 0
+
+struct nothing size=0

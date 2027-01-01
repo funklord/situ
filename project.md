@@ -8280,6 +8280,21 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2028 A git delta, whose numbers are as many bytes as flags say
+
+Status:  settled 2027-01-01
+
+`example/gitdelta` is what a pack holds of an object that resembles another: two sizes, then instructions that copy a
+stretch of that one or insert bytes of their own. A copy's offset and length are seven bytes, each there where its flag says
+so, and the instructions stop where what they make adds up to the object. Both needed 26.2027.
+
+- **Held to git**, which packs a file of 9,000 lines in twelve versions: each delta of the pack, applied, is what
+  `git cat-file` says of the object. And the other way: of 111 deltas, drawn whole or with a byte changed, added or cut,
+  `git index-pack` makes the object of those the reader takes and refuses the rest.
+- That comparison found the schema short of `[fills_frame]`: bytes after the last instruction are refused by git.
+- **Seven variants of one byte or nothing** is how the offset is written, as no number takes its bytes from flags. It reads
+  well enough; a second such format would be the reason to give it a word.
+
 ### 26.2027 A rule over a run, and a run's own end, read what an element names
 
 Status:  settled 2027-01-01

@@ -38,6 +38,7 @@ identifier -- a property of flattening a path, not of how either name is spelled
 | [ntp](ntp/) | A format designed with alignment in mind, and where `repr` starts to matter. |
 | [bmp](bmp/) | Little endian, and the canonical misaligned layout. |
 | [tga](tga/) | Truevision TGA: an image whose bytes are the product of a width, a height and a depth, or as many run-length packets as add up to it, and version 2's extension found from the footer. Pixels as Pillow reads them. |
+| [gitdelta](gitdelta/) | A git delta: an object told as stretches of another one, each offset and length in as many bytes as flags say are there, ending where what the instructions make adds up to the object. |
 | [pes](pes/) | Six optional groups, each gated by its flag, written as one builder taking one arm value per group. Real packets from ffmpeg as vectors. |
 | [rtp](rtp/) | A padding count in the last byte of the packet: a value read from the frame's end, and a payload that is the frame less what it says follows. |
 | [tls](tls/) | A ClientHello from the record to its extensions: a length in bytes over records that each state their own size, framed by `[holds]`, and each extension's body a variant on its kind. Two relations across messages three walks deep: a ServerHello's key share in a group the client offered, and a TLS 1.2 ServerKeyExchange signed with an algorithm it listed (CVE-2026-25832, CVE-2026-25834). Hellos and handshakes OpenSSL wrote, checked against tshark. |

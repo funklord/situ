@@ -91,6 +91,7 @@ SCHEMAS		:= test/schema/header.situ test/schema/edges.situ \
 		   example/classfile/classfile.situ example/cff/cff.situ example/dex/dex.situ \
 		   example/kafka/kafka.situ example/stun/stun.situ \
 		   example/squashfs/squashfs.situ example/tga/tga.situ \
+		   example/gitdelta/gitdelta.situ \
 		   example/ogg/ogg.situ \
 		   example/mqtt/mqtt.situ example/mqtt5/mqtt5.situ \
 		   example/quic/quic.situ \
