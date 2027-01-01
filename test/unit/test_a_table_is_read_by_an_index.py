@@ -50,6 +50,9 @@ struct nested { head h; let u8 long = dlc[h.code] + 1;
 	u8 d[dlc[h.code]]; u8 m[max(dlc[h.f], 2)]; u8 t[long & 3]; }
 struct within { u4 i; u4 j; u8 d[dlc[dlc[i]]];
 	u8 e[max(remaining, dlc[j]) - dlc[j]]; }
+struct picked { parameter u8 k [stream];
+	variant v switch (dlc[k]) { case 12: u16 x; default: u8 y; } }
+struct picks { u8 a; picked(k = a) one; u8 t; }
 """
 
 #: A struct, a message's head and how long the message is, by the standard's
@@ -68,6 +71,8 @@ LENGTHS = [
 	("records", "0309", 2 + 2 * 12 * 3),
 	("element", "020009", 3 + 12),
 	("element", "0109", 2 + 0),
+	("picks",   "09", 1 + 2 + 1),
+	("picks",   "ff", 1 + 1 + 1),
 ]
 
 

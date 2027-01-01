@@ -2001,11 +2001,16 @@ pub fn varint_be_len(mut value: u64, max_bytes: usize, terminal_bits: u32) -> us
 /// The bound every leaf of a size expression is held to (14.2b).
 pub const LEAF_MAX: i64 = 0x7FFF_FFFF;
 
-/// One number of a table, and 0 past its last (26.2038).
+/// One number of a table, and 0 past its last (26.2038). Of the index's own
+/// type, which is the arithmetic's around it: an `i64`, an `i128` where a
+/// product may not fit one, and a `usize` beside an argument.
 #[must_use]
-pub fn lookup(table: &[u32], index: impl Into<i128>) -> i64 {
-	usize::try_from(index.into()).ok().and_then(|at| table.get(at))
-		.map_or(0, |&held| i64::from(held))
+pub fn lookup<N>(table: &[u32], index: N) -> N
+where
+	N: TryInto<usize> + TryFrom<u32> + Default,
+{
+	index.try_into().ok().and_then(|at| table.get(at))
+		.and_then(|&held| N::try_from(held).ok()).unwrap_or_default()
 }
 
 /// A read whole, for `popcount`: a bitmap is not a length (26.899).
