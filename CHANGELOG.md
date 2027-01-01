@@ -12,6 +12,8 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- **PicoLisp reads a number in a nested struct as zero where the message is
+  short of that struct**, as the others do. (26.2002)
 - **An arm of a variant a tag covers takes an argument**, `case 0: many(count = n)
   plain;` inside an `authenticated` region. It was refused. (26.2001)
 - `example/dex` is the .dex file of an Android program, from its header to the

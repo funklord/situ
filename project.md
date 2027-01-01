@@ -8280,6 +8280,15 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2002 PicoLisp reads zero where the frame is short of the struct that holds the number
+
+Status:  settled 2027-01-01
+
+A number read through a nested struct is zero where the frame does not hold that struct's least, in the four
+languages and the walkers. PicoLisp read it where its own bytes were there: 1 for the count of an XZ index cut at its
+fifth byte. It asks the struct's least now, for a struct whose size the data decides; `xz` and `x509` are the two
+schemas whose reader changes.
+
 ### 26.2001 An arm a tag covers takes an argument
 
 Status:  settled 2027-01-01

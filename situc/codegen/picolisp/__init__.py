@@ -5159,6 +5159,16 @@ def _generate(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 				# What it holds, under its own name for a size to read.
 				for member, call in reads.get(nested.name, {}).items():
 					inside = f"(let At (+ At {at}) {call})"
+					# One read over the struct's own view is zero where
+					# the frame is short of its least, as the others have
+					# it: 1 for an index cut at the fifth byte (26.2002).
+					named = traverse.by_local_name(struct).get(
+						f"{placement.name}.{member}")
+					if named is not None and not nested.layout.is_fixed_size \
+							and traverse.read_through_its_struct(
+								struct, named) is not None:
+						inside = (f"(if (>= (- (length Msg) At {at})"
+						          f" {nested.layout.size_bytes}) {inside} 0)")
 					read[f"{placement.name}.{member}"] = names.name("V", inside)
 					calls[f"{placement.name}.{member}"] = names.bound(inside)
 				if nested.name in validated and not placement.attrs:
