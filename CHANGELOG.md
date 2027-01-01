@@ -63,6 +63,12 @@ of every file: regenerate when you take one.
   with a greater one was read at other offsets than the walkers', and one cut
   short could validate. C, C++, Rust, Python and PicoLisp; of a `u64`, where the
   length is a mask or a remainder by a power of two. (26.1996)
+- **A signed varint sizes, places and is bounded as its sign says**: in C, C++
+  and Rust one below zero was a very great length, in C neither `[max = -1]`
+  nor `[min = 0]` of one refused anything, and C++ with either did not compile.
+  (26.1997)
+- **`max(n, -n)` may size a run**, how far `n` is from zero, and so may `max(n,
+  7 - n)`. (26.1997)
 - **A named value reads a varint of its own struct**, `let u32 tries = abs_size
   + 1;`, as it read a nested struct's. (26.1995)
 - **A vector states what an element of a run holds**: `blocks[0].head.size =

@@ -757,7 +757,14 @@ def _call_interval(expr: ast.Call, env: Env) -> Interval:
 		if expr.name == "max":
 			hi = None if any(a.hi is None for a in args) else max(
 				a.hi for a in args if a.hi is not None)
-			return Interval(max(a.lo for a in args), hi)
+			# `max(n, -n)` is how far `n` is from zero: two numbers that add
+			# up to `k` are not both below half of it (26.1997).
+			low = max(a.lo for a in args)
+			for one, other in (expr.args, expr.args[::-1]):
+				total = _taken_from(one, other, env)
+				if total is not None:
+					low = max(low, -(-total // 2))
+			return Interval(low, hi)
 
 		# How many bits are set, for a presence bitmap counting what follows
 		# it (26.899). A set bit of a negative number has no meaning a
@@ -784,6 +791,22 @@ def _call_interval(expr: ast.Call, env: Env) -> Interval:
 	# size(), offset() and count() answer from a solved layout, so they are
 	# always single points when they answer at all.
 	return Interval.point(_call(expr, env))
+
+
+def _taken_from(one: ast.Expr, other: ast.Expr, env: Env) -> int | None:
+	"""The constant `other` takes `one` from, `-n` being `0 - n`, or None."""
+	from situc.unparse import expr_to_source
+	if isinstance(other, ast.Unary) and other.op == "-":
+		total, taken = 0, other.operand
+	elif isinstance(other, ast.Binary) and other.op == "-":
+		held = interval_of(other.left, env)
+		if not held.is_point:
+			return None
+		total, taken = held.lo, other.right
+	else:
+		return None
+	return total if expr_to_source(taken, explicit=True) \
+		== expr_to_source(one, explicit=True) else None
 
 
 @dataclass

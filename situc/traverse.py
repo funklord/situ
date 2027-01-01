@@ -124,6 +124,13 @@ def behind_the_gate(placement: Placement) -> bool:
 	return placement.sealed_by is not None and not placement.unverified_ok
 
 
+def is_signed(placement: Placement) -> bool:
+	"""Whether what a read of this number hands back may be below zero. A
+	varint's sign is its encoding's, not its scalar's (26.1997)."""
+	return placement.varint_signed \
+		or (placement.scalar is not None and placement.scalar.signed)
+
+
 @once
 def readable_by_name(struct: ResolvedStruct) -> Mapping[str, Placement]:
 	"""`readable_names`, each under the name an expression gives it."""

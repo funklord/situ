@@ -10975,6 +10975,23 @@ Held by `test_an_arms_argument_reads_the_arms_remaining`, five shapes in
 six readers, ten of its thirteen failing on the old tree. No schema of the
 corpus moves, in any of the five languages, the dissector or the image.
 
+### 26.1997 A length by how far a number is from zero
+
+Status:  settled 2027-01-01
+
+A dex file counts a method's handlers by a signed LEB128: as many as it is from zero, and one more for
+everything where it is not positive. `typed handlers[max(n, -n)]` says so, and was refused as a length that *may be
+negative*: `max` took each side's least value apart from the other's. Two numbers that add up to `k` are not both
+below half of it, so `max(n, k - n)` is at least that, and `-n` is `0 - n`.
+
+- **It was the first signed varint to size anything.** C, C++ and Rust asked its scalar for the sign, which has none:
+  a `sleb` of -2 was 2^64 - 2, held to 2^31 - 1. They ask `traverse.is_signed` now, whether the number stands in an
+  expression or alone in the brackets, and of a `decimal i32` too.
+- **Nor had one been bounded.** C read it into a `uint64_t` and compared, so `[max = -1]` refused nothing and
+  `[min = 0]` neither; C++'s copy handed the getter the wrong type and did not compile. Python, PicoLisp and both
+  walkers were right.
+- Rejected: an `abs`, which every reader would have to spell, for what `max` says already.
+
 ### 26.1996 A length is worked out from whole numbers
 
 Status:  settled 2027-01-01

@@ -11082,8 +11082,7 @@ class Emitter:
 			# so; the alternative shapes all read *something*.
 			if placement.parameter:
 				return leaf(self._argument_name(placement),
-				            placement.scalar is not None
-				            and placement.scalar.signed)
+				            traverse.is_signed(placement))
 			through = read_through_its_struct(struct, placement)
 			if through is not None:
 				return leaf(
@@ -11093,7 +11092,7 @@ class Emitter:
 					_reads_signed(placement))
 			if placement.since is not None and placement.scalar is not None:
 				return leaf(self._versioned_read(struct, placement, held),
-				            placement.scalar.signed)
+				            traverse.is_signed(placement))
 			if "." not in local:
 				# A varint's `_get` is fallible and takes an out-parameter;
 				# `_value` is the read that cannot fail, which is what an
@@ -11126,7 +11125,7 @@ class Emitter:
 				return leaf(
 					f"{ident(self.prefix, struct.name, c_name(local), which)}"
 					f"({held}{self._member_args(struct, placement)})",
-					placement.scalar is not None and placement.scalar.signed)
+					traverse.is_signed(placement))
 			# A label of bytes is read as the word it is (26.1970).
 			placement = traverse.run_word_placement(
 				self.resolved.layout.env.byte_enums, placement) or placement
@@ -11144,7 +11143,7 @@ class Emitter:
 				                              f"(situ_base({held}) + {start})")
 				return leaf(f"(situ_remaining_u32({held}.limit, {start})"
 				            f" >= {width}u ? {load} : 0)",
-				            placement.scalar.signed)
+				            traverse.is_signed(placement))
 			# A text number is digits, not bytes of an integer. Reading it
 			# where it sits gave `situ_get_be32` over eight ASCII characters
 			# -- a plausible number nobody wrote, which is the shape 26.32
@@ -11153,13 +11152,13 @@ class Emitter:
 				return leaf(
 					f"{ident(self.prefix, struct.name, c_name(local), 'value')}"
 					f"({held})",
-					placement.scalar is not None and placement.scalar.signed)
+					traverse.is_signed(placement))
 			# A nested member has no accessor of this struct's own, and its
 			# offset is a constant here, so it is read where it sits.
 			assert placement.scalar is not None
 			return leaf(self._load_expression(placement.scalar, placement,
 			                                  f"situ_base({held})"),
-			            placement.scalar.signed)
+			            traverse.is_signed(placement))
 
 		return filled(wide_shifts(expand_calls(
 			over_fields([*by_local, *consts, *(extra or {}), *signs], source,
@@ -15066,7 +15065,8 @@ class Emitter:
 		# where it is, and a constant offset here is not one (26.916).
 		if is_behind_a_length(struct, target.placement):
 			return (leaf(self._over_fields(
-				struct, local_name(struct, target.placement), held)), True)
+				struct, local_name(struct, target.placement), held),
+				traverse.is_signed(target.placement)), True)
 
 		# A varint driver has no scalar and no constant offset, so neither the
 		# load below nor the check above applies to it. It reached the `scalar
@@ -15076,7 +15076,8 @@ class Emitter:
 		if target.placement.varint is not None:
 			local = c_name(self._local(struct, target.placement))
 			return (leaf(f"{ident(self.prefix, struct.name, local, 'value')}"
-			             f"({held})"), True)
+			             f"({held})",
+			             traverse.is_signed(target.placement)), True)
 
 		if target.placement.scalar is None:
 			return (f"{placement.array_count or 0}u", False)
@@ -15094,7 +15095,7 @@ class Emitter:
 		if target.placement.radix is not None:
 			digits = self._text_count_expression(struct, target.placement,
 			                                     held)
-			return (leaf(digits), True)
+			return (leaf(digits, traverse.is_signed(target.placement)), True)
 
 		# An own member's getter is that read already, the bound included,
 		# and one call is smaller than its body again at every count: fuzznet
@@ -19757,7 +19758,7 @@ class Emitter:
 				"\t * its own accessor -- there is no fixed width to load"
 				" from. */",
 				"\t{",
-				"\t\tuint64_t value;",
+				f"\t\t{'' if placement.varint_signed else 'u'}int64_t value;",
 				f"\t\tconst situ_err_t got = {getter}(view, &value);",
 				"",
 				# A varint the frame does not hold is a MALFORMED message

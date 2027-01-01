@@ -275,16 +275,6 @@ def _is_run(placement: Placement) -> bool:
 	        or data_sized(placement))
 
 
-def _leaf(scalar: ScalarType) -> str:
-	"""Which leaf bound a scalar's domain asks for (14.2b).
-
-	Signed and unsigned are different bounds rather than two spellings of
-	one: `leaf_u` takes a `std::uint64_t`, and a negative driver converted
-	to it is 1.8e19, which clamps to the top rather than to zero.
-	"""
-	return "::situ::rt::leaf_i" if scalar.signed else "::situ::rt::leaf_u"
-
-
 def _int64_literal(value: int | None) -> str:
 	"""An `int64_t` constant a compiler will accept, INT64_MIN included.
 
@@ -5841,7 +5831,7 @@ class Emitter:
 			# a fix to one of them alone leaves `body[n]` still wrong.
 			if held.parameter:
 				return leaf(self._argument_member(struct, held),
-				            held.scalar is not None and held.scalar.signed)
+				            traverse.is_signed(held))
 			# By the struct's own read, over the struct's own view (26.920).
 			through = read_through_its_struct(struct, held)
 			if through is not None:
@@ -5849,8 +5839,7 @@ class Emitter:
 				if start is None:
 					raise UnknownName(name)
 				child = class_name(self.resolved.structs[through.type_name or ""])
-				signed = held.varint_signed or (held.scalar is not None
-				                                and held.scalar.signed)
+				signed = traverse.is_signed(held)
 				kind  = "std::int64_t" if signed else "std::uint64_t"
 				# Below the first level, by the accessor of the view in
 				# hand (26.1393).
@@ -5904,19 +5893,19 @@ class Emitter:
 						                    f"(situ_base(raw_) + ({start}), ")
 					return leaf(f"(situ_remaining_u32(raw_.limit, {at})"
 					            f" >= {width}u ? {load} : 0)",
-					            held.scalar.signed)
+					            traverse.is_signed(held))
 			# A text number is digits, not bytes of an integer: reading it
 			# where it sits parses eight ASCII characters as a binary
 			# integer, which is a plausible number nobody wrote.
 				if held.radix is not None:
 					return leaf(f"this->{bare_name(name)}_value()",
-					            held.scalar is not None and held.scalar.signed)
+					            traverse.is_signed(held))
 				assert held.scalar is not None
 				return leaf(f"({self._load(held.scalar, held, None)})",
-				            held.scalar.signed)
+				            traverse.is_signed(held))
 			if held.since is not None and held.scalar is not None:
 				return leaf(self._versioned_read(struct, held),
-				            held.scalar.signed)
+				            traverse.is_signed(held))
 			# A byte-run enum a variant switches on: its whole run, as the
 			# word each case was folded to (26.1468). Its scalar is `u8`,
 			# and the branch below read the first byte alone.
@@ -5945,16 +5934,16 @@ class Emitter:
 						raise UnknownName(name)
 					return leaf(f"static_cast<{self._ctype(held.scalar)}>("
 					            f"this->{bare_name(name)}())",
-					            held.scalar.signed)
+					            traverse.is_signed(held))
 				return leaf(f"({self._load(held.scalar, held, None)})",
-				            held.scalar.signed)
+				            traverse.is_signed(held))
 			# A varint's own getter reports a truncated encoding; `_value` is
 			# the read that cannot fail, which is what the count form uses --
 			# and a text number's getter reports one too, which only the
 			# nested branch above knew about.
 			if held.varint is not None or held.radix is not None:
 				return leaf(f"this->{bare_name(name)}_value()",
-				            held.scalar is not None and held.scalar.signed)
+				            traverse.is_signed(held))
 			# `this->` because this is a member of the class being emitted
 			# and `framed()` declares locals named `at`, `n` and `have`: a
 			# schema member of any of those names is captured by the local
@@ -5962,7 +5951,7 @@ class Emitter:
 			# need no qualifier, no emitter local ending in `_value`
 			# existing to capture one (26.499, 26.501).
 			return leaf(f"this->{bare_name(name)}()",
-			            held.scalar is not None and held.scalar.signed)
+			            traverse.is_signed(held))
 
 		return filled(wide_shifts(expand_calls(
 			over_fields([*by_name, *consts, *(extra or {}), *signs], source,
@@ -7537,7 +7526,7 @@ class Emitter:
 			placement: Placement,
 			leaf_bounded: bool = True) -> tuple[str | None, bool]:
 		"""The count itself, and whether a message supplied it."""
-		def leaf(text: str, scalar: ScalarType | None = None) -> str:
+		def leaf(text: str, signed: bool = False) -> str:
 			"""The leaf bound, where the caller asked for one.
 
 			`leaf_bounded` False is `required`'s, and it drops the bound
@@ -7547,12 +7536,10 @@ class Emitter:
 			# A sibling call rather than a bare cast: see
 			# `situ_saturate_i64` in the C runtime for why (26.651).
 			if not leaf_bounded:
-				if scalar is not None and scalar.signed:
+				if signed:
 					return f"static_cast<std::int64_t>({text})"
 				return f"::situ::rt::saturate_i64({text})"
-			helper = (_leaf(scalar) if scalar is not None
-			          else "::situ::rt::leaf_u")
-			return f"{helper}({text})"
+			return f"::situ::rt::leaf_{'i' if signed else 'u'}({text})"
 
 		# A count the SCHEMA gives. `sized_by` and `size_expr` are the two
 		# the message carries, and `T x[2]` carries neither -- so every
@@ -7643,7 +7630,7 @@ class Emitter:
 		if is_behind_a_length(struct, driver.placement):
 			return (leaf(self._over_fields(
 				struct, local_name(struct, driver.placement)),
-				driver.placement.scalar), True)
+				traverse.is_signed(driver.placement)), True)
 
 		# A varint driver has no scalar and no constant offset, so neither the
 		# guard above nor the load below applies to it. It was refused by the
@@ -7653,20 +7640,20 @@ class Emitter:
 			if not self._reads_varint(driver.placement):
 				return (None, False)
 			name = bare_name(local_name(struct, driver.placement))
-			return (leaf(f"{name}_value()"), True)
+			return (leaf(f"{name}_value()", traverse.is_signed(driver.placement)), True)
 
 		if driver.placement.scalar is None:
 			return (None, False)
 		if driver.placement.since is not None:
 			return (leaf(self._versioned_read(struct, driver.placement),
-			             driver.placement.scalar), True)
+			             traverse.is_signed(driver.placement)), True)
 
 		# A text driver's value is digits, not bits, and it has no fixed
 		# offset either -- it is behind the scans of everything before it.
 		# Both of the checks below would have refused it for the wrong reason.
 		if driver.placement.radix is not None:
 			name = bare_name(local_name(struct, driver.placement))
-			return (leaf(f"{name}_value()"), True)
+			return (leaf(f"{name}_value()", traverse.is_signed(driver.placement)), True)
 
 		if driver.placement.offset_bits is None:
 			# The driver is itself behind a variable-length member, so there
@@ -7685,7 +7672,7 @@ class Emitter:
 			# a size read sits in its initialiser: a member of that name
 			# was captured by the declaration it was initialising (26.501).
 			name = bare_name(local_name(struct, driver.placement))
-			return (leaf(f"this->{name}()", driver.placement.scalar), True)
+			return (leaf(f"this->{name}()", traverse.is_signed(driver.placement)), True)
 
 		# The address as a separate name rather than a nested f-string: an
 		# expression split across lines inside `{...}` is PEP 701, which is
@@ -7698,7 +7685,7 @@ class Emitter:
 			load = self._load(driver.placement.scalar, driver.placement)
 		# A signed scalar can drive a count, and `leaf_u` over a
 		# negative one reads 1.8e19 rather than something too small.
-		return (leaf(load, driver.placement.scalar), True)
+		return (leaf(load, traverse.is_signed(driver.placement)), True)
 
 	def _run_element(self, scalar: ScalarType, placement: Placement,
 			start: str) -> str:
@@ -17653,7 +17640,8 @@ class Emitter:
 				" to load",
 				"\t\t * from. */",
 				"\t\t{",
-				f"\t\t\tstd::uint64_t {held}{{}};",
+				f"\t\t\tstd::{'' if placement.varint_signed else 'u'}int64_t"
+				f" {held}{{}};",
 				f"\t\t\tconst ::situ::rt::err got = {local}({held});",
 				"",
 				# A varint the frame does not hold is a MALFORMED message

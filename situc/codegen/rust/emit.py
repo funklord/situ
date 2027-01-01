@@ -483,21 +483,6 @@ def numeric_accessor(resolved: ResolvedSchema, struct: str, member: str) -> str:
 	return _ident(member)
 
 
-def _leaf(scalar: ScalarType) -> str:
-	"""Which leaf bound a scalar's domain asks for (14.2b).
-
-	Signed and unsigned are different bounds rather than two spellings of
-	one: `leaf_u` takes a `u64` and a negative driver reaching it through
-	`as u64` is 1.8e19, which clamps to the top rather than to zero.
-	"""
-	return "situ_rt::leaf_i" if scalar.signed else "situ_rt::leaf_u"
-
-
-def _wide(scalar: ScalarType) -> str:
-	"""The 64-bit type that leaf bound takes, in the scalar's own domain."""
-	return "i64" if scalar.signed else "u64"
-
-
 
 def _spell(placement: Placement) -> str:
 	"""The runtime's spelling check for a text number (26.1166)."""
@@ -8090,8 +8075,7 @@ class Emitter:
 			# the member after it, since a parameter occupies nothing.
 			if held_at.parameter:
 				return leaf(f"{held}.{self._argument_ident(held_at)}",
-				            held_at.scalar is not None
-				            and held_at.scalar.signed)
+				            traverse.is_signed(held_at))
 			# By the struct's own read, over the struct's own view (26.920).
 			through = read_through_its_struct(struct, held_at)
 			if through is not None:
@@ -8126,9 +8110,7 @@ class Emitter:
 					return f"{{ let one = {one}; {value} }}"
 				return leaf(one if held == "self"
 				            else re.sub(r"\bself\.", f"{held}.", one),
-				            held_at.varint_signed or (
-				                held_at.scalar is not None
-				                and held_at.scalar.signed))
+				            traverse.is_signed(held_at))
 			# Its offset counts from a struct the message places, so the
 			# read starts there, and answers zero where the frame stops
 			# short, as any read at such an offset does (26.916).
@@ -8153,12 +8135,12 @@ class Emitter:
 				         f" {{ {load} }} else {{ 0 }})")
 				if held != "self":
 					gated = re.sub(r"\bself\.", f"{held}.", gated)
-				return leaf(gated, held_at.scalar.signed)
+				return leaf(gated, traverse.is_signed(held_at))
 			if held_at.since is not None and held_at.scalar is not None:
 				raw = self._versioned_read(struct, held_at)
 				if held != "self":
 					raw = re.sub(r"\bself\.", f"{held}.", raw)
-				return leaf(raw, held_at.scalar.signed)
+				return leaf(raw, traverse.is_signed(held_at))
 			# A byte-run enum a variant switches on is its whole run, read
 			# as the word each case was folded to (26.1468): its scalar is
 			# `u8`, and the branch below read the first byte alone.
@@ -8179,7 +8161,7 @@ class Emitter:
 			# plausible number nobody wrote.
 			if "." in name and held_at.radix is not None:
 				return leaf(f"{held}.{_composed(c_name(name))}_value()",
-				            held_at.scalar is not None and held_at.scalar.signed)
+				            traverse.is_signed(held_at))
 			# A nested member has no accessor of this struct's own -- `at
 			# file.pixel_offset` in `example/bmp` -- and its offset is a
 			# constant here, so it is read where it sits. Same spelling as
@@ -8209,16 +8191,16 @@ class Emitter:
 				if held != "self":
 					raw = re.sub(r"\bself\.", f"{held}.", raw)
 				return leaf(f"{self._unparen(raw)}",
-				            held_at.scalar is not None and held_at.scalar.signed)
+				            traverse.is_signed(held_at))
 			# A varint's own getter reports a truncated encoding; `_value` is
 			# the read that cannot fail, which is what the count form uses --
 			# and a text number's does too, which only the nested branch
 			# above knew.
 			if held_at.varint is not None or held_at.radix is not None:
 				return leaf(f"{held}.{_composed(c_name(name) + '_value')}()",
-				            held_at.scalar is not None and held_at.scalar.signed)
+				            traverse.is_signed(held_at))
 			return leaf(f"{held}.{_ident(c_name(name))}()",
-			            held_at.scalar is not None and held_at.scalar.signed)
+			            traverse.is_signed(held_at))
 
 		# Guarded before the comparisons are marked: `over_fields` guards
 		# by parsing the source, which the marks are not, so a division
@@ -13370,7 +13352,7 @@ class Emitter:
 	def _count_read(self, struct: ResolvedStruct,
 			placement: Placement,
 			leaf_bounded: bool = True) -> tuple[str | None, bool]:
-		def leaf(text: str, scalar: ScalarType | None = None) -> str:
+		def leaf(text: str, signed: bool = False) -> str:
 			"""The leaf bound, where the caller asked for one.
 
 			`leaf_bounded` False is `required`'s, and it drops the bound
@@ -13383,11 +13365,10 @@ class Emitter:
 			# `x as i64` for a signed one -- which is what each sibling
 			# takes.
 			if not leaf_bounded:
-				if scalar is not None and scalar.signed:
+				if signed:
 					return f"({text})"
 				return f"situ_rt::saturate_i64({text})"
-			helper = _leaf(scalar) if scalar is not None else "situ_rt::leaf_u"
-			return f"{helper}({text})"
+			return f"situ_rt::leaf_{'i' if signed else 'u'}({text})"
 
 		# A count the SCHEMA gives. `sized_by` and `size_expr` are the two
 		# the message carries, and `T x[2]` carries neither -- so a caller
@@ -13456,6 +13437,7 @@ class Emitter:
 		# same: C's parameter is a `uint32_t` and Python's an `int`, so
 		# a caller passing 2^40 would have them disagree for the reason
 		# a lying varint did.
+		kind = "i64" if traverse.is_signed(driver.placement) else "u64"
 		if driver.placement.parameter:
 			name = self._argument_ident(driver.placement)
 			return (leaf(f"self.{name} as u64"), True)
@@ -13469,13 +13451,14 @@ class Emitter:
 		if read_through_its_struct(struct, driver.placement) is not None:
 			text = self._over_fields(struct, local_name(struct, driver.placement),
 			                         "self")
-			return (leaf(f"({text}) as u64"), True)
+			return (leaf(f"({text}) as {kind}",
+			             traverse.is_signed(driver.placement)), True)
 		if driver.placement.scalar is not None \
 				and is_behind_a_length(struct, driver.placement):
 			text = self._over_fields(struct, local_name(struct, driver.placement),
 			                         "self")
-			return (leaf(f"({text}) as {_wide(driver.placement.scalar)}",
-			             driver.placement.scalar), True)
+			return (leaf(f"({text}) as {kind}",
+			             traverse.is_signed(driver.placement)), True)
 
 		# A varint driver has no scalar and no constant offset, so neither the
 		# guard above nor the load below applies to it. It was refused by the
@@ -13485,20 +13468,22 @@ class Emitter:
 			if not self._reads_varint(driver.placement):
 				return (None, False)
 			name = _composed(c_name(local_name(struct, driver.placement)) + "_value")
-			return (leaf(f"self.{name}() as u64"), True)
+			return (leaf(f"self.{name}() as {kind}",
+			             traverse.is_signed(driver.placement)), True)
 
 		if driver.placement.scalar is None:
 			return (None, False)
 		if driver.placement.since is not None:
 			return (leaf(f"{self._versioned_read(struct, driver.placement)}"
-			             f" as {_wide(driver.placement.scalar)}",
-			             driver.placement.scalar), True)
+			             f" as {kind}",
+			             traverse.is_signed(driver.placement)), True)
 
 		# Digits, not bits, and behind the scans of everything before it --
 		# so neither the offset check nor the raw load below applies.
 		if driver.placement.radix is not None:
 			name = _composed(c_name(local_name(struct, driver.placement)) + "_value")
-			return (leaf(f"self.{name}() as u64"), True)
+			return (leaf(f"self.{name}() as {kind}",
+			             traverse.is_signed(driver.placement)), True)
 
 		if driver.placement.offset_bits is None:
 			# The driver is itself behind a variable-length member, so there
@@ -13509,13 +13494,13 @@ class Emitter:
 			# resolve" meant. All three backends had it; C did not.
 			name = _ident(c_name(local_name(struct, driver.placement)))
 			return (leaf(f"self.{name}() as "
-			             f"{_wide(driver.placement.scalar)}",
-			             driver.placement.scalar), True)
+			             f"{kind}",
+			             traverse.is_signed(driver.placement)), True)
 		loaded = self._number(driver.placement, driver.placement.scalar)
 		# A signed scalar can drive a count, and `as u64` on a negative
 		# one is 1.8e19 rather than something a clamp reads as too small.
-		return (leaf(f"{loaded} as {_wide(driver.placement.scalar)}",
-		             driver.placement.scalar), True)
+		return (leaf(f"{loaded} as {kind}",
+		             traverse.is_signed(driver.placement)), True)
 
 	def _run_element(self, placement: Placement, scalar: ScalarType,
 			start: str) -> str:
