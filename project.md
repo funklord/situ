@@ -11128,6 +11128,8 @@ offset counted from the file's first byte, so a line is reached through five str
   with one, and the comparison handed it none: no row of such a struct was compared, in any schema. It hands both
   zero now, what a preference nobody set is. 88% of what the dissector shows is compared where 80 was, and the
   1,663 answers more all agree.
+- **Neither walker judges a class that is annotated**: `validate` there goes nine structs deep, one past the eight
+  a walker follows (`WALK_DEPTH_MAX`, which a build of the C one may raise). They say so and give no verdict.
 - **Left out**: version 041, many files in one container, and what the instructions' code units mean.
 
 ### 26.1999 A sum covers no varint that is broken

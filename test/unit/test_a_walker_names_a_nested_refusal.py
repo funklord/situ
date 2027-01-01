@@ -82,7 +82,9 @@ def test_every_refusal_over_the_corpus_is_named() -> None:
 				if said == report.CANNOT_SAY:
 					unnamed.append(f"{schema.stem} {case.struct} {message.hex()}")
 	assert not unnamed, f"{len(unnamed)} refusals unnamed: {unnamed[:5]}"
-	assert unjudged == {"opentype"}, unjudged
+	# Past the eight structs this walker follows, which a build of C's may
+	# raise: a dex class's annotations, through what is `placed` there.
+	assert unjudged == {"dex", "opentype"}, unjudged
 	# The population: a sweep that reached no refusal names every one.
 	assert refused > 1000, f"only {refused} refusals asked"
 
