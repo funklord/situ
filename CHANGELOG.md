@@ -12,6 +12,9 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- Refused, by name: a dotted name in an `at` that leads to no member, `at
+  k.nosuch` of a number `k` or `at h.off` past a variant's arm. The first was
+  read as `k` and the second crashed `situc` (26.2058).
 - Mended: builders, edit and owned forms of schemas drawn at random compile in
   all four languages: a table or `switch (remaining)` choosing an arm, two
   arms that select no member, an empty struct's builder, and others (26.2057).

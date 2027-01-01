@@ -5279,6 +5279,7 @@ def check_located_names(schema: ast.Schema) -> None:
 			located = getattr(member, "located", None)
 			if located is not None:
 				_check_located(member, located, seen | consts | enums)
+				_check_located_steps(member, located, struct, decls)
 				_check_located_run(member, structs, varints, {
 					decl.name for decl in schema.enums()})
 				_check_located_unsealed(member, located, struct, decls)
@@ -5402,6 +5403,54 @@ def _check_reads_a_number(member: ast.Member, struct: ast.StructDecl,
 				         + ("more than one value" if run
 				            else "a struct; name a field of it")],
 			)
+
+
+def _check_located_steps(member: ast.Member, located: ast.Expr,
+		struct: ast.StructDecl, decls: Mapping[str, ast.StructDecl]) -> None:
+	"""Each step of a dotted name in an `at` is there, and ends in a field.
+
+	The first step alone was looked up (26.2058): `at header.offset`, where
+	`header` is a variant whose arms have an `offset` each, or `at r.nope`,
+	crashed every backend, and `at k.nope` of a number `k` read `k`."""
+	for path in paths_in(located):
+		here  = struct
+		steps = path.split(".")
+		wrong: tuple[str, str] | None = None
+		for at, step in enumerate(steps):
+			read = _find_member(here, step)
+			then = steps[at + 1] if at + 1 < len(steps) else None
+			if read is None:
+				if at:
+					wrong = (f"`{here.name}` has no `{step}`", "no such member")
+				break			# a constant, or an enum's
+			if isinstance(read, ast.Variant):
+				arms = [str(name) for held in nested(read)
+				        if (name := getattr(held, "name", None)) is not None]
+				if then in arms:
+					continue
+				if then is None and _calls_in(located):
+					break		# `h.d.off`, which the solver has looked up
+				wrong = (f"`{step}` is a variant"
+				         + (f", and has no arm `{then}`" if then else ""),
+				         "read through an arm: " + ", ".join(
+					         f"`{step}.{name}`" for name in arms[:4]))
+				break
+			if then is None or not isinstance(read, ast.Field) \
+					or any(attr.name == "holds" for attr in read.attrs):
+				break
+			inner = decls.get(read.type_ref.name)
+			if inner is None:
+				wrong = (f"`{step}` is one value and has no `{then}`",
+				         "not a struct")
+				break
+			here = inner
+		if wrong is not None:
+			raise error(
+				f"`{path}` names nothing: {wrong[0]}", located.span,
+				label = wrong[1],
+				notes = ["`at` places a member where a field says, and each "
+				         "step of its name is a struct's member, or an arm of "
+				         "a variant and then a member of that"])
 
 
 def _opaque_region_holding(decl: ast.StructDecl, name: str) -> ast.Member | None:

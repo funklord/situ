@@ -194,7 +194,7 @@ def refusals(resolved: ResolvedSchema) -> list[tuple[str, str]]:
 			continue
 		if dated is not None:
 			# Its getter can say it is not there and the copy cannot: what
-			# was emitted did not compile (26.2058).
+			# was emitted did not compile (26.2057).
 			found.append((name, f"`{dated.name}` is in a message from "
 			                    f"version {dated.since} on, and a copy has no "
 			                    "way to be without it"))

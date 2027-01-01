@@ -8286,6 +8286,23 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2058 An `at` names what is there
+
+Status:  settled 2027-01-01
+
+`u8 x at header.offset`, where `header` is a variant and `offset` is in one
+of its arms, ended `situc` in a traceback, in every backend. So did a member
+that a struct has not. `at k.nosuch` of a number `k` was worse: it was read
+as `k`, without a word.
+
+The check looked up the first step of the name and left the others to the
+reader, where every other place a name may stand -- a size, a switch, an
+argument, `[max]`, a `let` -- refuses one it cannot resolve. Each step is now
+a member of the struct before it, or an arm of the variant before it, and the
+refusal of a variant named without its arm lists the arms to choose from.
+Found by writing `example/pci`, whose first draft said `at
+header.capabilities`.
+
 ### 26.2057 What is drawn is built, and not only read
 
 Status:  settled 2027-01-01
