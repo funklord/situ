@@ -17,7 +17,7 @@ import random
 import shutil
 import subprocess
 import sys
-from collections.abc import Iterable, Callable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -34,8 +34,9 @@ from situc.codegen import plain_build			# noqa: E402
 from situc.codegen.plain_build import Unit			# noqa: E402
 from situc.codegen.c.build import (ARG, INDEXED, LOCATED, SEALED, SEALTAG, ArmOf, BITS, CHOSEN, ENDED, MARKER, NESTED, REPEAT,	# noqa: E402
                                    OPAQUE, RUN, SCALAR, SIZE, SPAN, TAG, VARINT, VARRUN, WIDE,
-                                   Part, arm_maker, arm_name, arms)
+                                   Part, arm_maker, arm_name, arms, is_float)
 from situc.codegen.c.names import bare_name, c_name, ident	# noqa: E402
+from situc.codegen.c.owned import _ctype as c_scalar	# noqa: E402
 from situc.codegen.cpp.build import _arm_type as cpp_arm_type	# noqa: E402
 from situc.codegen.python.build import _arm_type as py_arm_type	# noqa: E402
 from situc.codegen.rust.build import _arm_type as rust_arm_type	# noqa: E402
@@ -392,7 +393,8 @@ def _seals(cases: list[tuple[Unit, Given]]) -> bool:
 	           for part in unit.parts)
 
 
-def _c_driver(stem: str, cases: list[tuple[Unit, Given]]) -> str:
+def _c_driver(stem: str, cases: list[tuple[Unit, Given]],
+		enums: Mapping[str, object]) -> str:
 	lines = ["#include <stdio.h>", f'#include "{stem}_build.h"',
 	         f"static uint8_t buf[{ROOM}];", "static uint32_t n;",
 	         "static void show(const char *name, situ_err_t e) {",
@@ -422,7 +424,8 @@ def _c_driver(stem: str, cases: list[tuple[Unit, Given]]) -> str:
 				name = f"run_{index}_{at}"
 				lines.append(_array(name, value, (
 					f"{'' if part.minimal else 'u'}int64_t"
-					if part.role == VARRUN else f"uint{part.bit_at * 8}_t")))
+					if part.role == VARRUN else
+					c_scalar(part.placement, "situ", enums))))
 				spelt.append((part, [name, *([] if part.bytes
 				                             else [f"{len(value)}u"])]))
 				continue
@@ -544,7 +547,9 @@ def _rust_driver(stem: str, cases: list[tuple[Unit, Given]]) -> str:
 				kind  = (("i64" if part.minimal else "u64")
 				         if part.role == VARRUN else
 				         rust_scalar(part.placement))
-				items = ", ".join(f"{one:#x}{kind}" for one in value)
+				items = ", ".join(
+					f"{one if is_float(part.placement) else hex(one)}{kind}"
+					for one in value)
 				spelt.append((part, [f"&[{items}]"]))
 				continue
 			items = ", ".join(f"{one:#x}u8" for one in value)
@@ -779,7 +784,8 @@ def four_say(schema: Path, tmp_path: Path, units: list[Unit],
 
 	python, cases = _python(dirs["python"], stem, units, extra)
 
-	(dirs["c"] / "main.c").write_text(_c_driver(stem, cases),
+	(dirs["c"] / "main.c").write_text(_c_driver(
+		stem, cases, {one.name: one for one in load_schema(schema).enums()}),
 	                                  encoding="ascii")
 	assert fourway.HOST_CC is not None and fourway.HOST_CXX is not None
 	derived = _derived(schema, dirs["c"])
@@ -1083,3 +1089,81 @@ def test_a_sized_arm_is_written_with_the_size_that_states_it(
 		"several.longs": "10", "several.digits": "03",
 		"several_units.key": "2", "several_units.shorts": "3",
 		"several_units.pairs": "3"}, said
+
+
+#: Arms that are numbers as many as something says, and floats.
+WIDE_ARMS = """target file append;
+endian big;
+bit_order msb_first;
+struct halves {
+	u8 kind; u16 length;
+	variant body[length] switch (kind) {
+		case 1: u16 words[length / 2]; case 2: f32 reals[remaining];
+		case 3: f64 real; default: u8 bytes[length];
+	}
+	u8 after;
+}
+struct units {
+	u1 kind; u7 units;
+	variant body[units * 4] switch (kind) {
+		case 1: u16 words[remaining]; default: error;
+	}
+}
+struct counted {
+	u8 kind; u8 n;
+	variant body switch (kind) {
+		case 1: u16 words[n]; case 2: i64 longs[n]; default: f32 real;
+	}
+	u8 after;
+}
+struct last {
+	u8 kind;
+	variant body switch (kind) {
+		case 1: u16 words[remaining] [endian = little]; default: f64 real;
+	}
+}
+struct twice { u8 n; u16 words[n * 2]; u8 after; }
+struct asked {
+	u8 kind;
+	variant body switch (kind & 1) { case 1: u16 words[kind >> 1];
+		default: u8 one; }
+	u8 after;
+}
+"""
+
+
+@pytest.mark.skipif(not fourway.COMPLETE, reason="needs gcc, g++ and rustc")
+def test_an_arm_of_many_numbers_is_written_from_them(tmp_path: Path) -> None:
+	"""STUN's `unknown[length / 2]` had no builder, nor a float in an arm,
+	MessagePack's `f32 single` (26.2033). A variant's size counts the bytes
+	of its arm and a run's own field its numbers."""
+	schema = tmp_path / "wide_arms.situ"
+	schema.write_text(WIDE_ARMS, encoding="ascii")
+	parsed   = load_schema(schema)
+	parsed, resolved = described(parsed, resolve(parsed, solve(parsed)))
+	shape    = plain_build.shape(parsed, resolved)
+	units    = plain_build.units(resolved, shape)
+	# Each but the one whose length the discriminant holds, which nothing
+	# computes and no extent holds to what was handed over.
+	assert {name: why for name, why in plain_build.declined(
+			resolved, shape, "C++")} == {
+		"asked.words": "`body.words` is measured only by the whole message, "
+		               "and the reader states no extent to hold it to"}
+	out = tmp_path / "out"
+	out.mkdir()
+	said = dict(one.split(" ", 1) for one
+	            in four_say(schema, out, units, []).splitlines())
+	assert {name: told for name, told in said.items()
+	        if name.split(".")[0] in ("halves", "units", "counted", "last",
+	                                  "twice")} == {
+		"halves.words": "0100040014001515",
+		"halves.reals": "02000841a0000041a8000015",
+		"halves.real": "03000843b415161718191a15",
+		"halves.bytes": "12000343444515",
+		"units.words": "8100140015",
+		"counted.words": "01020014001515",
+		"counted.longs": "02020000000000000014000000000000001515",
+		"counted.real": "12134da0a8b115",
+		"last.words": "0113001400",
+		"last.real": "1243b3141516171819",
+		"twice.": "010013001414"}

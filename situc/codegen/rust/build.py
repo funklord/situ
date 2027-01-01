@@ -192,9 +192,10 @@ def _size(part: Part, length: str) -> list[str]:
 		]
 	scale, offset = part.solved.scale, part.solved.offset
 	shift = f" + {-offset}" if offset < 0 else f" - {offset}" if offset else ""
+	each = f" * {part.solved.each}" if part.solved.each != 1 else ""
 	return [
 		"\t{",
-		f"\t\tlet situ_solved = {length} as i64{shift};",
+		f"\t\tlet situ_solved = {length} as i64{each}{shift};",
 		"\t\tif situ_solved < 0"
 		+ (f" || situ_solved % {scale} != 0" if scale != 1 else "") + " {",
 		"\t\t\treturn Err(Error::Constraint);",

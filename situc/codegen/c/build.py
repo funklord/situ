@@ -1183,13 +1183,15 @@ def _arm_refusal(placement: Placement, header: str, prefix: str,
 			return _delimited_refusal(placement)
 		if placement.radix is None and placement.element_bits \
 				!= BITS_PER_BYTE and (placement.sized_by
-				                      or placement.size_expr):
+				                      or placement.size_expr) \
+				and not _arm_wide(placement):
 			# Written as ONE element until 26.1189, which the closing
 			# validation refused for every length but one.
 			return f"holds a run of {placement.scalar.bits}-bit " \
 			       f"elements as long as `{placement.size_expr or placement.sized_by}`, and an " \
 			       "arm places a run of bytes but not of wider elements"
-		return _scalar_refusal(placement)
+		# A float by its bits, as a plain member's is (26.2033).
+		return _scalar_refusal(placement, plain=True)
 
 	inner = (structs or {}).get(placement.type_name or "")
 	if inner is not None:
@@ -1237,6 +1239,9 @@ def _arm_part(struct: ResolvedStruct, placement: Placement, header: str,
 			return Part(WIDE, placement, local, placement.array_count,
 			            bit_at=(placement.element_bits or 0) // BITS_PER_BYTE)
 		return Part(RUN, placement, local, placement.array_count)
+	if _arm_wide(placement):
+		return Part(WIDE, placement, local,
+		            bit_at=(placement.element_bits or 0) // BITS_PER_BYTE)
 	# A run to the end of the arm is bytes and a length, not one scalar:
 	# `u8 raw[remaining]` carries a u8 and no count, and as the arm of a
 	# variant that states its size it was written as one byte while the
@@ -1281,6 +1286,26 @@ def _arm_span(placement: Placement) -> bool:
 		and placement.element_bits == BITS_PER_BYTE \
 		and placement.scalar is not None \
 		and bool(placement.sized_by or placement.size_expr)
+
+
+def _arm_wide(placement: Placement) -> bool:
+	"""Whether an arm is a run of words as long as something it names, which
+	the caller hands over as values and a count (26.2033)."""
+	return placement.array_count is None and placement.radix is None \
+		and placement.element_bits in WORD_WIDTHS[1:] \
+		and placement.scalar is not None \
+		and bool(placement.sized_by or placement.size_expr) \
+		and _scalar_refusal(placement, plain=True) is None
+
+
+def _by_the_byte(arm: Placement,
+		inverse: invariant.Linear) -> invariant.Linear:
+	"""A variant's stated size, whose arm the caller may hand over as values:
+	the field counts their bytes, and not them as a run's own does."""
+	if not _arm_wide(arm):
+		return inverse
+	return invariant.Linear(inverse.path, inverse.scale, inverse.offset,
+	                        (arm.element_bits or 0) // BITS_PER_BYTE)
 
 
 def _claimed_by(variant: Placement) -> tuple[int, ...]:
@@ -1354,7 +1379,8 @@ def _arm_body(struct: ResolvedStruct, case: Arm, claimed: tuple[int, ...],
 	found = traverse.enclosing_arm(struct, inner)
 	sized = found is not None and found[0].size_expr is not None
 	part.held = not sized and (part.deferred or part.held or (
-		part.role == SPAN and inner.sized_by != "remaining"))
+		inner.sized_by != "remaining"
+		and (part.role == SPAN or part.role == WIDE and _arm_wide(inner))))
 	if argued is not None:
 		part.equals = _local(struct, argued)
 	# Where the discriminant is peeked, nothing was written for it and
@@ -1986,7 +2012,7 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 				# Stated by arithmetic: an ICMPv6 option's `length * 8 - 2`
 				# is run backwards, as a run's size is (26.1952).
 				measures[inverse.path] = written_arm
-				solved[inverse.path]   = inverse
+				solved[inverse.path]   = _by_the_byte(written_arm, inverse)
 				continue
 			if written_arm is None or held.sized_by not in by_name \
 					or not inside:
@@ -1994,6 +2020,9 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 				           "arm's length and computed only where one arm " \
 				           "is written and a field states it"
 			measures[str(held.sized_by)] = written_arm
+			if _arm_wide(written_arm):
+				solved[str(held.sized_by)] = _by_the_byte(
+					written_arm, invariant.Linear(str(held.sized_by), 1, 0))
 			continue
 		if held.kind == "variant" and isinstance(arm, Arm) \
 				and arm.member is not None:
@@ -2004,7 +2033,8 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 			written_arm = _arm_placement(struct, str(arm.member))
 			field = by_name.get(written_arm.sized_by or "") \
 				if written_arm is not None else None
-			if written_arm is not None and _arm_span(written_arm) \
+			if written_arm is not None \
+					and (_arm_span(written_arm) or _arm_wide(written_arm)) \
 					and written_arm.path.startswith(f"{held.path}.") \
 					and field is not None and not field.parameter \
 					and field.scalar is not None \
@@ -2431,7 +2461,7 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 					if body is not None and body.role == WIDE:
 						# The arm is a value a caller hands over here, which
 						# holds bytes and lengths and no run of numbers.
-						why = f"holds a run of {body.bytes} " \
+						why = f"holds a run of {body.bytes or 'some'} " \
 						      f"{body.bit_at * 8}-bit elements, which an " \
 						      "arm handed as one value does not"
 					if why:
@@ -2473,7 +2503,7 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 				body.claimed   = claimed
 			if disc is not None and held.sized_by == disc.name:
 				body.held = True	# nothing is: the case is its length
-			elif body.role == SPAN and any(one is body.placement
+			elif body.role in (SPAN, WIDE) and any(one is body.placement
 			                               for one in measures.values()):
 				body.held = False	# its field is computed from it
 			parts.append(body)
@@ -3845,14 +3875,15 @@ def _invert(part: Part, run: str, local: str, limit: int) -> list[str]:
 	           else f" - {offset}" if offset else "")
 	assert part.sizes is not None
 	many = f"{run}_count" if _counts_elements(part.sizes) else f"{run}_len"
+	each = f" * {part.solved.each}" if part.solved.each != 1 else ""
 	return [
 		# An arm's size is its variant's to state, and no part of the arm.
 		f"\t/* {local}: what "
-		+ (f"`{part.sizes.size_expr}`" if part.sizes.size_expr
+		+ (f"`{part.sizes.size_expr}`" if part.sizes.size_expr and not each
 		   else "the variant's size") + f" must hold for `{run}`",
 		f"\t * to be {many} "
 		f"{'element(s)' if many.endswith('_count') else 'bytes'}. */",
-		f"\t{SOLVED} = (int64_t){many}{shift};",
+		f"\t{SOLVED} = (int64_t){many}{each}{shift};",
 		*([f"\tif ({SOLVED} < 0 || {SOLVED} % {scale} != 0) {{"]
 		  if scale != 1 else [f"\tif ({SOLVED} < 0) {{"]),
 		"\t\treturn SITU_ERR_CONSTRAINT;",

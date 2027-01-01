@@ -571,8 +571,9 @@ def _size(part: Part, length: str) -> list[str]:
 		        *_store(part, f"{length}")]
 	scale, offset = part.solved.scale, part.solved.offset
 	shift = f" + {-offset}" if offset < 0 else f" - {offset}" if offset else ""
+	each = f" * {part.solved.each}" if part.solved.each != 1 else ""
 	return [
-		f"\tsolved = {length}{shift}",
+		f"\tsolved = {length}{each}{shift}",
 		"\tif solved < 0"
 		+ (f" or solved % {scale} != 0" if scale != 1 else "") + ":",
 		refuse,

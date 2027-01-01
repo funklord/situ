@@ -12,6 +12,9 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- `situc build --layer edit` writes an arm that is a float, and a run of 16,
+  32 or 64-bit words that a field or arithmetic sizes: STUN's unknown
+  attributes, BGP's AS paths, FAT16's table. (26.2033)
 - `situc wire` says `opaque` for an arm that is passed unread; it said
   `error`. A committed signature with such an arm is one line behind, and
   `wire --check` reports it as compatible (26.2032).

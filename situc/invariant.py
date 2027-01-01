@@ -602,12 +602,18 @@ class Linear:
 	that leaves a remainder is not one this format can express, which is
 	a refusal rather than something to round -- the message would claim a
 	length the field cannot say.
+
+	`each` is how many bytes one of what the caller counts takes, where the
+	length is in bytes and the caller hands over values: a run of words in a
+	variant whose size the field states (26.2033).
 	"""
 
-	def __init__(self, path: str, scale: int, offset: int) -> None:
+	def __init__(self, path: str, scale: int, offset: int,
+			each: int = 1) -> None:
 		self.path   = path
 		self.scale  = scale
 		self.offset = offset
+		self.each   = each
 
 	def __repr__(self) -> str:		# pragma: no cover - diagnostics
 		return f"Linear({self.path!r}, {self.scale}, {self.offset})"

@@ -8282,6 +8282,32 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2033 a builder writes the floats and the runs of words in an arm
+
+Status:  settled 2027-01-01
+
+STUN's `u16 unknown[length / 2]`, which an error response of 420 must carry,
+had no builder in any language, nor had MessagePack's `f32 single`. An arm's
+parts were the ones a struct of its own has but for two: a float, refused
+as "a floating-point arm" though the same field outside a variant is
+written, and a run of 16, 32 or 64-bit words the data sizes.
+
+Both are written. Where the variant states its size in bytes, `variant
+body[length]`, the run's words are counted and the size is their bytes: an
+`each` in the linear inverse, so that five words against `length` are 10 and
+an odd size is never made up. A run that says its own count, `words[n]` or
+`words[n * 2]`, is solved as outside an arm. `remaining` takes what it is
+given.
+
+What stays refused, by name, is a run whose length only the discriminant
+says, `u16 words[kind >> 1]`, as for bytes: nothing computes it and the
+reader states no extent to hold it to.
+
+Over the corpus: STUN's `unknown`, two AS_PATH forms of BGP, FAT's `fat16`,
+the floats of a Java constant, and -- not an arm, but the same arithmetic --
+OpenType's `components[component_count - 1]`. The bytes of eleven arms are
+pinned by hand in the test of the four builders.
+
 ### 26.2032 A signature says which arm is passed unread
 
 Status:  settled 2027-01-01

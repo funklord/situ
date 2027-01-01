@@ -209,10 +209,11 @@ def _size(part: Part, length: str) -> list[str]:
 		]
 	scale, offset = part.solved.scale, part.solved.offset
 	shift = f" + {-offset}" if offset < 0 else f" - {offset}" if offset else ""
+	each = f" * {part.solved.each}" if part.solved.each != 1 else ""
 	return [
 		"\t{",
 		f"\t\tstd::int64_t situ_solved = static_cast<std::int64_t>({length})"
-		f"{shift};",
+		f"{each}{shift};",
 		"",
 		"\t\tif (situ_solved < 0"
 		+ (f" || situ_solved % {scale} != 0" if scale != 1 else "") + ") {",

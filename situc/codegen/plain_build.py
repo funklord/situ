@@ -111,7 +111,7 @@ def _serves(part: Part, parts: list[Part]) -> bool:
 			return True		# an arm of one number: its width (26.1575)
 		if measured is None or measured.delimiter:
 			return False		# the delimiter is not the caller's to count
-		if measured.role == WIDE and (measured.bytes or part.solved):
+		if measured.role == WIDE and measured.bytes:
 			return False		# a count, with nothing to compute
 		return not part.inner or (part.solved is None
 		                          and measured.role == REPEAT)
