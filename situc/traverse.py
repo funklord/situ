@@ -1912,6 +1912,13 @@ def peeked_at_the_cursor(struct: ResolvedStruct,
 	return -(-held.scalar.bits // BITS_PER_BYTE)
 
 
+def names_written(source: str) -> list[str]:
+	"""The names in an expression's text, in which `0x7f` is a number: read
+	as the name `x7f`, it was one nothing knows, and a discriminant masked
+	with it was taken for one that cannot be read ahead (26.2030)."""
+	return re.findall(r"(?<![\w.])[A-Za-z_][\w.]*", source)
+
+
 def fields_end(struct: ResolvedStruct, source: str,
 		constants: Container[str]) -> int | None:
 	"""Where the last byte an expression reads ends, if it reads only
@@ -1926,7 +1933,7 @@ def fields_end(struct: ResolvedStruct, source: str,
 	if not named or "[" in source:	# an element of a run (26.1895)
 		return None
 	allowed = {local_name(struct, field) for field in named} | _PURE_CALLS
-	for token in re.findall(r"[A-Za-z_][A-Za-z0-9_.]*", source):
+	for token in names_written(source):
 		if token not in allowed and token not in constants:
 			return None
 	end = 0
@@ -7964,7 +7971,7 @@ def _sized_by_arguments(structs: dict[str, "ResolvedStruct"], name: str,
 	handed = {local_name(struct, one) for one in arguments(struct)}
 
 	def from_them(source: str) -> bool:
-		return set(re.findall(r"[A-Za-z_][\w.]*", source)) <= handed | _PURE
+		return set(names_written(source)) <= handed | _PURE
 
 	for member in own_members(struct):
 		if member.parameter or member.located is not None:

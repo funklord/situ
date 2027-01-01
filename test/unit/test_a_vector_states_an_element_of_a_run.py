@@ -91,7 +91,29 @@ PLACES_SAID = """s all 03 3C 02 010000 020000 FFFFFFFF FEFFFFFF 01 05 0600 FFFF 
 	placed.ps[0].y = 0x18
 """
 
-BOTH = {"lengths": (LENGTHS, LENGTHS_SAID), "places": (PLACES, PLACES_SAID)}
+#: A value holding values, whose members are under its own name however deep.
+NESTS = """target file append;
+endian big;
+struct list [depth = 9] { u8 n; value of[n]; }
+struct value [depth = 9] {
+	u8 lead;
+	variant v switch (lead) {
+		case 0 .. 0x7f:    list items;
+		case 0x80 .. 0x8f: u16 wide;
+		default:           error;
+	}
+}
+"""
+
+NESTS_SAID = """value one 02 02 01 01 80 0102 00 00
+	lead = 2
+	v.items.of[1].lead = 0
+	v.items.of[0].v.items.of[0].lead = 0x80
+	v.items.of[0].v.items.of[0].v.wide = 0x0102
+"""
+
+BOTH = {"lengths": (LENGTHS, LENGTHS_SAID), "places": (PLACES, PLACES_SAID),
+        "nests": (NESTS, NESTS_SAID)}
 
 
 def _written(tmp_path: Path, which: str, said: str) -> Path:
@@ -138,7 +160,7 @@ def test_a_suite_compares_every_one(tmp_path: Path, target: str,
 	# PicoLisp's getters of a struct taking an argument, and of a later
 	# version's run, are not the message's alone.
 	if target == "picolisp":
-		assert f"{dict(lengths=10, places=8)[which]} field expectation(s)" \
+		assert f"{dict(lengths=10, places=8, nests=4)[which]} field expectation(s)" \
 			" compared" in text
 	elif target != "c":
 		assert f"{stated} field expectation(s) are compared" in text
@@ -150,6 +172,8 @@ def test_a_suite_compares_every_one(tmp_path: Path, target: str,
 	("lengths", "nums[1] = 0x203", "nums[1] = 0x100"),
 	("lengths", "vs[0] = 129", "vs[0] = 128"),
 	("lengths", "many[1].name = 42 43", "many[1].name = 42 42"),
+	("nests", "v.items.of[0].v.items.of[0].v.wide = 0x0102",
+	 "v.items.of[0].v.items.of[0].v.wide = 0x0201"),
 	("places", "ds[1].ns[0] = -2", "ds[1].ns[0] = -1"),
 	("places", "placed.ps[0].y = 0x18", "placed.ps[0].y = 0x17")])
 @pytest.mark.parametrize("target", LANGUAGES)

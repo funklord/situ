@@ -7825,7 +7825,7 @@ def _over_fields(struct: ResolvedStruct, source: str, base: str,
 	# something: `count(dns_servers.servers)` asks each element `1`, and an
 	# element of bytes alone has no field, so the rule was a comment
 	# (26.1623).
-	if not reads and re.search(r"[A-Za-z_]", source):
+	if not reads and traverse.names_written(source):
 		return None
 
 	# Every name the expression uses has to be one of them. `over_fields`

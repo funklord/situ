@@ -14903,12 +14903,21 @@ class Emitter:
 			                            cast=self._rust_type(one.scalar),
 			                            extra=extra)
 			          if bounds is None else
-			          f"({self._over_fields(struct, whole, held, cast='i64', bounded=True, extra=extra)})"
-			          f".clamp({bounds[0]}, {bounds[1]}) as"
-			          f" {self._rust_type(one.scalar)}")
+			          self._clamped(self._over_fields(
+			              struct, whole, held, cast="i64", bounded=True,
+			              extra=extra), *bounds)
+			          + f" as {self._rust_type(one.scalar)}")
 			found.append((self._argument_ident(one), traverse.at_index(
 				self._unparen(value), index, placement)))
 		return found
+
+	@staticmethod
+	def _clamped(value: str, low: int, high: int) -> str:
+		"""`value` held to a range, in `i64`: said where a literal shifted
+		stands in it, which a method called on makes an `i32` (26.2030)."""
+		if " Ok(by) " in value:
+			return f"i64::clamp({unwrap_parens(value)}, {low}, {high})"
+		return f"({value}).clamp({low}, {high})"
 
 	def _entering_depth(self, struct: ResolvedStruct,
 			placement: Placement) -> list[str]:

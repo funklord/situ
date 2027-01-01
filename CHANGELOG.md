@@ -12,6 +12,13 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- Rust: a struct's argument that shifts a literal, `held(size = 1 << k)`,
+  compiles (26.2030). It was refused by `rustc`.
+- `required` in C, C++ and Rust names the whole need where a length or a
+  discriminant masks with a number in hex, `n & 0x7f`; it said one byte more
+  than had arrived (26.2030).
+- A vector states a member however deep a recursive struct holds it
+  (26.2030).
 - A `case` may have several values and ranges, `case 1, 4 .. 7:`, and is one
   arm for all of them, in every language and both walkers (26.2029).
 - `example/gitdelta` is a git pack's delta, held to git both ways. (26.2028)

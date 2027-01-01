@@ -430,12 +430,27 @@ def written(resolved: ResolvedSchema, path: str) -> Resolved | None:
 		if named is not None:
 			return named
 		name, _, inner = rest.partition(".")
-		return resolved.find(f"{head}.{name}.{HELD}{name}>.{inner}")
+		return resolved.find(f"{head}.{name}.{HELD}{name}>.{inner}") \
+			or _past_a_cycle(resolved, path)
 	if found.placement.kind != "variant":
 		return found
 	carried = resolved.find(f"{path}.{HELD}{rest}>")
 	return found if carried is None else dataclasses.replace(
 		carried, placement=traverse.as_a_member(struct, carried.placement))
+
+
+def _past_a_cycle(resolved: ResolvedSchema, path: str) -> Resolved | None:
+	"""What a path names through a struct that holds itself further in: its
+	members are under its own name only, `cell.next.value` being
+	`cell.value` (26.2030)."""
+	parts = path.split(".")
+	for cut in range(len(parts) - 1, 1, -1):
+		found = resolved.find(".".join(parts[:cut]))
+		if found is not None:
+			inner = found.placement.type_name
+			return written(resolved, ".".join([inner, *parts[cut:]])) \
+				if inner in resolved.structs else None
+	return None
 
 
 def _nested_of(resolved: ResolvedSchema, struct: str,
@@ -551,7 +566,8 @@ def _expectation_lines(resolved: ResolvedSchema, case: Case, path: str,
 		# the run with no fixed count is.
 		taker = resolved.find_struct(inner)
 		if taker is not None and traverse.arguments(taker):
-			return []
+			return [f"\t/* `{path}` is not asked: `{inner}` takes arguments,",
+			        "\t * and the view held here carries none. */"]
 		member, index = element_step(member)
 		reach = (ident(prefix, case.struct, member, "view") if index is None
 		         else ident(prefix, case.struct, member, "at"))

@@ -8282,6 +8282,37 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2030 Three things a recursive format with masks in hex found
+
+Status:  settled 2027-01-01
+
+Reading a MessagePack schema through six readers, before it was an example:
+
+- **A mask in hex was read as a name.** What `required` may read ahead is
+  judged by the names an expression uses, and they were found with a pattern
+  that took `x7f` out of `0x7f`. Nothing knows that name, so a length
+  `n & 0x7f`, or a variant chosen by one, was held to be unreadable ahead:
+  C, C++ and Rust fell back to the variant's extent, which says what has
+  arrived plus one, where Python named the whole need. No answer was wrong,
+  but a reader asking for that many bytes at a time asks once for each.
+  And where the names were not known a guard was left out: C's `required` of
+  an LZMA2 chunk read its control byte before it had arrived.
+  `names_written` in `traverse.py` is now the one way to ask, and the
+  dissector's test for "does this name anything" uses it.
+- **A literal shifted in a struct's argument did not compile in Rust.**
+  `held(size = 1 << (k & 7))` became `({ ... 1 << by ... }).clamp(0,
+  4294967295)`, and a method called on a literal makes it an `i32`, which
+  the bound then overflows. It is `i64::clamp(...)` there, whose parameter
+  says the type; every other argument is written as it was.
+- **A vector could not state a member two turns round a cycle.** A struct
+  that holds itself has its members under its own name only, and
+  `body.few_pairs.pairs[1].value.lead` was no field. It is looked for from
+  the last struct on its way that is known (`_past_a_cycle`).
+
+Left as it is, and worth knowing: C's suite does not compare a member of a
+struct that takes arguments, since the view it holds carries none. It left
+such a one out without a word, and says so now where it would stand.
+
 ### 26.2029 A `case` names several values, or a range of them
 
 Status:  settled 2027-01-01

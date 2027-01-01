@@ -9622,6 +9622,10 @@ class Emitter:
 			                            self.resolved.layout.env.consts)
 			if whole is not None \
 					and whole > max(peek_floor(struct), established):
+				# A sum of comparisons is an `int`, which beside `0u`
+				# changes its sign and `-Wextra` says so (26.2030).
+				if not traverse.signed_discriminant(struct, placement):
+					disc = f"(uint64_t){disc}"
 				disc = f"(have >= {whole}u ? {disc} : 0u)"
 		# Guarded where the discriminant ends rather than where the
 		# variant begins: the arm is chosen from it, and an arm with no
