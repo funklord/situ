@@ -12,6 +12,7 @@ in small.
 from __future__ import annotations
 
 import random
+import subprocess
 import sys
 from pathlib import Path
 
@@ -99,6 +100,18 @@ struct bare { parameter u8 k [stream]; }
 """
 
 
+def _refused(schema: Path, target: str) -> str:
+	"""What a backend says of a schema it does not build, by name."""
+	ran = subprocess.run([sys.executable, "-m", "situc.cli", "build",
+	                      str(schema), "--target", target, "--out",
+	                      str(schema.parent / "refused")], cwd=ROOT,
+	                     capture_output=True, text=True)
+	if not ran.returncode:
+		return ""
+	assert ran.stderr.startswith("error: "), ran.stderr
+	return ran.stderr
+
+
 def _held(schema: Path, where: Path) -> None:
 	for target in TARGETS:
 		out = where / target
@@ -139,4 +152,8 @@ def test_what_is_drawn_is_built(seed: int, tmp_path: Path) -> None:
 		analyse(schema)
 	except SituError:
 		pytest.skip("not a schema: most of what is drawn says so by name")
+	said = {_refused(schema, target) for target in TARGETS}
+	assert len(said) == 1, said
+	if said != {""}:
+		pytest.skip("no backend reads it, and each says so by name")
 	_held(schema, tmp_path)
