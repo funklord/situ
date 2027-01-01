@@ -101,6 +101,13 @@ def _told_the_message(declared: set[str]) -> set[str]:
 	        if re.search(r"_set\(situ_msg_t\*msg,| set_\w+\(::situ::rt::message&", one)}
 
 
+def _annotated(declared: str) -> str:
+	"""A Python signature with the builtins' own names: a file where a member
+	is called `int` annotates with `_situ_int`, which is the same type."""
+	return re.sub(r"\b_situ_(?=(?:bool|bytes|int|list|range|str|tuple|type)\b)",
+	              "", declared)
+
+
 @pytest.fixture(scope="module")
 def shipped(tmp_path_factory: pytest.TempPathFactory) -> Path:
 	"""The schemas as 1.0 had them, where their imports find each other."""
@@ -135,9 +142,11 @@ def test_a_schema_of_1_0(name: str, shipped: Path, tmp_path: Path) -> None:
 		{one for one in now["c"] if re.search(r"\bsitu_\w+_view_t\b", one)})
 	told = {target: _told_the_message(set(now[target])) for target in ("c", "cpp")}
 	held |= _arguments_in_the_view(told["c"])
+	told["python"] = {_annotated(one) for one in now["python"]}
 	gone = [f"{target}: {one}" for target, names in was["declares"].items()
 	        for one in names if one not in now[target] and one not in known
 	        and one not in told.get(target, ())
+	        and not (target == "python" and _annotated(one) in told[target])
 	        and not _of_the_check(one)
 	        and not (target == "c" and _arguments_in_the_view({one}) <= held)]
 	assert not gone, "declared by 1.0 and not now, or not alike:\n" \

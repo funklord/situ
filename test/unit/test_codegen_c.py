@@ -4272,7 +4272,7 @@ int main(void)
 
 CAPPED_BLOCK = """
 struct hf  { u8 name[] until ":"; u8 value[] until "\\r\\n"; }
-struct blk { hf fields[] until "\\r\\n" max 64; }
+struct blk { hf fields[] until "\\r\\n" max 1024; }
 """
 
 
