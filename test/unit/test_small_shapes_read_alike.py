@@ -28,6 +28,12 @@ HEAD = "target buffer;\nendian big;\nbit_order msb_first;\n"
 
 #: Each schema; what it once split; and what must be said of one message.
 SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
+	# No C or C++ compiled it, and Python raised (26.2106).
+	"a stated length that holds a struct": (
+		"struct i { u8 n; u8 d[n]; } struct f { u8 a; u8 b; } "
+		"struct s { u8 h; u8 p[h & 3]; u8 m[3] [holds = i]; "
+		"u8 k[2] [holds = f]; u8 z; }",
+		"s", "0109024142070805", ("z 5",)),
 	# Its records were owed once the bytes before them had come (26.1796).
 	"records counted ahead": (
 		"struct row { u8 a; u16 b; } struct s { u8 n; u8 b[n]; row rows[n]; }"

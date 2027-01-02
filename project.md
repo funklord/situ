@@ -8286,6 +8286,16 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2106 `[holds = T]` over a run of a stated length built in no language but Rust
+
+Status:  settled 2027-01-02
+
+`u8 m[4] [holds = i]` named a length accessor in C and an offset in C++ that nobody emits, and raised `AttributeError` in
+Python. The run is as long as it says, so that number stands where the accessor did, and nothing asks whether a stated
+length reaches the struct's least: `u8 m[1] [holds = pair]`, which no message satisfies, is refused where it is written.
+The corpus holds structs only in runs a field measures. The schemas `test_drawn_schemas_are_read_alike` draws have
+`[holds]` among their members now, a bit read as a number, and a value's names as the cases of a switch.
+
 ### 26.2105 The source printer wrote `a >= b & c`, which situ refuses
 
 Status:  settled 2027-01-02

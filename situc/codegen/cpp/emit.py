@@ -14446,6 +14446,13 @@ class Emitter:
 		name  = bare_name(local_name(struct, placement))
 		child = f"::{self.namespace}::{self._struct_class(held)}"
 		least = traverse.size_floor(self.resolved.structs, held)
+		# A run that starts where the schema says has no reader for where,
+		# and one of a stated length is long enough (26.2106).
+		start = f"{name}_offset()" if placement.array_count is None \
+			else self._offset_expression(struct, placement)
+		if placement.array_count is not None \
+				and placement.offset_bits is not None:
+			least = 0
 		return [
 			"",
 			f"\t/** The `{held}` {placement.path} holds, framed by its bytes. */",
@@ -14458,7 +14465,7 @@ class Emitter:
 			   "\t\t}"] if least else []),
 			"\t\tsitu_view_t raw;",
 			"\t\tconst situ_err_t e = situ_view_sub(::situ::rt::view::raw(),",
-			f"\t\t\t{name}_offset(),"
+			f"\t\t\t{start},"
 			f" static_cast<std::uint32_t>({name}().size()), &raw);",
 			"",
 			"\t\tif (e == SITU_OK) {",

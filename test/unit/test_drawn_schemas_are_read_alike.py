@@ -281,7 +281,7 @@ def _schema(choose: random.Random) -> str:
 
 		for one in range(choose.randrange(1, 5)):
 			field = f"m{one}"
-			kind  = choose.randrange(47)
+			kind  = choose.randrange(50)
 			if kind < 4:
 				rule = choose.choice(["", "", "", " [max = 9]", " [min = 1]"])
 				members.append(f"{scalar()} {field}{rule};")
@@ -538,6 +538,39 @@ def _schema(choose: random.Random) -> str:
 					f" u8 {field};")
 				held.append(field)
 				beside.update((ROW, " struct none { }"))
+			elif kind == 47:
+				# A flag is a number, and what it negates (26.2100).
+				members.append(f"bit {field}a; u7 {field}b;")
+				held.extend((f"{field}a", f"{field}b"))
+				if choose.random() < .6:
+					members.append(f"let u8 f{field} = " + choose.choice([
+						f"{field}a * {number()} + !{field}a * 2",
+						f"!{field}a * ({field}b >> 2)",
+						f"{field}a + ({field}b == {number()})"]) + ";")
+					held.append(f"f{field}")
+			elif kind == 48 and held:
+				# An enum's names beside a number computed (26.2102).
+				left, right = number(), number()
+				asked = choose.choice([
+					left, f"!{left} * {right}", f"({left} > 1) * {right}",
+					f"{left} & 3", f"({left} && {right}) + {left}"])
+				of   = use(choose.choice(names)) if names else scalar()
+				size = choose.choice(["", "", f"[{number()}]"])
+				members.append(
+					f"variant {field}{size} switch ({asked}) {{ "
+					+ choose.choice([
+						f"case kind.one, kind.nine: {of} a{field};"
+						f" case kind.two: {scalar()} b{field};",
+						f"case kind.one: {of} a{field}; case kind.none,"
+						f" kind.two: {scalar()} b{field};"])
+					+ f" default: {choose.choice(['opaque', 'u8 c' + field])}; }}")
+			elif kind == 49 and names:
+				# Bytes that hold a struct end it (26.898).
+				struct = choose.choice(names)
+				if struct not in argued:
+					members.append(f"u8 {field}[{number()}] [holds = {struct}];")
+				else:
+					members.append(f"u8 {field}[{number()} & 3];")
 			elif kind == 30:
 				members.append(choose.choice([
 					f"positional {{ u16 {field}a; {scalar()} {field}b; }}",

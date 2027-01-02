@@ -14026,6 +14026,13 @@ class Emitter:
 		name = py_name(local_name(struct, placement))
 		spelled = py_name(held)
 		least   = traverse.size_floor(self.resolved.structs, held)
+		# A run that starts where the schema says has no reader for where,
+		# and one of a stated length is long enough (26.2106).
+		start = f"self.{name}_offset" if placement.array_count is None \
+			else self._offset_expression(struct, placement)
+		if placement.array_count is not None \
+				and placement.offset_bits is not None:
+			least = 0
 		return [
 			"",
 			"\t@property",
@@ -14035,7 +14042,7 @@ class Emitter:
 			*([f"\t\tif len(self.{name}) < {least}:",
 			   f'\t\t\traise BoundsError("{placement.path}: shorter than any'
 			   f' {held}")'] if least else []),
-			f"\t\treturn {spelled}(self._msg, self._at + self.{name}_offset,",
+			f"\t\treturn {spelled}(self._msg, self._at + {start},",
 			f"\t\t\tlen(self.{name}))",
 		]
 

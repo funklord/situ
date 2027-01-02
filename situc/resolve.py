@@ -219,6 +219,7 @@ def resolve(schema: ast.Schema, layout: SchemaLayout) -> ResolvedSchema:
 		from situc.interior import check_rules
 		check_rules(schema, result)
 	_check_when_extents(schema, result)
+	_check_held_fit(result)
 	_check_orderings(result)
 	for name in result.structs:
 		result.refusals[name] = tuple(
@@ -1610,6 +1611,28 @@ def _check_when_widths(schema: ast.Schema, result: ResolvedSchema) -> None:
 					notes = [f"so `{when.name}` does not ask what it was "
 					         "written to: compare with a number that is "
 					         "among those (26.1974)"])
+
+
+def _check_held_fit(result: ResolvedSchema) -> None:
+	"""`u8 m[1] [holds = pair]` of a `pair` of two bytes: no message has room
+	for it, and every reader refused each one (26.2106)."""
+	from situc.traverse import holds_of, size_floor
+
+	for struct in result.structs.values():
+		for placement in struct.layout.placements:
+			held = holds_of(placement)
+			room = placement.array_count
+			if held is None or room is None:
+				continue
+			least = size_floor(result.structs, held)
+			if room < least:
+				raise error(
+					f"`{placement.path}` has {room} byte"
+					f"{'s' * (room != 1)}, and a `{held}` takes {least} "
+					"at least",
+					next(attr.span for attr in placement.attrs
+					     if attr.name == "holds"),
+					label = "no message has room for it")
 
 
 def _check_when_extents(schema: ast.Schema, result: ResolvedSchema) -> None:

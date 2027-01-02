@@ -22,6 +22,7 @@ from test_walker_c import (COMPILER, _inline_image, c_verdict,
 from situc.diagnostics import SituError
 from situc.layout import solve
 from situc.parser import parse_text
+from situc.resolve import resolve
 
 SCHEMA = """target buffer;
 endian big;
@@ -115,6 +116,19 @@ def test_what_a_run_cannot_hold(text: str, wanted: str) -> None:
 	with pytest.raises(SituError) as caught:
 		solve(parse_text(f"target buffer;\nendian big;\n{text}\n"))
 	assert wanted in str(caught.value)
+
+
+def test_a_run_too_short_for_its_struct_is_refused() -> None:
+	"""`u8 m[1]` has room for no `pair` of two bytes (26.2106)."""
+	text = ("target buffer;\nendian big;\nstruct pair {{ u8 a; u8 b; }}\n"
+	        "struct b {{ u8 m[{}] [holds = pair]; }}\n")
+	for room in (2, 3):
+		schema = parse_text(text.format(room))
+		resolve(schema, solve(schema))
+	schema = parse_text(text.format(1))
+	with pytest.raises(SituError) as caught:
+		resolve(schema, solve(schema))
+	assert "`b.m` has 1 byte, and a `pair` takes 2 at least" in str(caught.value)
 
 
 def test_a_trailer_after_the_run_is_read_from_the_frame_end() -> None:

@@ -22130,7 +22130,10 @@ class Emitter:
 		tail  = self._member_tail(struct, placement)
 		args  = self._member_args(struct, placement)
 		least = traverse.size_floor(self.resolved.structs, held)
-		length = (f"{ident(self.prefix, struct.name, local, 'len')}"
+		# A run of a stated length has no reader for it (26.2106).
+		length = (f"{placement.array_count}u"
+		          if placement.array_count is not None else
+		          f"{ident(self.prefix, struct.name, local, 'len')}"
 		          f"(view{args})")
 		return [
 			"",
@@ -22143,7 +22146,7 @@ class Emitter:
 			# Its getters trust this, as they do what acquires one (26.2008).
 			*([f"\tif ({length} < {least}u) {{",
 			   "\t\treturn SITU_ERR_BOUNDS;",
-			   "\t}"] if least else []),
+			   "\t}"] if least and placement.array_count is None else []),
 			"\treturn situ_view_sub(view, "
 			f"{self._base_expression(struct, placement)}, {length}, out);",
 			"}",
