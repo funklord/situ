@@ -8310,6 +8310,30 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2133 A struct held in another has dirty bits that are not its holder's
+
+Status:  settled 2027-01-02
+
+**Found by asking what two structs of one message share.** A message has one dirty word, and
+`situ_msg_transmittable` is whether it is zero. Each struct counted its tags and derived fields from bit 0. So
+with `struct out { ...; grown one; }`, where `grown` has a tag and no fixed size, the setter on a view of
+`one` marked bit 0, `out`'s own finalize or recompute cleared bit 0, and the message said that it may be sent
+with the tag inside it never computed again. Every language did, since tags came in; 26.2125's invariant over
+a whole message, which is always the last thing recomputed, makes it the usual order of events.
+
+`traverse.dirty_bits` decides them once for the schema: in the order they had, each past any bit that a struct
+held inside marks for something else, and a tag that a holder names as `one.tag` is the bit `one`'s own view
+marks. The numbers of a struct whose own obligations come after those of what it holds, which is most, are
+what they were.
+
+What is left: two of one struct in one message are one bit, and so are the elements of a run. What tells those
+apart is where they stand, which a word of 32 bits cannot hold; write one, finish it, and write the next.
+Rejected: a count in place of the bits, since a second write of one field would count twice and one finalize
+take back one.
+
+More than 32 in one struct is refused. C did not compile with conversions checked, and where they were not,
+the bits past the 32nd were lost and the message said it was ready.
+
 ### 26.2132 A rule over an element reads no run of an enum, and Rust looks up by a comparison
 
 Status:  settled 2027-01-02

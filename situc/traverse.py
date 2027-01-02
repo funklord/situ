@@ -1104,7 +1104,7 @@ class Obligation:
 	name:  str
 	#: What `covered_by` holds, and what a human reads.
 	label: str
-	#: Which bit of the message's dirty word. Position in `obligations()`.
+	#: Which bit of the message's dirty word, `dirty_bits` below.
 	bit:   int
 	#: The member's path within this struct, dotted. The same as `name` for
 	#: an obligation the struct owns, and `piece.part_sig` for one carried
@@ -3750,7 +3750,81 @@ def obligations(schema: Schema, struct: ResolvedStruct) -> list[Obligation]:
 		if holder == struct.name:
 			found.append(Obligation("invariant", field, f"invariant {field}",
 			                        len(found), field))
-	return found
+	return [dataclasses.replace(one, bit = bit)
+	        for one, bit in zip(found, struct.dirty_bits)] \
+		if struct.dirty_bits else found
+
+
+#: The bits of a message's dirty word, which the runtimes hold in 32.
+DIRTY_BITS = 32
+
+
+def dirty_mask(held: Sequence[Obligation]) -> int:
+	"""Every bit these obligations mark."""
+	mask = 0
+	for one in held:
+		mask |= 1 << one.bit
+	return mask
+
+
+def dirty_bits(schema: Schema, structs: dict[str, "ResolvedStruct"]) -> None:
+	"""Which bit each obligation of each struct marks: their order, past any
+	that a struct held inside marks for something else.
+
+	A message has one dirty word, and a struct read through a view of its own
+	marks the bits of its own numbering in it. Counted from 0 in each, a tag
+	of the struct held and one of its holder were one bit, so finalizing the
+	holder's said that the message may be sent with the other still to be
+	computed (26.2133). Two of one struct in a message are one bit as before:
+	what tells them apart is where they stand, and a bit cannot.
+
+	Where the word has no bit left that is nobody's, one is shared.
+	"""
+	decided: dict[str, dict[str, int]] = {}
+	asked:   set[str] = set()
+
+	def below(struct: "ResolvedStruct") -> set[int]:
+		return {bit for one in reached(structs, struct) if one is not struct
+		        for bit in decide(one.name).values()}
+
+	def decide(name: str) -> dict[str, int]:
+		if name in decided or name in asked:
+			return decided.get(name, {})		# one that holds itself
+		asked.add(name)
+		struct = structs[name]
+		held   = obligations(schema, struct)
+		if not held:
+			return decided.setdefault(name, {})
+		if len(held) > DIRTY_BITS:
+			decl = next(one for one in schema.structs() if one.name == name)
+			raise error(
+				f"`{name}` has {len(held)} tags and derived fields, and a "
+				f"message remembers {DIRTY_BITS}",
+				decl.span,
+				label = "more than a message can say are stale",
+				notes = ["a tag a nested struct carries counts here too; put "
+				         "some of them in a struct of their own"])
+		taken: dict[str, int] = {}
+		inner = below(struct)
+		types = {entry.placement.path[len(name) + 1:]:
+		         entry.placement.type_name or "" for entry in struct.entries}
+		for one in held:
+			# A tag of a struct held here is the bit that struct's own view
+			# marks, where nothing before it is.
+			steps = one.local.split(".")
+			own   = next((decide(types[above]).get(".".join(steps[cut:]))
+			              for cut in range(1, len(steps))
+			              if types.get(above := ".".join(steps[:cut]))
+			              in structs), None)
+			used  = set(taken.values())
+			free  = [bit for bit in range(DIRTY_BITS) if bit not in used]
+			taken[one.local] = own if own is not None and own in free else \
+				next((bit for bit in free if bit not in inner), free[0])
+		struct.dirty_bits = tuple(taken[one.local] for one in held)
+		return decided.setdefault(name, taken)
+
+	for name in structs:
+		decide(name)
 
 
 def parameters(schema: Schema) -> list[tuple[str, ast.Field]]:

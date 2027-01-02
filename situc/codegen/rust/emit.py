@@ -134,6 +134,7 @@ from situc.traverse import (arm_remaining_strides, chain_link, invalidating_memb
 	must_be_terminated,
 	must_end,
 	asks_its_end,
+	dirty_mask,
 	obligation,
 	obligations,
 	CursorStep,
@@ -14634,7 +14635,7 @@ class Emitter:
 		lines.extend(
 			f"\tpub const DIRTY_{c_name(one.local).upper()}: u32 = {hex(1 << one.bit)};"
 			for one in held)
-		lines.append(f"\tpub const DIRTY_MASK: u32 = {hex((1 << len(held)) - 1)};")
+		lines.append(f"\tpub const DIRTY_MASK: u32 = {hex(dirty_mask(held))};")
 		return lines
 
 	def _invariants(self, struct: ResolvedStruct) -> list[str]:

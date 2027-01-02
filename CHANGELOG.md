@@ -12,6 +12,12 @@ of every file: regenerate when you take one.
 
 ## Since 1.27
 
+- **Mended: a message could say it may be sent with a tag inside it stale.** A
+  struct held in another, where it has no fixed size, marked the same dirty
+  bit as its holder's tag or derived field, and finalizing that cleared both.
+  A few `..._DIRTY` constants have another value for it (26.2133).
+- More than 32 tags and derived fields in one struct are refused: a message
+  remembers 32 (26.2133).
 - A rule over the elements of a run refuses an element's run of enum values and
   a struct it holds, where C did not compile and Python never held (26.2132).
 - **Mended: a table looked up by a comparison**, `few[a + (b == c)]`, in what

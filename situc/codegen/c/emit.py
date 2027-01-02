@@ -144,6 +144,7 @@ from situc.traverse import (a_struct_behind_the_gate, a_variant_chosen_inside,
 	must_be_terminated,
 	asks_its_end,
 	must_end,
+	dirty_mask,
 	obligation,
 	obligations,
 	offset_plan,
@@ -1150,9 +1151,8 @@ class Emitter:
 				f"#define {macro(self.prefix, struct.name, one.local, one.suffix)} "
 				f"{hex(1 << one.bit)}u")
 
-		mask = (1 << len(held)) - 1
 		lines.append(f"#define {macro(self.prefix, struct.name, 'DIRTY_MASK')} "
-		             f"{hex(mask)}u")
+		             f"{hex(dirty_mask(held))}u")
 		lines.append("")
 		return lines
 

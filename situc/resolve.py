@@ -39,6 +39,9 @@ class ResolvedStruct:
 	#: them, by path: the interior's through the codec's expansion. Recorded
 	#: because the codec is what decides and `traverse` is handed structs.
 	measured_regions: frozenset[str] = frozenset()
+	#: The bit of the message's dirty word each of its obligations marks, in
+	#: `traverse.obligations`' order: `traverse.dirty_bits` (26.2133).
+	dirty_bits: tuple[int, ...] = ()
 	#: What `traverse` has already worked out from `name`, `layout` and
 	#: `entries`, none of which changes once the struct exists: an emitter asks
 	#: for the same list each time it spells an expression (26.1406). Not from
@@ -209,7 +212,8 @@ def resolve(schema: ast.Schema, layout: SchemaLayout) -> ResolvedSchema:
 		if refusal is not None:
 			raise refusal
 
-	from situc.traverse import messages
+	from situc.traverse import dirty_bits, messages
+	dirty_bits(schema, result.structs)
 	_refuse_a_rule_a_version_lacks(schema, result)
 	_refuse_a_size_out_of_reach(schema, result)
 	_check_when_arithmetic(schema, layout, result)

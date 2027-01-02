@@ -1752,7 +1752,9 @@ Three things follow, and the generated API is where they show up.
 
 **A covered field loses its plain setter.** It gets `set_x()`, which marks the
 tag stale, and the message is not transmittable until a `recompute` puts it
-right. `require in_place_dirty(...)` is how a schema asserts it noticed. A
+right. Two structs of one type in a message, the elements of a run included,
+share one mark: put one right before writing the next (26.2133).
+`require in_place_dirty(...)` is how a schema asserts it noticed. A
 checksum inside its own coverage says what its bytes read as while the
 algorithm runs (`[self_as = 0]`, which is RFC 1071's rule), and one that
 covers bytes the message does not contain names them (`prefix(...)`, which is

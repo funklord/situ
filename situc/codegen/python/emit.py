@@ -138,6 +138,7 @@ from situc.traverse import (arm_remaining_strides, chain_link,
 	must_be_terminated,
 	must_end,
 	asks_its_end,
+	dirty_mask,
 	obligation,
 	obligations,
 	CursorStep,
@@ -3618,7 +3619,7 @@ class Emitter:
 		         "\t# recomputed and finalized, a derived field by its recompute."]
 		lines.extend(f"\tDIRTY_{py_name(one.local).upper()} = {hex(1 << one.bit)}"
 		             for one in held)
-		lines.append(f"\tDIRTY_MASK = {hex((1 << len(held)) - 1)}")
+		lines.append(f"\tDIRTY_MASK = {hex(dirty_mask(held))}")
 		return lines
 
 	def _let_setters(self, struct: ResolvedStruct,
