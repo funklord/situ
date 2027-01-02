@@ -9556,25 +9556,8 @@ class Emitter:
 			if length is None:
 				return self._unframeable(struct)
 
-			local = _composed(c_name(local_name(struct, placement)) + "_terminated")
 			if placement.delimiters:
-				most = traverse.capped_scan(placement, cursor)
-				steps.extend([
-					f"\t\tif !probe.{local}()"
-					+ (f" && have - {cursor} < {most}" if most is not None
-					   else "") + " {",
-					"\t\t\t// The delimiter is not in what we have, and how"
-					" much more",
-					"\t\t\t// is the sender's to know. One byte is the honest"
-					" bound.",
-					"\t\t\t// ... and never below the total the walk has",
-					"\t\t\t// already accounted: the two are different",
-					"\t\t\t// quantities and neither bounds the other",
-					"\t\t\t// (26.726).",
-					*self._partial_need(cursor, "(have + 1)",
-					                    traverse.unspent(placement)),
-					"\t\t}",
-				])
+				steps.extend(self._awaited(struct, placement, cursor))
 			# The cursor is advanced only where a LATER variable member
 			# reads it: the last one's store is dead, and Rust's
 			# `-D warnings` refuses a dead store outright.
@@ -9878,6 +9861,7 @@ class Emitter:
 		chosen = traverse.discriminant_readable_from(
 			struct, placement, self.resolved.layout.env.named_constants)
 		plan: list[tuple[object, str | None, str, str]] = []
+		awaited: dict[int, list[str]] = {}
 		# A located arm is placed by `at` and holds no bytes of this
 		# chain; framed through its own `required`, its size was added to
 		# what follows the variant (test_a_located_chain, 26.1182).
@@ -9895,6 +9879,11 @@ class Emitter:
 			elif member.is_fixed_size:
 				plan.append((arm, None,
 				             str(member.size_bits // BITS_PER_BYTE), ""))
+			elif member.delimiters and inner is None:
+				# A run to a delimiter, waited for as a member's is (26.2107).
+				awaited[id(arm)] = self._awaited(struct, member, cursor)
+				plan.append((arm, None, "probe." + _composed(c_name(
+					local_name(struct, member)) + "_span") + "()", ""))
 			elif (inner is None or a_run_of_fixed_structs(
 					self.resolved.structs, member)) and not member.delimiters \
 					and not is_run(member, self.resolved.structs) \
@@ -9916,7 +9905,7 @@ class Emitter:
 				             ""))
 			else:
 				return None
-		if not any(call for _, call, _, _ in plan):
+		if not awaited and not any(call for _, call, _, _ in plan):
 			return None
 
 		disc = self._disc(struct, placement)
@@ -9954,6 +9943,7 @@ class Emitter:
 			lines.append(head)
 			opened = True
 			if call is None:
+				lines.extend(f"\t{line}" for line in awaited.get(id(case), ()))
 				lines.append(f"\t\t\tlen_ = {size};")
 			else:
 				lines.extend([
@@ -10008,6 +9998,30 @@ class Emitter:
 			        f" have.saturating_sub({ahead})).max(have + 1));"]
 		return ["\t\t\treturn situ_rt::Framing::Need(situ_rt::need(at,"
 		        f" have.saturating_sub({cursor}) + 1));"]
+
+	def _awaited(self, struct: ResolvedStruct, placement: Placement,
+			cursor: str | None) -> list[str]:
+		"""`required` of a run its delimiter ends, until that is here: a
+		member's, and an arm's, which was its extent, and that stops with the
+		bytes (26.2107)."""
+		local = _composed(c_name(local_name(struct, placement)) + "_terminated")
+		most = traverse.capped_scan(placement, cursor)
+		return [
+			f"\t\tif !probe.{local}()"
+			+ (f" && have - {cursor} < {most}" if most is not None
+			   else "") + " {",
+			"\t\t\t// The delimiter is not in what we have, and how"
+			" much more",
+			"\t\t\t// is the sender's to know. One byte is the honest"
+			" bound.",
+			"\t\t\t// ... and never below the total the walk has",
+			"\t\t\t// already accounted: the two are different",
+			"\t\t\t// quantities and neither bounds the other",
+			"\t\t\t// (26.726).",
+			*self._partial_need(cursor, "(have + 1)",
+			                    traverse.unspent(placement)),
+			"\t\t}",
+		]
 
 	def _framing_walk(self, struct: ResolvedStruct,
 			placement: Placement,

@@ -28,6 +28,16 @@ HEAD = "target buffer;\nendian big;\nbit_order msb_first;\n"
 
 #: Each schema; what it once split; and what must be said of one message.
 SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
+	# Whole at its first byte past the head, in all four (26.2107).
+	"a run to a delimiter in an arm": (
+		"struct l { u8 v; u8 d[] until \";\"; } struct s { u8 a; u8 b; "
+		"variant m switch (a) { case 0: l x; default: u8 d[] until \";\"; } }",
+		"s", "01032c2c3b", ("required() 2 3 3 4 5 *5",)),
+	# Whole at three bytes of five, its arm read before it was here (26.2107).
+	"an arm behind a length": (
+		"struct l { u8 v; u8 d[] until \";\"; } struct s { u8 a; u8 p[a & 1]; "
+		"u8 b; variant m switch (a) { case 0: l x; default: u8 d[b]; } }",
+		"s", "00032c2c3b", ("required() 2 2 3 4 5 *5",)),
 	# No C or C++ compiled it, and Python raised (26.2106).
 	"a stated length that holds a struct": (
 		"struct i { u8 n; u8 d[n]; } struct f { u8 a; u8 b; } "

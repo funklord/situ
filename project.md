@@ -8286,6 +8286,18 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2107 `required` called a message whole while its arm was still arriving
+
+Status:  settled 2027-01-02
+
+Two ways. With a member of a length in front of it a variant starts where that ends, and C, C++ and Rust guarded it at the
+head's fixed bytes: an arm that frames itself was then added as the nothing it is at no bytes, and three bytes of five
+were whole. Python asked for the variant's start. And where one arm was a struct and another a run to a delimiter, or
+every arm was fixed but such a run, no arm was framed: the sum took the run's extent, which stops with the bytes, so all
+four called `a b` whole two bytes before its `;` came. Nothing differed there, so no comparison could see it.
+An arm that runs to a delimiter is waited for as a member's run is, by the same lines (`_awaited`). An arm that repeats
+`while`, or is a run of structs beside one that is a struct, still leaves `required` out, and the header says so.
+
 ### 26.2106 `[holds = T]` over a run of a stated length built in no language but Rust
 
 Status:  settled 2027-01-02

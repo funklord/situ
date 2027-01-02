@@ -4121,39 +4121,9 @@ class Emitter:
 			if length is None:
 				return self._unframeable(struct)
 
-			name_of = bare_name(local_name(struct, placement))
 			if placement.delimiters:
-				most    = traverse.capped_scan(placement, cursor)
-				unspent = traverse.unspent(placement)
-				steps.extend([
-					f"\t\tif (!{name_of}_terminated()"
-					+ (f" && have - {cursor} < {most}u" if most is not None
-					   else "") + ") {",
-					"\t\t\t/* The delimiter is not in what we have, and how"
-					" much more",
-					"\t\t\t * is the sender's to know. One byte is the honest"
-					" bound. */",
-					*(["\t\t\tneed = have + 1u;"] if cursor is None else [
-						"\t\t\tneed = situ_need_u32(at, situ_remaining_u32(have, "
-						+ (f"situ_need_u32({cursor}, {unspent}u)" if unspent
-						   else cursor) + "));",
-						"\t\t\tif (need <= have) {",
-						"\t\t\t\tneed = situ_need_u32(have, 1u);",
-						"\t\t\t}"] if unspent is not None else [
-						f"\t\t\tneed = situ_need_u32(at, (have > {cursor} ?"
-						f" have - {cursor} : 0u) + 1u);"]),
-					*([] if at_is_zero else [
-					"\t\t\t/* ... and never below the total the walk has",
-					"\t\t\t * already accounted. The two are different",
-					"\t\t\t * quantities and neither bounds the other, so",
-					"\t\t\t * `framed`'s six fell to five the moment its",
-					"\t\t\t * fourth byte arrived (26.726). */",
-					"\t\t\tif (need < at) {",
-					"\t\t\t\tneed = at;",
-					"\t\t\t}"]),
-					"\t\t\treturn ::situ::rt::err::truncated;",
-					"\t\t}",
-				])
+				steps.extend(self._awaited(struct, placement, cursor,
+				                           at_is_zero))
 			# The cursor advances only where a LATER variable member
 			# reads it; the last one's store is dead, which Rust's
 			# `-D warnings` refuses outright and the other three take in
@@ -4479,6 +4449,7 @@ class Emitter:
 		chosen = traverse.discriminant_readable_from(
 			struct, placement, self.resolved.layout.env.named_constants)
 		plan: list[tuple[object, str | None, str, str, str, list[str]]] = []
+		awaited: dict[int, list[str]] = {}
 		# A located arm is placed by `at` and holds no bytes of this
 		# chain; framed through its own `required`, its size was added to
 		# what follows the variant (test_a_located_chain, 26.1182).
@@ -4498,6 +4469,11 @@ class Emitter:
 				plan.append((arm, None,
 				             f"{member.size_bits // BITS_PER_BYTE}u", "", "",
 				             []))
+			elif member.delimiters and inner is None:
+				# A run to a delimiter, waited for as a member's is (26.2107).
+				awaited[id(arm)] = self._awaited(struct, member, cursor)
+				plan.append((arm, None, bare_name(local_name(
+					struct, member)) + "_span()", "", "", []))
 			elif (inner is None or a_run_of_fixed_structs(
 					self.resolved.structs, member)) and not member.delimiters \
 					and not is_run(member, self.resolved.structs) \
@@ -4517,7 +4493,7 @@ class Emitter:
 				plan.append((arm, None, f"({sized})", "", "", []))
 			else:
 				return None
-		if not any(call for _, call, _, _, _, _ in plan):
+		if not awaited and not any(call for _, call, _, _, _, _ in plan):
 			return None
 
 		disc  = self._disc(struct, placement)
@@ -4558,6 +4534,8 @@ class Emitter:
 			lines.append(head)
 			opened = True
 			if call is None:
+				lines.extend(f"\t\t{line}"
+				             for line in awaited.get(id(case), ()))
 				lines.append(f"\t\t\t\tpart = {size};")
 			else:
 				lines.extend([
@@ -4589,6 +4567,44 @@ class Emitter:
 		if gap == 0:
 			return []
 		return [f"\t\t{cursor} = situ_need_u32({cursor}, {gap}u);"]
+
+	def _awaited(self, struct: ResolvedStruct, placement: Placement,
+			cursor: str | None, at_is_zero: bool = False) -> list[str]:
+		"""`required` of a run its delimiter ends, until that is here: a
+		member's, and an arm's, which was its extent, and that stops with the
+		bytes (26.2107)."""
+		name_of = bare_name(local_name(struct, placement))
+		most    = traverse.capped_scan(placement, cursor)
+		unspent = traverse.unspent(placement)
+		return [
+			f"\t\tif (!{name_of}_terminated()"
+			+ (f" && have - {cursor} < {most}u" if most is not None
+			   else "") + ") {",
+			"\t\t\t/* The delimiter is not in what we have, and how"
+			" much more",
+			"\t\t\t * is the sender's to know. One byte is the honest"
+			" bound. */",
+			*(["\t\t\tneed = have + 1u;"] if cursor is None else [
+				"\t\t\tneed = situ_need_u32(at, situ_remaining_u32(have, "
+				+ (f"situ_need_u32({cursor}, {unspent}u)" if unspent
+				   else cursor) + "));",
+				"\t\t\tif (need <= have) {",
+				"\t\t\t\tneed = situ_need_u32(have, 1u);",
+				"\t\t\t}"] if unspent is not None else [
+				f"\t\t\tneed = situ_need_u32(at, (have > {cursor} ?"
+				f" have - {cursor} : 0u) + 1u);"]),
+			*([] if at_is_zero else [
+			"\t\t\t/* ... and never below the total the walk has",
+			"\t\t\t * already accounted. The two are different",
+			"\t\t\t * quantities and neither bounds the other, so",
+			"\t\t\t * `framed`'s six fell to five the moment its",
+			"\t\t\t * fourth byte arrived (26.726). */",
+			"\t\t\tif (need < at) {",
+			"\t\t\t\tneed = at;",
+			"\t\t\t}"]),
+			"\t\t\treturn ::situ::rt::err::truncated;",
+			"\t\t}",
+		]
 
 	def _framing_walk(self, struct: ResolvedStruct,
 			placement: Placement,

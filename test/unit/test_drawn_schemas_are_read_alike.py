@@ -281,7 +281,7 @@ def _schema(choose: random.Random) -> str:
 
 		for one in range(choose.randrange(1, 5)):
 			field = f"m{one}"
-			kind  = choose.randrange(50)
+			kind  = choose.randrange(51)
 			if kind < 4:
 				rule = choose.choice(["", "", "", " [max = 9]", " [min = 1]"])
 				members.append(f"{scalar()} {field}{rule};")
@@ -593,6 +593,25 @@ def _schema(choose: random.Random) -> str:
 					f"default: {choose.choice(['u8', scalar()])} b{field}; }}"
 					f" u8 n{field}; u8 t{field}[n{field}];")
 				held.append(f"n{field}")
+			elif kind == 50:
+				# An arm that runs to a delimiter, which `required` took for
+				# whole while it was still arriving (26.2107).
+				ends = choose.choice(
+					['until ";"', 'until ";"', 'until ",;"', 'before ";"',
+					 'until ";" max 3', 'until ";" | end'])
+				runs = choose.choice([f"u8 a{field}[] {ends}",
+				                      f"u8 a{field}[] {ends}",
+				                      f'decimal u16 a{field} until ";"'])
+				beside_it = choose.choice(
+					[scalar(), "row", use(choose.choice(names))
+					 if names else "u8"])
+				if choose.random() < .5:
+					arms = f"case 1: {runs}; default: {beside_it} b{field};"
+				else:
+					arms = f"case 1: {beside_it} b{field}; default: {runs};"
+				members.append(f"variant {field} switch ({number()} & 1)"
+				               f" {{ {arms} }}")
+				beside.add(ROW)
 			elif names:
 				struct = choose.choice(names)
 				of     = use(struct)
@@ -773,6 +792,12 @@ def _read_alike(text: str, messages: list[bytes], where: Path,
 			part = said["c"].split(f"-- {struct}\n")
 			if len(part) < 2:
 				continue
+			# What is whole is so by the same number, whatever follows it
+			# (26.2107): four that agreed on too little said three numbers.
+			whole = {word for line in part[1].split("\n-- ")[0].splitlines()
+			         if line.startswith("required() ")
+			         for word in line.split() if word[0] == "*"}
+			assert len(whole) < 2, (text, message.hex(), struct, whole)
 			verdict = next((
 				line.split()[1]
 				for line in part[1].split("\n-- ")[0].splitlines()
