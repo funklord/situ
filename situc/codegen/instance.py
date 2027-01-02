@@ -628,6 +628,7 @@ def covered_writes(schema: "Schema", resolved: ResolvedSchema,
 	place, not inside a nested member, not a run and not behind a gate.
 	Shared by every backend's covered-write check, C's first."""
 	from situc.capability import Axis
+	from situc.invariant import never_stored
 	from situc.traverse import not_written_from_here, obligations
 	found: list[tuple[Obligation, Resolved]] = []
 	# Behind a struct zeros leave without an end, or a line of its own, the
@@ -636,6 +637,12 @@ def covered_writes(schema: "Schema", resolved: ResolvedSchema,
 	           and zeros_overrun(resolved, resolved.structs[one.type_name])
 	           for one in own_members(struct) if one.located is None)
 	for one in obligations(schema, struct):
+		# Nor one nothing discharges (26.2126).
+		if one.kind == "invariant" and any(
+				held.path == f"{struct.name}.{one.local}"
+				and never_stored(held) is not None
+				for held in struct.layout.placements):
+			continue
 		# Not a `parameter`, and not a nested member's interior at a
 		# dynamic offset: neither has a setter on this struct (26.818,
 		# 26.821). An array or a nested struct is reached by pointer and

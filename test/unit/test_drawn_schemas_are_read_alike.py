@@ -733,6 +733,31 @@ def _rules(text: str, choose: random.Random) -> str:
 		except SituError:
 			continue
 		drawn.append(more)
+	# And a number the message works out (26.2126), of a draw of its own: a
+	# seed stays the schema and the messages it was.
+	apart = random.Random(text)
+	for _ in range(6 if whole and apart.random() < .5 else 0):
+		struct  = apart.choice(whole)
+		members = [traverse.local_name(struct, held)
+		           for held in traverse.own_members(struct)]
+		derived = [traverse.local_name(struct, held)
+		           for held in traverse.own_members(struct)
+		           if held.kind == "field" and held.scalar is not None
+		           and held.array_count is None]
+		if not derived:
+			continue
+		one  = f"{struct.name}.{apart.choice(members)}"
+		more = (f"invariant {struct.name}.{apart.choice(derived)} == " + apart.choice([
+			f"size({struct.name})", f"size({struct.name})",
+			f"size({struct.name}) + 2", f"size({one})", f"count({one})",
+			f"offset({one})", f"size({one}) * 2 + 1"]) + ";\n")
+		try:
+			held = parse_text(HEAD + text + "".join(drawn) + more)
+			differ.generate(*described(held, resolve(held, solve(held))),
+			                "python")
+		except SituError:
+			continue
+		return text + "".join(drawn) + more
 	return text + "".join(drawn)
 
 

@@ -1158,6 +1158,12 @@ struct timed size=24
 struct to_the_end size=1..
   @0x0000   1..       held_word  words  while=n!=0 while-or-end
 
+struct trailing_length size=3..258
+  @0x0000   1         u8         n
+  @0x0001   0..255    u8         body  sized-by=n
+  ~         2         u16        length  big
+  trailing_length refuses: trailing_length_length_contradicted when trailing_length.length != size(trailing_length.body)
+
 struct turn_back size=1.. depth=4
   parameter -         u8         z [stream]
   @0x0000   0..255    u8         d  sized-by=z
@@ -1295,6 +1301,13 @@ struct versioned_arm size=2..3 version=rev
   held case 1: always u8 1  max=7
   held case 2: later u8 1  since=2 must_eq=9
   held case default: error
+
+struct versioned_header size=4..6 version=release
+  @0x0000   1         u8         release
+  @0x0001   1         u8         kind
+  @0x0002   2         u8         sum  codec=summing
+  @0x0004   2         u16        added  big since=2
+  sum covers: counted kind release
 
 struct whole_length size=10..265
   @0x0000   1         u8         kind

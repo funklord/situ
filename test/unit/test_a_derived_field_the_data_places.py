@@ -2,9 +2,9 @@
 
 `invariant s.z == size(s.v)` with `z` after `u8 v[n]` raised `offset is
 dynamic` out of all four generators: the recompute stores at a static offset
-and `z` has none. 16.1's answer for what a build cannot do -- no recompute,
-the field still unwritable, the implied refusal still in `validate` -- is
-what each emits now, and the refusal is the part asked here.
+and `z` has none. Each stores it where the message puts it since 26.2126,
+which `test_a_builder_works_out_a_stated_length` holds to numbers worked out by
+hand; asked here is that a contradicting one is refused.
 """
 
 from __future__ import annotations
@@ -14,6 +14,11 @@ from pathlib import Path
 import pytest
 
 import fourway
+from situc.codegen.c.emit import generate
+from situc.diagnostics import SituError
+from situc.layout import solve
+from situc.parser import parse_text
+from situc.resolve import resolve
 
 SCHEMA = """target buffer;
 endian big;
@@ -40,3 +45,34 @@ def test_all_four_build_and_refuse_a_contradiction(tmp_path: Path) -> None:
 			line = next(one for one in section.splitlines()
 			            if one.startswith("validate "))
 			assert line.split()[1] == verdict, (data, backend, answer)
+
+
+@pytest.mark.parametrize("text, told", [
+	("struct s { u8 len[2]; u8 a; }\ninvariant s.len == offset(s.a);",
+	 "`s.len` is a run, and an invariant maintains one number"),
+	("struct s { u8 len; u8 a[200]; u8 b[200]; }\n"
+	 "invariant s.len == size(s.a) + size(s.b);",
+	 "`s.len` holds 255 at most, and this is 400 at least"),
+])
+def test_what_no_recompute_could_store_is_refused(text: str,
+		told: str) -> None:
+	"""The first wrote one byte of the run, the other never anything."""
+	with pytest.raises(SituError) as refused:
+		parsed = parse_text("target buffer;\nendian big;\n" + text, path="x.situ")
+		resolve(parsed, solve(parsed))
+	assert str(refused.value).startswith(told)
+
+
+def test_what_is_not_stored_is_said() -> None:
+	"""A later version's field was written into an older message, past its end,
+	and one of digits was given a number's bytes."""
+	parsed = parse_text(
+		"target buffer;\nendian big;\n"
+		"struct s [version = v] { u8 v; u8 a[3]; u8 late [since = 2]; }\n"
+		"invariant s.late == offset(s.a);\n"
+		"struct t { decimal u16 len[4]; u8 a[remaining]; }\n"
+		"invariant t.len == size(t.a);\n", path="x.situ")
+	header = generate(parsed, resolve(parsed, solve(parsed)), "x").header
+	assert "_recompute(" not in header
+	assert "`late` is in no message before version 2" in header
+	assert "`len` is digits, and a recompute stores a number" in header

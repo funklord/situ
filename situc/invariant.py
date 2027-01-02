@@ -16,7 +16,7 @@ types, which is the shape `traverse.py` already exists to prevent.
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 
 from dataclasses import replace
 from typing import TYPE_CHECKING, Protocol
@@ -425,30 +425,13 @@ def measures_itself(struct: "ResolvedStruct", expr: ast.Call) -> bool:
 		and expr.args[0].name == struct.name
 
 
-def _whole(structs: "dict[str, ResolvedStruct]", struct: "ResolvedStruct",
-		terms: Terms) -> str | None:
-	"""`size(s)`: the fixed bytes and each variable member's, as a rule that
-	asks it adds them (`traverse.measured_extent`)."""
-	from situc.traverse import measured_extent
-
-	held = measured_extent(structs, struct)
-	if held is None:
-		return None
-	total = terms.literal(held[0])
-	for one in held[1]:
-		part = terms.size(struct, one)
-		if part is None:
-			return None
-		total = terms.binary("+", total, part)
-	return total
-
-
 def expression(struct: "ResolvedStruct", expr: ast.Expr, terms: Terms,
-		structs: "dict[str, ResolvedStruct] | None" = None) -> str | None:
+		whole: "Callable[[], str | None] | None" = None) -> str | None:
 	"""The right-hand side, in the backend's language, or None if it cannot be.
 
 	Every backend gets the same answer about *which* expressions are evaluable,
-	and its own answer about how to spell the ones that are.
+	and its own answer about how to spell the ones that are. `whole` spells
+	`size(s)` of the struct itself, as a rule that asks it does (26.2124).
 	"""
 	if isinstance(expr, ast.IntLiteral):
 		return terms.literal(expr.value)
@@ -456,8 +439,8 @@ def expression(struct: "ResolvedStruct", expr: ast.Expr, terms: Terms,
 	if isinstance(expr, ast.Binary):
 		if expr.op not in OPERATORS:
 			return None
-		left  = expression(struct, expr.left, terms, structs)
-		right = expression(struct, expr.right, terms, structs)
+		left  = expression(struct, expr.left, terms, whole)
+		right = expression(struct, expr.right, terms, whole)
 		if left is None or right is None:
 			return None
 		return terms.binary(expr.op, left, right)
@@ -465,8 +448,8 @@ def expression(struct: "ResolvedStruct", expr: ast.Expr, terms: Terms,
 	if isinstance(expr, ast.Call):
 		if expr.name not in BUILTINS or len(expr.args) != 1:
 			return None
-		if structs is not None and measures_itself(struct, expr):
-			return _whole(structs, struct, terms)
+		if whole is not None and measures_itself(struct, expr):
+			return whole()
 		placement = member(struct, expr.args[0])
 		if placement is None:
 			return None
@@ -558,6 +541,15 @@ def _range(struct: "ResolvedStruct",
 	return None
 
 
+def never_stored(placement: "Placement") -> str | None:
+	"""Why no build recomputes this derived field, or None (26.2126)."""
+	if placement.radix is not None:
+		return "is digits, and a recompute stores a number"
+	if placement.since is not None:
+		return f"is in no message before version {placement.since}"
+	return None
+
+
 def most_it_holds(struct: "ResolvedStruct", decl: ast.Invariant,
 		placement: "Placement") -> int | None:
 	"""The greatest number the derived field holds, where its right side may
@@ -567,13 +559,38 @@ def most_it_holds(struct: "ResolvedStruct", decl: ast.Invariant,
 	length nobody stated, in a message that says it may be sent (26.2125).
 	"""
 	scalar = placement.scalar
-	if scalar is None or scalar.bits >= 64 and not scalar.signed:
+	if scalar is None or scalar.bits >= 64 and not scalar.signed \
+			and not scalar.is_bcd:
 		return None
-	most  = int((1 << (scalar.bits - (1 if scalar.signed else 0))) - 1)
+	most = int(scalar.decimal_max if scalar.is_bcd else
+	           (1 << (scalar.bits - (1 if scalar.signed else 0))) - 1)
 	found = _range(struct, decl.expr)
 	if found is not None and found[1] is not None and found[1] <= most:
 		return None
 	return most
+
+
+def value_past_the_field(struct: "ResolvedStruct",
+		decl: ast.Invariant) -> Exception | None:
+	"""Refuse an invariant whose least value its field cannot hold, or None:
+	no message says it, and `recompute` never stored one (26.2126)."""
+	from situc.diagnostics import error
+
+	placement = next((entry.placement for entry in struct.entries
+	                  if entry.placement.path == decl.derived), None)
+	if placement is None or placement.scalar is None \
+			or placement.radix is not None:
+		return None
+	most  = most_it_holds(struct, decl, placement)
+	found = _range(struct, decl.expr)
+	if most is None or found is None or found[0] is None or found[0] <= most:
+		return None
+	return error(
+		f"`{decl.derived}` holds {most} at most, and this is {found[0]} at least",
+		decl.expr.span,
+		label = "no message says it",
+		notes = ["give the field a type that holds it"],
+	)
 
 
 def negative_value(struct: "ResolvedStruct",

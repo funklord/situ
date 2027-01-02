@@ -3256,3 +3256,23 @@ struct whole_length {
 	checksum u8 sum[2] covers(counted) is summing;
 }
 invariant whole_length.length == size(whole_length);
+
+// The same behind what it counts, where a trailer has it: the recompute stores
+// it where the message puts it, or not at all (26.2126).
+struct trailing_length {
+	u8  n;
+	u8  body[n];
+	u16 length;
+}
+invariant trailing_length.length == size(trailing_length.body);
+
+// The version stands under a checksum, so it is written through the message:
+// the suite that asks what version 1 has wrote it as a plain field (26.2126).
+struct versioned_header [version = release] {
+	authenticated counted {
+		u8 release;
+		u8 kind;
+	}
+	checksum u8 sum[2] covers(counted) is summing;
+	u16 added [since = 2];
+}

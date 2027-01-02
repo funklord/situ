@@ -1342,6 +1342,11 @@ struct to_the_end size=1.. access=Sequential mutate=Shifting atomic=NonAtomic
   to_the_end.words[].n                   offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
   to_the_end.words[].b                   offset=FrameStatic(0x01) size=Bounded(0, 3) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
 
+struct trailing_length size=3..258 mutate=Immutable address=Unstable repr=ValueConverted atomic=NonAtomic
+  trailing_length.n                      offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  trailing_length.body                   offset=AbsoluteStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting auth=Covered(invariant length)
+  trailing_length.length                 offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Immutable address=Unstable
+
 struct turn_back size=1.. access=Sequential mutate=Shifting address=Unstable atomic=NonAtomic
   turn_back.z                            parameter
   turn_back.d                            offset=AbsoluteStatic(0x00) size=Bounded(0, 255) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
@@ -1486,6 +1491,13 @@ struct versioned_arm size=2..3 atomic=NonAtomic stage=ParseTime
   versioned_arm.held                     offset=AbsoluteStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic
   versioned_arm.held.always              offset=AbsoluteStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
   versioned_arm.held.later               offset=AbsoluteStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord stage=ParseTime
+
+struct versioned_header size=4..6 mutate=Immutable repr=ValueConverted atomic=NonAtomic stage=ParseTime
+  versioned_header.counted               offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic auth=Covered(sum)
+  versioned_header.release               offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sum)
+  versioned_header.kind                  offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord auth=Covered(sum)
+  versioned_header.sum                   offset=AbsoluteStatic(0x02) size=Fixed(2) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Immutable
+  versioned_header.added                 offset=AbsoluteStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord stage=ParseTime
 
 struct whole_length size=10..265 mutate=Immutable address=Unstable repr=ValueConverted atomic=NonAtomic
   whole_length.kind                      offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord

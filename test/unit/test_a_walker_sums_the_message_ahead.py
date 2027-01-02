@@ -112,7 +112,8 @@ def test_the_four_backends_say_what_the_walkers_say(tmp_path: Path) -> None:
 	        SHORT: ["sum.covered refused", "sum.sum refused"]}
 	for message, lines in want.items():
 		for backend, run in command.items():
-			said = [line for line in
-			        fourway.answers(run, message, tmp_path).splitlines()
+			answered = fourway.answers(run, message, tmp_path)
+			section  = answered.split("-- summed_ahead\n")[1].split("\n-- ")[0]
+			said = [line for line in section.splitlines()
 			        if line.startswith(("sum.covered", "sum.sum"))]
 			assert said == lines, (backend, message.hex(), said)

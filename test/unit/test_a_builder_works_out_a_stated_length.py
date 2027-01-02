@@ -14,7 +14,6 @@ from typing import Any
 
 import pytest
 
-from situc.codegen import plain_build
 from situc.codegen.python import build as build_py
 from situc.codegen.python.emit import generate
 from situc.layout import solve
@@ -94,11 +93,28 @@ def test_a_length_beside_an_argument(tmp_path: Path,
 	assert bytes(out[:took]) == b"\x00\x05abc"
 
 
-def test_one_no_reader_recomputes_is_still_asked_for() -> None:
-	"""It stands behind a run, where no backend stores a derived field."""
-	parsed   = parse_text(HEAD + "struct s { u8 k; u8 pre[k]; u16 len; }\n"
-	                      "invariant s.len == size(s);\n", path="late.situ")
-	resolved = resolve(parsed, solve(parsed))
-	unit     = plain_build.units(
-		resolved, plain_build.shape(parsed, resolved))[0]
-	assert [(one.local, one.rederived) for one in unit.parts][-1] == ("len", "")
+def test_a_length_behind_what_it_counts(tmp_path: Path,
+		monkeypatch: pytest.MonkeyPatch) -> None:
+	"""A trailer's: no backend stored a derived field that a run moves."""
+	made = built("struct s { u8 n; u8 a[n]; u16 len; }\n"
+	             "invariant s.len == size(s.a);\n", "late", tmp_path, monkeypatch)
+	out  = bytearray(16)
+	took = made.build_s(out, b"abc")
+	assert bytes(out[:took]) == b"\x03abc\x00\x03"
+	# One that the frame does not reach is left alone, and stale.
+	message = made.Message(bytearray(b"\x03ab"))
+	view    = made.situ_schema.s.at(message, 0, 3)
+	message.mark_dirty(view.DIRTY_LEN)
+	view.recompute_len()
+	assert view.len_is_stale() and bytes(message.buffer) == b"\x03ab"
+
+
+def test_a_length_in_decimal_digits(tmp_path: Path,
+		monkeypatch: pytest.MonkeyPatch) -> None:
+	made = built("struct s { bcd2 len; u8 a[remaining]; }\n"
+	             "invariant s.len == size(s);\n", "digits", tmp_path, monkeypatch)
+	out  = bytearray(200)
+	took = made.build_s(out, bytes(41))
+	assert took == 42 and out[0] == 0x42
+	with pytest.raises(made.ConstraintError):
+		made.build_s(out, bytes(99))

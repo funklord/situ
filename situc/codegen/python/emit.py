@@ -56,7 +56,7 @@ from situc.propagate import Resolved
 from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.invariant import derived as derived_by
 from situc.invariant import expression as invariant_expression
-from situc.invariant import most_it_holds
+from situc.invariant import most_it_holds, never_stored
 from situc import tally as tallies, traverse
 from situc.versions import HELD
 from situc.unparse import expr_to_source
@@ -1762,20 +1762,25 @@ class Emitter:
 				continue
 
 			name  = py_name(field)
-			value = invariant_expression(struct, decl.expr, self,
-			                             self.resolved.structs)
-			# A field the data places has no offset the store can name, and
-			# the recompute stores at one: all four raised `offset is dynamic`
-			# out of the generator (26.982). 16.1's answer for what a build
-			# cannot do is the same as for a right side it cannot evaluate.
-			if entry.placement.offset_bits is None:
+			value = invariant_expression(
+				struct, decl.expr, self,
+				lambda: self._size_term(struct, struct.name))
+			# A field the data places is stored where its setter would store
+			# it, behind the same question of whether the frame reaches it
+			# (26.2126). What no setter reaches gets 16.1's answer for what a
+			# build cannot do, as a right side it cannot evaluate does.
+			fits = self._fits(struct, entry.placement,
+			                  max(1, (entry.placement.scalar.bits + BITS_PER_BYTE - 1)
+			                         // BITS_PER_BYTE))
+			why = never_stored(entry.placement) or (
+				"sits where no setter reaches it"
+				if entry.placement.offset_bits is None and fits is None
+				else None)
+			if why is not None:
 				lines.extend([
 					"",
-					f"\t# No recompute_{name}: `{field}` sits after a member the",
-					"\t# data sizes, and this build stores a derived field only",
-					"\t# at an offset it knows. The refusal to write it directly",
-					"\t# still stands, and `validate` still refuses a message",
-					"\t# that contradicts it.",
+					f"\t# No recompute_{name}: `{field}` {why}.",
+					"\t# The refusal to write it directly still stands.",
 				])
 				continue
 			if value is None:
@@ -1807,7 +1812,12 @@ class Emitter:
 				# C's: one that does not fit is left stale.
 				*([f"\t\tif value > {most}:", "\t\t\treturn"]
 				  if most is not None else []),
-				f"\t\t{self._store(entry.placement, entry.placement.scalar)}",
+				*([f"\t\tif not ({fits}):", "\t\t\treturn"]
+				  if fits is not None else []),
+				"\t\t" + self._store(
+					entry.placement, entry.placement.scalar,
+					None if fits is None else
+					self._offset_expression(struct, entry.placement)),
 				f"\t\tself._msg.clear_dirty({bit})",
 				"",
 				f"\tdef {name}_is_stale(self) -> bool:",

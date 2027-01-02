@@ -1005,8 +1005,7 @@ def _recomputed(header: str, prefix: str, struct: ResolvedStruct,
 	writer calls it; empty where there is none to call (26.2125). One whose
 	value is not its bits keeps its argument."""
 	if held.derived_by is None or held.radix is not None or held.scaled \
-			or held.scalar is None or held.scalar.is_bcd \
-			or held.scalar.is_fixed_point:
+			or held.scalar is None or held.scalar.is_fixed_point:
 		return ""
 	name  = ident(prefix, struct.name, _local(struct, held), "recompute")
 	given = "".join(f", {traverse.argument_name(one)}"

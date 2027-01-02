@@ -62,7 +62,7 @@ from situc.names import (UnknownName, constants_written, c_spelling, element_val
 from situc.propagate import Resolved
 from situc.invariant import derived as derived_by
 from situc.invariant import expression as invariant_expression
-from situc.invariant import most_it_holds
+from situc.invariant import most_it_holds, never_stored
 from situc import tally as tallies, traverse
 from situc.unparse import expr_to_source
 from situc.traverse import (a_struct_behind_the_gate, a_variant_chosen_inside,
@@ -917,23 +917,27 @@ class Emitter:
 			if entry is None or entry.placement.scalar is None:
 				continue
 
-			# A field the data places has no offset the store can name, and
-			# the recompute stores at one: all four raised `offset is dynamic`
-			# out of the generator (26.982). 16.1's answer for what a build
-			# cannot do is the same as for a right side it cannot evaluate.
-			if entry.placement.offset_bits is None:
+			# A field the data places is stored where its setter would store
+			# it, behind the same question of whether the frame reaches it
+			# (26.2126). What no setter reaches gets 16.1's answer for what a
+			# build cannot do, as a right side it cannot evaluate does.
+			fits = self._fits(struct, entry.placement,
+			                  self._scalar_bytes(entry.placement.scalar))
+			why = never_stored(entry.placement) or (
+				"sits where no setter reaches it"
+				if entry.placement.offset_bits is None and fits is None
+				else None)
+			if why is not None:
 				lines.extend([
 					"",
-					f"/* No {field} recompute: `{field}` sits after a member the",
-					" * data sizes, and this build stores a derived field only",
-					" * at an offset it knows. The refusal to write it directly",
-					" * still stands, and `validate` still refuses a message",
-					" * that contradicts it. */",
+					f"/* No {field} recompute: `{field}` {why}.",
+					" * The refusal to write it directly still stands. */",
 				])
 				continue
 
-			value = invariant_expression(struct, decl.expr, self,
-			                             self.resolved.structs)
+			value = invariant_expression(
+				struct, decl.expr, self,
+				lambda: self._size_term(struct, struct.name))
 			if value is None:
 				lines.extend([
 					"",
@@ -966,7 +970,9 @@ class Emitter:
 				   f"	if (situ_value > {most}u) {{",
 				   "		return;",
 				   "	}"] if most is not None else []),
-				f"	{self._store_statement(scalar, entry.placement, 'situ_base(view)', 'situ_value' if most is not None else f'({value})')}",
+				*([f"	if (!({fits})) {{", "		return;", "	}"]
+				  if fits is not None else []),
+				f"	{self._store_statement(scalar, entry.placement, self._value_base(struct, entry.placement), 'situ_value' if most is not None else f'({value})', offset=self._value_offset(entry.placement))}",
 				f"	situ_msg_clear_dirty(msg, {bit});",
 				"}",
 				"",

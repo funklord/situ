@@ -2494,6 +2494,22 @@ def check_invariants(schema: ast.Schema) -> None:
 				         f"exist, so nothing would keep it true"],
 			)
 
+		# One number: a recompute wrote the first byte of a run, and said the
+		# message may be sent (26.2126).
+		maintained = _find_member(struct, field)
+		if isinstance(maintained, ast.Field) and maintained.radix is None \
+				and (maintained.array is not None
+				     or maintained.until is not None
+				     or maintained.repeat is not None):
+			raise error(
+				f"`{invariant.derived}` is a run, and an invariant maintains "
+				"one number",
+				invariant.span,
+				label = "maintains a run",
+				notes = ["what the message works out, a size, an offset or a "
+				         "count, is one number, and a field holds it"],
+			)
+
 		for path in paths_in(invariant.expr):
 			other, _, name = path.partition(".")
 			if other != struct_name:

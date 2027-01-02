@@ -1106,6 +1106,13 @@ def _versioned_checks(suite: Suite, resolved: ResolvedSchema,
 	getter = ident(prefix, struct.name, local, "get")
 	setter = ident(prefix, struct.name, c_name(version), "set")
 
+	# A version an invariant works out is nobody's to write (26.2126), and one
+	# under a tag is written through the message, which it leaves dirty.
+	states = next((one.placement for one in struct.entries
+	               if one.placement.path == f"{struct.name}.{version}"), None)
+	if suite.declared and setter not in suite.declared:
+		suite.skip(placement.path, "the version is derived from the message")
+		return
 	# The accessor's own type, not the backing scalar's width. An enum
 	# member's out-parameter is `situ_dialect_t *`, and `uint8_t *` is a
 	# different pointer type -- the third generator to make this mistake, all
@@ -1123,7 +1130,9 @@ def _versioned_checks(suite: Suite, resolved: ResolvedSchema,
 
 	def at(number: int) -> list[str]:
 		if version not in moving:
-			return [f"\t{setter}(view, {number});"]
+			through = "&msg, view" if states is not None \
+				and states.covered_by else "view"
+			return [f"\t{setter}({through}, {number});"]
 		return [f"\t{setter}(&msg, view, {number});",
 		        *(line for line in _acquire(struct, prefix, extent)
 		          if "situ_check_eq" in line)]
@@ -1150,13 +1159,16 @@ def _versioned_checks(suite: Suite, resolved: ResolvedSchema,
 		 "\t * or another message's. */"])
 
 	writer = ident(prefix, struct.name, local, "set")
+	if suite.declared and writer not in suite.declared:
+		return
 	suite.add(
 		f"check_{c_name(struct.name)}_{local}_is_unwritable_before_version_{since}",
 		[
 			*_acquire(struct, prefix, extent),
 			"",
 			*at(since - 1),
-			f"\tsitu_check_eq({writer}({'&msg, ' if local in moving else ''}"
+			f"\tsitu_check_eq({writer}("
+			f"{'&msg, ' if local in moving or placement.covered_by else ''}"
 			f"view, ({ctype})1), SITU_ERR_VERSION);",
 		],
 		["/* And cannot be written there either. The getter refused this from",

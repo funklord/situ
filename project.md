@@ -5242,7 +5242,12 @@ cannot resolve one, and misleading about a question that does not exist
 anywhere. A value that has to be computed from the bytes is a codec or a tag,
 which have their own machinery and their own bits.
 
-A value the field cannot hold is not stored: the recompute leaves the field as
+A field behind a member of no fixed size is stored where the message puts it,
+and left stale where the frame does not reach it (26.2126). One of digits, or
+of a later version, has no recompute, and the generated code says so. An
+invariant over a run, or one whose least value the field cannot hold, is
+refused. A value the field
+cannot hold is not stored either: the recompute leaves the field as
 it was and stale, so the message still refuses to be transmittable. Cut to the
 field it would be a length nobody stated. A builder takes no argument for the
 field: it puts zeros down and calls the recompute once the message is whole,
@@ -8300,6 +8305,29 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 ### 26.199 Two claims the falsifier never attacked, and never said so
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
+
+### 26.2126 A length behind what it counts is recomputed
+
+Status:  settled 2027-01-02
+
+A field an `invariant` derives was stored only at an offset the build knows, so one behind a run, a trailer's length, had
+no recompute in any backend (26.982): writing the run left it stale with nothing to mend it, `gen-checks` named an
+`_is_stale` the C header did not have, and a builder still asked for the number. It is stored where the message puts it,
+as its setter would, and left stale where the frame does not reach it.
+
+And `size(s)` is spelled by what spells it in a `when`, so that a struct ending in a `tlv` region has one in C++, Rust
+and Python as it had in C. Found by asking `invariant s.len == size(s)` of 35 shapes of struct in four languages, with
+strict warnings, the generated suites, and 3000 messages each.
+
+Drawn schemas then had an `invariant` in one of ten, 280 of 3200, each with
+its recompute run over 400 messages in C under the sanitizers and in Python,
+and its suites compiled and run. They found that a `[since]` field was stored
+into an older message, past its end in C; that a run was taken for the field
+and one byte of it written; that digits were given a number's bytes; that a
+field too narrow for the least value was never stored and nothing said why;
+and that C's suite wrote a version under a checksum as a plain field, which
+does not compile. The first and third have no recompute now, the second and
+fourth are refused, and the suite writes through the message.
 
 ### 26.2125 A builder works out the length an invariant states
 

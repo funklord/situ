@@ -12,6 +12,13 @@ of every file: regenerate when you take one.
 
 ## Since 1.27
 
+- An `invariant`'s field behind a member of no fixed size has a recompute,
+  which it had at a fixed offset only; a generated C suite did not compile
+  for want of it (26.2126).
+- **Mended: a recompute wrote past an older message** where the field it
+  derives is `[since]` a later version, and a number's bytes into a field of
+  digits. Neither has one now. An `invariant` over a run, or whose least value
+  its field cannot hold, is refused (26.2126).
 - **Changed**: a builder no longer takes the length an `invariant` states; it
   works it out (26.2125).
 - **Mended: a recompute cut a length** too great for its field in C, C++ and

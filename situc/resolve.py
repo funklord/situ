@@ -18,7 +18,7 @@ from typing import Any
 
 from situc import ast
 from situc.expr import path_text
-from situc.invariant import negative_value
+from situc.invariant import negative_value, value_past_the_field
 from situc.capability import Axis, Value, Vector, meet_all
 from situc.diagnostics import SituError, error
 from situc.layout import (BITS_PER_BYTE, Placement, SchemaLayout,
@@ -204,7 +204,8 @@ def resolve(schema: ast.Schema, layout: SchemaLayout) -> ResolvedSchema:
 		maintains = result.structs.get(stated.derived.partition(".")[0])
 		if maintains is None:
 			continue
-		refusal = negative_value(maintains, stated)
+		refusal = negative_value(maintains, stated) \
+			or value_past_the_field(maintains, stated)
 		if refusal is not None:
 			raise refusal
 
