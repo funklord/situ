@@ -8286,6 +8286,27 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2112 `gen-checks` held right code to what zeros are not
+
+Status:  settled 2027-01-02
+
+Each suite looks where a nested struct starts in a buffer of zeros, and lays out one instance of a struct with no worst
+case. Over schemas drawn at random one suite in twenty failed on right code, in C, C++ and Python alike, and openpgp's
+did: `struct curve { u8 size [min = 1]; u8 oid[size]; }` of zeros is one byte, less than the least of it, and every
+reader refuses the view. What the model of zeros (26.1453) had not got:
+ * a struct that comes out shorter than any of its kind, as that one;
+ * a run to a delimiter that may end with the frame, or is an arm, or an `opaque` arm, which takes the rest of it: what
+   stands behind it in an instance was asserted where nothing is;
+ * a member of a later version, which a nested struct of version 0 lacks;
+ * a length zeros do not say, by an argument or an element: looked for in the least extent, it was not all there. Such a
+   struct is given room.
+`gen-checks` stopped with a traceback where an arm's run is sized by a field that sizes nothing else, and gave a count of
+two to a driver of one bit; that is given its one.
+
+Of 25569 checks over the corpus one went, in C over mpa. Of the drawn suites about one in two hundred still fails on
+right code, over shapes no example has: a nested struct's run that ascends, a variant over what is left behind an
+argument's.
+
 ### 26.2111 `advise` moved a member past a variant that takes the rest of the frame
 
 Status:  settled 2027-01-02

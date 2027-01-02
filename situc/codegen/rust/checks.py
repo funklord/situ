@@ -647,11 +647,11 @@ def _instance(basename: str, resolved: ResolvedSchema,
 		*(f"\t\traw[{at + index}] = {byte:#04x};"
 		  for at, delimiter in held.delimiters
 		  for index, byte in enumerate(delimiter)),
-		*(line for setter in setters for line in (
+		*(line for setter, path in zip(setters, held.drivers) for line in (
 			"\t\t{",
 			f"\t\t\tlet mut view = crate::{basename}::{kind}Mut::new(&mut raw)",
 			f'\t\t\t\t.expect("{struct.name}: the instance takes a view");',
-			f"\t\t\tview.{setter}({instance.INSTANCE_COUNT});",
+			f"\t\t\tview.{setter}({held.chosen[path]});",
 			"\t\t}")),
 		f"\t\tlet view = crate::{basename}::{kind}::new(&raw)",
 		f'\t\t\t.expect("{struct.name}: the instance takes a view");',

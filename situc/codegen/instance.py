@@ -13,12 +13,12 @@ import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from situc.codegen import zero_is_no_message
+from situc.codegen import UNMEASURED_ROOM, zero_is_no_message
 from situc.diagnostics import SituError
 from situc.expr import Env, evaluate
-from situc.layout import BITS_PER_BYTE, Placement
+from situc.layout import BITS_PER_BYTE, Arm, Placement
 from situc.resolve import ResolvedSchema, ResolvedStruct
-from situc.traverse import arm_members, own_members
+from situc.traverse import arm_members, data_sized, own_members
 
 if TYPE_CHECKING:
 	from situc.ast import Schema
@@ -75,16 +75,36 @@ def content_bytes(placement: Placement) -> int:
 def zeros_overrun(resolved: ResolvedSchema, struct: ResolvedStruct) -> bool:
 	"""Whether a `struct` of zero bytes is cut short however many there are:
 	a line whose newline never comes runs to the end, and something stands
-	behind it. No reader gives a view of one, so no check may ask for it."""
-	return _over_zeros(resolved, struct, frozenset())[0]
+	behind it, or it comes out shorter than any of its kind. No reader gives
+	a view of one, so no check may ask for it."""
+	return ends_early(resolved, struct, wary=True) \
+		or _short_over_zeros(resolved, struct)
+
+
+def ends_early(resolved: ResolvedSchema, struct: ResolvedStruct,
+		wary: bool = False) -> bool:
+	"""The first of the two alone, which is so of a message that is not zeros
+	but what a check's baseline writes: the least of each number, and no
+	delimiter. `wary` takes an arm nobody here can choose for the one that
+	ends with the frame."""
+	return _over_zeros(resolved, struct, frozenset(), wary)[0]
+
+
+def _short_over_zeros(resolved: ResolvedSchema, struct: ResolvedStruct) -> bool:
+	"""A count stated as 1 or more, `u8 n [min = 1]; u8 x[n]`, is none of it
+	at zero, and a struct shorter than any of its kind is refused (26.2112)."""
+	if any(one.since for one in own_members(struct)):
+		return False
+	least = zero_bytes(resolved, struct)
+	return least is not None and least < struct.layout.size_bytes
 
 
 def _over_zeros(resolved: ResolvedSchema, struct: ResolvedStruct,
-		held: frozenset[str]) -> tuple[bool, bool]:
+		held: frozenset[str], wary: bool) -> tuple[bool, bool]:
 	"""Whether it is cut short, and whether it runs to the end."""
 	if struct.name in held:
 		return False, False
-	ran = False
+	ran = ends = False
 	for placement in own_members(struct):
 		if placement.located is not None or placement.peek:
 			continue
@@ -93,35 +113,95 @@ def _over_zeros(resolved: ResolvedSchema, struct: ResolvedStruct,
 		# refused below its minimum (26.1466), and no check may ask it.
 		if placement.varint_needs_a_mark:
 			return True, True
-		if ran and placement.size_bits and not placement.delimiters:
+		if ran and not placement.delimiters \
+				and not _may_be_none(struct, placement, wary):
 			return True, True
-		nested = resolved.structs.get(placement.type_name or "")
-		if placement.delimiters:
-			ran = placement.delimiter_consumed \
-				and not placement.delimiter_or_end \
-				and not any(bytes(one)[:1] == b"\0"
-				            for one in placement.delimiters)
-		elif placement.kind == "variant":
-			# Whichever arm zero selects, taken for the worst of them.
-			inner = [_over_zeros(resolved, resolved.structs[arm.type_name],
-			                     held | {struct.name})
-			         for _case, arm in arm_members(struct, placement)
-			         if arm is not None and arm.type_name in resolved.structs]
-			if any(cut for cut, _ in inner):
-				return True, True
-			ran = any(one for _, one in inner)
-		elif nested is not None and placement.sized_by is None \
-				and placement.repeat_while is None:
-			# How many stand there: one, the number stated, or what the
-			# arithmetic comes to over zeros, taken for some where unknown.
-			count = placement.array_count or 1
-			if placement.size_expr is not None:
-				count = _at_zero_count(struct, placement)
-			cut, ran = _over_zeros(resolved, nested, held | {struct.name}) \
-				if count else (False, False)
-			if cut or ran and count > 1:
-				return True, True
-	return False, ran
+		if placement.kind == "variant":
+			# Whichever arm zero selects: of a struct's, the worst of them,
+			# and another's only where that is the one selected.
+			taken = _arms_at_zero(resolved, struct, placement)
+			if taken and all(arm is not None and arm.since
+			                 for _case, arm in taken):
+				continue		# a later version's member
+			inner = [(arm.type_name in resolved.structs,
+			          *_member_over_zeros(resolved, struct, arm, held, wary))
+			         for _case, arm in taken if arm is not None]
+			cut  = any(one for nested, one, _ in inner if nested)
+			runs = placement.size_expr is None and (
+				any(one for nested, _, one in inner if nested)
+				or (wary or len(taken) == 1)
+				and (any(arm.opaque for arm, _ in taken)
+				     or any(one for _, _, one in inner)))
+		else:
+			cut, runs = _member_over_zeros(resolved, struct, placement,
+			                               held, wary)
+		if cut:
+			return True, True
+		# What may stand behind a `[remaining]` run has its room kept, a tag's.
+		if placement.sized_by == "remaining" or placement.kind == "tlv":
+			ends = True
+		else:
+			ran = ran or runs	# one of no bytes leaves it as it was
+	return False, ran or ends
+
+
+def _may_be_none(struct: ResolvedStruct, placement: Placement,
+		wary: bool) -> bool:
+	"""Whether zeros may leave this member no bytes, as far as is known;
+	`wary` takes what an argument counts or an arm holds for some."""
+	if placement.size_bits:
+		return False
+	if wary and (placement.kind == "variant" and not placement.is_fixed_size
+	             or any(one.parameter and one.name == placement.sized_by
+	                    for one in own_members(struct))):
+		return False
+	if placement.size_expr is not None:
+		count = _count_stated(placement, {
+			held.path[len(struct.name) + 1:]: 0 for held in own_members(struct)
+			if not held.parameter})
+		return count == 0 or count is None and not wary
+	return True
+
+
+def _arms_at_zero(resolved: ResolvedSchema, struct: ResolvedStruct,
+		variant: Placement) -> list[tuple[Arm, Placement | None]]:
+	"""The arm zero selects where a field of `struct` does, or else each."""
+	arms  = arm_members(struct, variant)
+	field = resolved.find(f"{struct.name}.{variant.discriminant}")
+	if field is None or field.placement.parameter \
+			or field.placement.scalar is None:
+		return arms
+	return [one for one in arms if one[0].value == 0] \
+		or [one for one in arms if one[0].value is None]
+
+
+def _member_over_zeros(resolved: ResolvedSchema, struct: ResolvedStruct,
+		placement: Placement, held: frozenset[str],
+		wary: bool) -> tuple[bool, bool]:
+	"""`_over_zeros` of one member or arm of `struct`."""
+	if placement.delimiters:
+		return False, _runs_over_zeros(placement)
+	nested = resolved.structs.get(placement.type_name or "")
+	if placement.sized_by == "remaining" or placement.kind == "tlv":
+		return False, True
+	if placement.repeat_while is not None:
+		return False, wary		# it ends where zeros stop, if they do
+	if nested is None or placement.sized_by is not None:
+		return False, False
+	# How many stand there: one, the number stated, or what the arithmetic
+	# comes to over zeros, taken for some where unknown.
+	count = placement.array_count or 1
+	if placement.size_expr is not None:
+		count = _at_zero_count(struct, placement)
+	cut, runs = _over_zeros(resolved, nested, held | {struct.name}, wary) \
+		if count else (False, False)
+	return (True, True) if runs and count > 1 else (cut, runs)
+
+
+def _runs_over_zeros(placement: Placement) -> bool:
+	"""Whether a run to a delimiter meets none of its own in zeros."""
+	return bool(placement.delimiters) \
+		and not any(bytes(one)[:1] == b"\0" for one in placement.delimiters)
 
 
 def _at_zero_count(struct: ResolvedStruct, placement: Placement) -> int:
@@ -164,6 +244,9 @@ def _variant_bytes(resolved: ResolvedSchema, struct: ResolvedStruct,
 	if member.since and member.version_field \
 			and chosen.get(member.version_field, 0) < member.since:
 		return 0
+	# The instance writes the delimiter of a member, and none of an arm's.
+	if _runs_over_zeros(member):
+		return None
 	return member_bytes(resolved, member, chosen, held, struct)
 
 
@@ -204,6 +287,12 @@ def zero_bytes(resolved: ResolvedSchema, struct: ResolvedStruct,
 	for placement in own_members(struct):
 		if placement.located is not None or placement.peek:
 			continue
+		# A version of zero has none of what a later one brought; the message
+		# itself may be given one by the check, and is measured with it.
+		arms = [arm for _case, arm in arm_members(struct, placement)]
+		if not outermost and (placement.since or arms and all(
+				arm is not None and arm.since for arm in arms)):
+			continue
 		# Fields narrower than a byte are counted in bits, and whole bytes
 		# of them join the total: `u4 h; u4 l;` is one (26.1458).
 		if placement.kind == "field" and placement.scalar is not None \
@@ -220,6 +309,7 @@ def zero_bytes(resolved: ResolvedSchema, struct: ResolvedStruct,
 				and not placement.parameter:
 			continue
 		if placement.parameter or placement.sized_by == "remaining" \
+				or placement.kind == "tlv" and not outermost \
 				or any(bytes(one)[:1] != b"\0"
 				       for one in placement.delimiters):
 			return None
@@ -327,6 +417,9 @@ def member_bytes(resolved: ResolvedSchema, placement: Placement,
 			and not placement.is_fixed_size:
 		return _variant_bytes(resolved, struct, placement, chosen, held)
 
+	if placement.kind == "indexed":
+		return None			# as long as its table says, and zeros say none
+
 	if placement.delimiters:
 		if placement.type_name in resolved.structs:
 			# A run of records, synthesised empty: the terminator stands where
@@ -369,8 +462,17 @@ def member_bytes(resolved: ResolvedSchema, placement: Placement,
 				else min(INSTANCE_TAIL, placement.remaining_cap * each)
 		return INSTANCE_TAIL
 	if placement.sized_by is not None:
-		each = element_bytes(resolved, placement)
-		return None if each is None else each * chosen[placement.sized_by]
+		each, count = element_bytes(resolved, placement), \
+			chosen.get(placement.sized_by)
+		if count is None:
+			# What sizes an arm's run alone drives nothing: it is a zero the
+			# instance holds, unless the caller states it (26.2112).
+			driver = None if struct is None \
+				else resolved.find(f"{struct.name}.{placement.sized_by}")
+			if driver is None or driver.placement.parameter:
+				return None
+			count = 0
+		return None if each is None else each * count
 	if placement.repeat_while is not None:
 		# How many elements a `while` run has is decided by the bytes, and
 		# this instance is zeroed -- so whether the run ends at the first
@@ -457,17 +559,26 @@ def plan(resolved: ResolvedSchema, struct: ResolvedStruct) -> Plan | str:
 	           for index, placement in enumerate(members)}
 	drivers = sorted(named, key=lambda path: (order.get(path, len(order)),
 	                                          path))
+	chosen: dict[str, int] = {}
 	for path in drivers:
 		target = resolved.find(f"{struct.name}.{path}")
 		if target is None or target.placement.scalar is None:
 			return f"`{path}` sizes a member but has no setter"
-	chosen = {path: INSTANCE_COUNT for path in drivers}
+		# A flag holds no two: as many as it can.
+		signed = bool(getattr(target.placement.scalar, "signed", False))
+		chosen[path] = min(INSTANCE_COUNT,
+		                   (1 << target.placement.size_bits - signed) - 1)
 
 	# Nor where one nested in it is cut short, before any offset is asked.
 	for placement in members:
 		nested = resolved.structs.get(placement.type_name or "")
-		if nested is not None and not placement.delimiters \
-				and zeros_overrun(resolved, nested):
+		if nested is None or placement.delimiters:
+			continue
+		# A run's element is not viewed, so it may be short of its least.
+		run = data_sized(placement) or placement.array_count is not None \
+			or placement.repeat_while is not None
+		if ends_early(resolved, nested, wary=True) if run \
+				else zeros_overrun(resolved, nested):
 			return f"`{nested.name}` of zero bytes is cut short"
 
 	offsets: list[tuple[Placement, int]] = []
@@ -493,7 +604,10 @@ def plan(resolved: ResolvedSchema, struct: ResolvedStruct) -> Plan | str:
 		             for placement, _ in offsets
 		             if placement.path == unpinned), None)
 		if held is not None:
-			at = max(at, offsets[-1][1] + held.layout.size_bytes)
+			# One handed an argument is as long as that makes it.
+			room = UNMEASURED_ROOM if any(
+				one.parameter for one in own_members(held)) else 0
+			at = max(at, offsets[-1][1] + held.layout.size_bytes + room)
 
 	delimiters = []
 	for placement, offset in offsets:
@@ -516,9 +630,9 @@ def covered_writes(schema: "Schema", resolved: ResolvedSchema,
 	from situc.capability import Axis
 	from situc.traverse import not_written_from_here, obligations
 	found: list[tuple[Obligation, Resolved]] = []
-	# Behind a struct zeros leave without an end, the frame the check builds
-	# holds no place for a member (26.1420).
-	lost = any(one.type_name in resolved.structs
+	# Behind a struct zeros leave without an end, or a line of its own, the
+	# frame the check builds holds no place for a member (26.1420, 26.2112).
+	lost = ends_early(resolved, struct) or any(one.type_name in resolved.structs
 	           and zeros_overrun(resolved, resolved.structs[one.type_name])
 	           for one in own_members(struct) if one.located is None)
 	for one in obligations(schema, struct):

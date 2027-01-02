@@ -21,6 +21,7 @@ from __future__ import annotations
 
 from situc import __version__, ast, interior, traverse
 from situc.codegen import (checked_extent, class_break, class_run,
+                           viewing_extent,
                            grammar_break, grammar_run, CHECK_KINDS,
                            INSTANCE_CEILING,
                            enum_round_trip_member, enum_run_bytes,
@@ -556,7 +557,7 @@ def _instance(resolved: ResolvedSchema, struct: ResolvedStruct,
 		f"\t{owner} view;",
 		*acquire,
 		*(line for path in held.drivers for line in (
-			f"\tview.set_{bare_name(path)}(msg, {instance.INSTANCE_COUNT});",
+			f"\tview.set_{bare_name(path)}(msg, {held.chosen[path]});",
 			*acquire)),
 		*asks,
 		"}",
@@ -1519,7 +1520,7 @@ def _nested_start(resolved: ResolvedSchema, struct: ResolvedStruct,
 		return []		# zero bytes hold no whole one to view
 
 	# Wide enough for a child an argument sizes, which the minimum has not got.
-	extent = checked_extent(resolved, struct)
+	extent = viewing_extent(resolved, struct)
 	offset = placement.offset_bits // BITS_PER_BYTE
 	label  = placement.path
 	name   = c_name(placement.path)

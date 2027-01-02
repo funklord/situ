@@ -26,6 +26,7 @@ from typing import Literal
 from situc import __version__, ast, interior, traverse
 from situc.capability import Axis
 from situc.codegen import (checked_extent, class_break, class_run,
+                           viewing_extent,
                            grammar_break, grammar_run, CHECK_KINDS,
                            PROBE_BYTES, arguments,
                            enum_round_trip_member, enum_run_bytes,
@@ -513,7 +514,7 @@ def _instance_check(basename: str, resolved: ResolvedSchema,
 		# Each driver moves what follows it and bumps the generation, so
 		# the next is set through a view taken after it.
 		*(line for path in held.drivers for line in (
-			f"\t\tview.{py_name(path)} = {instance.INSTANCE_COUNT}",
+			f"\t\tview.{py_name(path)} = {held.chosen[path]}",
 			f"\t\tview = {cls}.at(msg, 0, {held.total})")),
 		*asks,
 		"",
@@ -1728,7 +1729,7 @@ def _nested_start(basename: str, resolved: ResolvedSchema,
 	assert offset_bits is not None, "the None case is named above"
 
 	# Wide enough for a child an argument sizes, which the minimum has not got.
-	size   = checked_extent(resolved, struct)
+	size   = viewing_extent(resolved, struct)
 	offset = offset_bits // BITS_PER_BYTE
 	member = py_name(placement.name)
 	name   = py_composed(f"{struct.name}_{placement.name}")

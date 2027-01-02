@@ -26,6 +26,10 @@ from pathlib import Path
 import pytest
 
 import fourway
+from situc.codegen import instance
+from situc.layout import solve
+from situc.parser import parse_text
+from situc.resolve import resolve
 
 SCHEMA = """target buffer;
 endian big;
@@ -229,3 +233,19 @@ def test_python_refuses_a_window_narrower_than_its_arm(tmp_path: Path) -> None:
 		sys.path.remove(str(out))
 		sys.path.remove(str(ROOT / "runtime" / "python"))
 		sys.modules.pop("windowed", None)
+
+
+def test_no_check_asks_for_a_view_that_zeros_are_too_short_for() -> None:
+	"""`gen-checks` reads a buffer of zeros, and a count stated as 1 or more
+	is none of it there: the suites asked for the view all the same, and
+	failed (26.2112)."""
+	schema = parse_text("""target buffer;
+endian big;
+struct curve { u8 size [min = 1]; u8 oid[size]; }
+struct plain { u8 size; u8 oid[size]; }
+struct late { u8 t; curve on; }
+""", "zeros.situ")
+	resolved = resolve(schema, solve(schema))
+
+	assert [name for name, one in resolved.structs.items()
+	        if instance.zeros_overrun(resolved, one)] == ["curve", "late"]

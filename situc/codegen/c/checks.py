@@ -27,6 +27,7 @@ from __future__ import annotations
 import struct as _struct
 
 from situc.codegen import (checked_extent, class_break, class_run,
+                           viewing_extent,
 	grammar_break, grammar_run, INSTANCE_CEILING,
 	PROBE_BYTES, argued_sides,
 	enum_round_trip_member, enum_run_bytes,
@@ -657,7 +658,7 @@ def _prefix_checks(suite: Suite, resolved: ResolvedSchema,
 					and (placement.offset_bits + placement.size_bits
 					     + BITS_PER_BYTE - 1) // BITS_PER_BYTE <= least):
 				_nested_placement_check(suite, resolved, struct, entry,
-				                        prefix, least)
+				                        prefix, viewing_extent(resolved, struct))
 			continue
 		if not placement.is_fixed_size or placement.size_bits == 0:
 			continue
@@ -708,7 +709,7 @@ def _instance_checks(suite: Suite, resolved: ResolvedSchema,
 		suite.skip(struct.name, f"`{unset}` sizes a member and has no setter")
 		return
 	setters = [f"\t{ident(prefix, struct.name, c_name(path), 'set')}"
-	           f"(&msg, view, {INSTANCE_COUNT});" for path in held.drivers]
+	           f"(&msg, view, {chosen[path]});" for path in held.drivers]
 
 	body  = [
 		f"\tuint8_t buf[{total}u];",

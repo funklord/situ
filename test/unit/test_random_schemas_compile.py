@@ -420,6 +420,29 @@ CHECKED = (
 	"struct t2 { u8 k; variant v switch (k) { case 1: t0 a; case 2: u16 b;"
 	" default: t1 c; } t0 r[remaining]; }\n"
 	"struct t3 { u8 f; pad_to(4); u8 g; u8 m; t2 x[m + 1]; }\n",
+	# 26.2112: a count of 1 or more, which zeros are not; a line that may
+	# end with the frame, as a member and an arm; an older version.
+	"struct t0 { u8 n [min = 1]; u8 d[n]; }\nstruct t1 { t0 a; u8 z; }\n"
+	'struct t2 { u8 a[] until ";" | end; u16 b; }\n'
+	"struct t3 { t2 a; u8 r[remaining]; }\n"
+	'struct t4 { u8 k; variant v switch (k) { case 1: u16 b; default: u8 a[]'
+	' until ";"; } }\nstruct t5 { t4 a; u8 b; u8 r[remaining]; }\n',
+	"struct t0 [version = v] { u8 v; u8 a[3]; u8 late[3] [since = 2]; }\n"
+	"struct t1 { t0 a; t0 b; t0 r[remaining]; }\n",
+	# A length an argument decides, an arm that is opaque, an arm's run
+	# sized by what sizes nothing else, and a driver of one bit.
+	"struct t0 { parameter u8 k [stream]; u8 h; u8 b[k & 7]; }\n"
+	"struct t1 { u8 n[3]; t0(k = min(n[2] + 5, 7)) a; u8 z; }\n"
+	"struct t2 { t1 a; u8 r[remaining]; }\n",
+	"struct t0 { u8 k; variant v switch (k) { case 1: u8 a; default: opaque;"
+	" } }\nstruct t1 { t0 a; }\n"
+	"struct t2 { u8 k; u8 p[k & 1]; u8 n; variant v switch (k) {"
+	" case 0: t3 x; default: u8 d[n]; } }\n"
+	'struct t3 { u8 v; u8 d[] until ";"; }\n',
+	"struct t0 { bit m; u7 l; u8 e; }\n"
+	"struct t1 { t0 a; t0 b[a.m]; u8 c[a.m]; u8 r[remaining]; }\n"
+	"struct t2 { bool m; bit l; u6 x; u8 c[m * 3]; t0 d[l + 1]; u8 e[l];"
+	" u8 r[remaining]; }\n",
 )
 
 

@@ -621,6 +621,26 @@ def checked_extent(resolved: object, struct: object) -> int:
 	return max(minimum, zeros or 0)
 
 
+#: Bytes over the least a struct takes, where what it takes of zeros depends
+#: on an argument or on a walk.
+UNMEASURED_ROOM = 256
+
+
+def viewing_extent(resolved: object, struct: object) -> int:
+	"""The buffer a check looks in for where a nested struct starts:
+	`checked_extent`, with room to spare where zeros do not say how long the
+	message is. Its least was too short for the nested struct whenever an
+	argument or an element decides its length (26.2112)."""
+	from situc.codegen.instance import zero_bytes
+
+	extent = checked_extent(resolved, struct)
+	if worst_case(resolved, struct) is None \
+			and zero_bytes(resolved, struct,  # type: ignore[arg-type]
+			               outermost=True) is None:
+		return extent + UNMEASURED_ROOM
+	return extent
+
+
 def passes_unknown(schema: ast.Schema, name: str | None) -> bool:
 	"""Whether this enum admits values no member names (section 8.7).
 
@@ -1003,9 +1023,12 @@ def no_baseline_stands(resolved: ResolvedSchema, struct: ResolvedStruct,
 	break: `example/wasm`'s `op [must_eq = 0x41]` behind a varint, so `validate`
 	refused the fixture before a check had broken anything.
 	"""
+	from situc.codegen.instance import ends_early, zero_bytes
+
 	if held_struct_goes_short(resolved, struct, carried) \
 			or zero_is_no_message(resolved, struct) \
 			or rule_refuses_zeros(resolved, struct) \
+			or ends_early(resolved, struct) \
 			or _held_zero_rejects(resolved, struct, carried):
 		return True
 	# A struct placed by `at`, which `validate` reads where the message puts
@@ -1015,6 +1038,21 @@ def no_baseline_stands(resolved: ResolvedSchema, struct: ResolvedStruct,
 	if any(entry.placement.located is not None
 	       and entry.placement.type_name in resolved.structs
 	       for entry in struct.entries):
+		return True
+	# Zeros do not ascend (26.2112).
+	if any(one.array_count is not None and one.array_count > 1
+	       and traverse.run_ordering(resolved.structs, one) is not None
+	       for each in traverse.reached(resolved.structs, struct)
+	       for one in traverse.members_in_scope(each)):
+		return True
+	# A variant over what is left, with no arm for another number: how much is
+	# left behind a member zeros do not measure, nobody here can say (26.2112).
+	if any(one.kind == "variant" and one.discriminant == "remaining"
+	       and one.offset_bits is None
+	       and not any(arm.value is None and (arm.member or arm.opaque)
+	                   for arm in one.arm_cases)
+	       for one in traverse.own_members(struct)) \
+			and zero_bytes(resolved, struct, outermost=True) is None:
 		return True
 	# A run held to a grammar (26.1473) that refuses what zeros leave in it:
 	# an empty run where its length is a field, its count of NULs where the

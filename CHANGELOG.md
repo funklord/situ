@@ -12,6 +12,11 @@ of every file: regenerate when you take one.
 
 ## Since 1.26
 
+- **Mended: a generated suite failed on right code**, in one struct of twenty
+  drawn at random: a nested struct whose count is stated as 1 or more, one
+  behind a length an argument decides, a later version's member, a run to the
+  end of the frame. `gen-checks` stopped with a traceback at an arm sized by a
+  field that sizes nothing else (26.2112).
 - **Mended: `advise` proposed moving a member behind a variant** whose arm is
   the rest of the frame, which `situc` then refuses (26.2111).
 - **Mended: a rule in C++** that reads a member of an arm's struct behind a
