@@ -62,6 +62,7 @@ from situc.names import (UnknownName, constants_written, c_spelling, element_val
 from situc.propagate import Resolved
 from situc.invariant import derived as derived_by
 from situc.invariant import expression as invariant_expression
+from situc.invariant import most_it_holds
 from situc import tally as tallies, traverse
 from situc.unparse import expr_to_source
 from situc.traverse import (a_struct_behind_the_gate, a_variant_chosen_inside,
@@ -946,6 +947,7 @@ class Emitter:
 			local  = c_name(self._local(struct, entry.placement))
 			scalar = entry.placement.scalar
 			bit    = self._invariant_bit(struct, field)
+			most   = most_it_holds(struct, decl, entry.placement)
 
 			lines.extend([
 				"",
@@ -957,7 +959,14 @@ class Emitter:
 				f"static inline void {ident(self.prefix, struct.name, local, 'recompute')}"
 				f"(situ_msg_t *msg, situ_view_t view)",
 				"{",
-				f"	{self._store_statement(scalar, entry.placement, 'situ_base(view)', f'({value})')}",
+				*([f"	const uint64_t situ_value = {value};",
+				   "",
+				   "	/* More than the field can say: it stays as it was, and"
+				   " stale. */",
+				   f"	if (situ_value > {most}u) {{",
+				   "		return;",
+				   "	}"] if most is not None else []),
+				f"	{self._store_statement(scalar, entry.placement, 'situ_base(view)', 'situ_value' if most is not None else f'({value})')}",
 				f"	situ_msg_clear_dirty(msg, {bit});",
 				"}",
 				"",

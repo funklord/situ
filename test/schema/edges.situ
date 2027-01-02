@@ -3240,3 +3240,19 @@ struct linked_list [limit = 4] {
 		default: linked_list following at next;
 	}
 }
+
+// A length over the whole struct, as UDP's is, beside what does not move with
+// it (26.2124, 26.2125). `kind` stays free to write, where `n` and the two
+// runs leave the length stale; a builder takes no `length`, which its message
+// says already, and the checksum covers the one it fills in.
+struct whole_length {
+	u8  kind;
+	authenticated counted {
+		u16 length;
+		u8  n;
+		u8  opts[n];
+		u8  rest[4];
+	}
+	checksum u8 sum[2] covers(counted) is summing;
+}
+invariant whole_length.length == size(whole_length);

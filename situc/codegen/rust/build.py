@@ -1272,8 +1272,12 @@ def _filled(struct: ResolvedStruct, held: str,
 		parts: list[Part]) -> list[str]:
 	"""Each tag, computed over what was written, stored, and checked: the
 	check is what proves the store. A view at a time, because storing
-	needs the buffer the view borrows."""
-	found: list[str] = []
+	needs the buffer the view borrows. Ahead of them each length an
+	invariant derives, which a tag may cover (26.2125)."""
+	found = [f"\t{held}Mut::new(&mut situ_out[..situ_at]{_handed(parts)})?"
+	         f".recompute_{traverse.local_name(struct, part.placement)}"
+	         "(&mut situ_rt::Dirty::new());"
+	         for part in parts if part.rederived]
 	for part in parts:
 		name = traverse.local_name(struct, part.placement)
 		if part.tagged:

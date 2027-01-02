@@ -1412,8 +1412,13 @@ def _counted(parts: list[Part]) -> bool:
 
 def _filled(struct: ResolvedStruct, parts: list[Part]) -> list[str]:
 	"""Each tag, computed over what was written, stored, and checked: the
-	check is what proves the store."""
-	found: list[str] = []
+	check is what proves the store. Ahead of them each length an invariant
+	derives, which a tag may cover (26.2125)."""
+	found = [line for part in parts if part.rederived for line in (
+		"\tif (situ_e == ::situ::rt::err::ok) {",
+		"\t\tsitu_view.recompute_"
+		f"{traverse.local_name(struct, part.placement)}(situ_msg);",
+		"\t}")]
 	for part in parts:
 		name = traverse.local_name(struct, part.placement)
 		if part.tagged:

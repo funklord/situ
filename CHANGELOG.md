@@ -12,6 +12,11 @@ of every file: regenerate when you take one.
 
 ## Since 1.27
 
+- **Changed**: a builder no longer takes the length an `invariant` states; it
+  works it out (26.2125).
+- **Mended: a recompute cut a length** too great for its field in C, C++ and
+  Rust, and marked the message fit to send; Python raised `OverflowError`. The
+  field stays stale (26.2125).
 - `invariant s.length == size(s)`: a length that counts the whole message is
   checked and recomputed (26.2124).
 - A codec in a namespace is named from outside it, `link::cobs`, and a pipeline

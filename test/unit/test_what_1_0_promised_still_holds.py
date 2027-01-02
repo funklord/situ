@@ -58,6 +58,23 @@ CHANGED: dict[str, dict[str, str]] = {
 }
 
 
+#: The builder's argument that is gone is the number the message works out.
+_WORKED_OUT = "a builder asked for what an invariant says (26.2125)"
+CHANGED["test/schema/edges.situ"] = dict.fromkeys((
+	'extern "" / static inline situ_err_t situ_derived_build(uint8_t*situ_out,'
+	"uint32_t situ_cap,uint16_t total,uint8_t a,uint32_t b,uint16_t sequence,"
+	"situ_seal_fn situ_seal,void*situ_seal_ctx,uint32_t*situ_wrote)",
+	"namespace situ_build / [[nodiscard]] inline ::situ::rt::err derived("
+	"std::uint8_t*situ_out,std::uint32_t situ_cap,std::uint16_t total,"
+	"std::uint8_t a,std::uint32_t b,std::uint16_t sequence,situ_seal_fn "
+	"situ_seal,void*situ_seal_ctx,std::uint32_t&situ_wrote)noexcept",
+	"build_derived(situ_out: bytearray, total: int, a: int, b: int, "
+	"sequence: int, situ_seal: Callable[[Sealing], object]) -> int",
+	"pub fn build_derived(situ_out:&mut [u8],total: u16,a: u8,b: u32,"
+	"sequence: u16,situ_seal:&mut dyn FnMut(&mut situ_rt::Sealing<'_>)"
+	"->bool,)->Result<usize>"), _WORKED_OUT)
+
+
 #: A statement of 1.0 that was false and unchecked, and is refused: the build
 #: is of the schema as its author has to mend it.
 MENDED = {

@@ -53,6 +53,7 @@ from situc.names import (
 from situc.propagate import Resolved
 from situc.invariant import derived as derived_by
 from situc.invariant import expression as invariant_expression
+from situc.invariant import most_it_holds
 from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc import tally as tallies, traverse
 from situc.versions import HELD
@@ -14684,6 +14685,7 @@ class Emitter:
 			scalar = entry.placement.scalar
 			rtype  = self._field_type(entry.placement, writing=True)
 			bit    = f"Self::DIRTY_{base.upper()}"
+			most   = most_it_holds(struct, decl, entry.placement)
 
 			lines.extend([
 				"",
@@ -14694,7 +14696,14 @@ class Emitter:
 				"\t/// (section 16.1).",
 				f"\tpub fn {_composed(f'recompute_{base}')}(&mut self,"
 				" dirty: &mut Dirty) {",
-				f"\t\tlet value = ({value}) as {rtype};",
+				# C's: one that does not fit is left stale.
+				*([f"\t\tlet value = {value};",
+				   f"\t\tif value as u64 > {most} {{",
+				   "\t\t\treturn;",
+				   "\t\t}",
+				   f"\t\tlet value = value as {rtype};"]
+				  if most is not None else
+				  [f"\t\tlet value = ({value}) as {rtype};"]),
 				f"\t\t{self._store(entry.placement, scalar)}",
 				f"\t\tdirty.clear({bit});",
 				"\t}",

@@ -297,6 +297,10 @@ class Part:
 		#: `_store`: written as zeros with its group, then computed over
 		#: the whole message and stored (26.1027).
 		self.tagged = ""
+		#: The reader's `_recompute` of a length an `invariant` derives,
+		#: with what it takes: zeros go down, and it fills them once the
+		#: message is whole (26.2125).
+		self.rederived = ""
 		#: A SEALED region's nonce and key selector, the parts that
 		#: write them; and a SEALTAG's region, which it seals (26.1192).
 		self.nonce: Part | None = None
@@ -993,6 +997,23 @@ def computes_over_a_prefix(header: str, name: str) -> bool:
 	return (f"situ_err_t {name}_compute(situ_view_t view, "
 	        "const uint8_t *prefix, uint32_t prefix_len, "
 	        "uint32_t *out)") in header
+
+
+def _recomputed(header: str, prefix: str, struct: ResolvedStruct,
+		held: Placement) -> str:
+	"""The reader's recompute of a field an `invariant` derives, as the
+	writer calls it; empty where there is none to call (26.2125). One whose
+	value is not its bits keeps its argument."""
+	if held.derived_by is None or held.radix is not None or held.scaled \
+			or held.scalar is None or held.scalar.is_bcd \
+			or held.scalar.is_fixed_point:
+		return ""
+	name  = ident(prefix, struct.name, _local(struct, held), "recompute")
+	given = "".join(f", {traverse.argument_name(one)}"
+	                for one in traverse.arguments(struct))
+	return f"{name}(&{MSG}, {VIEW}{given})" \
+		if f"static inline void {name}(" in header \
+		or f"static inline void {name}_given(" in header else ""
 
 
 def packed(placement: Placement) -> bool:
@@ -2420,6 +2441,9 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 				part.sizes  = measures[held.name]
 				part.solved = solved.get(held.name)
 				_counted_structs(part, prefix, shape.structs)
+			if part.stated is None and part.sizes is None and not part.others:
+				part.rederived = _recomputed(header, prefix, struct, held)
+				part.stated    = 0 if part.rederived else None
 			parts.append(part)
 			continue
 
@@ -2891,7 +2915,10 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 			       else _scalar_refusal(held, plain=held.array_count is None))
 			if why:
 				return [], f"`{traverse.local_name(struct, held)}` {why}"
-			parts.append(_value_part(SCALAR, held, local))
+			again = _recomputed(header, prefix, struct, held)
+			parts.append(Part(ZERO, held, local, (held.size_bits or 0) // 8)
+			             if again else _value_part(SCALAR, held, local))
+			parts[-1].rederived = again
 			continue
 
 		# A byte run: fixed where the schema counted it, caller-measured
@@ -4209,6 +4236,9 @@ def _one(struct: ResolvedStruct, shape: Shape,
 		+ f"&{VIEW}) != SITU_OK) {{",
 		"\t\treturn SITU_ERR_BOUNDS;",
 		"\t}",
+		# Ahead of the tags, which may cover it. One the field cannot say is
+		# cut to it, and `validate` refuses the message that contradicts.
+		*[f"\t{part.rederived};" for part in parts if part.rederived],
 		*_tags(parts, structs, prefix),
 		*[line for part in parts if part.role == INDEXED
 		  for line in _indexed_back(struct, part, prefix)],
@@ -4537,11 +4567,14 @@ def _written(struct: ResolvedStruct, writing: list[Part], parts: list[Part],
 		elif part.role == ZERO:
 			ones = traverse.reserved_policy(held.attrs) == "must_be_one"
 			lines += [
+				*([f"\t/* {local}: an invariant says what it is, which is"
+				   " filled in",
+				   "\t * once the message is whole. */"] if part.rederived else [
 				f"\t/* {local}: {part.bytes} reserved byte(s), "
 				f"{'0xFF' if ones else 'zero'} because the",
 				f"\t * schema says `[{traverse.reserved_policy(held.attrs)}]`"
 				" -- a fact, so the",
-				"\t * writer puts it down and no caller names it. */",
+				"\t * writer puts it down and no caller names it. */"]),
 				*_room(f"{part.bytes}u"),
 				f"\tmemset({OUT} + {AT}, {'0xFF' if ones else '0'}, "
 				f"{part.bytes}u);",

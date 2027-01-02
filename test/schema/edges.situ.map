@@ -1487,6 +1487,15 @@ struct versioned_arm size=2..3 atomic=NonAtomic stage=ParseTime
   versioned_arm.held.always              offset=AbsoluteStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
   versioned_arm.held.later               offset=AbsoluteStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord stage=ParseTime
 
+struct whole_length size=10..265 mutate=Immutable address=Unstable repr=ValueConverted atomic=NonAtomic
+  whole_length.kind                      offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  whole_length.counted                   offset=AbsoluteStatic(0x01) size=Bounded(7, 262) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting auth=Covered(invariant length, sum)
+  whole_length.length                    offset=AbsoluteStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Immutable auth=Covered(sum)
+  whole_length.n                         offset=AbsoluteStatic(0x03) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord auth=Covered(invariant length, sum)
+  whole_length.opts                      offset=AbsoluteStatic(0x04) size=Bounded(0, 255) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting auth=Covered(invariant length, sum)
+  whole_length.rest                      offset=Dynamic size=Fixed(4) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable auth=Covered(sum)
+  whole_length.sum                       offset=Dynamic size=Fixed(2) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Immutable address=Unstable
+
 struct wide_delim_arm size=3..6 access=Sequential mutate=Shifting address=Unstable repr=TextConverted atomic=NonAtomic canonical=NonCanonical
   wide_delim_arm.pick                    offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
   wide_delim_arm.held                    offset=AbsoluteStatic(0x01) size=Bounded(1, 4) align=Aligned(1) repr=TextConverted atomic=NonAtomic mutate=Shifting canonical=NonCanonical

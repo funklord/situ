@@ -56,6 +56,7 @@ from situc.propagate import Resolved
 from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.invariant import derived as derived_by
 from situc.invariant import expression as invariant_expression
+from situc.invariant import most_it_holds
 from situc import tally as tallies, traverse
 from situc.versions import HELD
 from situc.unparse import expr_to_source
@@ -1790,7 +1791,8 @@ class Emitter:
 			held = obligation(self.schema, struct, f"invariant {field}")
 			assert held is not None, "the layout solver recorded this"
 			# Named, like the other three. It was the literal here.
-			bit = f"self.DIRTY_{py_name(held.local).upper()}"
+			bit  = f"self.DIRTY_{py_name(held.local).upper()}"
+			most = most_it_holds(struct, decl, entry.placement)
 
 			lines.extend([
 				"",
@@ -1802,6 +1804,9 @@ class Emitter:
 				'\t\t"""',
 				"\t\tself._check()",
 				f"\t\tvalue = {value}",
+				# C's: one that does not fit is left stale.
+				*([f"\t\tif value > {most}:", "\t\t\treturn"]
+				  if most is not None else []),
 				f"\t\t{self._store(entry.placement, entry.placement.scalar)}",
 				f"\t\tself._msg.clear_dirty({bit})",
 				"",

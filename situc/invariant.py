@@ -537,8 +537,9 @@ def _range(struct: "ResolvedStruct",
 		if expr.name not in BUILTINS or len(expr.args) != 1:
 			return None
 		if measures_itself(struct, expr):
-			least = struct.layout.size_bytes
-			return least, least if struct.layout.is_fixed_size else None
+			most = struct.layout.size_max_bits
+			return (struct.layout.size_bytes,
+			        None if most is None else most // BITS_PER_BYTE)
 		placement = member(struct, expr.args[0])
 		if placement is None:
 			return None
@@ -555,6 +556,24 @@ def _range(struct: "ResolvedStruct",
 		return (0, None) if count is None else (count, count)
 
 	return None
+
+
+def most_it_holds(struct: "ResolvedStruct", decl: ast.Invariant,
+		placement: "Placement") -> int | None:
+	"""The greatest number the derived field holds, where its right side may
+	come to more; None where it cannot, and a recompute need not ask.
+
+	One that does not fit is not stored: cut to the field it would be a
+	length nobody stated, in a message that says it may be sent (26.2125).
+	"""
+	scalar = placement.scalar
+	if scalar is None or scalar.bits >= 64 and not scalar.signed:
+		return None
+	most  = int((1 << (scalar.bits - (1 if scalar.signed else 0))) - 1)
+	found = _range(struct, decl.expr)
+	if found is not None and found[1] is not None and found[1] <= most:
+		return None
+	return most
 
 
 def negative_value(struct: "ResolvedStruct",

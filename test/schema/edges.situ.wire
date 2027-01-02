@@ -1296,6 +1296,16 @@ struct versioned_arm size=2..3 version=rev
   held case 2: later u8 1  since=2 must_eq=9
   held case default: error
 
+struct whole_length size=10..265
+  @0x0000   1         u8         kind
+  @0x0001   2         u16        length  big
+  @0x0003   1         u8         n
+  @0x0004   0..255    u8         opts  sized-by=n
+  ~         4         u8         rest  big
+  ~         2         u8         sum  codec=summing
+  sum covers: counted length n opts rest
+  whole_length refuses: whole_length_length_contradicted when whole_length.length != size(whole_length)
+
 struct wide_delim_arm size=3..6
   @0x0000   1         u8         pick
   @0x0001   1..4      variant    held

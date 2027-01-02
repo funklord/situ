@@ -5242,6 +5242,12 @@ cannot resolve one, and misleading about a question that does not exist
 anywhere. A value that has to be computed from the bytes is a codec or a tag,
 which have their own machinery and their own bits.
 
+A value the field cannot hold is not stored: the recompute leaves the field as
+it was and stale, so the message still refuses to be transmittable. Cut to the
+field it would be a length nobody stated. A builder takes no argument for the
+field: it puts zeros down and calls the recompute once the message is whole,
+ahead of the tags, one of which may cover it (26.2125).
+
 `size(s)` of the struct itself is the whole message, as IPv4's and UDP's
 lengths count it (26.2124). What can change how long the struct is becomes
 covered -- its members of no fixed size, and the counts and choices those read
@@ -8294,6 +8300,22 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 ### 26.199 Two claims the falsifier never attacked, and never said so
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
+
+### 26.2125 A builder works out the length an invariant states
+
+Status:  settled 2027-01-02
+
+`invariant s.length == size(s.a) + 4` gave the field no setter, since the message says what it is, and the builder asked
+its caller for it all the same and refused the message where the number was wrong. The four builders put zeros down now
+and call the reader's own recompute once the message is whole, ahead of any tag, which may cover the length. Writing the
+test for it met a length too great for its field: C, C++ and Rust cut it to the field and called the message fit to
+send, and Python raised `OverflowError`. All four leave the field stale now, and a builder refuses the message.
+
+It takes an argument away from a builder of a struct with an `invariant`. Kept is the argument where the reader has no
+recompute: a field that stands behind a member of no fixed size, and one written as digits. No consumer's schema states
+an invariant today.
+
+Not done: `s_edit_t` of the edit layer still decodes the field as any other.
 
 ### 26.2124 A length may be stated as the whole message's
 

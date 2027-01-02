@@ -62,6 +62,7 @@ from situc.propagate import Resolved
 from situc.resolve import ResolvedSchema, ResolvedStruct
 from situc.invariant import derived as derived_by
 from situc.invariant import expression as invariant_expression
+from situc.invariant import most_it_holds
 from situc import tally as tallies, traverse
 from situc.versions import HELD
 from situc.unparse import expr_to_source
@@ -1315,7 +1316,9 @@ class Emitter:
 				continue
 
 			scalar = entry.placement.scalar
-			stored = f"static_cast<{self._ctype(scalar)}>({value})"
+			most   = most_it_holds(struct, decl, entry.placement)
+			stored = (f"static_cast<{self._ctype(scalar)}>"
+			          f"({value if most is None else 'situ_value'})")
 
 			lines.extend([
 				"",
@@ -1326,6 +1329,12 @@ class Emitter:
 				"\t * recomputes (section 16.1). */",
 				f"\tvoid recompute_{name}(::situ::rt::message &owner) noexcept",
 				"\t{",
+				# C's: one that does not fit is left stale.
+				*([f"\t\tconst std::uint64_t situ_value = {value};",
+				   "",
+				   f"\t\tif (situ_value > {most}u) {{",
+				   "\t\t\treturn;",
+				   "\t\t}"] if most is not None else []),
 				f"\t\t{self._store(scalar, entry.placement, stored)}",
 				f"\t\towner.clear_dirty(dirty_{name});",
 				"\t}",
