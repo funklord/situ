@@ -122,12 +122,29 @@ struct s {
 	u8 d[(g & -8) & 24];
 }
 """
+#: A table looked up by what a comparison comes to, in what chooses an arm
+#: (26.2132).
+LOOKED_UP = """target buffer;
+endian big;
+const few = { 1, 0, 3, 2, 5, 1, 4, 300 };
+struct row { u8 n [max = 3]; u8 len [max = 3]; }
+struct s {
+	u8 a;
+	u8 b;
+	variant v switch (few[(a & 1) + (b == a) + 1] & 3) {
+		case 0: row x;
+		default: row y;
+	}
+	u8 m[v.x.len + v.y.n];
+}
+"""
 GZIP = (ROOT / "example" / "gzip" / "gzip.situ").read_text(encoding="utf-8")
 
 
-@pytest.mark.parametrize("schema", (SCHEMA, JOINED, NOTS, OPTIONAL, NAMED, GZIP),
+@pytest.mark.parametrize("schema", (SCHEMA, JOINED, NOTS, OPTIONAL, NAMED, LOOKED_UP,
+                                    GZIP),
                          ids=("sizes", "joined", "nots", "optional", "named",
-                              "gzip"))
+                              "looked-up", "gzip"))
 @pytest.mark.skipif(shutil.which("rustc") is None, reason="no rustc")
 def test_it_compiles_under_deny_warnings(
 		tmp_path: Path, schema: str) -> None:
@@ -151,7 +168,7 @@ def test_it_compiles_under_deny_warnings(
 
 @pytest.mark.skipif(not fourway.COMPLETE, reason="needs all four toolchains")
 def test_four_backends_agree(tmp_path: Path) -> None:
-	for text in (SCHEMA, JOINED, NOTS, OPTIONAL, NAMED):
+	for text in (SCHEMA, JOINED, NOTS, OPTIONAL, NAMED, LOOKED_UP):
 		_agree(tmp_path, text)
 
 
@@ -166,8 +183,10 @@ def _agree(tmp_path: Path, text: str) -> None:
 
 
 @pytest.mark.skipif(LUA is None, reason="no lua")
-@pytest.mark.parametrize("text", (SCHEMA, JOINED, NOTS, OPTIONAL, NAMED),
-                         ids=("sizes", "joined", "nots", "optional", "named"))
+@pytest.mark.parametrize("text", (SCHEMA, JOINED, NOTS, OPTIONAL, NAMED,
+                                  LOOKED_UP),
+                         ids=("sizes", "joined", "nots", "optional", "named",
+                              "looked-up"))
 def test_the_dissector_shows_what_the_walker_reads(
 		tmp_path: Path, text: str) -> None:
 	schema = tmp_path / "sizes.situ"

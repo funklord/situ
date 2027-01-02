@@ -8310,6 +8310,24 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2132 A rule over an element reads no run of an enum, and Rust looks up by a comparison
+
+Status:  settled 2027-01-02
+
+Two more that the drawn schemas of 26.2126 found, with every language's output compiled.
+
+`any(e in t.list: e.kinds == 1)`, where `kinds` is a run of an enum's values,
+was taken: 26.2047 refuses a run an element holds and left out every enum, for
+the sake of one that is spelled in bytes, which alone compares with a name of
+its own. C called its getter without an index and did not compile, and Python
+compared a list with a number, which is never equal. A struct an element holds,
+`e.point == 1`, was taken as well, where 26.1815 refuses it outside a list.
+
+`few[(a & 1) + (b == a)]`, a table looked up by what a comparison comes to, did
+not compile in Rust where the variant it chooses for is read by a size: whether
+a comparison is counted as a number was asked of `min` and `max` and not of a
+table.
+
 ### 26.2131 A check of a struct whose length is switched on is not written
 
 Status:  settled 2027-01-02

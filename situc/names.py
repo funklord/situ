@@ -368,7 +368,8 @@ def counts_a_truth(node: ast.Expr) -> bool:
 		children = [node.operand]
 		if node.op != "!" and is_truth(node.operand):
 			return True
-	elif isinstance(node, ast.Call) and node.name in ("min", "max"):
+	elif isinstance(node, ast.Call) and node.name in (
+			"min", "max", ast.LOOKUP):
 		children = list(node.args)
 		if any(map(is_truth, children)):
 			return True

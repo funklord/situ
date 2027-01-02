@@ -12,6 +12,10 @@ of every file: regenerate when you take one.
 
 ## Since 1.27
 
+- A rule over the elements of a run refuses an element's run of enum values and
+  a struct it holds, where C did not compile and Python never held (26.2132).
+- **Mended: a table looked up by a comparison**, `few[a + (b == c)]`, in what
+  chooses an arm a size reads: Rust did not compile (26.2132).
 - **Mended: two checks `gen-checks` wrote that failed on right code**: of a
   struct that switches on what is left of its frame and refuses some
   lengths, and of a field that sizes two runs (26.2131).

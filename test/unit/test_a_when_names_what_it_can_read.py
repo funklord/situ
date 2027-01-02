@@ -21,7 +21,13 @@ from test_walker_c import image_for, python_verdict
 
 HEAD = """target buffer;
 endian big;
-struct entry { u8 kind; u8 address[2]; u8 left[2]; decimal u8 digits[2]; }
+enum wide : u16 { low = 1 }
+enum mark : u8[2] { ab = "ab" }
+struct point { u8 x; }
+struct entry {
+	u8 kind; u8 address[2]; u8 left[2]; decimal u8 digits[2];
+	wide widths[2]; mark spelled; point where;
+}
 struct own { u8 n; authenticated held { u8 p; } tag u8[2] covers(held); }
 struct list { u8 x; entry items[2]; own own; }
 struct outer { u8 x; list held; }
@@ -39,6 +45,11 @@ def _judged(rule: str) -> None:
 	("any(e in list.items: e.address == 2)", "`e.address` is a run"),
 	("any(e in list.items: e.kind == 1 && e.address == e.left)",
 	 "`e.address` is a run"),
+	# An enum's names are numbers, and a run of them is a run (26.2132).
+	("any(e in list.items: e.widths == 1)", "`e.widths` is a run"),
+	("list.items[1].widths == 1", "`list.items[1].widths` is a run"),
+	("any(e in list.items: e.where == 1)",
+	 "`e.where` is a struct, and a `when` reads numbers"),
 	("list.items[1].address == list.items[0].address",
 	 "`list.items[1].address` is a run"),
 	("list.items[].kind == 2", "`list.items[].kind` names no one element"),
@@ -56,6 +67,8 @@ def test_what_has_no_number_is_refused_by_name(rule: str, said: str) -> None:
 	"list.own.n == 2", "list.items[1].kind == 2",
 	"any(e in list.items: size(e.address) == e.kind)",
 	"any(e in list.items: e.digits == 12)",
+	"any(e in list.items: e.spelled == mark.ab)",
+	"any(e in list.items: e.where.x == 1)",
 	"!unique(e in list.items: e.address)"])
 def test_what_has_one_is_not(rule: str) -> None:
 	_judged(rule)

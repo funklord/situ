@@ -6354,6 +6354,15 @@ def check_when_runs(schema: ast.Schema) -> None:
 	structs = {decl.name: decl for decl in schema.structs()}
 	consts  = {decl.name: decl.value for decl in schema.consts()}
 	enums   = {decl.name for decl in schema.enums()}
+	# A value of these is a run already, and compares with a name of theirs.
+	spelled = {decl.name for decl in schema.enums() if decl.width is not None}
+
+	def struct_named(path: str, member: ast.Field, at: Span) -> NoReturn:
+		raise error(
+			f"`{path}` is a struct, and a `when` reads numbers",
+			at,
+			label = f"a `{member.type_ref.name}`",
+			notes = ["name a field of it, or measure it with `size`"])
 
 	def run_of(expr: ast.Expr) -> tuple[str, ast.Field] | None:
 		"""The run this operand reads, with its path, or None."""
@@ -6378,11 +6387,7 @@ def check_when_runs(schema: ast.Schema) -> None:
 		if isinstance(member, ast.Field) and member.array is None \
 				and member.type_ref.name in structs:
 			# Every backend stopped at its name (26.1815).
-			raise error(
-				f"`{paths[0]}` is a struct, and a `when` reads numbers",
-				expr.span,
-				label = f"a `{member.type_ref.name}`",
-				notes = ["name a field of it, or measure it with `size`"])
+			struct_named(paths[0], member, expr.span)
 		if not isinstance(member, ast.Field) or member.array is None \
 				or member.radix is not None:
 			return None
@@ -6438,8 +6443,11 @@ def check_when_runs(schema: ast.Schema) -> None:
 		member = _find_member(holder, expr.name) if holder is not None else None
 		if isinstance(member, ast.TagField) and member.array is not None \
 				or isinstance(member, ast.Field) and member.array is not None \
-				and member.radix is None and member.type_ref.name not in enums:
+				and member.radix is None and member.type_ref.name not in spelled:
 			refuse(expr_to_source(expr), held.span, "read here as a number")
+		if isinstance(member, ast.Field) and member.array is None \
+				and member.type_ref.name in structs:
+			struct_named(expr_to_source(expr), member, held.span)
 
 	def walk(expr: ast.Expr, held: ast.When,
 			scope: dict[str, ast.StructDecl]) -> None:
