@@ -1420,6 +1420,17 @@ def test_every_coverage_label_names_exactly_one_obligation(
 		for placement in struct.layout.placements:
 			for label in placement.covered_by:
 				checked += 1
+				kept, _, leaf = label.removeprefix("invariant ").rpartition(".")
+				if label.startswith("invariant ") and kept:
+					# A nested struct's own, which its own recompute clears.
+					holder = next(
+						resolved.structs[one.type_name or ""]
+						for one in struct.layout.placements
+						if one.path == f"{name}.{kept}")
+					assert [one.label for one in obligations(
+						schema, holder)].count(f"invariant {leaf}") == 1, (
+							f"{path.name}: `{placement.path}`: `{label}`")
+					continue
 				assert labels.count(label) == 1, (
 					f"{path.name}: `{placement.path}` is covered by "
 					f"`{label}`, which names {labels.count(label)} of "

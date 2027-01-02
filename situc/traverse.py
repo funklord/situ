@@ -4586,6 +4586,36 @@ def obligation(schema: Schema, struct: ResolvedStruct,
 	             if held.label == label), None)
 
 
+def obligations_of(schema: Schema, structs: dict[str, ResolvedStruct],
+		struct: ResolvedStruct, placement: Placement
+		) -> list[tuple[ResolvedStruct, Obligation]]:
+	"""Every obligation a write of this field leaves, with the struct whose it
+	is: `struct`'s own, and the invariants of a nested struct on the way to
+	the field, which that struct's own recompute discharges.
+
+	A setter on the outer struct asked for its own alone. C named a macro
+	nobody defined, and the others marked nothing, so the message said it may
+	be sent with a derived field gone stale (26.2127)."""
+	found = [(struct, held) for label in placement.covered_by
+	         if (held := obligation(schema, struct, label)) is not None]
+	steps = placement.path[len(struct.name) + 1:].split(".")
+	for cut in range(1, len(steps)):
+		above  = f"{struct.name}." + ".".join(steps[:cut])
+		holder = next((structs.get(one.placement.type_name or "")
+		               for one in struct.entries
+		               if one.placement.path == above), None)
+		if holder is None:
+			continue
+		inner = next((one.placement for one in holder.entries
+		              if one.placement.path
+		              == f"{holder.name}." + ".".join(steps[cut:])), None)
+		found += [(holder, held) for label in (
+		              inner.covered_by if inner is not None else ())
+		          if (held := obligation(schema, holder, label)) is not None
+		          and held.kind == "invariant"]
+	return found
+
+
 def byte_span(placement: Placement) -> tuple[int, int] | None:
 	"""The bytes a placement touches, as (first, count).
 

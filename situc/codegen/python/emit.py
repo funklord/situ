@@ -6875,9 +6875,10 @@ class Emitter:
 		# and the other three backends name theirs; this wrote the literal, so
 		# a reader comparing `mark_dirty(1)` here against `DIRTY_MAC` there had
 		# to work out that they were the same bit.
-		named = [f"self.DIRTY_{py_name(one.local).upper()}"
-		         for label in placement.covered_by
-		         if (one := obligation(self.schema, struct, label)) is not None]
+		named = [("self" if holder is struct else py_name(holder.name))
+		         + f".DIRTY_{py_name(one.local).upper()}"
+		         for holder, one in traverse.obligations_of(
+			         self.schema, self.resolved.structs, struct, placement)]
 		return " | ".join(named) if named else "0x1"
 
 	def _field_doc(self, entry: Resolved) -> list[str]:

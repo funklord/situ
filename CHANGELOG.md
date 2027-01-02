@@ -12,6 +12,8 @@ of every file: regenerate when you take one.
 
 ## Since 1.27
 
+- **Mended: a write through an outer struct** to what a nested struct's
+  `invariant` reads marks that field stale, and compiles in C (26.2127).
 - An `invariant`'s field behind a member of no fixed size has a recompute,
   which it had at a fixed offset only; a generated C suite did not compile
   for want of it (26.2126).

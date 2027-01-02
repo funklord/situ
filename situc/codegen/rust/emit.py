@@ -14609,9 +14609,11 @@ class Emitter:
 		ready to send while a covered byte no longer matches what
 		authenticates it.
 		"""
-		names = [f"Self::DIRTY_{c_name(held.local).upper()}"
-		         for label in placement.covered_by
-		         if (held := obligation(self.schema, struct, label)) is not None]
+		names = [("Self" if holder is struct else
+		          f"{_pascal(holder.name)}Mut")
+		         + f"::DIRTY_{c_name(held.local).upper()}"
+		         for holder, held in traverse.obligations_of(
+			         self.schema, self.resolved.structs, struct, placement)]
 		return " | ".join(names) if names else "0"
 
 	def _dirty_constants(self, struct: ResolvedStruct) -> list[str]:

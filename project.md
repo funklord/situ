@@ -8306,6 +8306,19 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2127 A nested derived field goes stale with a write from outside
+
+Status:  settled 2027-01-02
+
+A struct that holds one with an `invariant` has a setter of its own for what that invariant reads, `by.x.a`. It asked its
+own struct for the obligation and found none: C named `SITU_BY_INVARIANT_LEN_DIRTY`, which nobody defines, so the header
+did not compile, and C++, Rust and Python marked nothing, so the message said it may be sent with `x.len` gone stale.
+
+Each marks the nested struct's bit now, which that struct's own recompute clears, as a write through the nested view has.
+The bits of two structs share one word, as they did: what is marked is never too little. The map names
+such an invariant by the member it is under, `invariant one.total`, as it does a tag: the outer struct may keep a field
+of the same name, whose bit the write was taken to mark.
+
 ### 26.2126 A length behind what it counts is recomputed
 
 Status:  settled 2027-01-02

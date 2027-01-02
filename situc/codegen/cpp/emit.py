@@ -12258,9 +12258,11 @@ class Emitter:
 		ready to send while a covered byte no longer matches what
 		authenticates it.
 		"""
-		names = [f"dirty_{c_name(held.local)}"
-		         for label in placement.covered_by
-		         if (held := obligation(self.schema, struct, label)) is not None]
+		names = [f"dirty_{c_name(held.local)}" if holder is struct else
+		         f"::{self.namespace}::{self._struct_class(holder.name)}"
+		         f"::dirty_{c_name(held.local)}"
+		         for holder, held in traverse.obligations_of(
+			         self.schema, self.resolved.structs, struct, placement)]
 		return " | ".join(names) if names else "0u"
 
 	def _load(self, scalar: ScalarType, placement: Placement,

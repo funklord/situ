@@ -1085,6 +1085,13 @@ class Emitter:
 			return macro(self.prefix, struct.name, label, "DIRTY")
 		return macro(self.prefix, struct.name, held.local, held.suffix)
 
+	def _tag_bits(self, struct: ResolvedStruct, placement: Placement) -> str:
+		"""The bits a write of this field sets, or nothing (26.2127)."""
+		return " | ".join(
+			macro(self.prefix, holder.name, held.local, held.suffix)
+			for holder, held in traverse.obligations_of(
+				self.schema, self.resolved.structs, struct, placement))
+
 	def _tag_constants(self, struct: ResolvedStruct) -> list[str]:
 		"""One bit per obligation, plus the mask of all of them.
 
@@ -2480,8 +2487,7 @@ class Emitter:
 
 			local = c_name(self._local(struct, placement))
 			ctype = self._field_ctype(placement)
-			mask  = " | ".join(self._tag_bit(struct, tag)
-			                   for tag in placement.covered_by)
+			mask  = self._tag_bits(struct, placement) or "0u"
 			gate  = self._gate_type(struct, placement)
 			view  = f"{gate} gate" if gate else "situ_view_t view"
 			# A count inside the region moves what follows it there.
@@ -2617,7 +2623,9 @@ class Emitter:
 		if not placement.covered_by:
 			return []
 
-		mask = " | ".join(self._tag_bit(struct, tag) for tag in placement.covered_by)
+		mask = self._tag_bits(struct, placement)
+		if not mask:
+			return []
 		return [
 			f"/* COVERAGE: writing through this pointer leaves "
 			f"{', '.join(placement.covered_by)} stale.",
@@ -3032,8 +3040,7 @@ class Emitter:
 			# moves what follows *and* leaves a tag stale, and a caller
 			# needs the message to say either.
 			stale = [f"\tsitu_msg_mark_dirty(msg, {bits});"] if (
-				bits := " | ".join(self._tag_bit(struct, tag)
-				                   for tag in target.placement.covered_by)
+				bits := self._tag_bits(struct, target.placement)
 			) else []
 
 			# Where the store's own arithmetic reaches the caller's

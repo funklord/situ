@@ -400,6 +400,22 @@ struct derived size=13 mutate=Immutable repr=ValueConverted atomic=NonAtomic
   derived.sequence                       offset=AbsoluteStatic(0x07) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic auth=Covered(tag)
   derived.tag                            offset=AbsoluteStatic(0x09) size=Fixed(4) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Immutable
 
+struct derived_pair size=26 mutate=Immutable repr=ValueConverted atomic=NonAtomic
+  derived_pair.one                       offset=AbsoluteStatic(0x00) size=Fixed(13) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Immutable auth=Covered(invariant one.total, one.tag)
+  derived_pair.one.total                 offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord mutate=Immutable
+  derived_pair.one.a                     offset=AbsoluteStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord auth=Covered(invariant one.total)
+  derived_pair.one.b                     offset=AbsoluteStatic(0x03) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic auth=Covered(invariant one.total)
+  derived_pair.one.body                  offset=AbsoluteStatic(0x07) size=Fixed(2) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic auth=Covered(one.tag)
+  derived_pair.one.sequence              offset=AbsoluteStatic(0x07) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic auth=Covered(one.tag)
+  derived_pair.one.tag                   offset=AbsoluteStatic(0x09) size=Fixed(4) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Immutable
+  derived_pair.two                       offset=AbsoluteStatic(0x0D) size=Fixed(13) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Immutable auth=Covered(invariant two.total, two.tag)
+  derived_pair.two.total                 offset=AbsoluteStatic(0x0D) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Immutable
+  derived_pair.two.a                     offset=AbsoluteStatic(0x0F) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord auth=Covered(invariant two.total)
+  derived_pair.two.b                     offset=AbsoluteStatic(0x10) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord auth=Covered(invariant two.total)
+  derived_pair.two.body                  offset=AbsoluteStatic(0x14) size=Fixed(2) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic auth=Covered(two.tag)
+  derived_pair.two.sequence              offset=AbsoluteStatic(0x14) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord auth=Covered(two.tag)
+  derived_pair.two.tag                   offset=AbsoluteStatic(0x16) size=Fixed(4) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Immutable
+
 struct duration_cell size=1.. mutate=Shifting address=Unstable repr=TextConverted atomic=NonAtomic
   duration_cell.count                    offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=TextConverted atomic=NonAtomic mutate=Shifting
   duration_cell.unit                     offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable

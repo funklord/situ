@@ -336,6 +336,12 @@ struct derived size=13
   tag covers: body sequence
   derived refuses: derived_total_contradicted when derived.total != size(derived.a) + size(derived.b)
 
+struct derived_pair size=26
+  @0x0000   13        derived    one  big
+  @0x000d   13        derived    two  big
+  one.tag covers: one.body one.sequence
+  two.tag covers: two.body two.sequence
+
 struct duration_cell size=1..
   @0x0000   0..       u32        count  sized-by=remaining radix=10 minimal leaves=1
   ~         1         time_unit  unit

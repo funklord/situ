@@ -2540,8 +2540,12 @@ class Solver:
 			if not tags:
 				continue
 
+			# A nested struct's invariants stay, which no tag here says.
 			layout.placements[index] = replace(
-				held, covered_by=tuple(sorted(tags, key=lambda name: order[name])))
+				held, covered_by=(
+					*(one for one in held.covered_by
+					  if one.startswith("invariant ")),
+					*sorted(tags, key=lambda name: order[name])))
 
 		self._cover_ahead(layout, local, order)
 
@@ -4800,6 +4804,13 @@ class Solver:
 			layout.placements.append(replace(
 				inner,
 				path           = f"{path}{suffix}{tail}",
+				# An invariant of the nested struct by the field it keeps, as
+				# a tag is by its path: this struct may keep one of that name.
+				covered_by     = tuple(
+					f"invariant {path.partition('.')[2]}{suffix}."
+					f"{one.removeprefix('invariant ')}"
+					if one.startswith("invariant ") else one
+					for one in inner.covered_by),
 				offset_bits    = offset,
 				frame_relative = framed or inner.frame_relative,
 				frame_base_dynamic = base_dynamic or inner.frame_base_dynamic,
