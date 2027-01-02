@@ -12,6 +12,9 @@ of every file: regenerate when you take one.
 
 ## Since 1.27
 
+- **Mended: a value listed in a `case` that its switch never is**, `case 1, 2`
+  of `switch (a > 3)`, compiles in C and C++ with warnings as errors, and a
+  `case` of several such values alone is refused (26.2130).
 - **A field that sizes or chooses a member is not worked out from that
   member's `size` or `count`**: storing it changed what it was worked out
   from, and the message contradicted itself (26.2129).

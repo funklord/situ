@@ -8310,6 +8310,19 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2130 A value a switch never is is left out whatever says so
+
+Status:  settled 2027-01-02
+
+26.2085 left a listed value out of what is compared where a mask never leaves it, `case 1, 9` of `k & 3`. The
+comparison a compiler knows the answer to is the same without a mask: `case 1, 2` of `a > 3`, which is 0 or 1, and
+`case 300, 1` of `a & b` where both are bytes. Neither compiled under `-Werror`. What the expression can come to is
+asked now, of a value, of a range and of each end of one.
+
+A `case` of several values of which the switch is none, `case 59, 44` of `k & 3`, has nothing left to compare and is
+refused, as one of a single such value is (26.1973). A range past the mask stays taken where it stands alone, as
+26.2057 keeps it. Found by the drawn schemas of 26.2126.
+
 ### 26.2129 A field is not worked out from what it sizes
 
 Status:  settled 2027-01-02

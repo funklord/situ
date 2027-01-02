@@ -2984,7 +2984,8 @@ class Solver:
 		stood = {} if variant.written is None else \
 			self.check_stands(variant, variant.written, prefix, layout)
 		chosen = variant.discriminant if variant.written is None else \
-			self.without_idle_ends(variant, variant.written, prefix, layout)
+			self.without_idle_ends(variant, variant.written, prefix, layout,
+			                       state)
 		low: int | None  = None
 		high: int | None = 0
 		arm_sizes: list[tuple[str, int]] = []
@@ -3459,7 +3460,7 @@ class Solver:
 		return stood
 
 	def without_idle_ends(self, variant: ast.Variant, switched: ast.Expr,
-			prefix: str, layout: StructLayout) -> ast.Expr:
+			prefix: str, layout: StructLayout, state: Walk) -> ast.Expr:
 		"""The arm's number, less each end of a range that every value of the
 		switched field is within: `k >= 0` of a `u8` is an error where a
 		compiler is asked about comparisons with one answer (26.2029)."""
@@ -3482,27 +3483,63 @@ class Solver:
 		mask = switched.right.value if isinstance(switched, ast.Binary) \
 			and switched.op == "&" \
 			and isinstance(switched.right, ast.IntLiteral) else None
+		# What an expression comes to, where no mask says it: `a > 3` is 0 or
+		# 1, and `a & b` of two bytes is never 300 (26.2130).
+		reach = None if path is not None else interval_of(
+			switched, self.result.env.with_layout(
+				self.result.lookup, self.result.explain
+			).with_fields(state.fields))
 
 		def idle(expr: ast.Expr) -> bool:
 			if not isinstance(expr, ast.Binary) \
 					or expr.op not in (">=", "<="):
 				return False
 			end = int(evaluate(expr.right, self.result.env))
+			if reach is not None and mask is None:
+				return end <= reach.lo if expr.op == ">=" else \
+					reach.hi is not None and end >= reach.hi
 			return end == (lowest if expr.op == ">=" else highest)
 
+		def dead(low: int, high: int | None) -> bool:
+			"""Whether the switch is never this value, or any of these."""
+			if reach is not None and (
+					(low if high is None else high) < reach.lo
+					or reach.hi is not None and low > reach.hi):
+				return True
+			return mask is not None and (
+				bool(low & ~mask) if high is None else low > mask)
+
+		for arm in variant.arms:
+			said = [(int(evaluate(one.lo, self.result.env)),
+			         None if one.hi is None
+			         else int(evaluate(one.hi, self.result.env)))
+			        for one in arm.stands]
+			if arm.is_error or not said or not all(
+					dead(low, high) for low, high in said) \
+					or len(said) == 1 and said[0][1] is not None:
+				continue
+			raise error(
+				f"variant `{variant.name}` has a case its switch never is",
+				arm.stands[0].lo.span,
+				label = "none of it is a value of the expression",
+				notes = ["a value among others that it is not is left out of "
+				         "what is compared (26.2085)"])
+
 		def past(expr: ast.Expr) -> bool:
-			"""Whether no masked value is this one, or any of these."""
-			if not isinstance(expr, ast.Binary) or mask is None:
+			"""Whether this asks after nothing the switch is."""
+			if not isinstance(expr, ast.Binary):
 				return False
 			if expr.op == "||":
 				return past(expr.left) and past(expr.right)
 			if expr.op == "&&":
 				return isinstance(expr.left, ast.Binary) \
-					and expr.left.op == ">=" and expr.left.span \
-					== expr.right.span and int(evaluate(
-						expr.left.right, self.result.env)) > mask
-			return expr.op == "==" and bool(
-				int(evaluate(expr.right, self.result.env)) & ~mask)
+					and isinstance(expr.right, ast.Binary) \
+					and expr.left.op == ">=" \
+					and expr.left.span == expr.right.span \
+					and dead(*(int(evaluate(side.right, self.result.env))
+					           for side in (expr.left, expr.right)))
+			return expr.op == "==" and dead(
+				int(evaluate(expr.right, self.result.env)), None)
 
 		def kept(expr: ast.Expr) -> ast.Expr:
 			if not isinstance(expr, ast.Binary):
@@ -3527,13 +3564,21 @@ class Solver:
 					return kept(expr.right)
 				return expr.left if idle(expr.right) \
 					else replace(expr, right = kept(expr.right))
-			if expr.op == "||" and mask is not None:
+			if expr.op == "||":
 				# `k & 3` is never the 9 of `case 1, 9`, and gcc says so of
 				# a comparison that asks (26.2085).
 				sides = [side for side in (expr.left, expr.right)
 				         if not past(side)]
 				if len(sides) == 1:
 					return kept(sides[0])
+			if expr.op == "+":
+				# A `case 9: error;` of `k & 3` has no number to come to.
+				for side, other in ((expr.right, expr.left),
+				                    (expr.left, expr.right)):
+					if isinstance(side, ast.Binary) and side.op == "*" \
+							and isinstance(side.left, ast.Binary) \
+							and side.left.op != "&&" and past(side.left):
+						return kept(other)
 			if expr.op in ("||", "+", "*"):
 				return replace(expr, left = kept(expr.left),
 				               right = kept(expr.right))
