@@ -2933,6 +2933,13 @@ def _coverage_checks(suite: Suite, schema: ast.Schema,
 		# it is a property of the layout rather than of this loop.
 		marks = [other for other in held
 		         if other.label in entry.placement.covered_by]
+		if suite.declared and any(
+				other.kind == "invariant" and ident(
+					prefix, struct.name, c_name(other.local), "recompute")
+				not in suite.declared for other in marks):
+			suite.skip(f"{struct.name}.{one.local}",
+			           "no recompute: this build declares none")
+			continue
 
 		suite.add(
 			f"check_{c_name(struct.name)}_covered_write_marks_{name}",

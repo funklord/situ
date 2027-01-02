@@ -12,6 +12,8 @@ of every file: regenerate when you take one.
 
 ## Since 1.27
 
+- `invariant s.entries == count(s.held)`: how many records a run has is checked
+  and recomputed, whatever ends the run. C stored 0 for it (26.2128).
 - **Mended: a write through an outer struct** to what a nested struct's
   `invariant` reads marks that field stale, and compiles in C (26.2127).
 - An `invariant`'s field behind a member of no fixed size has a recompute,

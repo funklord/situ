@@ -2463,6 +2463,8 @@ def check_invariants(schema: ast.Schema) -> None:
 	"""
 	structs = {decl.name: decl for decl in schema.structs()}
 
+	named   = {*structs, *(decl.name for decl in schema.enums())}
+
 	for invariant in schema.invariants():
 		struct_name, _, field = invariant.derived.partition(".")
 
@@ -2508,6 +2510,28 @@ def check_invariants(schema: ast.Schema) -> None:
 				label = "maintains a run",
 				notes = ["what the message works out, a size, an offset or a "
 				         "count, is one number, and a field holds it"],
+			)
+		if isinstance(maintained, ast.Field) \
+				and maintained.type_ref.name in ("f16", "f32", "f64"):
+			raise error(
+				f"`{invariant.derived}` is a floating-point number, and an "
+				"invariant maintains a whole one",
+				invariant.span,
+				label = "maintains a whole number",
+				notes = ["a size, an offset and a count are whole, and one "
+				         "past what the field tells apart would be another: "
+				         "`u32` holds them"],
+			)
+
+		if isinstance(maintained, ast.Field) \
+				and maintained.type_ref.name in named:
+			raise error(
+				f"`{invariant.derived}` is a `{maintained.type_ref.name}`, and "
+				"an invariant maintains a number",
+				invariant.span,
+				label = "maintains what has names or members of its own",
+				notes = ["a size, an offset or a count is a number whatever "
+				         "it is, and a plain `u8` or `u32` holds it"],
 			)
 
 		for path in paths_in(invariant.expr):
@@ -2556,6 +2580,19 @@ def check_invariants(schema: ast.Schema) -> None:
 			)
 
 		_check_invariant_calls(invariant)
+		for call in _calls_in(invariant.expr):
+			for path in paths_in(call) if call.name == "count" else ():
+				counted = _find_member(struct, path.partition(".")[2])
+				if isinstance(counted, ast.Field) and counted.array is None \
+						and counted.until is None and counted.repeat is None \
+						or isinstance(counted, ast.Variant):
+					raise error(
+						f"`{path}` is not a run, and `count` says how many "
+						"elements a run has",
+						call.span,
+						label = "one member, not a run",
+						notes = [f"`size({path})` is how many bytes it has"],
+					)
 		_check_invariant_reads(invariant, invariant.expr)
 
 
@@ -6068,7 +6105,7 @@ def _check_arguments(schema: ast.Schema, struct: ast.StructDecl,
 				 "[stream];` if it is fixed for a stream"])
 
 
-def _counts_a_rule_run(schema: ast.Schema, arg: ast.Expr) -> bool:
+def counts_a_rule_run(schema: ast.Schema, arg: ast.Expr) -> bool:
 	"""Whether `count(arg)` names a run a `when` can count: one a rule
 	walks (26.1170), however its structs end (26.1992), or a run of
 	bytes, whose count is its bytes with no terminator among them
@@ -6111,7 +6148,7 @@ def check_when_calls(schema: ast.Schema) -> None:
 			# counts as it counts `count(r in s.rules: ...)` -- by walking
 			# them (rules over lists, 2026-11-24).
 			if call.name == "count" and len(call.args) == 1 \
-					and _counts_a_rule_run(schema, call.args[0]):
+					and counts_a_rule_run(schema, call.args[0]):
 				continue
 			# `offset(s)` of the struct the `when` is on: where this one
 			# sits in the message, which every reader holds (26.1045). A

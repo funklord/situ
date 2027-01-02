@@ -1284,6 +1284,9 @@ invariant derived.total == size(derived.a) + size(derived.b);
 
 An `invariant`'s right side reads `size`, `count` and `offset` of members, or
 `size(s)` of the struct itself for a length that counts the whole message.
+`validate` refuses a message that contradicts it, and each language has a
+`recompute` that puts it right. `count` of a run of records is how many there
+are, whatever ends the run.
 
 **What a message means, beyond what it holds.** `when` states a predicate
 over one message, a severity, an identity and a default sentence:

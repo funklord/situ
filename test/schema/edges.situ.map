@@ -243,6 +243,19 @@ struct counted_digits size=1.. mutate=Shifting address=Unstable repr=TextConvert
   counted_digits.count                   offset=AbsoluteStatic(0x01) size=Bounded(0, 4) align=Aligned(1) repr=TextConverted atomic=NonAtomic mutate=Shifting
   counted_digits.rest                    offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
 
+struct counted_entries size=2.. access=Sequential mutate=Immutable repr=ValueConverted atomic=NonAtomic
+  counted_entries.entries                offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord mutate=Immutable
+  counted_entries.held                   offset=AbsoluteStatic(0x02) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting auth=Covered(invariant entries)
+  counted_entries.held[]                 offset=FrameStatic(0x00) size=Bounded(2, 5) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting
+  counted_entries.held[].key             offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  counted_entries.held[].n               offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  counted_entries.held[].value           offset=FrameStatic(0x02) size=Bounded(0, 3) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+
+struct counted_entry size=2..5 mutate=Shifting atomic=NonAtomic
+  counted_entry.key                      offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  counted_entry.n                        offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  counted_entry.value                    offset=AbsoluteStatic(0x02) size=Bounded(0, 3) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+
 struct counted_fixed size=2..642 mutate=Shifting repr=ValueConverted atomic=NonAtomic
   counted_fixed.rows_held                offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
   counted_fixed.rows                     offset=AbsoluteStatic(0x02) size=Bounded(0, 640) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting

@@ -14654,9 +14654,16 @@ class Emitter:
 				continue
 
 			base  = c_name(field)
+			right, asked = traverse.derived_from(
+				self.schema, self.resolved.structs, struct, decl)
+			walked = self._shared_walks(struct, asked, set())
 			value = invariant_expression(
-				struct, decl.expr, self,
-				lambda: self._size_term(struct, struct.name))
+				struct, right, self,
+				lambda: self._size_term(struct, struct.name),
+				# A length stays a `usize` here, where a rule widens it.
+				{name: text.removeprefix("(").removesuffix(" as u64)")
+				 if isinstance(asked[name], traverse.RunLength) else text
+				 for name, text in self._same_reads(struct, asked).items()})
 			# A field the data places is stored where its setter would store
 			# it, behind the same question of whether the frame reaches it
 			# (26.2126). What no setter reaches gets 16.1's answer for what a
@@ -14703,6 +14710,7 @@ class Emitter:
 				"\t/// (section 16.1).",
 				f"\tpub fn {_composed(f'recompute_{base}')}(&mut self,"
 				" dirty: &mut Dirty) {",
+				*(line.replace("self.", "self.as_ref().") for line in walked),
 				# C's: one that does not fit is left stale.
 				*([f"\t\tlet value = {value};",
 				   f"\t\tif value as u64 > {most} {{",

@@ -5253,6 +5253,10 @@ field it would be a length nobody stated. A builder takes no argument for the
 field: it puts zeros down and calls the recompute once the message is whole,
 ahead of the tags, one of which may cover it (26.2125).
 
+`count` of a run is how many elements it has, by the walk a `when` counts it
+with, so what is stored is what `validate` asks (26.2128). `count` of a member
+that is no run is refused.
+
 `size(s)` of the struct itself is the whole message, as IPv4's and UDP's
 lengths count it (26.2124). What can change how long the struct is becomes
 covered -- its members of no fixed size, and the counts and choices those read
@@ -8305,6 +8309,20 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 ### 26.199 Two claims the falsifier never attacked, and never said so
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
+
+### 26.2128 An invariant counts the records of a run
+
+Status:  settled 2027-01-02
+
+`invariant s.entries == count(s.held)` is how a header says how many records follow where their bytes end them, and no
+backend had it: for a run that is not counted by a field C stored 0 and marked the message fit to send, C++, Rust
+and Python had no recompute, and `validate` asked nothing. A `when` counts such a run already, by walking it. An
+invariant's count is the same walk now, in the refusal it implies and in its recompute, so the two cannot differ. In C
+the recompute stands in the `.c`, beside the walk.
+
+`count` of a member that is no run is refused; C said 0 of it. So is a derived field that is a floating-point number, an
+enum or a struct: these are whole numbers, whatever they come to. And of words in the bytes left, `u16 w[remaining]`, which
+nothing counts yet, C has no recompute, as the others had none. Found by the drawn schemas of 26.2126.
 
 ### 26.2127 A nested derived field goes stale with a write from outside
 

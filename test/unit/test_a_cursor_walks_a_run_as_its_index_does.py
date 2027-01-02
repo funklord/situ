@@ -100,7 +100,7 @@ CURSORS = {
 	# (26.1897), the two that end at a sum, of which the first stands at a
 	# stride (26.1984), and three in an arm (26.2064); CFF's charsets have two
 	# at a sum, and a class file five tables of what is no one size.
-	"test/schema/edges.situ": 31, "example/cff/cff.situ": 6,
+	"test/schema/edges.situ": 32, "example/cff/cff.situ": 6,
 	"example/classfile/classfile.situ": 5,
 }
 

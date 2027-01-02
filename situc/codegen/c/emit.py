@@ -893,7 +893,8 @@ class Emitter:
 
 	# -- invariants (open question 3) -----------------------------------
 
-	def _invariants(self, struct: ResolvedStruct) -> list[str]:
+	def _invariants(self, struct: ResolvedStruct,
+			apart: str | None = None) -> list[str]:
 		"""A derived field, and the one thing allowed to write it.
 
 		The lattice has already refused the plain setter -- `mutate` is
@@ -903,6 +904,10 @@ class Emitter:
 
 		Recompute takes the message rather than the view, as every covered
 		write does: it clears a dirty bit, and the bit lives on the message.
+
+		One that counts by walking a run calls the walk `check` makes, which
+		stands beside `check`: `apart`, a linkage, asks for the definitions
+		of those alone, and the header declares them (26.2128).
 		"""
 		held = derived_by(self.schema, struct)
 		if not held:
@@ -928,18 +933,22 @@ class Emitter:
 				if entry.placement.offset_bits is None and fits is None
 				else None)
 			if why is not None:
-				lines.extend([
+				lines += [] if apart is not None else ([
 					"",
 					f"/* No {field} recompute: `{field}` {why}.",
 					" * The refusal to write it directly still stands. */",
 				])
 				continue
 
+			right, asked = traverse.derived_from(
+				self.schema, self.resolved.structs, struct, decl)
+			walked = self._shared_walks(struct, asked, set())
 			value = invariant_expression(
-				struct, decl.expr, self,
-				lambda: self._size_term(struct, struct.name))
+				struct, right, self,
+				lambda: self._size_term(struct, struct.name),
+				self._same_reads(struct, asked))
 			if value is None:
-				lines.extend([
+				lines += [] if apart is not None else ([
 					"",
 					f"/* No {field} recompute: this build cannot evaluate",
 					f" * `{unparse_expr(decl.expr)}` at run time. The refusal to",
@@ -953,16 +962,11 @@ class Emitter:
 			bit    = self._invariant_bit(struct, field)
 			most   = most_it_holds(struct, decl, entry.placement)
 
-			lines.extend([
-				"",
-				f"/* {decl.derived} == {unparse_expr(decl.expr)}",
-				" *",
-				f" * Writing anything the right side reads sets {bit}, and the",
-				" * message refuses to be transmittable until this recomputes",
-				" * (section 14.2, the same machinery a tag uses). */",
-				f"static inline void {ident(self.prefix, struct.name, local, 'recompute')}"
-				f"(situ_msg_t *msg, situ_view_t view)",
+			called = (f"void {ident(self.prefix, struct.name, local, 'recompute')}"
+			          "(situ_msg_t *msg, situ_view_t view)")
+			stored = [
 				"{",
+				*walked,
 				*([f"	const uint64_t situ_value = {value};",
 				   "",
 				   "	/* More than the field can say: it stays as it was, and"
@@ -975,6 +979,23 @@ class Emitter:
 				f"	{self._store_statement(scalar, entry.placement, self._value_base(struct, entry.placement), 'situ_value' if most is not None else f'({value})', offset=self._value_offset(entry.placement))}",
 				f"	situ_msg_clear_dirty(msg, {bit});",
 				"}",
+			]
+			walks = any(isinstance(one, (traverse.RunRule, traverse.ArmRead))
+			            for one in asked.values())
+			if apart is not None:
+				lines += [apart + called, *stored, ""] if walks else []
+				continue
+			inline = "static inline " if not walks \
+				or self._imported(struct.name) else ""
+			lines.extend([
+				"",
+				f"/* {decl.derived} == {unparse_expr(decl.expr)}",
+				" *",
+				f" * Writing anything the right side reads sets {bit}, and the",
+				" * message refuses to be transmittable until this recomputes",
+				" * (section 14.2, the same machinery a tag uses). */",
+				*([f"{inline}{called};"] if walks else
+				  [inline + called, *stored]),
 				"",
 				f"static inline int {ident(self.prefix, struct.name, local, 'is_stale')}"
 				f"(const situ_msg_t *msg)",
@@ -1011,6 +1032,12 @@ class Emitter:
 		        if self._has_length(struct, placement) else None)
 
 	def count(self, struct: ResolvedStruct, placement: Placement) -> str | None:
+		# `_count_expression` says 0 where nothing counts, as a variant or
+		# words in the bytes left, and it was stored (26.2128).
+		if placement.array_count is None and placement.index_table is None \
+				and placement.size_expr is None \
+				and traverse.driver_of(self.resolved, struct, placement) is None:
+			return None
 		return self._count_expression(struct, placement)
 
 	def value(self, struct: ResolvedStruct, placement: Placement) -> str | None:
@@ -18794,6 +18821,7 @@ class Emitter:
 		named  = ident(self.prefix, struct.name, "check")
 		lines  = [
 			*self._rule_helpers(struct, linkage),
+			*self._invariants(struct, linkage),
 			*self._matches_helpers(struct, linkage),
 			f"{linkage}situ_err_t {named}(situ_view_t view, uint32_t *which"
 			f"{self._argument_tail(struct)})",

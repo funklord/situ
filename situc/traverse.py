@@ -4586,6 +4586,19 @@ def obligation(schema: Schema, struct: ResolvedStruct,
 	             if held.label == label), None)
 
 
+def derived_from(schema: Schema, structs: dict[str, ResolvedStruct],
+		struct: ResolvedStruct, decl: "ast.Invariant"
+		) -> tuple[ast.Expr, "dict[str, RunEquality | RunRule | RunLength | RunMatches | ArmRead]"]:
+	"""An invariant's right side, and what its counts ask: the walks of the
+	refusal it implies, so that what is stored is what is checked (26.2128)."""
+	named  = ast.refusal_named(decl)
+	asked  = next((when for when in messages(schema, struct.name)
+	               if when.name == named), None)
+	if asked is None or not isinstance(asked.expr, ast.Binary):
+		return decl.expr, {}
+	return run_equalities(asked.expr.right, struct, structs, named)
+
+
 def obligations_of(schema: Schema, structs: dict[str, ResolvedStruct],
 		struct: ResolvedStruct, placement: Placement
 		) -> list[tuple[ResolvedStruct, Obligation]]:

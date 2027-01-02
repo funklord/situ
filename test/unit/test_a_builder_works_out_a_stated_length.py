@@ -16,6 +16,7 @@ import pytest
 
 from situc.codegen.python import build as build_py
 from situc.codegen.python.emit import generate
+from situc.diagnostics import SituError
 from situc.layout import solve
 from situc.parser import parse_text
 from situc.resolve import resolve
@@ -118,3 +119,52 @@ def test_a_length_in_decimal_digits(tmp_path: Path,
 	assert took == 42 and out[0] == 0x42
 	with pytest.raises(made.ConstraintError):
 		made.build_s(out, bytes(99))
+
+
+def test_how_many_records_there_are(tmp_path: Path,
+		monkeypatch: pytest.MonkeyPatch) -> None:
+	"""`count` of a run the bytes left end: C stored 0, and the others had
+	no recompute (26.2128)."""
+	made = built("struct r { u8 n; u8 b[n]; }\n"
+	             "struct s { u16 c; r a[remaining]; }\n"
+	             "invariant s.c == count(s.a);\n", "records", tmp_path,
+	             monkeypatch)
+	held    = bytearray(b"\0\0\x01x\0\x02yz")
+	message = made.Message(held)
+	view    = made.situ_schema.s.at(message, 0, len(held))
+	view.recompute_c()
+	assert bytes(held[:2]) == b"\0\x03"
+	view.validate()
+	held[1] = 2
+	with pytest.raises(made.ConstraintError):
+		view.validate()
+
+
+@pytest.mark.parametrize("kind", ["f16", "f32", "f64"])
+def test_a_floating_point_number_is_not_worked_out(kind: str) -> None:
+	with pytest.raises(SituError) as refused:
+		parsed = parse_text(HEAD + "struct s { " + kind + " c; u8 k[4]; }\n"
+		                    "invariant s.c == size(s.k);\n", path="x.situ")
+		resolve(parsed, solve(parsed))
+	assert str(refused.value).startswith("`s.c` is a floating-point number")
+
+
+@pytest.mark.parametrize("kind", ["step", "inner"])
+def test_what_has_names_or_members_is_not_worked_out(kind: str) -> None:
+	with pytest.raises(SituError) as refused:
+		parsed = parse_text(
+			HEAD + "enum step : u8 { one = 1, four = 4 }\nstruct inner { u8 x; }\n"
+			"struct s { " + kind + " c; u8 k[4]; }\n"
+			"invariant s.c == size(s.k);\n", path="x.situ")
+		resolve(parsed, solve(parsed))
+	assert str(refused.value).startswith(f"`s.c` is a `{kind}`")
+
+
+@pytest.mark.parametrize("member", ["u8 k;", "variant k switch (c) { "
+                                    "case 1: u8 x; default: u16 y; }"])
+def test_what_is_no_run_is_not_counted(member: str) -> None:
+	with pytest.raises(SituError) as refused:
+		parsed = parse_text(HEAD + "struct s { u8 c; " + member + " }\n"
+		                    "invariant s.c == count(s.k);\n", path="x.situ")
+		resolve(parsed, solve(parsed))
+	assert str(refused.value).startswith("`s.k` is not a run")

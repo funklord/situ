@@ -2487,13 +2487,12 @@ def test_what_the_invariant_reads_is_marked_covered() -> None:
 	assert "writing through this pointer leaves invariant total stale" in header
 
 
-def test_an_expression_the_backend_cannot_evaluate_says_so() -> None:
-	"""And leaves the refusal to write standing, so the invariant cannot be
-	broken -- only left unsatisfiable, which is the honest half."""
-	header, _ = emit("struct s { u16 total; u8 body[4]; }\n"
-	                 "invariant s.total == size(s.body) * count(s.body) / 0;\n")
-
-	assert "situ_s_total_set" not in header
+def test_an_invariant_divided_by_zero_is_refused() -> None:
+	"""It was taken, and the field left with no setter: an invariant nobody
+	could satisfy (26.2128)."""
+	with pytest.raises(SituError, match="division by zero"):
+		emit("struct s { u16 total; u8 body[4]; }\n"
+		     "invariant s.total == size(s.body) * count(s.body) / 0;\n")
 
 
 # -- delimited members (section 8.6.1) --------------------------------------

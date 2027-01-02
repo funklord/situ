@@ -2341,27 +2341,36 @@ class When(Decl):
 	expr: Expr
 
 
-def _readable(expr: Expr) -> bool:
+def _readable(expr: Expr, schema: "Schema") -> bool:
 	"""Whether a reader can evaluate an invariant's right side.
 
-	Sizes of members and arithmetic over them. `offset` and `count` of a member
-	the data places have no evaluation here, and 16.1 says what happens then:
-	no recompute, and the field cannot be written. Nothing to refuse over.
+	Sizes of members, how many elements a run has where a `when` may ask it
+	(26.2128), and arithmetic over them. `offset` has no evaluation here, and
+	16.1 says what happens then: no recompute where the data place the member,
+	and the field cannot be written. Nothing to refuse over.
 	"""
+	from situc.wellformed import counts_a_rule_run
+
 	if isinstance(expr, IntLiteral):
 		return True
 	if isinstance(expr, Binary):
-		return _readable(expr.left) and _readable(expr.right)
-	return (isinstance(expr, Call) and expr.name == "size"
-	        and len(expr.args) == 1
-	        and isinstance(expr.args[0], (NameRef, Access)))
+		return _readable(expr.left, schema) and _readable(expr.right, schema)
+	return (isinstance(expr, Call) and len(expr.args) == 1
+	        and isinstance(expr.args[0], (NameRef, Access))
+	        and (expr.name == "size" or expr.name == "count"
+	             and counts_a_rule_run(schema, expr.args[0])))
+
+
+def refusal_named(decl: Invariant) -> str:
+	"""What the refusal an invariant implies is called."""
+	return decl.derived.replace(".", "_", 1) + "_contradicted"
 
 
 def _refusal_of(decl: Invariant) -> When:
 	"""`when s.total != <what it derives from> refuse ...`, for an invariant."""
 	holder, _, field = decl.derived.partition(".")
 	stated = Access(decl.span, NameRef(decl.span, holder), field)
-	return When(decl.span, Severity.REFUSE, f"{holder}_{field}_contradicted",
+	return When(decl.span, Severity.REFUSE, refusal_named(decl),
 	            f"`{decl.derived}` does not say what it is derived from",
 	            Binary(decl.span, "!=", stated, decl.expr))
 
@@ -2761,7 +2770,7 @@ class Schema(Node):
 		return [*(decl for decl in self.decls if isinstance(decl, When)
 		          and id(decl) not in opened),
 		        *(_refusal_of(decl) for decl in self.invariants()
-		          if _readable(decl.expr)),
+		          if _readable(decl.expr, self)),
 		        *(_bytes_after(decl) for decl in self.structs()
 		          if any(attr.name == "fills_frame" for attr in decl.attrs))]
 

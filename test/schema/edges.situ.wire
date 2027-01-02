@@ -237,6 +237,16 @@ struct counted_digits size=1..
   @0x0001   0..4      u32        count  sized-by=n radix=10 minimal
   ~         0..       u8         rest  sized-by=remaining
 
+struct counted_entries size=2..
+  @0x0000   2         u16        entries  big
+  @0x0002   0..       counted_entry held  sized-by=remaining
+  counted_entries refuses: counted_entries_entries_contradicted when counted_entries.entries != count(counted_entries.held)
+
+struct counted_entry size=2..5
+  @0x0000   1         u8         key
+  @0x0001   1         u8         n  max=3
+  @0x0002   0..3      u8         value  sized-by=n
+
 struct counted_fixed size=2..642
   @0x0000   2         u16        rows_held  big max=64
   @0x0002   0..640    fixed_row  rows  sized-by=rows_held

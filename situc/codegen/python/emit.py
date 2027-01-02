@@ -1762,9 +1762,13 @@ class Emitter:
 				continue
 
 			name  = py_name(field)
+			right, asked = traverse.derived_from(
+				self.schema, self.resolved.structs, struct, decl)
+			walked = self._shared_walks(struct, asked, set())
 			value = invariant_expression(
-				struct, decl.expr, self,
-				lambda: self._size_term(struct, struct.name))
+				struct, right, self,
+				lambda: self._size_term(struct, struct.name),
+				self._same_reads(struct, asked))
 			# A field the data places is stored where its setter would store
 			# it, behind the same question of whether the frame reaches it
 			# (26.2126). What no setter reaches gets 16.1's answer for what a
@@ -1808,6 +1812,7 @@ class Emitter:
 				"\t\t`Message.transmittable` refuses until this has run.",
 				'\t\t"""',
 				"\t\tself._check()",
+				*walked,
 				f"\t\tvalue = {value}",
 				# C's: one that does not fit is left stale.
 				*([f"\t\tif value > {most}:", "\t\t\treturn"]

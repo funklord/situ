@@ -1289,9 +1289,13 @@ class Emitter:
 				continue
 
 			name  = c_name(field)
+			right, asked = traverse.derived_from(
+				self.schema, self.resolved.structs, struct, decl)
+			walked = self._shared_walks(struct, asked, set())
 			value = invariant_expression(
-				struct, decl.expr, self,
-				lambda: self._size_term(struct, struct.name))
+				struct, right, self,
+				lambda: self._size_term(struct, struct.name),
+				self._same_reads(struct, asked))
 			# A field the data places is stored where its setter would store
 			# it, behind the same question of whether the frame reaches it
 			# (26.2126). What no setter reaches gets 16.1's answer for what a
@@ -1334,6 +1338,7 @@ class Emitter:
 				"\t * recomputes (section 16.1). */",
 				f"\tvoid recompute_{name}(::situ::rt::message &owner) noexcept",
 				"\t{",
+				*walked,
 				# C's: one that does not fit is left stale.
 				*([f"\t\tconst std::uint64_t situ_value = {value};",
 				   "",

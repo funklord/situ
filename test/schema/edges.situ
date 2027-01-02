@@ -3283,3 +3283,16 @@ struct derived_pair {
 	derived one;
 	derived two;
 }
+
+// How many records follow, which the walk that checks it also works out: the
+// bytes left decide where they end, so nothing else says it (26.2128).
+struct counted_entry {
+	u8 key;
+	u8 n [max = 3];
+	u8 value[n];
+}
+struct counted_entries {
+	u16           entries;
+	counted_entry held[remaining];
+}
+invariant counted_entries.entries == count(counted_entries.held);

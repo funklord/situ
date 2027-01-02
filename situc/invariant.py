@@ -426,21 +426,26 @@ def measures_itself(struct: "ResolvedStruct", expr: ast.Call) -> bool:
 
 
 def expression(struct: "ResolvedStruct", expr: ast.Expr, terms: Terms,
-		whole: "Callable[[], str | None] | None" = None) -> str | None:
+		whole: "Callable[[], str | None] | None" = None,
+		reads: dict[str, str] | None = None) -> str | None:
 	"""The right-hand side, in the backend's language, or None if it cannot be.
 
 	Every backend gets the same answer about *which* expressions are evaluable,
 	and its own answer about how to spell the ones that are. `whole` spells
-	`size(s)` of the struct itself, as a rule that asks it does (26.2124).
+	`size(s)` of the struct itself, as a rule that asks it does (26.2124), and
+	`reads` what stands for a count that walks a run (26.2128).
 	"""
 	if isinstance(expr, ast.IntLiteral):
 		return terms.literal(expr.value)
 
+	if isinstance(expr, ast.NameRef) and reads is not None:
+		return reads.get(expr.name)
+
 	if isinstance(expr, ast.Binary):
 		if expr.op not in OPERATORS:
 			return None
-		left  = expression(struct, expr.left, terms, whole)
-		right = expression(struct, expr.right, terms, whole)
+		left  = expression(struct, expr.left, terms, whole, reads)
+		right = expression(struct, expr.right, terms, whole, reads)
 		if left is None or right is None:
 			return None
 		return terms.binary(expr.op, left, right)
