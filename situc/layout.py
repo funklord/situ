@@ -3509,6 +3509,16 @@ class Solver:
 					and expr.op in ("==", ">=", "<=") \
 					and path_text(expr.left) == switched:
 				return
+			# As is one beside a number: `length < 0` (26.2091).
+			if isinstance(expr, ast.Binary) and expr.op in (
+					"==", "!=", "<", "<=", ">", ">=") \
+					and path_text(expr.left) is not None \
+					and not paths_in(expr.right):
+				beside = interval_of(expr.right, env)
+				if beside.hi is not None and beside.hi < 1 << 31 \
+						and beside.lo >= (-(1 << 31) if interval_of(
+							expr.left, env).lo < 0 else 0):
+					return
 			if isinstance(expr, ast.Binary):
 				held(expr.left)
 				held(expr.right)

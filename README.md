@@ -755,7 +755,7 @@ struct cannot describe:
 |---|---|
 | `struct name { ... }` | members in declaration order |
 | `positional { ... }` | a group whose offsets are asserted rather than accumulated |
-| `variant v switch (e) { case 1: ... case 4, 8 .. 11: ... default: error }` | one of several layouts, chosen by a field already read, by arithmetic over some (`switch (flags & 3)`), or by the frame's length with `switch (remaining)` |
+| `variant v switch (e) { case 1: ... case 4, 8 .. 11: ... default: error }` | one of several layouts, chosen by a field already read, by arithmetic over some or a comparison (`switch (flags & 3)`, `switch (length < 0)`), or by the frame's length with `switch (remaining)` |
 | `peek u8 kind;` | a discriminant read at the cursor and not spent, so the arm it selects owns the byte |
 | `parameter u8 block_size;` | an argument the *caller* supplies: zero bytes wide, read by every expression a field is read by |
 | `let u64 offset = (high << 32) \| low;` | a value the struct's fields assemble, named: zero bytes wide, a getter in every reader, and usable by any expression after it, or as `h.offset` in a size of the struct that holds it as `h` -- computed modulo 2^64 and held to its width, so the four agree. It reads integer fields, varints, enums, whose arms it names, `mode == kind.mono`, and text numbers (0 where the digits are not one), and what a size reads further off: a number of a nested struct, `hdr.len`, an element of a run, `table[k].len`, and a number of a variant's arm, `short.len + long.len`, 0 where there is none. A comparison is 1 or 0, and a token member is compared with one of its arms: `count * ((unit == time_unit.d) * 86400 + ...)` |

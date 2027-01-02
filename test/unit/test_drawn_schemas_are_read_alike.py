@@ -281,7 +281,7 @@ def _schema(choose: random.Random) -> str:
 
 		for one in range(choose.randrange(1, 5)):
 			field = f"m{one}"
-			kind  = choose.randrange(46)
+			kind  = choose.randrange(47)
 			if kind < 4:
 				rule = choose.choice(["", "", "", " [max = 9]", " [min = 1]"])
 				members.append(f"{scalar()} {field}{rule};")
@@ -523,6 +523,21 @@ def _schema(choose: random.Random) -> str:
 					f"variant {field}{size} switch ({number()}{step}) "
 					f"{{{bare} case {first}: {of} a{field}{run}; "
 					f"case {second}: {scalar()} b{field}; default: {last}; }}")
+			elif kind == 46:
+				# A comparison of a field with a sign picks the arm (26.2091).
+				asked = f"n{field} " + choose.choice(
+					["< 0", ">= 0", "== -1", "!= -1", "> -3", "<= 100"])
+				if choose.random() < .3:
+					asked = f"{asked} && {number()} > 1"
+				arm, without = choose.sample(
+					[scalar(), choose.choice(["u8", "u16", "row", "none"])], 2)
+				members.append(
+					f"{choose.choice(['i8', 'i16', 'i32', 'i64'])} n{field};"
+					f" variant v{field} switch ({asked}) {{ case 1:"
+					f" {arm} a{field}; default: {without} b{field}; }}"
+					f" u8 {field};")
+				held.append(field)
+				beside.update((ROW, " struct none { }"))
 			elif kind == 30:
 				members.append(choose.choice([
 					f"positional {{ u16 {field}a; {scalar()} {field}b; }}",

@@ -12,6 +12,8 @@ of every file: regenerate when you take one.
 
 ## Since 1.26
 
+- A variant may switch on a comparison of a signed field with a number:
+  `switch (length < 0)` (26.2091).
 - A vector may say that its bytes are no message, and why: `refused`, or
   `refused constraint`, on an indented line under it. `gen-tests` asks it in
   every language and `situc verify` too (26.2090).

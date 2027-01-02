@@ -8286,6 +8286,23 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2091 A variant switches on whether a signed field is below zero
+
+Status:  settled 2027-01-02
+
+`switch (length < 0)` was refused with *may be below zero or past 31 bits*, 26.1882's rule for the steps of an
+expression: the field itself is below zero. Nothing is computed from it there. Redis's RESP writes `$-1` for no
+string, where the line end behind the bytes is missing too, and so does every format whose length of -1 says
+there is none; `case -1:` on the field did for that one and for no rule such as *any below zero*.
+
+A comparison of a field with a constant is taken now where the constant is within 31 bits, and below zero only
+beside a signed field: `u8 n; switch (n > -1)` is a comparison of unsigned numbers in C, and stays refused, as
+do two signed fields beside each other and arithmetic below zero. The six readers, PicoLisp and the dissector
+take the same arm of seven such structs.
+
+RESP2 was written out as a trial, from memory of its specification and with no server asked: arrays within
+arrays, the null string and the null array, and six messages it refuses.
+
 ### 26.2090 A vector may say that its bytes are refused
 
 Status:  settled 2027-01-02
