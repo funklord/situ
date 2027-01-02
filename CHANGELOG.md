@@ -12,6 +12,8 @@ of every file: regenerate when you take one.
 
 ## Since 1.26
 
+- Mended: PicoLisp handed out a run of bytes in an arm cut short, where the
+  arm is longer than the size its variant states (26.2092).
 - A variant may switch on a comparison of a signed field with a number:
   `switch (length < 0)` (26.2091).
 - A vector may say that its bytes are no message, and why: `refused`, or

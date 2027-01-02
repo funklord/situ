@@ -92,6 +92,8 @@ def _python_answers(module: object, struct: str, fields: list[str],
 				held = " ".join(map(str, bytes(getattr(view, py_name(field)))))
 			except getattr(module, "VersionError"):
 				held = "NIL"
+			except getattr(module, "BoundsError"):
+				held = ""	# an arm longer than its variant's size (26.2092)
 		else:
 			try:
 				read = getattr(view, py_name(field))
@@ -1247,6 +1249,20 @@ def test_the_rest_from_a_place_is_the_messages(tmp_path: Path) -> None:
 	                      " (println (situ_held_far '(6 9 9 7 8)))", "-bye"],
 	                     capture_output=True, text=True, timeout=60)
 	assert ran.stdout.split("\n")[:3] == ["(7 8)", "NIL", "NIL"], ran.stdout
+
+
+@pytest.mark.skipif(PIL is None, reason="no PicoLisp")
+def test_an_arm_longer_than_its_variant_is_not_read(tmp_path: Path) -> None:
+	"""What the variant's size left of its bytes was handed out as the arm
+	(26.2092); `validate` refused the message."""
+	schema = tmp_path / "drawn.situ"
+	schema.write_text("target buffer;\nendian big;\nstruct s {"
+	                  " parameter u8 k [stream]; u8 n; variant v[n] switch (k)"
+	                  " { case 1: u8 a; default: u8 b[k]; } u8 z; }\n"
+	                  "struct t { u8 n; variant v[n] switch (n & 1)"
+	                  " { case 1: u8 a; default: u8 b[3]; } u8 z; }\n",
+	                  encoding="ascii")
+	_reads_as_python(schema, tmp_path)
 
 
 @pytest.mark.skipif(PIL is None, reason="no PicoLisp")

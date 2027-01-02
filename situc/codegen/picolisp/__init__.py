@@ -3483,10 +3483,13 @@ def _variant(prefix: str, struct: ResolvedStruct, variant: Placement,
 			# Bytes, as many as a length says or the frame holds: the list
 			# where this is the arm, and `:len`, the length said, NIL where
 			# another is. An empty list is NIL too.
+			# Longer than the variant's stated size, it is no arm (26.2092).
+			fits = f" (>= {window} ({name}:len Msg At))" \
+				if window and member.sized_by != "remaining" else ""
 			texts.append(f"(de {name}:len (Msg At)\n\t(default At 0)\n"
 			             f"\t(and {chosen} (max 0 {taken})) )\n"
 			             f"(de {name} (Msg At)\n\t(default At 0)\n"
-			             f"\t(and {chosen} (head ({name}:len Msg At)"
+			             f"\t(and {chosen}{fits} (head ({name}:len Msg At)"
 			             f" (nth Msg (inc (+ At {at}))))) )")
 			size   = f"(max 0 {taken})"
 			asks   = _run_checks(prefix, struct, member, at, size, structs,

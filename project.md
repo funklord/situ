@@ -8286,6 +8286,17 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2092 PicoLisp handed out an arm cut to its variant's size
+
+Status:  settled 2027-01-02
+
+`variant v[n] switch (k) { default: u8 b[k]; }` with `k` past `n` is a message every `validate` refuses, and
+whose arm every getter but one refuses too. PicoLisp's answered with as many of its bytes as `n` left, so a
+caller that had not validated took a part for the whole. It answers NIL.
+
+A schema drawn with the shape of 26.2091 found it, the comparison with Python's reader having stopped there
+at Python's own refusal instead of comparing it.
+
 ### 26.2091 A variant switches on whether a signed field is below zero
 
 Status:  settled 2027-01-02
