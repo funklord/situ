@@ -27,7 +27,7 @@ from situc.capability import Axis
 from situc.diagnostics import Span
 from situc.layout import BITS_PER_BYTE, Placement, regions_covered_by
 from situc.propagate import Resolved
-from situc.traverse import bit_run, own_entries
+from situc.traverse import bit_run, directly_under, own_entries
 from situc.resolve import ResolvedSchema, ResolvedStruct
 
 
@@ -329,7 +329,8 @@ def _reordering_gain(resolved: ResolvedSchema, struct: ResolvedStruct,
 	a length moved behind the bytes it counts is not in scope there. Nor
 	past anything that ends with the frame, however that is written -- a
 	variant over `remaining`, a struct whose last member is the rest
-	(26.1743).
+	(26.1743), a variant of no stated size with an arm that is either, or
+	`opaque` (26.2111).
 
 	Nor past a second variable-length one, where it is a run of bits or has
 	one in an arm: that starts at a stated bit or not at all (26.1837).
@@ -347,15 +348,23 @@ def _reordering_gain(resolved: ResolvedSchema, struct: ResolvedStruct,
 	by_bits = any(bit_run(entry.placement) for entry in struct.entries
 	              if f"{entry.placement.path}.".startswith(f"{path}."))
 
-	def stops(later: Placement) -> bool:
-		reads = struct.layout.member_reads.get(later.name, frozenset())
-		held  = resolved.structs.get(later.type_name)
+	def ends_the_frame(later: Placement) -> bool:
+		held = resolved.structs.get(later.type_name)
+		if later.kind == "variant":
+			return later.size_expr is None and (
+				any(arm.opaque for arm in later.arm_cases)
+				or any(ends_the_frame(arm)
+				       for arm in directly_under(struct, later)))
 		return (later.sized_by == "remaining"
-		        or later.kind in ("tag", "checksum")
-		        or (by_bits and _is_dynamic_size(later))
-		        or not reads.isdisjoint((moved, "remaining"))
 		        or (held is not None
 		            and held.layout.closes_the_frame is not None))
+
+	def stops(later: Placement) -> bool:
+		reads = struct.layout.member_reads.get(later.name, frozenset())
+		return (ends_the_frame(later)
+		        or later.kind in ("tag", "checksum")
+		        or (by_bits and _is_dynamic_size(later))
+		        or not reads.isdisjoint((moved, "remaining")))
 
 	stopper = next((later for later in members[index + 1:]
 	                if stops(later.placement)), None)

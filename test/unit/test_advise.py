@@ -1896,6 +1896,22 @@ def test_every_move_and_equalization_delivers_what_it_says(
 			        or built.structs[struct].layout.is_fixed_size)
 
 
+@pytest.mark.parametrize("arm", [
+	"default: opaque;",
+	"case 1: u8 rest[remaining]; default: u8 one;",
+	"case 1: tail t; default: u8 one;",
+])
+def test_no_move_past_a_variant_that_ends_the_frame(arm: str) -> None:
+	"""The compiler refuses what the advice would make (26.2111)."""
+	body = f"""struct tail {{ u8 n; u8 rest[remaining]; }}
+struct s {{ u8 n; u8 name[n]; u16 x; u8 k; variant v switch (k) {{ {arm} }} }}
+"""
+	found = only(body, "move-dynamic-to-tail")
+
+	assert found.subject == "s.name"
+	assert found.summary.endswith("before `v`")
+
+
 def test_a_variable_arm_is_priced_from_its_smallest() -> None:
 	"""FAT's two tables: three bytes apart at their largest, and nothing at
 	their smallest, so the padding is the whole of the largest (26.1743)."""

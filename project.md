@@ -8286,6 +8286,14 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2111 `advise` moved a member past a variant that takes the rest of the frame
+
+Status:  settled 2027-01-02
+
+The move of a variable-length member to the tail stops before what ends with the frame (26.1743), and a variant of no
+stated size ends with it where an arm is `opaque`, `remaining` or a struct that is either. Of openpgp's `signature_4` it
+said to put `signed_details` after such a variant, which the compiler refuses.
+
 ### 26.2108 A builder writes an `opaque` member
 
 Status:  settled 2027-01-02

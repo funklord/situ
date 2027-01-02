@@ -12,6 +12,8 @@ of every file: regenerate when you take one.
 
 ## Since 1.26
 
+- **Mended: `advise` proposed moving a member behind a variant** whose arm is
+  the rest of the frame, which `situc` then refuses (26.2111).
 - **Mended: a rule in C++** that reads a member of an arm's struct behind a
   length, or of an element behind what its argument chose, did not compile, or
   asked the struct that holds it (26.2099).
