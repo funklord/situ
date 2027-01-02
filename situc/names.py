@@ -1112,9 +1112,10 @@ def python_spelling(name: str, args: list[str]) -> str:
 		return _joined(name, args)
 	if name == "situ_upto":
 		most = (1 << int(args[1])) - 1
-		return _low_of(args[0], (("leaf(", f"min({most}, "),), "({})")
+		return _low_of(args[0], (("leaf(", f"_situ_upto({most}, "),), "({})")
 	if name == "situ_held":
-		return f"min({(1 << int(args[1])) - 1}, {unwrap_parens(args[0])})"
+		return (f"_situ_upto({(1 << int(args[1])) - 1},"
+		        f" {unwrap_parens(args[0])})")
 	if name in ("situ_low", "situ_exact", "situ_number"):
 		return _low_of(args[0], (("leaf(", "int("),), "({})")
 	if name == "situ_bits":

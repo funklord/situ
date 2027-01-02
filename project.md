@@ -8286,6 +8286,16 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2113 mypy read a long size in Python for ten minutes
+
+Status:  settled 2027-01-02
+
+Each number of a size that may pass 2^61 is held there by `min(2305843009213693951, ...)`, one inside another as deep as
+the arithmetic is, and `min` is overloaded: mypy reads what is in it again for each of its forms, and again for each one
+around it. openpgp's `length` stands in sixteen functions, and the module took over 600 seconds under `--strict`, where
+it takes 27 now. The runtime has `upto(most, value)`, imported by a module that holds a number so, and `nonneg` in place
+of `max(0, ...)` around one. Three schemas of the corpus generate it: openpgp, squashfs and ustar.
+
 ### 26.2112 `gen-checks` held right code to what zeros are not
 
 Status:  settled 2027-01-02

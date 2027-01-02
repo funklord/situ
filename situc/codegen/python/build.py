@@ -1223,7 +1223,8 @@ def _held_to_the_reader(struct: ResolvedStruct,
 
 
 #: What the reader imports under a name of its own, by that name.
-ALIASED = {"_situ_element": "element_at", "_situ_lookup": "lookup"}
+ALIASED = {"_situ_element": "element_at", "_situ_lookup": "lookup",
+           "_situ_upto": "upto"}
 
 
 def _by_the_runtime(called: re.Match[str]) -> str:

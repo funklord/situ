@@ -12,6 +12,9 @@ of every file: regenerate when you take one.
 
 ## Since 1.26
 
+- Generated Python holds a size's numbers by the runtime's `upto`, where it did
+  by `min`: mypy took ten minutes over openpgp's, and half a minute now. Take
+  the runtime beside a module generated again (26.2113).
 - **Mended: a generated suite failed on right code**, in one struct of twenty
   drawn at random: a nested struct whose count is stated as 1 or more, one
   behind a length an argument decides, a later version's member, a run to the

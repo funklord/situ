@@ -324,6 +324,13 @@ def _pythonic(source: str) -> str:
 	                           ne="!=", neg="not ", div="//")
 
 
+def _no_less_than_0(size: str) -> str:
+	"""A length, and none where it comes to less. By the runtime's function
+	where it holds its numbers: `max` is overloaded, and mypy read all of a
+	long size once more for each (26.2113)."""
+	return f"nonneg({size})" if "_situ_upto(" in size else f"max(0, {size})"
+
+
 @dataclass
 class Generated:
 	"""One module per schema."""
@@ -713,6 +720,8 @@ class Emitter:
 			  if traverse.reads_an_element(self.resolved) else []),
 			*(["\tlookup as _situ_lookup,"]
 			  if traverse.reads_a_table(self.schema) else []),
+			*(["\tupto as _situ_upto,"]
+			  if any("_situ_upto(" in line for line in body) else []),
 			"\tas_enum,",
 			"\tascii_valid, bcd_decode, bcd_encode, bcd_valid, known_enum,",
 			*(["\tfloat_from_bits, float_to_bits,"] if self._has_float() else []),
@@ -5887,10 +5896,10 @@ class Emitter:
 				f"\tdef {base}_extent(self) -> int:",
 				f'\t\t"""How many bytes {placement.path} occupies: the'
 				' variant\'s own size."""',
-				f"\t\treturn max(0, {size})",
+				f"\t\treturn {_no_less_than_0(size)}",
 				*head,
 				f"\t\tstart = {start}",
-				f"\t\tsize  = max(0, {size})",
+				f"\t\tsize  = {_no_less_than_0(size)}",
 				"\t\tif self._len - start < size:",
 				f'\t\t\traise BoundsError("{placement.path}: the frame does'
 				' not reach it")',
@@ -12189,7 +12198,8 @@ class Emitter:
 			# As C's: a size read inside a region (26.1840).
 			if traverse.a_variant_chosen_inside(struct, placement):
 				return None
-			return f"max(0, {self._stated_size(struct, placement.size_expr)})"
+			return _no_less_than_0(
+				self._stated_size(struct, placement.size_expr))
 
 		if not placement.arm_cases or placement.discriminant is None:
 			return None

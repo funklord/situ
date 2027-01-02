@@ -584,6 +584,14 @@ def leaf(value: int) -> int:
 	return max(-LEAF_MAX, min(value, LEAF_MAX))
 
 
+def upto(most: int, value: int) -> int:
+	"""`value`, and no more than `most`: a number of a size expression held to
+	the bits it may have. Not the built-in `min`, which takes any type: one
+	inside another inside another, mypy reads each as often again as the one
+	around it (26.2113)."""
+	return value if value < most else most
+
+
 def nonneg(value: int) -> int:
 	"""A computed length: negative reads as zero, and a result past `u32`
 	saturates rather than truncating (14.2b).
