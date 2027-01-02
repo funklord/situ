@@ -1393,8 +1393,8 @@ def let_field_intervals(members: "tuple[ast.Member, ...]") -> dict[str, Interval
 	for member in members:
 		if isinstance(member, ast.Field) and member.array is None \
 				and member.type_ref.scalar is not None \
-				and member.type_ref.scalar.kind in (ScalarKind.UINT,
-				                                    ScalarKind.SINT):
+				and member.type_ref.scalar.kind in (
+					ScalarKind.UINT, ScalarKind.SINT, ScalarKind.BIT):
 			held = member.type_ref.scalar
 			fields[member.name] = scalar_interval(
 				held.bits, held.kind is ScalarKind.SINT)

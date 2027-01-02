@@ -8286,6 +8286,13 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2100 A named value reads a `bit`
+
+Status:  settled 2027-01-02
+
+`let u8 length = modern * long + !modern * short` was refused of a `bit modern` and taken of a `bool` or a `u1`,
+while a size reads all three. Every reader computed it alike as it stood. Found writing down OpenPGP's packet header.
+
 ### 26.2099 C++ says of an element what its own class says of itself
 
 Status:  settled 2027-01-02

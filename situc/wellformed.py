@@ -9404,7 +9404,8 @@ def _check_let_expr(let: ast.Let, expr: ast.Expr,
 			return
 		if (held.array is not None and not text) \
 				or getattr(held, "located", None) is not None \
-				or scalar is None or scalar.kind.name not in ("UINT", "SINT"):
+				or scalar is None \
+				or scalar.kind.name not in ("UINT", "SINT", "BIT"):
 			raise refuse(f"reads `{expr.name}`, which is not one integer "
 			             "in the frame", expr.span)
 		return

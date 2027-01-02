@@ -905,6 +905,12 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" variant v switch (p & 1) { case 1: row o; default: u8 e; }"
 		" u8 c[v.o.y]; u8 q; u8 d[q]; u8 z; }",
 		"s", "01" "09" "01" "09" "0102" "0707" "01" "05" "08", ("z 8",)),
+	# A `bool` was a number to a named value, and a `bit` was none (26.2100).
+	"a flag in a named value": (
+		"struct s { bit f; bool g; u2 t; u4 k; let u8 w = f * (k + 1) + !g;"
+		" let i16 i = f - g * 3; u8 d[w]; u8 z; } struct o { u8 n; u8 m[n];"
+		" s a; u8 e[a.w]; let u8 v = a.f + a.w; u8 z; }",
+		"s", "81" "0101" "01" "09", ("w 3", "i 1", "z 9")),
 }
 
 
