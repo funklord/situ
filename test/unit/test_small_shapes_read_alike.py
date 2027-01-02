@@ -911,6 +911,22 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" let i16 i = f - g * 3; u8 d[w]; u8 z; } struct o { u8 n; u8 m[n];"
 		" s a; u8 e[a.w]; let u8 v = a.f + a.w; u8 z; }",
 		"s", "81" "0101" "01" "09", ("w 3", "i 1", "z 9")),
+	# Rust compared it with `kind.b` as the schema writes it (26.2102).
+	"an enum's names beside a number that negates": (
+		"enum kind : u8 { a = 1, b = 2, c = 5, default = pass }"
+		" struct none { } struct s { u8 m; u8 t; u8 n;"
+		" variant v[n] switch (!m * (t >> 2)) { case kind.a: none x;"
+		" case kind.b, kind.c: u16 y; default: opaque; } u8 z; }",
+		"s", "00" "14" "02" "0102" "09", ("v_y ok=1 value=258", "z 9")),
+	"the same, padded, of an argument and over runs": (
+		"struct row { u8 x; u8 y; } struct s { parameter u8 k [stream]; u8 n;"
+		" u8 a[n & 3]; u8 p; u8 b[p & 3]; pad_to(4);"
+		" variant v switch (p & 1) { case 1: row o; default: u8 e; }"
+		" u8 c[v.o.y & k]; row w[2]; u8 g[(w[1].y + v.o.x) & 3]; row x[1];"
+		" u8 i[x[0].x & 1]; u8 q; u8 h[q & 3]; u8 z; }"
+		" struct t { s(k = 3) m; u8 z; }",
+		"t", "00" "00" "0000" "01" "00000000" "0000" "00" "08" "09",
+		("z 9",)),
 }
 
 

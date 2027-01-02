@@ -8286,6 +8286,14 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2102 Rust compares a number that negates with an enum's value, not its name
+
+Status:  settled 2027-01-02
+
+`switch (!m * (t >> 2))` with `case kind.b, kind.c`, or on a named value that says so: where an arm has several values
+each is a comparison of its own (26.2043), and Rust, which writes out the number's side itself where a truth is
+counted, left the other as the schema spells it, `kind.b`. It did not compile. OpenPGP's old and new packets have it.
+
 ### 26.2101 The Python walker passed a run it could not measure
 
 Status:  settled 2027-01-02

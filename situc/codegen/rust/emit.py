@@ -7546,7 +7546,8 @@ class Emitter:
 					said, explicit=True), extra, wide=True)
 			left = self._rule_text(struct, asked_as_truths(
 				expr_to_source(said.left, explicit=True)), extra, True)
-			return f"({left}) {said.op} {expr_to_source(said.right)}"
+			right = self._rule_text(struct, expr_to_source(said.right), extra)
+			return f"({left}) {said.op} {right}"
 
 		return traverse.numbered(
 			variant, _literals_closed(text),
