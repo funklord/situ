@@ -281,7 +281,7 @@ def _schema(choose: random.Random) -> str:
 
 		for one in range(choose.randrange(1, 5)):
 			field = f"m{one}"
-			kind  = choose.randrange(51)
+			kind  = choose.randrange(52)
 			if kind < 4:
 				rule = choose.choice(["", "", "", " [max = 9]", " [min = 1]"])
 				members.append(f"{scalar()} {field}{rule};")
@@ -612,6 +612,23 @@ def _schema(choose: random.Random) -> str:
 				members.append(f"variant {field} switch ({number()} & 1)"
 				               f" {{ {arms} }}")
 				beside.add(ROW)
+			elif kind == 51:
+				# What a struct names, of an arm, an element and one further
+				# down (26.2109).
+				said = choose.choice([
+					f"told a{field}; u8 {field}[a{field}.x & 3];",
+					f"told a{field}[2]; u8 {field}[a{field}[{number()} & 1]"
+					".of.w & 7];",
+					f"variant v{field} switch ({number()} & 1) {{ case 1:"
+					f" told a{field}; default: u8 b{field}; }}"
+					f" u8 {field}[v{field}.a{field}.x & 3];",
+					f"variant v{field} switch ({number()} & 1) {{ case 0:"
+					f" u8 b{field}; default: tell a{field}; }} let u16"
+					f" {field} = v{field}.a{field}.w * 2 + 1;"])
+				members.append(said)
+				beside.add(" struct tell { u8 g; i8 l; let i16 w = l + 1; }"
+				           " struct told { u8 f; tell of;"
+				           " let i32 x = of.w * f; }")
 			elif names:
 				struct = choose.choice(names)
 				of     = use(struct)

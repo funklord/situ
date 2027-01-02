@@ -15,7 +15,7 @@ import dataclasses
 
 from dataclasses import dataclass, field, replace
 from enum import Enum
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any, TypeVar, cast
 
 from situc import ast, kernels, namespaces, wellformed
@@ -602,13 +602,18 @@ def _member_values(schema: ast.Schema) -> None:
 			return ast.Access(at.span, base, node.name)
 		return _rebuilt(node, lambda one: within(one, base, owner, at))
 
-	def read(node: object, owner: str) -> object:
+	def read(node: object, owner: str,
+			through: tuple[tuple[str, str], ...] = ()) -> object:
 		if isinstance(node, ast.Access):
 			inside = held_by(node.base, owner)
 			value = named.get(inside or "", {}).get(node.name)
-			if inside is not None and value is not None:
-				return within(value[1], node.base, inside, node)
-		return _rebuilt(node, lambda one: read(one, owner))
+			if inside is not None and value is not None \
+					and (inside, node.name) not in through:
+				# What it reads may be a named value too, of a struct the
+				# member holds (26.2109).
+				return read(within(value[1], node.base, inside, node), owner,
+				            (*through, (inside, node.name)))
+		return _rebuilt(node, lambda one: read(one, owner, through))
 
 	# The structs a value can be reached from: most of a schema is not read.
 	holding = set(named)
@@ -643,6 +648,153 @@ def _lets_read(decl: ast.StructDecl,
 	             for let in decl.lets)
 	return held if any(new.expr is not old.expr
 	                   for new, old in zip(held, decl.lets)) else decl.lets
+
+
+def _element_values(schema: ast.Schema) -> None:
+	"""`r[1].w` and `v.a.w`, where `w` is a value the element's or the arm's
+	struct names, as its definition over that one's own fields (26.2109).
+	After `_arms_below`, which says which reads are an arm's.
+
+	One of an arm that is not chosen is 0, as a field of it is: where the
+	definition is not 0 of fields that are, it is asked behind the switch."""
+	structs = {decl.name: decl for decl in schema.structs()}
+	named = {decl.name: {let.name: _held(let, let.expr,
+	                                     decl.members[:let.after])
+	                     for let in decl.lets}
+	         for decl in structs.values() if decl.lets}
+	if not named:
+		return
+	members = {decl.name: {getattr(one, "name", ""): one
+	                       for one in wellformed._walk_members(decl.members)}
+	           for decl in structs.values()}
+
+	def type_of(member: object) -> str | None:
+		return member.type_ref.name if isinstance(member, ast.Field) \
+			and member.type_ref.name in structs else None
+
+	def reached(expr: ast.Expr, owner: str) -> object:
+		"""The member a run or a variant is, named as `h.run` is."""
+		if isinstance(expr, ast.NameRef):
+			return members[owner].get(expr.name)
+		if isinstance(expr, ast.Access):
+			held = type_of(reached(expr.base, owner))
+			return None if held is None else members[held].get(expr.name)
+		return None
+
+	def within(node: object, owner: str,
+			reach: Callable[[str], ast.Expr]) -> object:
+		if isinstance(node, ast.NameRef):
+			held = members[owner].get(node.name)
+			if isinstance(held, ast.Field) and held.parameter:
+				raise error(
+					f"`{node.name}` is a parameter of `{owner}`", node.span,
+					label = "a value over a parameter is read inside the "
+					"struct only")
+			return node if held is None else reach(node.name)
+		if isinstance(node, ast.Access):
+			base = within(node.base, owner, reach)
+			if not isinstance(base, ast.Call):
+				return node if base is node.base else replace(
+					node, base=cast(ast.Expr, base))
+			held_path = base.args[2]
+			assert isinstance(held_path, ast.StringLiteral)
+			return replace(base, args=(*base.args[:2], replace(
+				held_path, value=f"{held_path.value}.{node.name}")))
+		return _rebuilt(node, lambda one: within(one, owner, reach))
+
+	numbers = {(decl.name, one.name): one.value
+	           for decl in schema.enums() if decl.width is None
+	           for one in decl.members}
+
+	def stated(value: ast.Expr) -> ast.Expr:
+		"""A case as a number, which a named value reads and no enum's name."""
+		held = numbers.get((value.base.name, value.name)) \
+			if isinstance(value, ast.Access) \
+			and isinstance(value.base, ast.NameRef) else None
+		return value if held is None else held
+
+	def chosen(variant: ast.Variant, arm: ast.VariantArm, base: ast.Expr,
+			owner: str) -> ast.Expr:
+		"""Whether `arm` is the one `variant`, which `base` names, holds."""
+		span     = base.span
+		switched = variant.discriminant
+		if isinstance(base, ast.Access):
+			holder   = type_of(reached(base.base, owner))
+			assert holder is not None, "`reached` found the variant in it"
+			switched = cast(ast.Expr, within(
+				switched, holder, lambda name: replace(base, name=name)))
+		asks = [ast.Binary(span, "==", switched, stated(arm.value))] \
+			if arm.value else [
+				ast.Binary(span, "!=", switched, stated(one.value))
+				for one in variant.arms if one.value]
+		held: ast.Expr = asks[0] if asks else ast.IntLiteral(span, 1, "1")
+		for one in asks[1:]:
+			held = ast.Binary(span, "&&", held, one)
+		return held
+
+	def read(node: object, owner: str,
+			through: tuple[tuple[str, str], ...] = ()) -> object:
+		if isinstance(node, ast.Call) and node.name == ast.ELEMENT \
+				and len(node.args) == 3 \
+				and isinstance(node.args[2], ast.StringLiteral):
+			base, index, path = node.args
+			assert isinstance(path, ast.StringLiteral)
+			steps  = path.value.split(".")
+			member = reached(base, owner)
+			asked: ast.Expr | None = None
+			inner  = steps[:-1]
+			if isinstance(member, ast.Variant):
+				arm = next((one for one in member.arms
+				            if getattr(one.member, "name", "") == steps[0]),
+				           None)
+				if arm is not None:
+					asked = chosen(member, arm, base, owner)
+				member = None if arm is None else arm.member
+				inner  = inner[1:]
+			at = type_of(member)
+			for step in inner:
+				at = None if at is None else type_of(members[at].get(step))
+			value = named.get(at or "", {}).get(steps[-1])
+			if at is not None and value is not None \
+					and (at, steps[-1]) not in through \
+					and not _reads_an_element(value):
+				put = cast(ast.Expr, within(value, at, lambda name: replace(
+					node, args=(base, index, ast.StringLiteral(
+						path.span, ".".join([*steps[:-1], name]))))))
+				if asked is not None \
+						and _of_nothing(value, members[at]) != 0:
+					put = ast.Binary(node.span, "*", asked, put)
+				return read(put, owner, (*through, (at, steps[-1])))
+		return _rebuilt(node, lambda one: read(one, owner, through))
+
+	for at, decl in enumerate(schema.decls):
+		if isinstance(decl, ast.StructDecl):
+			new  = read(decl.members, decl.name)
+			lets = _lets_read(decl, read)
+			if new is not decl.members or lets is not decl.lets:
+				schema.decls[at] = replace(
+					decl, members=cast("tuple[ast.Member, ...]", new),
+					lets=lets)
+
+
+def _of_nothing(value: ast.Expr, fields: Mapping[str, object]) -> int | None:
+	"""What `value` is where each field it reads is 0."""
+	span = value.span
+	read = _substitute(value, {name: ast.IntLiteral(span, 0, "0")
+	                           for name in fields})
+	return evaluate_literal(cast(ast.Expr, read))
+
+
+def _reads_an_element(node: object) -> bool:
+	"""Whether `node` holds an `ELEMENT` call, which no other one takes for
+	its run."""
+	if isinstance(node, tuple):
+		return any(_reads_an_element(one) for one in node)
+	if not dataclasses.is_dataclass(node) or isinstance(node, type):
+		return False
+	return isinstance(node, ast.Call) and node.name == ast.ELEMENT or any(
+		_reads_an_element(getattr(node, field.name))
+		for field in dataclasses.fields(node))
 
 
 #: Where a member's size, place and arguments stand in it: what reads an
@@ -944,6 +1096,7 @@ class Parser:
 		_fold_relation_constants(schema)
 		_member_values(schema)
 		_arms_below(schema)
+		_element_values(schema)
 		written = list(schema.decls)
 		if tallies.exact_rules(schema) and schema.as_written is None:
 			schema.as_written = written

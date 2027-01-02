@@ -8335,6 +8335,17 @@ The move of a variable-length member to the tail stops before what ends with the
 stated size ends with it where an arm is `opaque`, `remaining` or a struct that is either. Of openpgp's `signature_4` it
 said to put `signed_details` after such a variant, which the compiler refuses.
 
+### 26.2109 A size reads what an arm's struct, an element's and a nested one's names
+
+Status:  settled 2027-01-02
+
+A value a struct names with `let` was read one struct down, `h.length` (26.1880). Two reads beside it were refused, one
+with an untrue word: `v.a.w` and `r[1].w` "which `g` does not have", and `n.y`, where `y` reads another such value, "not
+in scope" under a name nobody wrote. The definition stands in all of them now.
+A value of an arm that is not chosen is 0, as a field of it is, so that `v.a.w + v.b.w` is the one that is there. Its
+definition over fields that read 0 may not be, `l + 1`, and then it is asked behind the switch: `(t == 1) * (l + 1)`.
+In a rule such a value is refused as before, and says why.
+
 ### 26.2108 A builder writes an `opaque` member
 
 Status:  settled 2027-01-02

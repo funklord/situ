@@ -28,6 +28,21 @@ HEAD = "target buffer;\nendian big;\nbit_order msb_first;\n"
 
 #: Each schema; what it once split; and what must be said of one message.
 SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
+	# What an arm's struct names was a member it does not have (26.2109).
+	"a named value of an arm": (
+		"struct g { u8 k; u8 l; let u8 w = l + 1; } struct s { u8 t; variant v"
+		" switch (t & 1) { case 1: g a; default: u8 b; } u8 d[v.a.w]; u8 z; }",
+		"s", "01" "0501" "0707" "09", ("d len=2 first=7", "z 9")),
+	"a named value of an arm not chosen": (
+		"struct g { u8 k; u8 l; let u8 w = l + 1; } struct s { u8 t; variant v"
+		" switch (t & 1) { case 1: g a; default: u8 b; } u8 d[v.a.w]; u8 z; }",
+		"s", "00" "07" "09", ("d len=0 first=-1", "z 9")),
+	"a named value over one, two structs down": (
+		"struct g { u8 k; u8 l; let u8 w = l + 1; } struct b { g m; "
+		"let u8 y = m.w + 1; } struct s { b n; g r[2]; u8 d[n.y]; "
+		"u8 e[r[1].w]; u8 z; }",
+		"s", "0501" "0000" "0000" "070707" "08" "09",
+		("d len=3 first=7", "e len=1 first=8", "z 9")),
 	# Whole at its first byte past the head, in all four (26.2107).
 	"a run to a delimiter in an arm": (
 		"struct l { u8 v; u8 d[] until \";\"; } struct s { u8 a; u8 b; "
