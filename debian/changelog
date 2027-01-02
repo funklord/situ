@@ -1,3 +1,42 @@
+situ (1.27) unstable; urgency=medium
+
+  * C ran out of stack for every message where a length is read in a
+    variant's arm or a struct of a run, behind a member of varying size,
+    and a rule or another length reads past it.
+  * `required` called a message whole while a variant's arm was still
+    arriving: behind a member of a length in C, C++ and Rust, and where the
+    arm runs to a delimiter in all four. A reader that frames a stream by it
+    was handed part of a message.
+  * size(s) of a struct that ends in a tlv region has the rest of the
+    frame; C took the region for no bytes, and the others' generators
+    stopped. size(s.region) of a covered region of no fixed size is the
+    region's, in every language.
+  * Mended: C, C++, Rust or Python that did not compile: an arm that runs to
+    a delimiter at a stated place with two lengths behind it, and in C++ a
+    rule that reads an arm's struct behind a length.
+  * gen-checks failed right code over one struct in twenty of a thousand
+    drawn at random, and stopped with a traceback at some arms.
+  * Builders write an opaque member. A variant may switch on a comparison of
+    a signed field with a number, switch (length < 0).
+  * A vector may say that its bytes are no message, and why: refused, or
+    refused constraint.
+  * advise no longer proposes a move that situc refuses, and Wireshark reads
+    what follows a struct of an older version from the right byte.
+  * mypy checks a module with long sizes in half a minute, where it took ten.
+    Generated Python of such a schema needs this release's runtime.
+  * encoding = lacing, a number written as bytes that add up, each 255 but
+    the last; a packed image with one needs a walker of this release.
+  * code = emulation, the emulation prevention of H.264, H.265 and H.266, as
+    a stuffing kernel and in std/kernels.situ.
+  * A named value reads a bit, and another struct's named value is read
+    through a variant's arm or a run's element.
+  * A member of every version behind one of [since = 1] is refused: a version
+    may be 0.
+  * Examples: OpenPGP's packets, PostgreSQL's protocol, D-Bus's message,
+    H.264's byte stream, and LZ4's frame with the sequences in its blocks.
+
+ -- situ maintainers <noreply@example.invalid>  Sat, 02 Jan 2027 10:30:00 +0100
+
 situ (1.26) unstable; urgency=medium
 
   * Security: in C and C++ several accessors, asked before validate, read

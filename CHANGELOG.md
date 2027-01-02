@@ -14,10 +14,14 @@ of every file: regenerate when you take one.
 
 - New example: D-Bus's message and its header's fields, read as GLib reads them
   and refused where libdbus refuses them (26.2119).
+- C casts an enum handed to a narrower parameter, which clang refused under
+  `-Wconversion` (26.2119).
 - New example: LZ4's frame and the sequences in its blocks, held to liblz4
   (26.2118).
 - New example: H.264's byte stream and the messages in it, read as ffmpeg reads
   them (26.2117).
+- Mended: a generated suite failed on right code where a delimiter begins with
+  a zero byte and is not all zeros, `00 00 01` (26.2117).
 - New: `code = emulation`, H.264's, H.265's and H.266's emulation prevention, as
   a stuffing kernel and in `std/kernels.situ` (26.2116).
 - New: `encoding = lacing`, a number written as bytes that add up, each 255 but
@@ -37,6 +41,30 @@ of every file: regenerate when you take one.
   variant at a stated offset has an arm that runs to a delimiter and two
   lengths are behind it; nor in C++ and Rust where the arm is beside one that
   is a struct (26.2110).
+- A size, a place, an argument and a named value read a value another struct
+  names where it is an arm's, `v.a.w`, or a run's element's, `r[1].w`, and
+  where that value reads one of a struct further down (26.2109).
+- A builder takes an `opaque` member's bytes, where a struct with one had no
+  builder (26.2108).
+- Mended: `required` called a message whole while an arm was still arriving: behind
+  a member of a length (C, C++, Rust), and where the arm runs to a delimiter (all
+  four). A reader that frames a stream by it was handed part of one (26.2107).
+- Mended: `[holds = T]` over a run of a stated length, `u8 m[4] [holds = i]`, did
+  not compile in C or C++ and raised in Python. One too short for its struct is
+  refused (26.2106).
+- Mended: `dump-ast --format source` left out the parentheses of `a & (b == c)`,
+  without which situ refuses it (26.2105).
+- New example: OpenPGP's packets, keys and signatures, read as gpg reads them
+  (26.2104).
+- A member with no `[since]` behind one of `[since = 1]` is refused, as behind a
+  later one: a version may be 0. `example/opentype` had it, and refused an
+  empty GSUB or GPOS of version 1.0 (26.2103).
+- Mended: Rust did not compile where a `switch` on arithmetic with a truth in
+  it, `!m * (t >> 2)`, has an arm of several of an enum's members (26.2102).
+- Mended: the Python walker, and so `situc explain`, called a message valid
+  that holds a run of structs whose size the image does not carry (26.2101).
+- A named value reads a `bit`, as a size does; it took only a `bool`
+  (26.2100).
 - **Mended: a rule in C++** that reads a member of an arm's struct behind a
   length, or of an element behind what its argument chose, did not compile, or
   asked the struct that holds it (26.2099).
