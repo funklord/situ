@@ -8286,6 +8286,19 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2096 A length in a variant's arm, and another length behind it
+
+Status:  settled 2027-01-02
+
+`u8 c[v.o.y]; u8 q; u8 d[q];`, `v` a variant behind a run: every message ran the generated C out of stack. Where the
+fields are that later lengths read is found in one walk (26.918), and the walk asked `v_o_offset` where the arm
+is, which asks the walk. C++, Rust and Python write the arm's place out and were right, and so were the walkers.
+
+The walk keeps where each such member starts as it passes it, one local each, for an arm and for an element of a run
+of structs (`w[1].y`), so the work stays one pass. 26.992 was the same recursion by a variant's extent.
+
+No example has the shape. It was found by drawing rules (26.2097), whose schemas are drawn too.
+
 ### 26.2095 A struct of nothing that fills its frame, in C
 
 Status:  settled 2027-01-02

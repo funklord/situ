@@ -12,6 +12,9 @@ of every file: regenerate when you take one.
 
 ## Since 1.26
 
+- **Mended: C ran out of stack for every message** where a length is read in a
+  variant's arm or a struct of a run, behind a member of varying size, and
+  another length follows: `u8 c[v.o.y]; u8 q; u8 d[q];` (26.2096).
 - Mended: C of `struct none [fills_frame] { }` did not compile under
   `-Wextra -Werror` (26.2095).
 - New example: PostgreSQL's protocol, read as libpq reads it (26.2094).

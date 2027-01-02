@@ -898,6 +898,13 @@ SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
 		" variant w switch (a > 1 == b > 1) { case 0: none m; default: u8 f; }"
 		" u8 z; }",
 		"s", "02" "03" "0a" "0b" "0c", ("v_y ok=1 value=10", "z 12")),
+	# C's walk to where the lengths are asked where the arm is, whose function
+	# asked the walk: every message ran out of stack (26.2096).
+	"a length in an arm, and another behind it": (
+		"struct row { u8 x; u8 y; } struct s { u8 n; u8 a[n]; u8 p; u8 b[p];"
+		" variant v switch (p & 1) { case 1: row o; default: u8 e; }"
+		" u8 c[v.o.y]; u8 q; u8 d[q]; u8 z; }",
+		"s", "01" "09" "01" "09" "0102" "0707" "01" "05" "08", ("z 8",)),
 }
 
 

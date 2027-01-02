@@ -8696,6 +8696,16 @@ class Emitter:
 		steps, reads = walk
 		body = [f"\tmarks[{index}] = view.limit;"
 		        for index in range(len(reads))]
+		starts = self._passed_starts(struct, steps)
+		kept   = {member.path: name for member, name in starts.values()}
+		marked = {member.path for member in reads}
+		if starts:
+			finer = traverse._steps_over(struct, traverse.own_members(struct),
+			                             marked | set(kept))
+			assert finer is not None, "each starts on a byte"
+			last  = max(at for at, step in enumerate(finer)
+			            if step.kind == "read" and step.member == reads[-1])
+			steps = finer[:last + 1]
 		for step in steps:
 			if step.kind == "advance":
 				body.append(f"\tat = situ_advance_u32(at, {step.size}u,"
@@ -8703,6 +8713,10 @@ class Emitter:
 				continue
 			member = step.member
 			assert member is not None
+			if step.kind == "read" and member.path in kept:
+				body.append(f"\tconst uint32_t {kept[member.path]} = at;")
+			if step.kind == "read" and member.path not in marked:
+				continue
 			if step.kind == "read":
 				index = [held.path for held in reads].index(member.path)
 				where = "at"
@@ -8718,20 +8732,10 @@ class Emitter:
 				body.append(f"\tat = situ_align_up_u32(at, {step.size}u,"
 				            " view.limit);")
 				continue
-			# A variant's arms from the cursor, as every other step is: an
-			# arm measured through its own extent derives its start, which
-			# reads the discriminants this pass exists to find, so the walk
-			# asked itself again -- a stack overflow in all four backends
-			# (26.992). Python's copy says how hull met it.
-			measured = (self._variant_length(struct, member, running="at")
-			            if member.kind == "variant"
-			            else self._length_expression(struct, member,
-			                                         running="at"))
-			assert measured is not None, "`_walk` asked"
-			length = self._reading_marks(struct, measured)
-			if member.offset_bits is None:
-				length = length.replace(self._base_expression(struct, member),
-				                        "at")
+			length = self._walk_term(struct, member)
+			assert length is not None, "`_walk` asked"
+			for call, (_, name) in starts.items():
+				length = length.replace(call, name)
 			body.append(f"\tat = situ_advance_u32(at, ({length}), view.limit);")
 		name  = ident(self.prefix, struct.name, "walked")
 		taken = self._argument_tail(struct)
@@ -8748,6 +8752,51 @@ class Emitter:
 		        "\treturn marks[index];",
 		        "}",
 		        ""]
+
+	def _passed_starts(self, struct: ResolvedStruct, steps: list[CursorStep],
+			) -> dict[str, tuple[Placement, str]]:
+		"""Each offset function the walk's own terms call, the member of the
+		struct that starts there, and the local that keeps it. A length read
+		in a variant's arm or an element asks where that is, and the function
+		asks the walk it was called from, without end (26.2096)."""
+		terms = [text for step in steps
+		         if step.kind == "term" and step.member is not None
+		         if (text := self._walk_term(struct, step.member))]
+		held: dict[str, tuple[Placement, str]] = {}
+		for one in struct.layout.placements:
+			if one.offset_bits is not None or one.skip \
+					or one.index_table is not None:
+				continue
+			local = c_name(self._local(struct, one))
+			name  = ident(self.prefix, struct.name, local, "offset")
+			call  = f"{name}(view{self._argument_args(struct)})"
+			if not any(call in text for text in terms):
+				continue
+			for member in traverse.own_members(struct):
+				if member.path == one.path or (
+						member.kind == "variant"
+						and one.path.startswith(f"{member.path}.")):
+					held[call] = (member, c_name(self._local(struct, member))
+					              + "_start")
+		return held
+
+	def _walk_term(self, struct: ResolvedStruct,
+			member: Placement) -> str | None:
+		"""How long `member` is, from the walk's cursor and its marks."""
+		# A variant's arms from the cursor, as every other step is: an
+		# arm measured through its own extent derives its start, which
+		# reads the discriminants this pass exists to find, so the walk
+		# asked itself again -- a stack overflow in all four backends
+		# (26.992). Python's copy says how hull met it.
+		measured = (self._variant_length(struct, member, running="at")
+		            if member.kind == "variant"
+		            else self._length_expression(struct, member, running="at"))
+		if measured is None:
+			return None
+		length = self._reading_marks(struct, measured)
+		if member.offset_bits is None:
+			length = length.replace(self._base_expression(struct, member), "at")
+		return length
 
 	def _reading_marks(self, struct: ResolvedStruct, text: str,
 			held: str = "view", marks: str = "marks") -> str:
