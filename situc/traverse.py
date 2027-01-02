@@ -1524,6 +1524,11 @@ def _holds_the_continuation(members: list[Placement],
 	return None
 
 
+#: The structs last asked about, and what `invalidating_members` said of them.
+_invalidated: tuple[tuple[tuple[str, "ResolvedStruct", frozenset[str]], ...],
+                    dict[str, set[str]]] = ((), {})
+
+
 def invalidating_members(
 		structs: dict[str, "ResolvedStruct"]) -> dict[str, set[str]]:
 	"""Per struct, the local names whose WRITE can move a later member.
@@ -1572,7 +1577,25 @@ def invalidating_members(
 	fixed tail: the struct is append-only (19.4), and the accessor for an
 	absent member refuses on its own. Where another struct holds this one it
 	says how long this one is, and what stands behind it moves (26.1790).
+
+	The last schema's answer is kept: a check generator asks once a member,
+	and each asking walks every struct.
 	"""
+	global _invalidated
+	asked = tuple((name, struct, struct.measured_regions)
+	              for name, struct in structs.items())
+	if len(asked) == len(_invalidated[0]) and all(
+			one[1] is two[1] and one[0] == two[0] and one[2] == two[2]
+			for one, two in zip(asked, _invalidated[0])):
+		return _invalidated[1]
+	found = _invalidating_members(structs)
+	_invalidated = (asked, found)
+	return found
+
+
+def _invalidating_members(
+		structs: dict[str, "ResolvedStruct"]) -> dict[str, set[str]]:
+	"""`invalidating_members`, worked out."""
 	found: dict[str, set[str]] = {name: set() for name in structs}
 
 	#: member name -> the struct it holds, per struct, so a dotted path read

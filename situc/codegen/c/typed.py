@@ -236,8 +236,10 @@ def plumb(files: dict[str, str], resolved: ResolvedSchema,
 	out = {}
 	for one, text in files.items():
 		# From the end, and what is inserted at one place in its own order.
-		for at, to, more in reversed(sorted(edits[one],
-		                                    key=lambda held: held[0])):
+		# One that changes nothing copied the file, and most do not.
+		for at, to, more in reversed(sorted(
+				(held for held in edits[one] if held[0] < held[1] or held[2]),
+				key=lambda held: held[0])):
 			text = text[:at] + more + text[to:]
 		out[one] = text
 	return out

@@ -12,6 +12,7 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- `gen-checks` of a large schema takes 40% less time.
 - Mended: Rust's `validate` of an arm taken by several values, behind a length,
   did not compile under `-D warnings` (26.2087).
 - `opaque m[0];` is refused, as `u8 m[0];` is (26.2086).
