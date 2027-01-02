@@ -729,7 +729,11 @@ def content_bits(view: View, index: int, depth: int = 0) -> int:
 			and index in view.image.members(shape) \
 			and not view.image.structs[placement.type_struct].fixed:
 		if not view.image.structs[placement.type_struct].measurable:
-			raise Unplaceable(
+			# What the image does not wholly carry may be measured by the
+			# four: a run of it was none here, and the message passed
+			# (26.2101).
+			raise (Unplaceable if view.image.structs[
+				placement.type_struct].validatable else Uncarried)(
 				f"placement {index} is a struct that cannot be measured "
 				"from its own bytes")
 		inner = View(view.image, view.buffer, placement.type_struct,
@@ -3325,6 +3329,10 @@ def counted_run_fits(view: View, index: int, depth: int = 0,
 		             at, view.limit, child_args(view, index, nth))
 		try:
 			size = struct_extent(inner, depth + 1)
+		except Uncarried:
+			# The four measure it and refuse one cut short: to say the run
+			# is whole was to pass what nobody asked (26.2101).
+			raise
 		except TooDeep:
 			# The ceiling is a statement about this walker rather than
 			# about the message, which is `content_bits`' distinction and
@@ -3387,6 +3395,8 @@ def _remaining_run_fits(view: View, index: int, depth: int) -> bool:
 		             at, view.limit, child_args(view, index, nth))
 		try:
 			size = struct_extent(inner, depth + 1)
+		except Uncarried:
+			raise
 		except (TooDeep, Unplaceable):
 			return True
 		except Refused:

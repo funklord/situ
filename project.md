@@ -8286,6 +8286,14 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2101 The Python walker passed a run it could not measure
+
+Status:  settled 2027-01-02
+
+An element whose size the image does not carry (26.1943) cannot be judged, and of a struct holding one both walkers say
+so. Of a run of them the Python walker found no element and called the message valid, whatever was in it. It says that
+it cannot, as the C walker does. An image names what it does not carry when it is packed.
+
 ### 26.2100 A named value reads a `bit`
 
 Status:  settled 2027-01-02

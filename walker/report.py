@@ -2043,6 +2043,8 @@ def _validate_here(image: Image, view: View, struct_index: int,
 			inner_at = view.at + offset_bits(view, index) // 8
 			try:
 				reach = size_bits(view, index) // BITS_PER_BYTE
+			except Uncarried:
+				return None
 			except Unplaceable:
 				break
 			except Refused:
