@@ -1545,6 +1545,43 @@ pub fn varint_bijective_put(out: &mut [u8], value: u64) -> usize {
 	total
 }
 
+/// Bytes that add up, each 255 but the last: LZ4's longer lengths, H.264's SEI
+/// type and size, Xiph's lacing. None where it is cut short or past `max_bits`
+/// bits, of which there are at most 32.
+#[inline]
+pub fn varint_lacing_get(bytes: &[u8], at: usize, max_bits: u32) -> Option<(u64, usize)> {
+	let most = (1u64 << max_bits) - 1;
+	let mut acc: u64 = 0;
+	for (i, byte) in bytes.get(at..)?.iter().enumerate() {
+		acc += u64::from(*byte);
+		if acc > most {
+			return None;
+		}
+		if *byte != 0xFF {
+			return Some((acc, i + 1));
+		}
+	}
+	None
+}
+
+/// Its only encoding's length.
+#[inline]
+pub fn varint_lacing_len(value: u64) -> usize {
+	(value / 0xFF) as usize + 1
+}
+
+/// Encode one: bytes written, or 0 for want of room.
+#[inline]
+pub fn varint_lacing_put(out: &mut [u8], value: u64) -> usize {
+	let total = varint_lacing_len(value);
+	if total > out.len() {
+		return 0;
+	}
+	out[..total - 1].fill(0xFF);
+	out[total - 1] = (value % 0xFF) as u8;
+	total
+}
+
 /// Base-128, low group first, whose first group is the low `prefix` bits of a
 /// byte shared with fields: git's pack entry. The top bit is the continuation
 /// as in any other, and only the bits between are the fields'.

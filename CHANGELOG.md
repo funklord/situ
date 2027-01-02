@@ -12,6 +12,9 @@ of every file: regenerate when you take one.
 
 ## Since 1.26
 
+- New: `encoding = lacing`, a number written as bytes that add up, each 255 but
+  the last: the types and sizes of H.264's and H.265's SEI messages, Xiph's
+  lacing. An image with one needs a walker of this release (26.2115).
 - Generated Python holds a size's numbers by the runtime's `upto`, where it did
   by `min`: mypy took ten minutes over openpgp's, and half a minute now. Take
   the runtime beside a module generated again (26.2113).

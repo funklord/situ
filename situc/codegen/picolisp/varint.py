@@ -145,6 +145,21 @@ TEXT = {
 			(inc 'N) )
 		N ) )
 """,
+	"lacing": """\
+# Bytes that add up, each 255 but the last. Most is the largest it may be.
+(de {p}_vi_lacing (Msg At Most)
+	(let (L (nth Msg (inc At))  Acc 0  I 0  R NIL  Bad NIL)
+		(while (and L (not R) (not Bad))
+			(let B (pop 'L)
+				(inc 'Acc B)
+				(inc 'I)
+				(cond
+					((> Acc Most) (on Bad))
+					((<> 255 B) (setq R (cons Acc I))) ) ) )
+		R ) )
+(de {p}_vi_lacing:len (V Most)
+	(inc (/ V 255)) )
+""",
 	"ebml": """\
 # The marker bit of the first byte says the width; KEEP leaves it in, an
 # element's ID.
@@ -331,6 +346,7 @@ def family(decl: ast.VarintDecl) -> tuple[str, str]:
 		ast.VarintEncoding.BE128:   ("be", f"{most} {decl.terminal_bits}"),
 		ast.VarintEncoding.QUIC:    ("quic", f"{most}"),
 		ast.VarintEncoding.BIJECTIVE128: ("bijective", f"{most}"),
+		ast.VarintEncoding.LACING:  ("lacing", f"{(1 << decl.max_bits) - 1}"),
 		ast.VarintEncoding.EBML:    ("ebml", f"{most} NIL"),
 		ast.VarintEncoding.EBML_ID: ("ebml", f"{most} T"),
 		ast.VarintEncoding.UTF8:    ("utf8", f"{most}"),

@@ -128,6 +128,8 @@ RUNTIME_SYMBOLS = frozenset({
 	"situ_varint_utf8_get", "situ_varint_utf8_len", "situ_varint_utf8_put",
 	"situ_varint_bijective_get", "situ_varint_bijective_len",
 	"situ_varint_bijective_put",
+	"situ_varint_lacing_get", "situ_varint_lacing_len",
+	"situ_varint_lacing_put",
 	"situ_varint_lebprefix_get", "situ_varint_lebprefix_len",
 	"situ_varint_lebprefix_put",
 	"situ_varint_der_get", "situ_varint_der_len", "situ_varint_der_put",

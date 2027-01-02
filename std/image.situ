@@ -404,7 +404,8 @@ struct image_codec {
 // length, Bitcoin's CompactSize and MySQL's lenenc (26.919, 26.921), 203 CBOR's
 // head, 204 a BER tag number, 205 to 209 signed LEB128, EBML's number and ID,
 // UTF-8's and the bijective form, 210 + N HPACK's and 220 + N `lebprefix` with
-// a prefix of N (26.922, 26.925).
+// a prefix of N (26.922, 26.925); 220 + N from 228 `lacing` of N bits, whose
+// max_bytes says 255 and whose readers go by N (26.2115).
 struct image_varint {
 	u32  placement;
 	u32  encoding;                    // core string pool offset

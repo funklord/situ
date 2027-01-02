@@ -448,6 +448,12 @@ def _find_varint_replacement(resolved: ResolvedSchema) -> list[Suggestion]:
 				continue
 
 			fixed            = _fixed_width_for(widest)
+			usual            = widest
+			if widest > 10:
+				# A byte to each 255 of it (`lacing`): its bits say the
+				# width, and nobody writes the longest.
+				fixed = _fixed_width_for((placement.varint_bits + 7) // 8)
+				usual = narrowest
 			behind, encloses = _behind(struct, placement)
 			found.append(Suggestion(
 				rule    = "varint-to-fixed",
@@ -458,11 +464,11 @@ def _find_varint_replacement(resolved: ResolvedSchema) -> list[Suggestion]:
 				           f"and a u{fixed * 8} spends {fixed} always"),
 				# Typical at the widest encoding, worst at the narrowest --
 				# the frame that was spending least is the one that pays most.
-				cost    = Cost(typical=fixed - widest, worst=fixed - narrowest,
+				cost    = Cost(typical=fixed - usual, worst=fixed - narrowest,
 				               basis="fixed width across the varint's range"),
 				yields  = _pinned_yield(struct, behind, encloses, "the varint"),
 				rank    = 1,
-				weight  = widest,
+				weight  = usual,
 			))
 
 	return found

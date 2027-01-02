@@ -8286,6 +8286,24 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2115 A number written as bytes that add up, each 255 but the last
+
+Status:  settled 2027-01-02
+
+`encoding = lacing`: H.264's and H.265's SEI says a payload's type and its size so, Vorbis headers and Matroska's blocks
+their lengths (Xiph's lacing, whose name it has), LZ4 and LZO what a token's four bits do not hold. No run could stand
+for it: `sum` takes a counted run, and nothing says how many bytes there are but the bytes.
+
+`max_bits`, 8 to 32, is the limit: a reader refuses the number that passes it, and a number can pass it no earlier than
+in the longest's last byte, so `required` still tells one cut short from one too large. The longest at 32 bits is 16.8
+million bytes, which the image has one byte to say: its code carries the bits instead, 220 and as many, and the walkers
+go by them. An image of a schema without one is as it was.
+
+Each number has one spelling, so `minimal` is always true of it. A size still reads no number of bytes that is in an
+arm (26.1896), so the bytes an LZ4 length counts stand in the arm with it.
+
+`advise` priced a fixed width in its place at the longest it can be, "16843002 bytes saved"; it goes by the number's bits.
+
 ### 26.2114 The walker found no struct behind a length past the frame, where the four have one of no bytes
 
 Status:  settled 2027-01-02

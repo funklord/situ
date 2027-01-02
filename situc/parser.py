@@ -2378,6 +2378,17 @@ class Parser:
 				notes = ["an ID is its bytes, the width's marker with them"],
 			)
 
+		if decl.encoding is ast.VarintEncoding.LACING \
+				and not 8 <= decl.max_bits <= 32:
+			raise error(
+				f"`{name.text}` cannot be {decl.max_bits} bits in a `lacing`"
+				f" encoding",
+				decl.span,
+				label = "expected 8 to 32",
+				notes = ["a byte adds 255 at most, so a number of more bits"
+				         " is longer than a message"],
+			)
+
 		if decl.encoding is ast.VarintEncoding.BERTAG and decl.max_bits % 7:
 			raise error(
 				f"`{name.text}` cannot be {decl.max_bits} bits in a `bertag`"
@@ -2389,7 +2400,8 @@ class Parser:
 			)
 
 		if decl.encoding in ast.MARKED or decl.encoding in ast.PREFIXED \
-				or decl.encoding in ast.VARINT_CODE:
+				or decl.encoding in ast.VARINT_CODE \
+				or decl.encoding is ast.VarintEncoding.LACING:
 			if decl.declared_max_bytes is not None:
 				raise error(
 					f"`{name.text}` declares `max_bytes` on a"

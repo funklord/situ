@@ -815,11 +815,25 @@ decoder's own parameters rather than the schema's convenience:
 
 ```situ
 varint_type sqlite_varint {
-	encoding  = be128;      // or `leb128`
+	encoding  = be128;      // or another of the table
 	max_bits  = 64;
 	max_bytes = 9;          // SQLite's ninth byte carries eight bits, not seven
 }
 ```
+
+| `encoding` | what it is | who writes it |
+|---|---|---|
+| `leb128` | seven bits to a byte, the low ones first | protobuf, DWARF, WebAssembly |
+| `be128` | the same, the high ones first | SQLite, MIDI |
+| `sleb128` | `leb128` with its sign in the last byte | DWARF, WebAssembly |
+| `quic` | the top two bits of the first byte say how many bytes | QUIC, HTTP/3 |
+| `der`, `compactsize`, `lenenc`, `cbor`, `websocket` | the first byte is the number, or says how many bytes hold it | X.509, Bitcoin, MySQL, CBOR, WebSocket |
+| `hpack`, `lebprefix` | the low `prefix` bits of a byte shared with fields, and more bytes where they are not enough | HPACK; git's packs |
+| `bertag` | the same of a BER tag's five bits | X.509, SNMP |
+| `ebml`, `ebml_id` | the first set bit says how many bytes; an ID keeps it | Matroska |
+| `utf8` | as a code point is written | FLAC |
+| `bijective128` | `be128` where no number has two spellings | git's deltas, Bitcoin Core |
+| `lacing` | bytes that add up, each 255 but the last | H.264's and H.265's SEI, LZ4, Vorbis's headers |
 
 `transform = zigzag` is the other spelling, for a signed varint. `minimal;`
 demands one encoding per value, which is what makes a varint field canonical

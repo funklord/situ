@@ -1768,6 +1768,17 @@ def _varint_function(decl: ast.VarintDecl) -> list[str]:
 			"\tend",
 			"\treturn 0, 0, 0",
 		]
+	elif enc is ast.VarintEncoding.LACING:
+		body = [
+			"\tlocal v = 0",
+			"\tfor i = 0, room - 1 do",
+			f"\t\tlocal b = {byte('at + i')}",
+			"\t\tv = v + b",
+			f"\t\tif v > {(1 << decl.max_bits) - 1} then return 0, 0, 0 end",
+			"\t\tif b ~= 255 then return i + 1, v, v end",
+			"\tend",
+			"\treturn 0, 0, 0",
+		]
 	elif enc is ast.VarintEncoding.BIJECTIVE128:
 		body = [
 			"\tlocal v, f = 0, 0.0",
@@ -1871,6 +1882,8 @@ def _least_widths(decl: ast.VarintDecl) -> tuple[int, list[int]] | None:
 	integer cannot be compared with exactly: it holds one from 2^63 on as
 	negative, past every step.
 	"""
+	if decl.encoding is ast.VarintEncoding.LACING:
+		return None			# one spelling to a number, and a step to each byte
 	import random
 
 	from situc.codegen.varint import varint_stem

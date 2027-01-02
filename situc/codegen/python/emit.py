@@ -2417,7 +2417,8 @@ class Emitter:
 		order   = ("varint", "varint_be", "varint_bertag", "varint_bijective",
 		           "varint_cbor", "varint_compactsize", "varint_der",
 		           "varint_ebml", "varint_ebml_id", "varint_hpack",
-		           "varint_lebprefix", "varint_lenenc", "varint_quic",
+		           "varint_lacing", "varint_lebprefix", "varint_lenenc",
+		           "varint_quic",
 		           "varint_sleb", "varint_utf8", "varint_websocket")
 		# What an item writer puts: its tag by its own encoding where it is
 		# a varint, and each varint length prefix (`_tlv_write`).

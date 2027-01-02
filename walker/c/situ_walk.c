@@ -1181,6 +1181,17 @@ static const marked_form *marked_of(uint32_t code)
 #define VARINT_BIJECTIVE128 209u
 #define VARINT_LEBPREFIX    220u
 
+/* This and its `max_bits`, 8 to 32: the number may be longer than the image's
+ * byte for the longest can say (26.2115). */
+#define VARINT_LACING       220u
+
+/* How many bits a `lacing` number may have, 0 if it is not one. */
+static uint32_t lacing_of(uint32_t code)
+{
+	return code >= VARINT_LACING + 8u && code <= VARINT_LACING + 32u
+	       ? code - VARINT_LACING : 0u;
+}
+
 /* How many bits of a shared first byte a `lebprefix` number has, 0 if not. */
 static uint32_t lebprefix_of(uint32_t code)
 {
@@ -1192,7 +1203,7 @@ static uint32_t lebprefix_of(uint32_t code)
 static int own_form_is(uint32_t code)
 {
 	return (code >= VARINT_SLEB128 && code <= VARINT_BIJECTIVE128)
-	       || lebprefix_of(code) != 0u;
+	       || lebprefix_of(code) != 0u || lacing_of(code) != 0u;
 }
 
 /* The fewest bytes of such a number. A signed one is its zigzag form. */
@@ -1205,6 +1216,8 @@ static uint32_t own_form_length(uint64_t value, uint32_t code)
 		for (uint64_t rest = value >> prefix; rest != 0u; rest >>= 7) {
 			n++;
 		}
+	} else if (lacing_of(code) != 0u) {
+		n = (uint32_t)(value / 0xFFu) + 1u;
 	} else if (code == VARINT_SLEB128) {
 		for (uint64_t rest = value >> 1; rest >= 0x40u; rest >>= 7) {
 			n++;
@@ -1242,6 +1255,20 @@ static situ_walk_err own_form_read(const uint8_t *bytes, uint32_t avail,
 	uint64_t held = 0u;
 
 	if (avail == 0u) {
+		return SITU_WALK_BOUNDS;
+	}
+	if (lacing_of(code) != 0u) {
+		for (uint32_t i = 0u; i < avail; i++) {
+			held += bytes[i];
+			if ((held >> lacing_of(code)) != 0u) {
+				return SITU_WALK_BOUNDS;
+			}
+			if (bytes[i] != 0xFFu) {
+				*consumed = i + 1u;
+				*value    = held;
+				return SITU_WALK_OK;
+			}
+		}
 		return SITU_WALK_BOUNDS;
 	}
 	if (code == VARINT_EBML || code == VARINT_EBML_ID) {
@@ -1613,7 +1640,7 @@ static situ_walk_err decode_varint(const uint8_t *message, uint32_t len,
 		return SITU_WALK_BOUNDS;
 	}
 	uint32_t avail = len - at;
-	if (avail > max_bytes) {
+	if (avail > max_bytes && !(big && lacing_of(terminal_bits) != 0u)) {
 		avail = max_bytes;
 	}
 

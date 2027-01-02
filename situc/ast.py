@@ -1648,6 +1648,10 @@ class VarintEncoding(Enum):
 	#: A WebSocket frame's payload length beside its mask bit (RFC 6455,
 	#: 5.2).
 	WEBSOCKET   = "websocket"
+	#: Bytes that add up, each 255 but the last. LZ4's and LZO's longer
+	#: lengths, H.264's and H.265's SEI type and size, Xiph's lacing in
+	#: Vorbis headers and Matroska.
+	LACING      = "lacing"
 
 
 @dataclass(frozen=True)
@@ -1700,6 +1704,11 @@ VARINT_CODE = {
 	VarintEncoding.UTF8:         208,
 	VarintEncoding.BIJECTIVE128: 209,
 }
+
+
+#: The image's code for `lacing` less its `max_bits`, which is the limit its
+#: readers hold: the longest is more bytes than the image has room to say.
+LACING_CODE = 220
 
 
 @dataclass(frozen=True)
@@ -1758,6 +1767,8 @@ class VarintDecl(Decl):
 			return self.max_bits // 8
 		if self.encoding is VarintEncoding.UTF8:
 			return 1 if self.max_bits <= 7 else (self.max_bits + 3) // 5
+		if self.encoding is VarintEncoding.LACING:
+			return ((1 << self.max_bits) - 1) // 0xFF + 1
 		if self.declared_max_bytes is not None:
 			return self.declared_max_bytes
 		return (self.max_bits + 6) // 7
@@ -1784,6 +1795,8 @@ class VarintDecl(Decl):
 		if self.encoding is VarintEncoding.LEBPREFIX:
 			assert self.prefix is not None
 			return 220 + self.prefix
+		if self.encoding is VarintEncoding.LACING:
+			return LACING_CODE + self.max_bits
 		return self.max_bits - 7 * (self.max_bytes - 1)
 
 	@property

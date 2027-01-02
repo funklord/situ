@@ -44,6 +44,7 @@ TYPES = {
 	"ebml_id": "encoding = ebml_id; max_bits = 32;",
 	"utf8":    "encoding = utf8; max_bits = 36;",
 	"offset":  "encoding = bijective128; max_bits = 64;",
+	"lacing":  "encoding = lacing; max_bits = 12;",
 	"pack":    "encoding = lebprefix; prefix = 4; max_bits = 64;",
 }
 
@@ -57,6 +58,9 @@ def _messages(name: str) -> list[bytes]:
 	          for size in range(1, 12) for last in (0, 1, 2, 63, 64, 127)]
 	found += [bytes([first] + [0] * size + [rng.randrange(4)])
 	          for first in range(0x70, 0x100) for size in (1, 2, 3, 7)]
+	# Bytes that add up, to past twelve bits.
+	found += [b"\xff" * size + bytes([last]) for size in range(1, 20)
+	          for last in (0, 14, 15, 16, 254)]
 	return found + [b""]
 
 

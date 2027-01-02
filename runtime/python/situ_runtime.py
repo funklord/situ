@@ -1492,6 +1492,35 @@ def varint_bijective_put(out: bytearray, at: int, value: int) -> int:
 	return total
 
 
+def varint_lacing_get(data: Buffer, at: int,
+		max_bits: int) -> tuple[int, int] | None:
+	"""Bytes that add up, each 255 but the last: LZ4's longer lengths, H.264's
+	SEI type and size, Xiph's lacing."""
+	acc = 0
+	for i in range(at, len(data)):
+		byte = data[i]
+		acc += byte
+		if acc >> max_bits:
+			return None
+		if byte != 0xFF:
+			return acc, i + 1 - at
+	return None
+
+
+def varint_lacing_len(value: int) -> int:
+	"""Its only encoding's length."""
+	return value // 0xFF + 1
+
+
+def varint_lacing_put(out: bytearray, at: int, value: int) -> int:
+	"""Encode one: bytes written, 0 for want of room."""
+	total = varint_lacing_len(value)
+	if at + total > len(out):
+		return 0
+	out[at:at + total] = b"\xFF" * (total - 1) + bytes((value % 0xFF,))
+	return total
+
+
 def varint_lebprefix_get(data: Buffer, at: int, prefix: int,
 		max_bytes: int) -> tuple[int, int] | None:
 	"""Base-128, low group first, whose first group is the low `prefix` bits of

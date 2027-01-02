@@ -2385,6 +2385,9 @@ EBML_ID      = 207
 UTF8         = 208
 BIJECTIVE128 = 209
 LEBPREFIX    = 220
+#: This and its `max_bits`, 8 to 32: the number may be longer than the image's
+#: byte for the longest can say (26.2115).
+LACING       = 220
 
 
 def prefix_of(terminal: int) -> int | None:
@@ -2400,15 +2403,32 @@ def lebprefix_of(terminal: int) -> int | None:
 		else None
 
 
+def lacing_of(terminal: int) -> int | None:
+	"""How many bits a `lacing` number may have, if it is one."""
+	return terminal - LACING if LACING + 8 <= terminal <= LACING + 32 \
+		else None
+
+
 def own_form(data: bytes, terminal: int) -> tuple[int, int] | None:
 	"""A number of a form whose first bytes say how it ends: its size and
 	value, `None` where this is no such form. A signed one is its zigzag form,
 	as every read of a signed varint is."""
 	prefix = lebprefix_of(terminal)
+	lacing = lacing_of(terminal)
 	if terminal not in (SLEB128, EBML, EBML_ID, UTF8, BIJECTIVE128) \
-			and prefix is None:
+			and prefix is None and lacing is None:
 		return None
 	if not data:
+		raise Refused("the buffer ends mid-varint")
+
+	if lacing is not None:
+		held = 0
+		for i, byte in enumerate(data):
+			held += byte
+			if held >> lacing:
+				raise Refused(f"a number of {lacing} bits is past them")
+			if byte != 0xFF:
+				return i + 1, held
 		raise Refused("the buffer ends mid-varint")
 
 	if terminal in (EBML, EBML_ID):
@@ -2464,6 +2484,8 @@ def own_form_length(value: int, terminal: int) -> int | None:
 	prefix = lebprefix_of(terminal)
 	if prefix is not None:
 		return 1 + ((value >> prefix).bit_length() + 6) // 7
+	if lacing_of(terminal) is not None:
+		return value // 0xFF + 1
 	if terminal == SLEB128:
 		return 1 + (value >> 1).bit_length() // 7
 	if terminal == EBML:
@@ -2660,7 +2682,9 @@ def decode_varint(view: View, start: int, max_bytes: int,
 	same and there is one copy of it, which is the point.
 	"""
 	avail = max(0, view.limit - start)
-	data  = view.buffer[start:start + min(avail, max_bytes)]
+	if not big or lacing_of(terminal_bits) is None:
+		avail = min(avail, max_bytes)
+	data  = view.buffer[start:start + avail]
 
 	# `quic`, which the image says as big with no terminal bits: the first
 	# byte's top two bits are the length and there are no groups.

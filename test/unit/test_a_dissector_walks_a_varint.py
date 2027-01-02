@@ -51,6 +51,9 @@ varint_type id    { encoding = ebml_id; max_bits = 32; }
 varint_type utf   { encoding = utf8; max_bits = 36; }
 varint_type bij   { encoding = bijective128; max_bits = 64; }
 varint_type lp    { encoding = lebprefix; prefix = 4; max_bits = 64; }
+varint_type lace  { encoding = lacing; max_bits = 10; }
+struct a_lace  { lace v; u8 last; }
+struct s_lace  { u8 first; lace n; u8 data[n]; u8 last; }
 struct a_leb   { leb v; u8 last; }
 struct a_be    { be v; u8 last; }
 struct a_sleb  { sleb v; u8 last; }
@@ -87,6 +90,8 @@ struct head_pair { u3 major; head v; }
 
 def _packet(rng: random.Random) -> bytes:
 	"""Bytes that spell long numbers about as often as short ones."""
+	if rng.random() < 0.1:
+		return b"\xff" * rng.randrange(1, 7) + bytes(rng.sample(range(256), 3))
 	return bytes(rng.randrange(128, 256) if rng.random() < 0.5
 	             else rng.randrange(0, 128)
 	             for _ in range(rng.randrange(0, 16)))

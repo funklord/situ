@@ -33,12 +33,14 @@ def varint_stem(declared: ast.VarintDecl | None) -> str:
 	        ast.VarintEncoding.EBML_ID: "varint_ebml_id",
 	        ast.VarintEncoding.UTF8:   "varint_utf8",
 	        ast.VarintEncoding.BIJECTIVE128: "varint_bijective",
+	        ast.VarintEncoding.LACING: "varint_lacing",
 	        ast.VarintEncoding.LEBPREFIX: "varint_lebprefix"}[declared.encoding]
 
 
 def varint_limits(declared: ast.VarintDecl | None, suffix: str = "") -> str:
 	"""What `_get` takes after where to read: the longest it may be, and for
-	`be128` what its last byte carries. `suffix` is a literal's, `u` in C."""
+	`be128` what its last byte carries; for `lacing` the bits its number may
+	have, which say how long. `suffix` is a literal's, `u` in C."""
 	if declared is None:
 		return f"10{suffix}"
 	if declared.encoding is ast.VarintEncoding.BE128:
@@ -46,6 +48,8 @@ def varint_limits(declared: ast.VarintDecl | None, suffix: str = "") -> str:
 		        f" {declared.terminal_bits}{suffix}")
 	if declared.encoding in ast.PREFIXED:
 		return f"{declared.prefix}{suffix}, {declared.max_bytes}{suffix}"
+	if declared.encoding is ast.VarintEncoding.LACING:
+		return f"{declared.max_bits}{suffix}"
 	return f"{declared.max_bytes}{suffix}"
 
 
