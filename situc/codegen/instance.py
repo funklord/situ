@@ -199,9 +199,10 @@ def _member_over_zeros(resolved: ResolvedSchema, struct: ResolvedStruct,
 
 
 def _runs_over_zeros(placement: Placement) -> bool:
-	"""Whether a run to a delimiter meets none of its own in zeros."""
-	return bool(placement.delimiters) \
-		and not any(bytes(one)[:1] == b"\0" for one in placement.delimiters)
+	"""Whether a run to a delimiter meets none of its own in zeros. One of
+	zeros alone is there; H.264's `00 00 01` only begins so (26.2117)."""
+	return bool(placement.delimiters) and all(
+		any(bytes(one)) for one in placement.delimiters)
 
 
 def _at_zero_count(struct: ResolvedStruct, placement: Placement) -> int:
@@ -310,8 +311,7 @@ def zero_bytes(resolved: ResolvedSchema, struct: ResolvedStruct,
 			continue
 		if placement.parameter or placement.sized_by == "remaining" \
 				or placement.kind == "tlv" and not outermost \
-				or any(bytes(one)[:1] != b"\0"
-				       for one in placement.delimiters):
+				or any(any(bytes(one)) for one in placement.delimiters):
 			return None
 		# A pad reaches the next multiple of its n from the struct's own
 		# start (0043), which is where `total` counts from (26.1453).

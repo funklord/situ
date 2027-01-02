@@ -338,9 +338,11 @@ def _reads_as_python(schema: Path, tmp_path: Path) -> str:
 		pytest.skip("no member this slice reads")
 	validates = {struct for struct in asked
 	             if f"(de situ_{struct}_validate (Msg At)" in text}
-	# And what each says of the message, by name (26.1631).
-	says = {struct for struct in asked
-	        if f"(de situ_{struct}_messages (Msg At)" in text}
+	# And what each says of the message, by name (26.1631). A member of that
+	# name has it where the struct has no rule.
+	says = {struct for struct, names in asked.items()
+	        if f"(de situ_{struct}_messages (Msg At)" in text
+	        and "messages" not in names}
 	(tmp_path / f"{schema.stem}.l").write_text(written, encoding="ascii")
 
 	vectors: dict[str, list[bytes]] = {}

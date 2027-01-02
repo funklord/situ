@@ -321,10 +321,12 @@ def test_an_opaque_arm_is_declined_by_all_four() -> None:
 #: transaction's state; what is NULL or has no body; and the bodies.
 #: And 293, 362 and 398 with `example/openpgp` (26.2104): a length's bytes
 #: and a detail's number; no more of a length, and RSA's key; and the packets.
+#: And 294, 362 and 400 with `example/h264` (26.2117): a payload as it is, and
+#: the two that are somebody's own, by country and by UUID.
 ARM_SHAPES = {
-	("scalar", "not-struct", ""):                293,
+	("scalar", "not-struct", ""):                294,
 	("no-scalar", "struct", "fixed"):            362,
-	("no-scalar", "struct", "unmeasurable"):     398,
+	("no-scalar", "struct", "unmeasurable"):     400,
 	("no-scalar", "not-struct", ""):              3,
 }
 

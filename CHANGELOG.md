@@ -12,6 +12,8 @@ of every file: regenerate when you take one.
 
 ## Since 1.26
 
+- New example: H.264's byte stream and the messages in it, read as ffmpeg reads
+  them (26.2117).
 - New: `code = emulation`, H.264's, H.265's and H.266's emulation prevention, as
   a stuffing kernel and in `std/kernels.situ` (26.2116).
 - New: `encoding = lacing`, a number written as bytes that add up, each 255 but

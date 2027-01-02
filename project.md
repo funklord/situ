@@ -8286,6 +8286,18 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2117 example/h264 is read as ffmpeg reads it
+
+Status:  settled 2027-01-02
+
+Annex B's byte stream: units behind start codes, each one's body decoded by `emulation` and read as what its kind says:
+messages (SEI), an access unit's delimiter, a sequence's first three bytes. Two streams x264 wrote are among the
+vectors, and ffmpeg's `trace_headers` prints the same kinds, types and sizes from them. The pictures and the parameter
+sets past those bytes are Exp-Golomb numbers, which begin and end at any bit, and situ has none: they stay bytes.
+
+`gen-checks` wrote a suite for it that failed on right code. A fixture is zeros, and whether a run to a delimiter ends in
+them was asked of the delimiter's first byte: `00 00 01` begins with a zero and is in none. Asked of the whole now.
+
 ### 26.2116 Emulation prevention, the code that keeps a start code out of an H.264 unit
 
 Status:  settled 2027-01-02

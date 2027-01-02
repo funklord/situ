@@ -1,0 +1,116 @@
+// H.264's byte stream, ITU-T H.264 annex B: units, each behind a start code,
+// and the messages that stand beside the pictures (SEI, annex D). The pictures
+// themselves are numbers of a bit's width on, and are left as bytes.
+//
+// A unit ends where the next start code is, so none may be inside one: a 3
+// goes ahead of any byte below 4 that follows two zeros (7.4.1), and a reader
+// takes it out again before it reads what the unit says. So a unit's body is
+// decoded first, and `sei_body`, `sequence_set` or `delimiter` read over what
+// comes back.
+//
+// A message's type and its size are each written as bytes that add up, 255 and
+// 255 and 187 for 697: `encoding = lacing`.
+//
+// Read as ffmpeg reads it (test_h264_is_read_as_ffmpeg_reads_it.py).
+
+target buffer;
+endian big;
+bit_order msb_first;
+
+codec emulation_prevention {
+	kernel = stuffing(worst_case = 3, per = 2, unit = stream, code = emulation);
+}
+impl emulation_prevention derived;
+
+varint_type summed {
+	encoding = lacing;
+	max_bits = 32;
+	minimal;
+}
+
+enum unit_kind : u5 {
+	slice            = 1,
+	slice_of_idr     = 5,
+	sei              = 6,
+	sequence_set     = 7,
+	picture_set      = 8,
+	delimiter        = 9,
+	end_of_sequence  = 10,
+	end_of_stream    = 11,
+	filler           = 12,
+	default          = pass
+}
+
+struct unit_header {
+	reserved u1 [must_be_zero];
+	u2         importance;
+	unit_kind  kind;
+}
+
+// To the next start code, which no body can hold, or to the end.
+struct coded_body {
+	coded rbsp(emulation_prevention) before "\x00\x00\x01" | end {
+		u8  decoded[remaining];
+	}
+}
+
+struct unit {
+	// Three bytes or four, and any zeros that trail the unit before.
+	u8           start[] until "\x00\x00\x01" max 64;
+	unit_header  head;
+	u8           body[] before "\x00\x00\x01" | "\x00\x00\x00" | end
+	             [holds = coded_body];
+}
+
+struct byte_stream [fills_frame] {
+	unit  units[remaining];
+}
+
+// The payloads a reader meets most, of some two hundred: 1 is a picture's
+// timing, 4 and 5 are anybody's own, 6 says where decoding may start.
+struct own_by_country {
+	u8  country;
+	u8  said[remaining];
+}
+
+struct own_by_uuid {
+	u8  uuid[16];
+	u8  said[remaining];        // x264 puts its settings here, as text
+}
+
+struct sei_message {
+	summed  kind;
+	summed  size;
+	variant payload[size] switch (kind) {
+		case 4:   own_by_country registered;
+		case 5:   own_by_uuid    unregistered;
+		default:  u8             other[remaining];
+	}
+}
+
+struct sei_messages {
+	sei_message  each[remaining];
+}
+
+// What a decoded body of kind `sei` is: messages, and a byte that ends them.
+struct sei_body {
+	u8  messages[max(remaining, 1) - 1] [holds = sei_messages];
+	u8  stop [must_eq = 0x80];
+}
+
+// Which slices the next picture may have, and the same end in the same byte.
+struct delimiter {
+	u3  picture_kind;
+	u1  stop [must_eq = 1];
+	reserved u4 [must_be_zero];
+}
+
+// What a player asks first: whether it can play this at all.
+struct sequence_set {
+	u8  profile;
+	u8  constraints;
+	u8  level;                  // 31 is level 3.1
+	u8  rest[remaining];
+}
+
+require absolute_static(sequence_set.level);

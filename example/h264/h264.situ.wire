@@ -1,0 +1,83 @@
+# situ wire signature v4
+# schema: h264.situ
+#
+# What the bytes mean, and nothing about what they cost. Committed and
+# checked so that a change here is a change somebody reviews.
+#
+# One line per member: where it starts, how wide it is, and every
+# constraint a sender has to satisfy or a receiver may rely on.
+# Positions are byte offsets, or byte:bit off a boundary; `~` marks one
+# the data decides rather than the schema.
+#
+# A construct whose contract is a list rather than an extent -- a
+# variant's arms, a tlv region's grammar, an indexed region's offset
+# table, the bytes a tag covers -- states it on `name what: value`
+# lines below the members, one line per entry so that a diff names the
+# entry that moved.
+
+bit_order msb_first
+endian big
+target buffer
+
+varint summed : lacing bits=32 bytes=16843010 minimal
+
+kernel emulation_prevention : stuffing(worst_case = 3, per = 2, unit = stream, code = emulation)
+
+enum unit_kind : u5 unknown=pass
+  slice=1 slice_of_idr=5 sei=6 sequence_set=7 picture_set=8 delimiter=9 end_of_sequence=10 end_of_stream=11 filler=12
+
+struct byte_stream size=0..
+  @0x0000   0..       unit       units  sized-by=remaining
+  byte_stream refuses: byte_stream_bytes_after when size(byte_stream) < remaining
+
+struct coded_body size=0..
+  @0x0000   before:000001 emulation_prevention rbsp  codec=emulation_prevention
+
+struct delimiter size=1
+  @0x0000   3bit      u3         picture_kind  msb_first
+  @0x0000:3 1bit      u1         stop  msb_first must_eq=1
+  @0x0000:4 4bit      u4         <reserved0>  msb_first must_be_zero
+
+struct own_by_country size=1..
+  @0x0000   1         u8         country
+  @0x0001   0..       u8         said  sized-by=remaining
+
+struct own_by_uuid size=16..
+  @0x0000   16        u8         uuid  big
+  @0x0010   0..       u8         said  sized-by=remaining
+
+struct sei_body size=1..
+  @0x0000   0..       u8         messages  sized-by=max(remaining,1)-1 holds=sei_messages
+  ~         1         u8         stop  must_eq=128
+
+struct sei_message size=2..4328653315
+  @0x0000   1..16843010 summed     kind  varint=summed
+  ~         1..16843010 summed     size  varint=summed
+  ~         0..4294967295 variant    payload  sized-by=size
+  payload switch: kind
+  payload case 4: registered own_by_country -
+  payload case 5: unregistered own_by_uuid -
+  payload case default: other u8 0..  sized-by=remaining
+
+struct sei_messages size=0..
+  @0x0000   0..       sei_message each  sized-by=remaining
+  each[].payload switch: kind
+  each[].payload case 4: registered own_by_country -
+  each[].payload case 5: unregistered own_by_uuid -
+  each[].payload case default: other u8 0..  sized-by=remaining
+
+struct sequence_set size=3..
+  @0x0000   1         u8         profile
+  @0x0001   1         u8         constraints
+  @0x0002   1         u8         level
+  @0x0003   0..       u8         rest  sized-by=remaining
+
+struct unit size=4..
+  @0x0000   until:000001 u8         start  big cap=64
+  ~         1         unit_header head
+  ~         before:000001|000000|end u8         body  holds=coded_body
+
+struct unit_header size=1
+  @0x0000   1bit      u1         <reserved0>  msb_first must_be_zero
+  @0x0000:1 2bit      u2         importance  msb_first
+  @0x0000:3 5bit      unit_kind  kind  msb_first

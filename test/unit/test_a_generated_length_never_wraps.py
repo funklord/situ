@@ -208,6 +208,9 @@ RUST_CENSUS = {
 	# Read 2026-11-27 (26.1182): `headers`' and `fields`' bounds, each
 	# `len() - at` behind `len() < at`.
 	"http2.situ": 2,
+	# Read 2027-01-02 (26.2117): a unit's header, each `len() - at` behind
+	# `len() < at` on the same line.
+	"h264.situ": 2,
 	# Read 2026-11-27 (26.1186): `adaptation`'s bound behind `len() < at`.
 	"mpegts.situ": 1,
 	# Read 2026-12-30 (26.1923): a placed member's `msg.len() - n` behind

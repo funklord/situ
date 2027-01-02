@@ -1539,9 +1539,9 @@ def test_the_comparison_covers_enough_to_be_a_differential() -> None:
 	# THE POPULATION, so the floors cannot decay as the corpus grows. A
 	# new schema fails here, and the message says to re-measure -- which is
 	# the only moment anybody does.
-	assert len(SCHEMAS) == 106, (
+	assert len(SCHEMAS) == 107, (
 		f"the corpus holds {len(SCHEMAS)} schemas and the floors below were "
-		f"measured over 106. Re-measure and re-pin all three: a floor left "
+		f"measured over 107. Re-measure and re-pin all three: a floor left "
 		f"at an older total goes slack by exactly what the new schemas "
 		f"contribute, which is how this one came to permit a 40% loss")
 
@@ -1637,16 +1637,17 @@ def test_the_comparison_covers_enough_to_be_a_differential() -> None:
 	# `example/smbios` (26.2071) 104, the same day: 19890 of 22620, 37127
 	# walked; `example/postgres` (26.2094) 105, 2027-01-02: 20116 of 22862,
 	# 37673 walked; `example/openpgp` (26.2104) 106, the same day: 20362 of
-	# 23138, 38332 walked.
-	assert compared >= 20232, (
+	# 23138, 38332 walked; `example/h264` (26.2117) 107, the same day: 20499
+	# of 23304, 38586 walked.
+	assert compared >= 20369, (
 		f"the two descriptions are compared over {compared} member-answers, "
-		f"down from 20362; the dissector shows {shown} rows and the walker "
+		f"down from 20499; the dissector shows {shown} rows and the walker "
 		f"renders {walked} member lines")
 	assert compared * 100 >= shown * 86, (
 		f"{compared} of the dissector's {shown} rows are compared against "
 		f"the walker, down from 87.0%")
-	assert walked >= 38102, (
-		f"the walker renders {walked} member lines, down from 38332; the "
+	assert walked >= 38356, (
+		f"the walker renders {walked} member lines, down from 38586; the "
 		"share above can be met by the dissector showing less")
 
 

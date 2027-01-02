@@ -1,0 +1,92 @@
+# situ capability map v1
+# schema: h264.situ
+# core:   offset size align repr atomic
+#
+# Core axes are always shown. Any other axis appears only where it has
+# been weakened below its strongest value.
+#
+# Offsets are byte values, or byte:bit where a field does not start on
+# a byte boundary. Sizes are bytes unless suffixed with `bit`.
+#
+# A struct's size is a bare number where it is fixed, `min..max` where
+# it is bounded, and `min..` where nothing bounds it.
+
+# codecs. `trusted` means the properties are declared and
+# unverified: run `situc gen-codec-tests` to falsify a lying one.
+codec emulation_prevention derived expansion=ratio_bounded(3,2) seekable=none granularity=stream invertible deterministic
+
+struct byte_stream size=0.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical effect=EffectOnRead
+  byte_stream.units                      offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnRead
+  byte_stream.units[]                    offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnRead
+  byte_stream.units[].start              offset=FrameStatic(0x00) size=Bounded(3, 64) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  byte_stream.units[].head               offset=Scanned size=Fixed(1) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable canonical=NonCanonical
+  byte_stream.units[].head.<reserved0>   offset=FrameStatic(0x00) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  byte_stream.units[].head.importance    offset=FrameStatic(0x00:1) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  byte_stream.units[].head.kind          offset=FrameStatic(0x00:3) size=Fixed(5bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable canonical=NonCanonical
+  byte_stream.units[].body               offset=Scanned size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
+
+struct coded_body size=0.. access=Sequential mutate=RewriteRequired atomic=NonAtomic stage=TransformTime effect=EffectOnRead
+  coded_body.rbsp                        offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+  coded_body.rbsp.decoded                offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=RewriteRequired stage=TransformTime
+
+struct delimiter size=1 repr=ValueConverted atomic=NonAtomic
+  delimiter.picture_kind                 offset=AbsoluteStatic(0x00) size=Fixed(3bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  delimiter.stop                         offset=AbsoluteStatic(0x00:3) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  delimiter.<reserved0>                  offset=AbsoluteStatic(0x00:4) size=Fixed(4bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+
+struct own_by_country size=1.. mutate=Shifting atomic=NonAtomic
+  own_by_country.country                 offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  own_by_country.said                    offset=AbsoluteStatic(0x01) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+
+struct own_by_uuid size=16.. mutate=Shifting atomic=NonAtomic
+  own_by_uuid.uuid                       offset=AbsoluteStatic(0x00) size=Fixed(16) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
+  own_by_uuid.said                       offset=AbsoluteStatic(0x10) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+
+struct sei_body size=1.. mutate=Shifting address=Unstable
+  sei_body.messages                      offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord mutate=Shifting
+  sei_body.stop                          offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+
+struct sei_message size=2..4328653315 mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  sei_message.kind                       offset=AbsoluteStatic(0x00) size=Bounded(1, 16843010) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack
+  sei_message.size                       offset=Dynamic size=Bounded(1, 16843010) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=Unstable
+  sei_message.payload                    offset=Dynamic size=Bounded(0, 4294967295) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  sei_message.payload.registered         offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  sei_message.payload.registered.country offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
+  sei_message.payload.registered.said    offset=FrameStatic(0x01) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
+  sei_message.payload.unregistered       offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  sei_message.payload.unregistered.uuid  offset=FrameStatic(0x00) size=Fixed(16) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable
+  sei_message.payload.unregistered.said  offset=FrameStatic(0x10) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
+  sei_message.payload.other              offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+
+struct sei_messages size=0.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic
+  sei_messages.each                      offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  sei_messages.each[]                    offset=FrameStatic(0x00) size=Bounded(2, 4328653315) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  sei_messages.each[].kind               offset=FrameStatic(0x00) size=Bounded(1, 16843010) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack
+  sei_messages.each[].size               offset=Dynamic size=Bounded(1, 16843010) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=InPlaceSlack address=Unstable
+  sei_messages.each[].payload            offset=Dynamic size=Bounded(0, 4294967295) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  sei_messages.each[].payload.registered offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  sei_messages.each[].payload.registered.country offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord address=FrameStable
+  sei_messages.each[].payload.registered.said offset=FrameStatic(0x01) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
+  sei_messages.each[].payload.unregistered offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  sei_messages.each[].payload.unregistered.uuid offset=FrameStatic(0x00) size=Fixed(16) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic address=FrameStable
+  sei_messages.each[].payload.unregistered.said offset=FrameStatic(0x10) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
+  sei_messages.each[].payload.other      offset=Dynamic size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+
+struct sequence_set size=3.. mutate=Shifting atomic=NonAtomic
+  sequence_set.profile                   offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  sequence_set.constraints               offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  sequence_set.level                     offset=AbsoluteStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  sequence_set.rest                      offset=AbsoluteStatic(0x03) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+
+struct unit size=4.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical effect=EffectOnRead
+  unit.start                             offset=AbsoluteStatic(0x00) size=Bounded(3, 64) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  unit.head                              offset=Scanned size=Fixed(1) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable canonical=NonCanonical
+  unit.head.<reserved0>                  offset=FrameStatic(0x00) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  unit.head.importance                   offset=FrameStatic(0x00:1) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable
+  unit.head.kind                         offset=FrameStatic(0x00:3) size=Fixed(5bit) align=Unaligned repr=ValueConverted atomic=NonAtomic address=FrameStable canonical=NonCanonical
+  unit.body                              offset=Scanned size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
+
+struct unit_header size=1 repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
+  unit_header.<reserved0>                offset=AbsoluteStatic(0x00) size=Fixed(1bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  unit_header.importance                 offset=AbsoluteStatic(0x00:1) size=Fixed(2bit) align=Unaligned repr=ValueConverted atomic=NonAtomic
+  unit_header.kind                       offset=AbsoluteStatic(0x00:3) size=Fixed(5bit) align=Unaligned repr=ValueConverted atomic=NonAtomic canonical=NonCanonical
