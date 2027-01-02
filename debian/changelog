@@ -1,3 +1,76 @@
+situ (1.26) unstable; urgency=medium
+
+  * Security: in C and C++ several accessors, asked before validate, read
+    past a message cut short; a view of a run of bytes that holds a struct
+    no longer opens over fewer bytes than that struct takes.
+  * A size that multiplies what a message says, width * height, no longer
+    wraps at 64 bits: such a message was accepted, and what follows read
+    from inside the run.
+  * Numbers of 32 and 64 bits past 2^31 reach a struct's argument and a
+    length worked out from them as they are; they were held to 2^31 - 1.
+    The runtimes gain functions for it: take the runtime with the compiler.
+  * A run may end where a sum does, and a rule walks a run that ends at a
+    delimiter. A number may take as many bytes as a field says. A packed
+    image with either needs a walker of this release.
+  * New: a table of numbers, const dlc = { 0, 1, 2, ... }; read by an index
+    wherever a number is computed, as MP3's bit rates are: dlc[code].
+  * A struct ending in switch (remaining) refuses as the member of another
+    the tails it refuses alone; over a variant with case N: opaque, C
+    accepted a later arm past the message's end and Python stopped.
+  * Security: where a struct with a tag holds one whose tag has the same
+    name, writing what the inner tag covers left it marked as fresh, so a
+    message could be sealed with it unsigned.
+  * C read a nested struct in an element of a run from the wrong place, in
+    a run's own end and in a rule; Rust and Python a size in such a rule.
+  * Python read a && b of two bare numbers as b, not 1, wherever the result
+    is used as a number -- a switch, a size, a place -- and read what follows
+    from there. Rust's switch on one did not compile.
+  * New: the records of a run that is a variant's arm are counted, asked for
+    by number and stepped through, in C, C++, Rust and Python.
+  * New: [endian = little] on a checksum stored in another order than the
+    numbers around it, as SCTP's CRC is.
+  * New: kernel = fletcher(width, modulus, init), a sum of the bytes and a
+    sum of that sum: Adler-32, Fletcher-16, u-blox's. And a member of an
+    enum of more than one byte may state its [endian].
+  * A run of records is held to the max it states, which was counted for
+    bytes alone: such a run was as long as it liked.
+  * A rule that compares what has no number is refused by name; each failed
+    to compile or never fired.
+  * Rust for a literal divided by a field did not compile.
+  * A named value takes &&, ||, !, min and max, and reads a varint and an
+    enum.
+  * A case takes several values and ranges of them, case 1, 4 .. 7: and a
+    rule over a run, or a run's own end, reads what an element names.
+  * Rules are judged alike in every language: some read another struct's
+    member, or did not compile. Those no reader can judge are refused.
+  * A member behind several lengths is found by one walk, and structs of
+    many strings are smaller and faster to read.
+  * Builders hold an arm to the values that choose it, and write arms of a
+    fixed array under a length field; C's did not compile. They write as
+    many elements as the message says, and no more.
+  * A name in an at that leads to no member is refused, and a region's;
+    some crashed situc.
+  * Both walkers read a field through a member named as its own type,
+    legacy legacy; from the wrong place. Images of such a schema change.
+  * The Wireshark dissector shows the records of a run where their size
+    reads remaining; they were one row of raw bytes. It took a && b of two
+    bare numbers for true whatever they were, and read several members an
+    at places, or a version brings, from the wrong bytes.
+  * A rule of ninety or more terms joined by && or || ended situc with a
+    traceback, and clang refused a long one. mypy checks such rules in
+    seconds, where it took minutes.
+  * PicoLisp takes the members below zero in a run of a signed enum, and an
+    opaque of no bytes is refused, as an array of none is.
+  * situc warns of an opaque arm that leaves what stands behind its struct
+    no bytes, and gen-checks of a large schema takes 40% less time.
+  * A vector states a named value, and what an element of a run holds.
+  * Examples: CFF, Java's class file, .xz, .dex, Kafka, STUN, squashfs,
+    TGA, git's deltas, MessagePack, MPEG audio, PCI configuration space,
+    SCTP, SMBIOS, u-blox's messages. example/dex checks its Adler-32, and
+    its version is lead.version for that.
+
+ -- situ maintainers <noreply@example.invalid>  Sat, 02 Jan 2027 03:00:00 +0100
+
 situ (1.25) unstable; urgency=medium
 
   * A named value reads what a size reads: an element of a run, a number
