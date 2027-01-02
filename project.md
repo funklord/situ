@@ -8286,6 +8286,20 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2116 Emulation prevention, the code that keeps a start code out of an H.264 unit
+
+Status:  settled 2027-01-02
+
+`kernel = stuffing(worst_case = 3, per = 2, unit = stream, code = emulation)`, in C, C++, Rust and Python and as
+`nal_emulation_prevention` in `std/kernels.situ`: a 3 ahead of any byte below 4 that follows two zeros, and behind two
+at the end (H.264 7.4.1; H.265 and H.266 the same). The decoder takes what the encoder writes and nothing else: two
+zeros and a byte below 3 are refused, and so is a 3 that nothing asked for, which ffmpeg passes over. So a body has one
+spelling.
+
+Two things a region did not take. Several delimiters, where the start code may have three zeros or two: the unit's run
+has them and the region stands inside by `[holds]`. And to run to the frame's end by itself: a code whose expansion has
+no closed form has no reader without a delimiter, so the region says `before "\x00\x00\x01" | end`, which is true of it.
+
 ### 26.2115 A number written as bytes that add up, each 255 but the last
 
 Status:  settled 2027-01-02

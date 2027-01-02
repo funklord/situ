@@ -12,6 +12,8 @@ of every file: regenerate when you take one.
 
 ## Since 1.26
 
+- New: `code = emulation`, H.264's, H.265's and H.266's emulation prevention, as
+  a stuffing kernel and in `std/kernels.situ` (26.2116).
 - New: `encoding = lacing`, a number written as bytes that add up, each 255 but
   the last: the types and sizes of H.264's and H.265's SEI messages, Xiph's
   lacing. An image with one needs a walker of this release (26.2115).

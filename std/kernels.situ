@@ -510,6 +510,15 @@ codec smtp_dot_stuffing {
 }
 impl smtp_dot_stuffing derived;
 
+// Emulation prevention, H.264 7.4.1, H.265 7.4.2 and H.266 the same. A unit
+// ends where the next one's start code, `00 00 01`, begins, so a 3 goes ahead
+// of any byte below 4 that follows two zeros, and behind two zeros at the end.
+// The worst case is zeros alone, three bytes out for two in.
+codec nal_emulation_prevention {
+	kernel = stuffing(worst_case = 3, per = 2, unit = stream, code = emulation);
+}
+impl nal_emulation_prevention derived;
+
 // SLIP, RFC 1055. The oldest of these and still the one a serial link reaches
 // for: a frame ends with END, and a payload byte that would look like END is
 // sent as ESC and a substitute instead.

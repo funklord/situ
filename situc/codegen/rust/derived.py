@@ -223,6 +223,62 @@ def _smtp_dot(decl: ast.CodecDecl, prefix: str) -> list[str]:
 	]
 
 
+def _emulation(decl: ast.CodecDecl, prefix: str) -> list[str]:
+	"""Emulation prevention, H.264 7.4.1, as C's (26.2116)."""
+	name = _ident(prefix, decl.name)
+
+	return [
+		"",
+		f"/// `{decl.name}`: emulation prevention, H.264 7.4.1 and H.265 7.4.2.",
+		"/// A 3 goes ahead of any byte below 4 that follows two zeros, and",
+		"/// behind two at the end.",
+		f"pub fn {name}_encode(input: &[u8], len: usize,"
+		" out: &mut [u8]) -> usize {",
+		"\tlet mut written = 0usize;",
+		"\tlet mut zeros = 0u32;",
+		"",
+		"\tfor &byte in &input[..len] {",
+		"\t\tif zeros == 2 && byte <= 3 {",
+		"\t\t\tout[written] = 3;",
+		"\t\t\twritten += 1;",
+		"\t\t\tzeros = 0;",
+		"\t\t}",
+		"\t\tout[written] = byte;",
+		"\t\twritten += 1;",
+		"\t\tzeros = if byte == 0 { zeros + 1 } else { 0 };",
+		"\t}",
+		"\tif zeros == 2 {",
+		"\t\tout[written] = 3;",
+		"\t\twritten += 1;",
+		"\t}",
+		"",
+		"\twritten",
+		"}",
+		"",
+		"/// The inverse: 0 where the input is not what the encoder writes.",
+		f"pub fn {name}_decode(input: &[u8], len: usize,"
+		" out: &mut [u8]) -> usize {",
+		"\tlet mut written = 0usize;",
+		"\tlet mut zeros = 0u32;",
+		"",
+		"\tfor read in 0..len {",
+		"\t\tif zeros == 2 && input[read] <= 3 {",
+		"\t\t\tif input[read] != 3 || (read + 1 < len && input[read + 1] > 3) {",
+		"\t\t\t\treturn 0;",
+		"\t\t\t}",
+		"\t\t\tzeros = 0;",
+		"\t\t\tcontinue;",
+		"\t\t}",
+		"\t\tout[written] = input[read];",
+		"\t\twritten += 1;",
+		"\t\tzeros = if input[read] == 0 { zeros + 1 } else { 0 };",
+		"\t}",
+		"",
+		"\tif zeros == 2 { 0 } else { written }",
+		"}",
+	]
+
+
 def _linear_block(decl: ast.CodecDecl, prefix: str) -> list[str] | None:
 	"""Any (n, k) block code whose codeword is a byte.
 
@@ -735,6 +791,8 @@ def _stuffing(decl: ast.CodecDecl, prefix: str) -> list[str] | None:
 
 	if code == "smtp_dot":
 		return _smtp_dot(decl, prefix)
+	if code == "emulation":
+		return _emulation(decl, prefix)
 
 	if code not in ESCAPE_STUFFING:
 		return None

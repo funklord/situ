@@ -922,6 +922,7 @@ STUFFING_MEASURED: dict[str, tuple[bytes, int, tuple[int, int], int]] = {
 	# 253, not 254: a block that fills exactly needs no further code byte,
 	# so 254 sits one under the bound and could not tell `+ 1` from `+ 2`.
 	"cobs":      (b"\x01" * 253, 253, (255, 254), 2),
+	"emulation": (bytes(32),      32, (3, 2),     0),
 	"hdlc":      (b"\xff" * 5,    40, (6, 5),     0),
 	"ppp_async": (b"\x7e" * 16,   16, (2, 1),     1),
 	"slip":      (b"\xc0" * 16,   16, (2, 1),     1),

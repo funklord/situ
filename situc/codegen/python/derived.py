@@ -223,6 +223,60 @@ def _smtp_dot(decl: ast.CodecDecl, prefix: str) -> list[str]:
 	]
 
 
+def _emulation(decl: ast.CodecDecl, prefix: str) -> list[str]:
+	"""Emulation prevention, H.264 7.4.1, as C's (26.2116)."""
+	name = _ident(prefix, decl.name)
+
+	return [
+		"",
+		"",
+		f"#: `{decl.name}`: emulation prevention, H.264 7.4.1 and H.265",
+		"#: 7.4.2. A 3 goes ahead of any byte below 4 that follows two zeros,",
+		"#: and behind two at the end.",
+		f"def {name}_encode(data: bytes, length: int,"
+		" out: bytearray | memoryview) -> int:",
+		"\twritten = 0",
+		"\tzeros = 0",
+		"",
+		"\tfor read in range(length):",
+		"\t\tif zeros == 2 and data[read] <= 3:",
+		"\t\t\tout[written] = 3",
+		"\t\t\twritten += 1",
+		"\t\t\tzeros = 0",
+		"",
+		"\t\tout[written] = data[read]",
+		"\t\twritten += 1",
+		"\t\tzeros = zeros + 1 if data[read] == 0 else 0",
+		"",
+		"\tif zeros == 2:",
+		"\t\tout[written] = 3",
+		"\t\twritten += 1",
+		"\treturn written",
+		"",
+		"",
+		f"def {name}_decode(data: bytes, length: int,"
+		" out: bytearray | memoryview) -> int:",
+		'\t"""The inverse: 0 where the input is not what the encoder'
+		' writes."""',
+		"\twritten = 0",
+		"\tzeros = 0",
+		"",
+		"\tfor read in range(length):",
+		"\t\tif zeros == 2 and data[read] <= 3:",
+		"\t\t\tif data[read] != 3 or read + 1 < length \\",
+		"\t\t\t\t\tand data[read + 1] > 3:",
+		"\t\t\t\treturn 0",
+		"\t\t\tzeros = 0",
+		"\t\t\tcontinue",
+		"",
+		"\t\tout[written] = data[read]",
+		"\t\twritten += 1",
+		"\t\tzeros = zeros + 1 if data[read] == 0 else 0",
+		"",
+		"\treturn 0 if zeros == 2 else written",
+	]
+
+
 def _linear_block(decl: ast.CodecDecl, prefix: str) -> list[str] | None:
 	"""Any (n, k) whose codeword is a byte: `k` bits in, a byte out.
 
@@ -664,6 +718,8 @@ def _stuffing(decl: ast.CodecDecl, prefix: str) -> list[str] | None:
 
 	if code == "smtp_dot":
 		return _smtp_dot(decl, prefix)
+	if code == "emulation":
+		return _emulation(decl, prefix)
 
 	if code not in ESCAPE_STUFFING:
 		return None

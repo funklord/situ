@@ -1979,6 +1979,8 @@ def _stuffing(decl: ast.CodecDecl, prefix: str) -> list[str] | None:
 		return _bit_stuffing(decl, prefix, code)
 	if code == "smtp_dot":
 		return _smtp_dot(decl, prefix)
+	if code == "emulation":
+		return _emulation(decl, prefix)
 	if code in ESCAPE_STUFFING:
 		return _escape_stuffing(decl, prefix, code)
 	return None
@@ -2198,6 +2200,78 @@ def _smtp_dot(decl: ast.CodecDecl, prefix: str) -> list[str]:
 		"	}",
 		"",
 		"	return written;",
+		"}",
+	]
+
+
+def _emulation(decl: ast.CodecDecl, prefix: str) -> list[str]:
+	"""Emulation prevention: H.264 7.4.1, and the same in H.265 and H.266
+	(26.2116).
+
+	A unit ends where the next start code, `00 00 01`, is, so no unit may
+	hold one: a 3 goes ahead of any byte below 4 that follows two zeros. The
+	decoder takes what the encoder may write and nothing else, as SLIP's.
+	"""
+	name = ident(prefix, decl.name)
+
+	return [
+		"",
+		f"/* {decl.name}: emulation prevention (H.264 7.4.1, H.265 7.4.2).",
+		" *",
+		" * A 3 goes ahead of any byte below 4 that follows two zeros, and"
+		" behind",
+		" * two at the end, so that no start code, 00 00 01, is in the output."
+		" `out`",
+		" * needs half as many bytes again, which zeros alone fill. Returns"
+		" the",
+		" * length written.",
+		" */",
+		f"uint32_t {name}_encode(const uint8_t *in, uint32_t len, uint8_t *out)",
+		"{",
+		"\tuint32_t read;",
+		"\tuint32_t written = 0;",
+		"\tuint32_t zeros = 0;",
+		"",
+		"\tfor (read = 0; read < len; read++) {",
+		"\t\tif (zeros == 2u && in[read] <= 3u) {",
+		"\t\t\tout[written++] = 3u;",
+		"\t\t\tzeros = 0;",
+		"\t\t}",
+		"\t\tout[written++] = in[read];",
+		"\t\tzeros = in[read] == 0u ? zeros + 1u : 0u;",
+		"\t}",
+		"\tif (zeros == 2u) {",
+		"\t\tout[written++] = 3u;",
+		"\t}",
+		"",
+		"\treturn written;",
+		"}",
+		"",
+		"/* The inverse. Returns the length written, or 0 where the input is"
+		" not",
+		" * what the encoder writes: two zeros and a byte below 3, or at the"
+		" end, or",
+		" * a 3 that nothing asked for. */",
+		f"uint32_t {name}_decode(const uint8_t *in, uint32_t len, uint8_t *out)",
+		"{",
+		"\tuint32_t read;",
+		"\tuint32_t written = 0;",
+		"\tuint32_t zeros = 0;",
+		"",
+		"\tfor (read = 0; read < len; read++) {",
+		"\t\tif (zeros == 2u && in[read] <= 3u) {",
+		"\t\t\tif (in[read] != 3u",
+		"\t\t\t    || (len - read > 1u && in[read + 1u] > 3u)) {",
+		"\t\t\t\treturn 0;",
+		"\t\t\t}",
+		"\t\t\tzeros = 0;",
+		"\t\t\tcontinue;",
+		"\t\t}",
+		"\t\tout[written++] = in[read];",
+		"\t\tzeros = in[read] == 0u ? zeros + 1u : 0u;",
+		"\t}",
+		"",
+		"\treturn zeros == 2u ? 0u : written;",
 		"}",
 	]
 

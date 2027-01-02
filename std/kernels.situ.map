@@ -49,6 +49,7 @@ codec json_string derived expansion=ratio_bounded(6,1) seekable=none granularity
 codec lz4_block derived expansion=unbounded seekable=none granularity=stream invertible deterministic
 codec manchester_802_3 derived expansion=ratio_exact(2,1) seekable=linear granularity=bit(1) invertible deterministic
 codec manchester_thomas derived expansion=ratio_exact(2,1) seekable=linear granularity=bit(1) invertible deterministic
+codec nal_emulation_prevention derived expansion=ratio_bounded(3,2) seekable=none granularity=stream invertible deterministic
 codec nrzi_transition_on_one derived length_preserving seekable=none granularity=bit(1) invertible deterministic error_propagating
 codec nrzi_transition_on_zero derived length_preserving seekable=none granularity=bit(1) invertible deterministic error_propagating
 codec ppp_async_framing derived expansion=ratio_bounded(2,1)+1 seekable=none granularity=byte invertible deterministic

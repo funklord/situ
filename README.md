@@ -1656,7 +1656,7 @@ framing code in practical use, and a ninth decompresses, which is what bounds th
 | `permutation` | an index mapping | block interleavers |
 | `byte_sum` | the bytes added and truncated, negated where they sum to zero | ACPI, SMBIOS, Intel HEX |
 | `fletcher` | a sum of the bytes and a sum of that sum after each byte, modulo one number, the second in the high half of `width` | Adler-32, Fletcher-16, a u-blox message |
-| `stuffing` | a trigger predicate and an insertion rule | COBS, bit stuffing, SLIP, PPP, SMTP dot-stuffing |
+| `stuffing` | a trigger predicate and an insertion rule | COBS, bit stuffing, SLIP, PPP, SMTP dot-stuffing, H.264's emulation prevention |
 | `lz77` | the code laid over copies from the output so far | deflate, zlib, LZ4's block: the decoder alone |
 
 **`lz77` inflates without a library.** A region that states its bytes on the
@@ -1690,9 +1690,9 @@ soft-decision decoders are tier 1, where the caller owns the buffer and
 situ checks the contract. Section 13.4 of `project.md` records the boundary
 and the one case that is a trap rather than a gap.
 
-`std/kernels.situ` carries 49 of them: 18 polynomial (16 CRCs and 2
+`std/kernels.situ` carries 50 of them: 18 polynomial (16 CRCs and 2
 Reed-Solomon codes), 8 table, 7 shift_register (two scramblers, the two NRZI
-conventions, SONET, USB 3.0, PRBS23), 7 stuffing, 3 lz77, 2 fletcher, 1 byte_sum, 1 linear_block -- a
+conventions, SONET, USB 3.0, PRBS23), 8 stuffing, 3 lz77, 2 fletcher, 1 byte_sum, 1 linear_block -- a
 Hamming(7, 4) -- 1 permutation, and 1 ones_complement, which is RFC 1071's
 checksum: the one IPv4, ICMP, UDP and TCP all carry, and the one that had no
 description here while every CRC anybody uses had one. Those counts are held to the schema by a
