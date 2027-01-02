@@ -1023,7 +1023,8 @@ def no_baseline_stands(resolved: ResolvedSchema, struct: ResolvedStruct,
 	break: `example/wasm`'s `op [must_eq = 0x41]` behind a varint, so `validate`
 	refused the fixture before a check had broken anything.
 	"""
-	from situc.codegen.instance import ends_early, zero_bytes
+	from situc.codegen.instance import (ends_early, told_by_its_length,
+	                                    zero_bytes)
 
 	if held_struct_goes_short(resolved, struct, carried) \
 			or zero_is_no_message(resolved, struct) \
@@ -1053,6 +1054,13 @@ def no_baseline_stands(resolved: ResolvedSchema, struct: ResolvedStruct,
 	                   for arm in one.arm_cases)
 	       for one in traverse.own_members(struct)) \
 			and zero_bytes(resolved, struct, outermost=True) is None:
+		return True
+	# One such struct in a run, or in a member a later version brought, whose
+	# room is the whole fixture's (26.2131).
+	if any((one.array_count is not None or one.since is not None)
+	       and one.type_name in resolved.structs
+	       and told_by_its_length(resolved, resolved.structs[one.type_name])
+	       for one in struct.layout.placements):
 		return True
 	# A run held to a grammar (26.1473) that refuses what zeros leave in it:
 	# an empty run where its length is a field, its count of NULs where the

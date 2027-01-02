@@ -503,6 +503,21 @@ def member_bytes(resolved: ResolvedSchema, placement: Placement,
 
 
 
+def told_by_its_length(resolved: ResolvedSchema,
+		struct: ResolvedStruct) -> bool:
+	"""Whether some number of bytes left makes `struct`, or one in it, none:
+	`switch (remaining) { case 2: ...; default: error; }`. A view of it is
+	refused over the room an instance has to spare (26.2131)."""
+	return any(
+		one.kind == "variant"
+		and (one.discriminant_written or one.discriminant) == "remaining"
+		and any(arm.member is None and not arm.opaque for arm in one.arm_cases)
+		or (one.type_name or "") in resolved.structs
+		and told_by_its_length(
+			resolved, resolved.structs[one.type_name or ""])
+		for one in own_members(struct) if one.type_name != struct.name)
+
+
 @dataclass
 class Plan:
 	"""One instance: what each driver is set to, where each member
@@ -586,6 +601,18 @@ def plan(resolved: ResolvedSchema, struct: ResolvedStruct) -> Plan | str:
 	unpinned: str | None = None
 	for placement in members:
 		size = member_bytes(resolved, placement, chosen, struct=struct)
+		held = resolved.structs.get(placement.type_name or "")
+		if held is not None and told_by_its_length(resolved, held):
+			unpinned = placement.path
+			break
+		local = placement.path[len(struct.name) + 1:]
+		if held is not None and not held.layout.is_fixed_size and any(
+				path.startswith(local + ".") and path[len(local) + 1:] in read
+				for read in held.layout.member_reads.values()
+				for path in chosen):
+			# A driver in it sizes what it holds too, and it is no longer as
+			# long as zeros make it (26.2131).
+			size = None
 		offsets.append((placement, at))
 		if size is None:
 			unpinned = placement.path

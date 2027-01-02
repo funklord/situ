@@ -8310,6 +8310,18 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2131 A check of a struct whose length is switched on is not written
+
+Status:  settled 2027-01-02
+
+Two fixtures of `gen-checks` were no message, so the suite failed on right code. `switch (remaining)` with `default:
+error` takes some lengths and refuses the others, and an instance has room to spare: a run of such structs was asked for
+its first over all of it, and one behind a `[since]` stood in a baseline that `validate` refused. And a field
+that sizes a run ahead was set to two where that field sizes what its own struct holds, which the offsets added up as if
+it still held zeros.
+
+Neither is asserted now, and the suites of the corpus are the same, byte for byte. Found by the drawn schemas of 26.2126.
+
 ### 26.2130 A value a switch never is is left out whatever says so
 
 Status:  settled 2027-01-02

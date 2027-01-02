@@ -12,6 +12,9 @@ of every file: regenerate when you take one.
 
 ## Since 1.27
 
+- **Mended: two checks `gen-checks` wrote that failed on right code**: of a
+  struct that switches on what is left of its frame and refuses some
+  lengths, and of a field that sizes two runs (26.2131).
 - **Mended: a value listed in a `case` that its switch never is**, `case 1, 2`
   of `switch (a > 3)`, compiles in C and C++ with warnings as errors, and a
   `case` of several such values alone is refused (26.2130).
