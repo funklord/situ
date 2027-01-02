@@ -92,6 +92,14 @@ def parse_vectors(source: Source) -> list[Case]:
 	"""Read a vector file, reporting problems the way the compiler does."""
 	cases: list[Case] = []
 
+	# The message itself, where its description was asked for.
+	if any(one < " " and one not in "\t\r\n\f" for one in source.text[:4096]):
+		raise error("this is no vector file, which is text", Span(
+			source, 0, 1), label = "bytes",
+			notes = ["a line of one is `<struct> <case-name> <hex bytes>`",
+			         "what a message's own bytes say under a schema: "
+			         "`situ-edit SCHEMA FILE`"])
+
 	for number, raw in enumerate(source.text.splitlines(), start=1):
 		line = raw.split("//")[0].split("#")[0].rstrip()
 		if not line.strip():

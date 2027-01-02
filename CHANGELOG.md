@@ -10,6 +10,14 @@ of each section. Why each was done is in `project.md`, under the number.
 generated file names it whole, so each numbered `situc` changes the first line
 of every file: regenerate when you take one.
 
+## Since 1.27
+
+- A refusal says what situ writes where another language writes this:
+  `uint32_t x`, `bit len[4]`, `u8 x if (flag)`, `union { ... }`, `u8 x = 7`
+  and some sixty more. That a struct with a `parameter` "cannot be a member
+  yet" is no longer said: it has long been able to. `situc decode` and its
+  like name the command that does it (26.2120).
+
 ## Since 1.26
 
 - New example: D-Bus's message and its header's fields, read as GLib reads them

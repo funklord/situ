@@ -19,7 +19,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 from dataclasses import dataclass, field
 
-from situc import ast
+from situc import ast, guesses
 from situc.tally import TERM as TALLY
 from situc.types import literal_bytes
 
@@ -683,15 +683,35 @@ def _through_an_element(expr: ast.Expr) -> bool:
 	return isinstance(expr, ast.Index)
 
 
+def bits_key(name: str) -> str:
+	"""What the solver keeps `bit name[4]` under, for `bits_note` alone."""
+	return f"bit[]{name}"
+
+
+def bits_note(name: str, fields: dict[str, Interval]) -> list[str]:
+	"""`bit len[4]` is four bits and no number, as C's `len[4]` is four of
+	them, and what was meant is `u4 len`."""
+	held = fields.get(bits_key(name))
+	if held is None:
+		return []
+	short = name.rpartition(".")[2]
+	said  = (f"`u{held.lo} {short}` is a number of {held.lo} bits"
+	         if 2 <= held.lo <= 64 else "a number of up to 64 bits is one `uN`")
+	return [f"`bit {short}[{held.lo}]` is {held.lo} bits, each by itself: {said}"]
+
+
 def _not_resolvable(expr: ast.Expr, name: str, env: Env) -> Interval:
 	notes = ["a size may refer to a `const`, an enum member, or a field declared "
 	         "earlier in the same struct"]
+	notes[:0] = bits_note(name, env.fields)
 	named = [one for one in env.fields if "[" not in one]
 	if named:
 		listed = ", ".join(sorted(named)[:6])
 		notes.append(f"fields in scope here: {listed}")
 	else:
 		notes.append("no fields are in scope at this point")
+	if name in guesses.IN_BRACKETS:
+		notes.insert(0, guesses.IN_BRACKETS[name])
 	if "." in name:
 		notes.append(
 			"a member of a variant's arm, `opt.len`, is read by a size, a "
@@ -964,6 +984,8 @@ def _name(expr: ast.NameRef, env: Env) -> int:
 	notes = ["only `const` values and enum members are compile-time constants"]
 	if expr.name in env.enums:
 		notes = [f"`{expr.name}` is an enum; write `{expr.name}.<member>` to name a value"]
+	notes[:0] = [f"`{enum}.{expr.name}` is one: a value is named with its enum"
+	             for enum, held in env.enums.items() if expr.name in held]
 
 	raise error(
 		f"`{expr.name}` is not a compile-time constant",
@@ -994,7 +1016,9 @@ def _access(expr: ast.Access, env: Env) -> int:
 		expr.span,
 		label = "not a constant",
 		notes = ["a value of the message is read in the struct that holds "
-		         "it: a member's size, or a `let`"],
+		         "it: a member's size, or a `let`",
+		         "what a message has to say is a rule: `when s.n != 3 refuse "
+		         "not_three \"three, always\";`"],
 	)
 
 
@@ -1136,7 +1160,9 @@ def _call(expr: ast.Call, env: Env) -> int:
 		f"unknown function `{expr.name}`",
 		expr.span,
 		label = "not a builtin",
-		notes = ["the expression language has no user-defined functions "
+		notes = [*([guesses.FUNCTIONS[expr.name]]
+		           if expr.name in guesses.FUNCTIONS else []),
+		         "the expression language has no user-defined functions "
 		         "(project.md section 10)",
 		         "builtins: " + ", ".join(sorted(
 		             {**VALUE_BUILTINS, **LAYOUT_BUILTINS, "sum": 1}))],

@@ -149,7 +149,10 @@ class Lexer:
 				         "the schema's `encoding` says"],
 			)
 
-		raise error(f"unexpected character `{char}`", self.span(start))
+		raise error(f"unexpected character `{char}`", self.span(start),
+		            notes = ["there is no preprocessor: a number with a name is "
+		                     "`const limit = 3;`, another file `import "
+		                     "\"other.situ\";`"] if char == "#" else None)
 
 	def scan_ident(self) -> Token:
 		start = self.pos

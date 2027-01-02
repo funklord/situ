@@ -18,7 +18,7 @@ from enum import Enum
 from collections.abc import Callable, Mapping
 from typing import Any, TypeVar, cast
 
-from situc import ast, kernels, namespaces, wellformed
+from situc import ast, guesses, kernels, namespaces, wellformed
 from situc import tally as tallies
 from situc.expr import (Env, evaluate, let_field_intervals, let_interval,
                         scalar_interval)
@@ -962,6 +962,12 @@ BITWISE		= ("&", "|", "^")
 COMPARISONS	= ("==", "!=", "<", ">", "<=", ">=")
 
 
+def _meant(directive: str, token: Token) -> list[str] | None:
+	"""What the word another language has there is in situ, where known."""
+	known = guesses.DIRECTIVES[directive].get(token.text)
+	return None if known is None else [known]
+
+
 class Parser:
 	def __init__(self, source: Source) -> None:
 		self.source = source
@@ -1027,22 +1033,25 @@ class Parser:
 			return self.advance()
 		return None
 
-	def expect_symbol(self, symbol: str, context: str) -> Token:
+	def expect_symbol(self, symbol: str, context: str,
+			hint: list[str] | None = None) -> Token:
 		token = self.accept_symbol(symbol)
 		if token is None:
 			raise error(
 				f"expected `{symbol}` {context}, found {self.current.describe()}",
 				self.current.span,
 				label = f"expected `{symbol}` here",
+				notes = hint,
 			)
 		return token
 
-	def expect_ident(self, context: str) -> Token:
+	def expect_ident(self, context: str, hint: list[str] | None = None) -> Token:
 		if self.current.kind is not TokenKind.IDENT:
 			raise error(
 				f"expected {context}, found {self.current.describe()}",
 				self.current.span,
 				label = f"expected {context} here",
+				notes = hint,
 			)
 		return self.advance()
 
@@ -1127,6 +1136,13 @@ class Parser:
 				f"expected a declaration, found {token.describe()}",
 				token.span,
 				label = "expected `struct`, `enum`, `const`, a directive or a requirement",
+				notes = ["a `}` ends its declaration, with no `;` behind it"]
+				if token.is_symbol(";") else
+				["an attribute of the whole struct stands before its `{`: "
+				 "`struct header [endian = little] { u16 a; }`"]
+				if token.is_symbol("[") else
+				["each `{` above has its `}` already"]
+				if token.is_symbol("}") else None,
 			)
 
 		future = FUTURE_CONSTRUCTS.get(token.text)
@@ -1191,7 +1207,9 @@ class Parser:
 				f"unknown declaration `{token.text}`",
 				token.span,
 				label = "not a declaration keyword",
-				notes = [f"expected one of {spelled}"],
+				notes = [*([guesses.DECLARATIONS[token.text]]
+				           if token.text in guesses.DECLARATIONS else []),
+				         f"expected one of {spelled}"],
 			)
 
 		return handler()
@@ -1207,6 +1225,7 @@ class Parser:
 				f"unknown target `{token.text}`",
 				token.span,
 				label = "expected `buffer`, `mmio` or `file`",
+				notes = _meant("target", token),
 			)
 
 		append = False
@@ -1235,6 +1254,7 @@ class Parser:
 				f"unknown endianness `{token.text}`",
 				token.span,
 				label = "expected `big`, `little` or `native`",
+				notes = _meant("endian", token),
 			)
 		self.expect_symbol(";", "after the endian directive")
 		return ast.EndianDirective(self.span_from(start), endian)
@@ -1387,7 +1407,9 @@ class Parser:
 		"""
 		start = self.advance()
 		name  = self.expect_ident("a namespace name")
-		self.expect_symbol("{", "to open the namespace")
+		self.expect_symbol("{", "to open the namespace", [
+			"what a namespace holds stands in its braces: `namespace wire "
+			"{ struct a { u8 b; } }`"] if self.current.is_symbol(";") else None)
 
 		decls: list[ast.Decl] = []
 		while not self.current.is_symbol("}"):
@@ -1440,6 +1462,7 @@ class Parser:
 				f"unknown bit order `{token.text}`",
 				token.span,
 				label = "expected `msb_first` or `lsb_first`",
+				notes = _meant("bit_order", token),
 			)
 		self.expect_symbol(";", "after the bit_order directive")
 		return ast.BitOrderDirective(self.span_from(start), order)
@@ -1616,6 +1639,9 @@ class Parser:
 				f"expected a quoted path, found {self.current.describe()}",
 				self.current.span,
 				label = "expected a string literal here",
+				notes = ["another file is `import \"other.situ\";`, and one "
+				         "that comes with situ `import std "
+				         "\"std/kernels.situ\";`"],
 			)
 		path = self.advance()
 		self.expect_symbol(";", "after the import directive")
@@ -1626,7 +1652,9 @@ class Parser:
 	def parse_const(self) -> ast.ConstDecl:
 		start = self.advance()
 		name  = self.expect_ident("a constant name")
-		self.expect_symbol("=", "after the constant name")
+		self.expect_symbol("=", "after the constant name", [
+			"a constant has no type: `const limit = 3;`"]
+			if self.current.kind is TokenKind.IDENT else None)
 		value = (self.parse_table() if self.current.is_symbol("{")
 		         else self.parse_expr())
 		self.expect_symbol(";", "after the constant value")
@@ -1717,7 +1745,8 @@ class Parser:
 	def parse_enum(self) -> ast.EnumDecl:
 		start = self.advance()
 		name  = self.expect_ident("an enum name")
-		self.expect_symbol(":", "after the enum name")
+		self.expect_symbol(":", "after the enum name", [
+			"an enum's type says how wide it is: `enum kind : u8 { a = 1 }`"])
 
 		backing = self.parse_type_ref()
 		if not backing.is_scalar:
@@ -1772,13 +1801,16 @@ class Parser:
 			if self.accept_symbol(",") is None:
 				break
 
-		self.expect_symbol("}", "to close the enum body")
+		self.expect_symbol("}", "to close the enum body", [
+			"a comma stands between values: `a = 1, b = 2`"]
+			if self.current.is_symbol(";") else None)
 		return ast.EnumDecl(self.span_from(start), name.text, backing,
 		                    tuple(members), default, width)
 
 	def parse_enum_member(self) -> ast.EnumMember:
 		name = self.expect_ident("an enum member name")
-		self.expect_symbol("=", "after the enum member name")
+		self.expect_symbol("=", "after the enum member name", [
+			"each value is written out, as the message has it: `a = 0, b = 1`"])
 		value = self.parse_expr()
 		return ast.EnumMember(self.span_from(name), name.text, value)
 
@@ -2542,7 +2574,11 @@ class Parser:
 		start = self.advance()
 		name  = self.expect_ident("a struct name")
 		attrs = self.parse_attrs()
-		self.expect_symbol("{", "to open the struct body")
+		# What C++, a function and Kaitai write, and situ does not (26.2120).
+		self.expect_symbol("{", "to open the struct body", [
+			"what a struct is handed is declared in its body: "
+			"`struct s { parameter u16 n [stream]; u8 text[n]; }`, held as "
+			"`s(n = length) m;`"] if self.current.is_symbol("(") else None)
 
 		lets: list[ast.Let] = []
 		self._arms = {}
@@ -2583,7 +2619,9 @@ class Parser:
 		"""`let u64 offset = high << 32 | low;` (26.1056)."""
 		start = self.advance()
 		type_ref = self.parse_type_ref()
-		name = self.expect_ident("the value's name")
+		name = self.expect_ident("the value's name", [
+			f"its type stands first: `let u32 {type_ref.name} = ...;`"]
+			if self.current.is_symbol("=") else None)
 		attrs = self.parse_attrs()
 		self.expect_symbol("=", "before the value's definition")
 		expr = ast.with_elements(self.parse_expr(), self._arms)
@@ -2600,8 +2638,39 @@ class Parser:
 		return ast.Let(self.span_from(start), name.text, type_ref, plain, after,
 		               attrs, None if plain is expr else expr)
 
+	def _refuse_a_statement(self) -> None:
+		"""`if (flag) { ... }` and its like, which read as a type's name. A
+		type may have the name, so what follows it has to be a statement's."""
+		token = self.current
+		meant = guesses.IN_A_STRUCT.get(token.text)
+		after = self.peek()
+		if meant is None:
+			return
+		if token.text in ("struct", "union"):
+			told = after.is_symbol("{") or (after.kind is TokenKind.IDENT
+			                                and self.peek(2).is_symbol("{"))
+		elif after.is_symbol("("):
+			# `t(n = 3) m;` hands a struct its arguments.
+			told = not (self.peek(2).kind is TokenKind.IDENT
+			            and self.peek(3).is_symbol("="))
+		elif token.text in ("repeat", "loop", "foreach"):
+			told = after.kind in (TokenKind.IDENT, TokenKind.INT) \
+				and self.peek(2).is_symbol("{") or after.is_symbol("(")
+		elif token.text in ("align", "pad", "skip", "padding"):
+			told = after.kind is TokenKind.INT
+		elif token.text in ("optional",):	# no word of situ's grammar
+			told = after.kind is TokenKind.IDENT and is_scalar_name(after.text)
+		else:
+			told = after.kind is TokenKind.IDENT and self.peek(2).is_symbol(
+				"<", ">", "<=", ">=", "==", "!=", "&&", "||", ".", "+", "-")
+		if told:
+			raise error(f"situ has no `{token.text}` in a struct", token.span,
+			            label = "expected a member here", notes = [meant])
+
 	def parse_member(self) -> ast.Member:
 		token = self.current
+		if token.kind is TokenKind.IDENT:
+			self._refuse_a_statement()
 
 		if token.kind is TokenKind.IDENT:
 			future = FUTURE_CONSTRUCTS.get(token.text)
@@ -3440,6 +3509,10 @@ class Parser:
 		if self.accept_symbol("["):
 			size = ast.with_elements(self.parse_expr(), self._arms)
 			self.expect_symbol("]", "to close the variant's size")
+		if self.current.is_symbol("("):
+			raise error("expected `switch` after the variant name, found `(`",
+			            self.current.span, label = "expected `switch`",
+			            notes = [guesses.IN_A_STRUCT["switch"]])
 		self.expect_keyword("switch", "after the variant name")
 		self.expect_symbol("(", "before the discriminant")
 		discriminant = self.parse_expr()
@@ -3482,6 +3555,13 @@ class Parser:
 			self.expect_symbol(":", "after `default`")
 			return self._arm_body(start, value=None)
 
+		if not self.current.is_ident("case") \
+				and not self.current.is_symbol("}"):
+			raise error("expected `case` to open a variant arm, found "
+			            f"{self.current.describe()}", self.current.span,
+			            label = "expected `case`",
+			            notes = ["an arm is `case 1: u8 a;`, and the one for "
+			                     "every other value `default: error;`"])
 		self.expect_keyword("case", "to open a variant arm")
 		stands = [self._case_range()]
 		while self.accept_symbol(","):
@@ -3616,7 +3696,10 @@ class Parser:
 
 		array = self.parse_array_spec()
 		attrs = self.parse_attrs()
-		self.expect_symbol(";", "after the reserved declaration")
+		self.expect_symbol(";", "after the reserved declaration", [
+			f"reserved bytes have no name: `reserved {type_ref.name};`, or "
+			f"`reserved {type_ref.name}[4];` for four"]
+			if self.current.kind is TokenKind.IDENT else None)
 		return ast.Reserved(self.span_from(start), type_ref, array, attrs)
 
 	def parse_preamble(self) -> ast.Reserved:
@@ -3863,7 +3946,19 @@ class Parser:
 		start     = self.current
 		type_ref  = self.parse_type_ref()
 		arguments = self.parse_member_arguments()
-		name      = self.expect_ident("a field name")
+		name      = self.expect_ident("a field name", [
+			"a number of so many bits is `u4 name`, or `i4` with a sign"]
+			if type_ref.name == "bit" and self.current.is_symbol("<") else [
+			"how many there are stands behind the name: "
+			f"`{type_ref.name} name[4];`"] if self.current.is_symbol("[") else [
+			f"the type stands first: `u8 {type_ref.name};`"]
+			if self.current.is_symbol(":") else [
+			"every member has a name; bytes nobody reads are "
+			f"`reserved {type_ref.name};`" if type_ref.is_scalar else
+			"an arm of no bytes holds a struct of none: `nothing none;`, "
+			"with `struct nothing { }`, and bytes of no known meaning are "
+			"`u8 rest[remaining];`"]
+			if self.current.is_symbol(";") else None)
 		array     = self.parse_array_spec()
 		# Before `until`, because it is read in the order the bytes are: a
 		# skip says where the member begins and a delimiter where it ends.
@@ -3980,7 +4075,9 @@ class Parser:
 				         "`until` and `while` end a run by content; a length "
 				         "is `name[expr]` (section 8.4)"],
 			)
-		self.expect_symbol(";", "after the field declaration")
+		meant = guesses.AFTER_A_MEMBER.get(self.current.text)
+		self.expect_symbol(";", "after the field declaration",
+		                   [meant] if meant is not None else None)
 
 	def parse_located(self) -> ast.Expr | None:
 		"""`at hdr.pixel_offset` -- where the data says this member sits.
@@ -4014,7 +4111,10 @@ class Parser:
 			return None
 
 		start = self.advance()
-		self.expect_symbol("(", "before the condition")
+		self.expect_symbol("(", "before the condition", [
+			"the condition is asked of each element in turn, and stands in "
+			"parentheses: `entry each[] while (kind != 0);`; a run to the "
+			"end is `entry each[remaining];`"])
 		predicate = self.parse_expr()
 		self.expect_symbol(")", "after the condition")
 
@@ -4083,7 +4183,9 @@ class Parser:
 					"a delimiter must be a string or a character",
 					token.span,
 					label = "expected a string or a character",
-					notes = ['`until "\\r\\n"` or `until \'\\0\'`: the bytes a '
+					notes = [*(["a run to the end is `u8 rest[remaining];`"]
+					           if token.text in guesses.ENDS else []),
+					         '`until "\\r\\n"` or `until \'\\0\'`: the bytes a '
 					         "member ends at",
 					         "an expression would have to be evaluated against "
 					         "the data the delimiter is being looked for in"],
@@ -4164,7 +4266,10 @@ class Parser:
 		return f"{head.text}::{tail.text}"
 
 	def parse_type_ref(self) -> ast.TypeRef:
-		token = self.expect_ident("a type name")
+		token = self.expect_ident("a type name", [
+			"what stands here is one member; several are a struct's, `struct "
+			"pair { u8 a; u8 b; }` and then `pair both;`"]
+			if self.current.is_symbol("{") else None)
 
 		if self.current.is_symbol("::"):
 			qualified = self.parse_qualification(token)
@@ -4239,7 +4344,12 @@ class Parser:
 		if not self.current.is_symbol("]"):
 			size = ast.with_elements(self.parse_expr(), self._arms)
 
-		self.expect_symbol("]", "to close the array size")
+		self.expect_symbol("]", "to close the array size", [
+			f"an attribute's value is behind an `=`: `[{size.name} = ...]`"]
+			if isinstance(size, ast.NameRef) and size.name in ATTRIBUTE_NAMES
+			else ["how many there may be is a field's bound: `u8 n [min = 1, "
+			      "max = 4]; u8 a[n];`"] if self.current.is_symbol("..")
+			else None)
 
 		# `max N` where `until D max N` puts it, because it is the same
 		# word for the same thing: the largest this run may be (0059).
@@ -4267,7 +4377,9 @@ class Parser:
 			if self.accept_symbol(",") is None:
 				break
 
-		self.expect_symbol("]", "to close the attribute list")
+		self.expect_symbol("]", "to close the attribute list", [
+			guesses.ATTRIBUTES["range"]] if self.current.is_symbol("..")
+			else None)
 		return tuple(attrs)
 
 	def parse_attr(self) -> ast.Attr:
@@ -4318,14 +4430,20 @@ class Parser:
 		finally:
 			self.in_when = False
 
-		token    = self.expect_ident("a severity")
+		meant = [guesses.AFTER_A_CONDITION[self.current.text]] \
+			if self.current.text in guesses.AFTER_A_CONDITION else []
+		if isinstance(expr, ast.NameRef) and expr.name == "not":
+			meant = ["`not` is `!`: `when !(s.n == 3) refuse other \"only "
+			         "three\";`"]
+		token    = self.expect_ident("a severity", meant)
 		severity = SEVERITIES.get(token.text)
 		if severity is None:
 			raise error(
 				f"unknown severity `{token.text}`",
 				token.span,
 				label = "expected `refuse`, `warn` or `note`",
-				notes = ["`refuse` makes `validate` fail; `warn` and `note` "
+				notes = [*meant,
+				         "`refuse` makes `validate` fail; `warn` and `note` "
 				         "leave it alone, and all three are reported by the "
 				         "`messages` sibling (0051)",
 				         "three and no fourth: a fourth would be situ "

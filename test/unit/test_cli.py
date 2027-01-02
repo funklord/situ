@@ -2818,3 +2818,35 @@ def test_a_schema_no_module_can_be_named_after(tmp_path: Path, target: str,
 		main([*build, "--layer", "edit"])
 	assert "is no module's name" in str(refused.value)
 	assert main(build) == 0
+
+
+@pytest.mark.parametrize("said, meant", [
+	(["decode", "p.situ", "capture.bin"], "`situ-edit SCHEMA FILE`"),
+	(["p.situ"], "`situc map p.situ`"),
+	(["check", "p.situ"], "`situc verify SCHEMA VECTORS`"),
+	(["help"], "`situc --help`"),
+])
+def test_a_command_somebody_tries_first_is_answered(said: list[str],
+		meant: str, capsys: pytest.CaptureFixture[str]) -> None:
+	with pytest.raises(SystemExit) as left:
+		main(said)
+	assert left.value.code == 2
+	assert meant in capsys.readouterr().err
+
+
+def test_no_command_is_answered_as_if_it_were_none() -> None:
+	"""One that exists is not among the guesses, now or later."""
+	from situc.cli import MEANT
+	usage = build_parser().format_help()
+	named = usage[usage.index("{"):usage.index("}", usage.index("dump-ast"))]
+	assert "gen-dissector" in named
+	assert not set(MEANT) & set(named.strip("{").split(","))
+
+
+def test_a_message_given_for_its_vectors_is_told_apart(tmp_path: Path,
+		capsys: pytest.CaptureFixture[str]) -> None:
+	schema = tmp_path / "p.situ"
+	schema.write_text("target buffer;\nendian big;\nstruct p { u16 x; }\n")
+	(tmp_path / "ok.bin").write_bytes(b"\x00\x01")
+	assert main(["verify", str(schema), str(tmp_path / "ok.bin")]) != 0
+	assert "`situ-edit SCHEMA FILE`" in capsys.readouterr().err

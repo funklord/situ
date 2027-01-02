@@ -10,11 +10,12 @@ from __future__ import annotations
 import argparse
 import difflib
 import json
+import re
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
-from typing import Protocol, cast
+from typing import NoReturn, Protocol, cast
 
 from situc import __version__, ast, capmap, requirements
 from situc import layers
@@ -123,10 +124,51 @@ class _Version(argparse.Action):
 		parser.exit()
 
 
+_READ = ("what a message says under a schema is `situ-edit SCHEMA FILE`, or "
+         "`situ-edit-tui` on a terminal")
+
+#: A command by the name somebody tries first, and what does it (26.2120).
+MEANT = {
+	**{name: _READ for name in ("read", "decode", "parse", "show", "view",
+	                            "print", "dump", "inspect", "dissect", "hex",
+	                            "hexdump", "open", "edit")},
+	**{name: "`situc build SCHEMA --target c` writes the code"
+	   for name in ("compile", "generate", "gen", "gen-code", "codegen")},
+	**{name: "`situc map SCHEMA` checks the schema, and `situc verify SCHEMA "
+	         "VECTORS` messages against it"
+	   for name in ("check", "validate", "lint", "test")},
+	**{name: "`situc dump-ast --format source SCHEMA` writes it out again"
+	   for name in ("fmt", "format")},
+	"dissector": "`situc gen-dissector SCHEMA`",
+	"wireshark": "`situc gen-dissector SCHEMA`",
+	"fuzz":      "`situc gen-fuzz SCHEMA`",
+	"version":   "`situc --version`",
+	"help":      "`situc --help`, and `situc COMMAND --help`",
+}
+
+
+class _Parser(argparse.ArgumentParser):
+	"""One that says what was meant where the command is not one of ours."""
+
+	def error(self, message: str) -> NoReturn:
+		named = re.match(r"argument command: invalid choice: '([^']*)'",
+		                 message)
+		if named is not None:
+			meant = MEANT.get(named[1].lower())
+			if meant is None and named[1].endswith(".situ"):
+				meant = ("a command stands before the schema: `situc map "
+				         f"{named[1]}`, `situc build {named[1]} --target c`")
+			if meant is not None:
+				self.exit(2, f"situc: no command `{named[1]}`: {meant}\n"
+				             "`situc --help` lists them all\n")
+		super().error(message)
+
+
 def build_parser() -> argparse.ArgumentParser:
-	parser = argparse.ArgumentParser(
+	parser = _Parser(
 		prog        = "situc",
 		description = "compiler for situ schemas",
+		epilog      = f"{_READ}.",
 	)
 	parser.add_argument("--diagnostics", choices=("text", "json"), default="text",
 	                    help="diagnostic output format")

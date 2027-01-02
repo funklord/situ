@@ -23,7 +23,8 @@ from typing import TypeVar
 
 from situc import ast, element as elements, unparse
 from situc.diagnostics import SituError, Span, error
-from situc.expr import (Env, Interval, Relations, build_env, element_key, evaluate,
+from situc.expr import (Env, Interval, Relations, bits_key, bits_note, build_env,
+                        element_key, evaluate,
                         interval_of, let_field_intervals, path_text,
                         relational_floor,
                         scalar_interval)
@@ -3531,7 +3532,10 @@ class Solver:
 				raise error(
 					f"variant `{variant.name}` cannot switch on this",
 					expr.span,
-					label = "not arithmetic over fields read before it")
+					label = "not arithmetic over fields read before it",
+					notes = ["whether bytes are left is `switch (remaining) { "
+					         "case 0: ...; default: ...; }`"]
+					if isinstance(expr, ast.Remaining) else None)
 			got = interval_of(expr, env)
 			most = (1 << 31) - 1
 			if got.lo_known and got.lo >= 0 and (
@@ -3599,12 +3603,15 @@ class Solver:
 			return
 
 		if path not in state.fields:
-			known = ", ".join(sorted(state.fields)[:6]) or "none"
+			known = ", ".join(sorted(one for one in state.fields
+			                         if "[" not in one)[:6]) or "none"
 			raise error(
 				f"`{path}` is not readable before variant `{variant.name}`",
 				variant.discriminant.span,
-				label = "not declared yet",
-				notes = ["the discriminant must be parsed strictly before the "
+				label = ("bits, and not a number" if bits_note(path, state.fields)
+				         else "not declared yet"),
+				notes = [*bits_note(path, state.fields),
+				         "the discriminant must be parsed strictly before the "
 				         "variant in layout order (project.md section 9.6)",
 				         f"fields in scope here: {known}"],
 			)
@@ -4137,6 +4144,9 @@ class Solver:
 		# quotes, one construct along. 26.31 records this exact distinction
 		# for the classifier; this is the other place that had to learn it.
 		if member.array is not None and member.radix is None:
+			size = member.array.size
+			if member.type_ref.name == "bit" and isinstance(size, ast.IntLiteral):
+				state.fields[bits_key(name)] = Interval(size.value, size.value)
 			return
 
 		# A token set has no single scalar value either: what it holds is a
@@ -4304,6 +4314,9 @@ class Solver:
 				if label is not None and label.width == inner.array_count \
 						and reachable(tail):
 					state.byte_runs[f"{name}.{tail}"] = label.name
+				if inner.scalar.name == "bit":
+					state.fields[bits_key(f"{name}.{tail}")] = Interval(
+						inner.array_count, inner.array_count)
 				continue
 			if not reachable(tail):
 				continue
@@ -5055,7 +5068,8 @@ class Solver:
 				"an array needs a size here",
 				member.array.span,
 				label = "expected a length",
-				notes = ["the empty form `[]` is only legal inside an `indexed` "
+				notes = ["what is left of the frame is `[remaining]`",
+				         "the empty form `[]` is only legal inside an `indexed` "
 				         "region, or with `until` or `while` to say where it "
 				         "stops"],
 			)
@@ -5569,7 +5583,14 @@ class Solver:
 				placement = _find(layout, f"{name}.{member.name}")
 				assert placement is not None, "every field is placed"
 
-				expected = evaluate(member.pin, env)
+				try:
+					expected = evaluate(member.pin, env)
+				except SituError as refused:
+					refused.diagnostic.notes.insert(
+						0, "`@` holds a place the layout gives to what you "
+						"expect; a place the message says is `at`: "
+						"`u8 name[4] at offset;`")
+					raise
 				self.check_pin(member, placement, expected)
 
 	def check_pin(self, member: ast.Field, placement: Placement, expected: int) -> None:

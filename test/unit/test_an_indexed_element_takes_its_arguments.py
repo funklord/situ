@@ -83,4 +83,4 @@ def test_a_parent_s_own_parameter_is_still_refused() -> None:
 		           "struct page { parameter u8 b [stream]; u8 n; "
 		           "indexed(offset_type = u8, count = n) "
 		           "{ cell(block = b) cells[]; } }\n")
-	assert "cannot be a member yet" in str(refused.value)
+	assert "through an `indexed` table, which is not built" in str(refused.value)

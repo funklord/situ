@@ -86,4 +86,4 @@ def test_a_sealed_interior_is_still_refused() -> None:
 		           "struct note { parameter u8 mode; u8 v; }\n"
 		           "struct s { u8 nonce[12]; sealed(aes_gcm_128, nonce = nonce)"
 		           " { note(mode = 1) k; } tag u8[16]; }\n")
-	assert "cannot be a member yet" in str(refused.value)
+	assert "inside a region that is decoded or decrypted" in str(refused.value)

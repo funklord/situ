@@ -2715,7 +2715,7 @@ def test_the_argument_is_declared_on_the_class_and_reaches_required(
 
 
 def test_a_struct_that_takes_an_argument_cannot_be_a_member() -> None:
-	"""Refused by name until a parent can carry it (0050).
+	"""Refused where nothing is handed to it (0050, 0068).
 
 	A nested view is built by the parent's accessor, which has no argument
 	to pass -- so it would be built with whatever a missing one means,
@@ -2725,7 +2725,7 @@ def test_a_struct_that_takes_an_argument_cannot_be_a_member() -> None:
 		parse_text(PREAMBLE + "struct inner { parameter u8 n [stream]; "
 		           "u8 body[n]; }\nstruct outer { u8 a; inner it; }")
 
-	assert "cannot be a member yet" in str(refused.value)
+	assert "hands it nothing" in str(refused.value)
 
 
 def test_a_struct_that_takes_an_argument_cannot_be_a_variant_arm() -> None:
@@ -2748,7 +2748,7 @@ def test_a_struct_that_takes_an_argument_cannot_be_a_variant_arm() -> None:
 		           "variant held switch (pick) { case 1: inner it; "
 		           "case 2: u8 fixed[3]; default: error; } }")
 
-	assert "cannot be a member yet" in str(refused.value)
+	assert "hands it nothing" in str(refused.value)
 	# The caret lands on the ARM's member rather than on the variant, so
 	# the author is pointed at what they have to change. Read from the
 	# rendered diagnostic rather than from `str()`, which carries the
@@ -2767,7 +2767,7 @@ def test_a_struct_that_takes_an_argument_cannot_name_itself_yet() -> None:
 		parse_text(PREAMBLE + "struct node [depth = 4] { parameter u8 b; "
 		           "u8 n; node kids[n]; }")
 
-	assert "cannot be a member yet" in str(refused.value)
+	assert "hands it nothing" in str(refused.value)
 
 
 def test_a_block_does_not_hide_a_member_from_the_parameter_rules() -> None:
@@ -2783,7 +2783,7 @@ def test_a_block_does_not_hide_a_member_from_the_parameter_rules() -> None:
 	with pytest.raises(SituError) as refused:
 		parse_text(PREAMBLE + "struct e { parameter u8 b; u8 x; }\n"
 		           "struct s { u8 a; positional { e inner; } }")
-	assert "cannot be a member yet" in str(refused.value)
+	assert "hands it nothing" in str(refused.value)
 
 	sealed = ("struct s {{ parameter u8 n{}; u8 a; "
 	          "authenticated {{ u8 body[n]; u8 after; }} "

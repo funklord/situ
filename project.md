@@ -6413,6 +6413,8 @@ situ/
                               types, recursion, constant/attribute collision
     types.py                  scalar type table: integers, floats, fixed point, BCD
     expr.py                   expression evaluation and interval arithmetic
+    guesses.py                what other languages call a thing, and what situ
+                              writes for it, for a refusal to propose; 26.2120
     element.py                what one element of a run, read by index, is:
                               for the solver, the packer and every backend
     exact.py                  a rule's arithmetic as C, C++ and Rust, exact
@@ -8285,6 +8287,27 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 ### 26.199 Two claims the falsifier never attacked, and never said so
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
+
+### 26.2120 A refusal says what situ writes where another language writes this
+
+Status:  settled 2027-01-02
+
+Three schemas written in a day by somebody who knows situ met `bit len[4]` refused as "not declared yet ... fields in
+scope here: none", and so did a hundred lines a newcomer would write: `uint32_t x;` was an unknown type, `u8 x if
+(flag);` lacked a `;`. Each was refused rightly and said nothing of what is right.
+
+`situc/guesses.py` holds what C, Kaitai Struct and specifications call a thing and what situ writes for it: types by
+name, width and byte order; attributes; declarations; what stands behind a member that should have ended; a statement
+where a member belongs. Each proposal is compiled by the test that asks for it. No word became reserved: a struct may be
+named `optional` or `if`, and is told from the statement by what follows it.
+
+One refusal was wrong in what it said. A member whose type takes an argument and was handed none was told that it
+"cannot be a member yet", and that handing it one "is checked and not yet built"; it has been built since 26.812. It
+says what to write, and the two shapes that are not built, a parameter handed on through an `indexed` table and an
+argument inside a sealed or coded region, are named as what they are.
+
+Nor did `situc` say that `situ-edit SCHEMA FILE` prints what a message holds, which is what a schema is first written
+for: `situc decode`, a schema given for a command, a capture given for a vector file and `--help` all say so now.
 
 ### 26.2119 example/dbus is read as GLib reads it, and refused as libdbus refuses
 

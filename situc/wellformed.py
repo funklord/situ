@@ -23,6 +23,7 @@ import re
 from situc.tally import TERM as TALLY
 from situc import ast, element as elements
 from situc.diagnostics import Diagnostic, Label, Severity, SituError, Span, error
+from situc.guesses import ATTRIBUTES, type_note
 from situc.expr import (Env, Interval, build_env, comparison_order, evaluate,
                         let_field_intervals, let_interval, path_text,
                         signed_operation)
@@ -3629,12 +3630,18 @@ def _stepped(structs: dict[str, ast.StructDecl], struct: ast.StructDecl,
 		whole = isinstance(member, ast.Field) and member.array is None \
 			and member.until is None and member.repeat is None
 		if child is None or not whole:
+			ahead, _, field = path.rpartition(f".{step}.")
+			listed = f"{ahead}.{step}"
 			raise error(
 				f"`{held.name}` reads `{path}`, and `{step}` is not one "
 				"nested struct",
 				held.span,
 				label = "nothing to read a field of",
-				notes = ["a path steps through nested structs, as `h.len` "
+				notes = [*([f"one of them is `{listed}[0]`, and a rule of each "
+				            f"`all(e in {listed}: e.{field} == 3)`, or "
+				            "`any(...)`"]
+				           if child is not None and field else []),
+				         "a path steps through nested structs, as `h.len` "
 				         "does in a size (26.915)",
 				         "a run has no one element to name, and a scalar "
 				         "has no fields"],
@@ -4107,6 +4114,9 @@ def _check_attr_names(attrs: tuple[ast.Attr, ...],
 		         "a schema that states what the generated code does not "
 		         "enforce is worse than one stating nothing (project.md "
 		         "section 17.0)"]
+		meant = ATTRIBUTES.get(attr.name.lower())
+		if meant is not None:
+			notes.insert(0, meant)
 		near  = _nearest(attr.name, set(known))
 		if near is not None:
 			notes.insert(0, f"`[{near}]` exists; did you mean that?")
@@ -6603,22 +6613,43 @@ def check_parameter_nesting(schema: ast.Schema) -> None:
 					 "this shape cannot be measured with or without an "
 					 "argument: a recursive struct has to end where its own "
 					 "bytes say"])
-			raise error(
-				f"`{named}` takes an argument, so it cannot be a member yet",
-				member.span,
-				f"`{struct.name}.{getattr(member, 'name', '?')}` is a "
-				f"`{named}`",
-				[
-					"an argument reaches a view through its own `at`, and a "
-					"nested view is built by the parent's accessor -- which "
-					"has none to pass (decision 0050)",
-					"a struct that takes a `parameter` is a top-level "
-					"message for now: acquire it yourself and hand it the "
-					"argument",
-					f"`{named}(name = expr) member` is how a parent will "
-					"hand it one; that form is checked and not yet built "
-					"(decision 0068)",
-				])
+			_refuse_an_unhanded_argument(schema, struct, member, named)
+
+
+def _refuse_an_unhanded_argument(schema: ast.Schema, struct: ast.StructDecl,
+		member: ast.Member, named: str) -> None:
+	"""A member whose type takes an argument it is not handed, or is handed
+	where that is not built. One message said of both that a struct with a
+	parameter "cannot be a member yet", long after it could (26.2120)."""
+	held  = f"`{struct.name}.{getattr(member, 'name', '?')}`"
+	takes = [one.name for decl in schema.structs() if decl.name == named
+	         for one in decl.members
+	         if isinstance(one, ast.Field) and one.argument]
+	wants = ", ".join(f"`{one}`" for one in takes)
+	if not getattr(member, "arguments", ()):
+		form = ", ".join(f"{one} = ..." for one in takes)
+		raise error(
+			f"`{named}` takes {wants}, and {held} hands it nothing",
+			member.span, f"{held} is a `{named}`",
+			[f"write `{named}({form}) {getattr(member, 'name', '?')}`, each "
+			 "from a number, a field declared before it or a parameter of "
+			 f"`{struct.name}` (decision 0068)"])
+	if isinstance(member, ast.Field) \
+			and _indexed_hands_on_a_parameter(struct, member):
+		raise error(
+			f"{held} hands on a parameter of `{struct.name}` through an "
+			"`indexed` table, which is not built", member.span,
+			f"{held} is a `{named}`",
+			["an element of a table takes a field of the message, or a "
+			 "number; a run that is no table takes a parameter too"])
+	raise error(
+		f"{held} is handed {wants} inside a region that is decoded or "
+		"decrypted, which is not built", member.span,
+		f"{held} is a `{named}`",
+		["what the region holds is not in the message, and a view of it has "
+		 "no parent to be handed anything by",
+		 "keep the region's bytes, `u8 inside[remaining]`, and read them as "
+		 f"`{named}` with what it takes"])
 
 
 def _unmeasured_in_a_cycle(struct: ast.StructDecl, member: ast.Field,
@@ -7593,6 +7624,12 @@ def _check_attr_list(attrs: tuple[ast.Attr, ...]) -> None:
 					notes.insert(0, "`utf16` does not say the byte order: write "
 					              "`utf16le` or `utf16be`, which name it where "
 					              "the reader is looking")
+				if named is None:
+					named = expr_to_source(attr.value).replace(" ", "") \
+						if attr.value is not None else "encoding"
+				plain = named.lower().replace("-", "").replace("_", "")
+				if plain in TEXT_ENCODINGS:
+					notes.insert(0, f"it is written `{plain}`")
 				raise error(
 					f"`{named}` is not an encoding situ validates",
 					attr.span,
@@ -7639,6 +7676,9 @@ def _check_member_types(members: tuple[ast.Member, ...], declared: set[str]) -> 
 
 		notes = ["expected a scalar type or a struct or enum declared in this file"]
 		near  = _nearest(type_ref.name, declared)
+		meant = type_note(type_ref.name)
+		if meant is not None:
+			notes.insert(0, meant)
 		if near is not None:
 			notes.insert(0, f"a type named `{near}` is declared; did you mean that?")
 
