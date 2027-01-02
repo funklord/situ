@@ -375,7 +375,10 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, basename: str,
 	# that what this returns compiles, whoever asks for it.
 	from situc.codegen.c.typed import plumb
 	whole = plumb({"h.h": header, "c.c": source}, resolved, prefix)
-	header, source = whole["h.h"], whole["c.c"]
+	# And again where it took one from a call, which was all that named it.
+	header, source = (new if new == old else void_unused_arguments(new)
+	                  for old, new in ((header, whole["h.h"]),
+	                                   (source, whole["c.c"])))
 	# An enum and a member path that share a stem, refused only where the
 	# header really defines a name twice (26.1093).
 	check_deferred_collisions(header, deferred)

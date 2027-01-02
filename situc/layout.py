@@ -2261,6 +2261,8 @@ class Solver:
 		if not invariants:
 			return
 
+		from situc.wellformed import _calls_in
+
 		depends: dict[str, list[str]] = {}
 		derived: dict[str, str] = {}
 
@@ -2268,11 +2270,16 @@ class Solver:
 			field = held.derived.partition(".")[2]
 			name  = f"invariant {field}"
 			derived[field] = name
+			sized = {path for call in _calls_in(held.expr)
+			         if call.name != "offset" for path in paths_in(call)}
 			for path in paths_in(held.expr):
 				read = path.partition(".")[2]
 				if path == decl.name:
 					self._lean_on_the_whole(decl, layout, held, field, depends)
 				elif read:
+					if path in sized:
+						self._refuse_to_measure_by_itself(decl, layout, held,
+						                                  field, read)
 					depends.setdefault(read, []).append(name)
 
 		for index, placed in enumerate(layout.placements):
@@ -2287,6 +2294,41 @@ class Solver:
 					covered_by=tuple(sorted(set(placed.covered_by)
 					                        | set(depends[local]))))
 
+	def _said_by(self, decl: ast.StructDecl, layout: StructLayout,
+			measured: set[str]) -> set[str]:
+		"""`measured`, and every member and value that says how long one of
+		them is, which arm it has, or whether it is there."""
+		reads = dict(layout.member_reads)
+		for let in decl.lets:
+			reads[let.name] = frozenset(ast.names_in(let.expr))
+		locals_ = {placed.path.partition(".")[2]: placed
+		           for placed in layout.placements}
+		later   = _later(locals_)
+		found   = set(measured)
+		fresh   = set(measured)
+		while fresh:
+			read  = {one for name in fresh for one in reads.get(name, ())}
+			read |= {later[name] for name in fresh if name in later}
+			fresh = {one for one in read
+			         if one in locals_ or one in reads} - found
+			found |= fresh
+		return found
+
+	def _refuse_to_measure_by_itself(self, decl: ast.StructDecl,
+			layout: StructLayout, held: ast.Invariant, field: str,
+			read: str) -> None:
+		"""`u8 n; u8 a[n * 2];` and `n == size(a)`: storing what was worked
+		out changes what it was worked out from (26.2129)."""
+		if field not in self._said_by(decl, layout, {read.partition(".")[0]}):
+			return
+		raise error(
+			f"`{held.derived}` cannot be worked out from `{decl.name}.{read}`, "
+			"which it says the size of", held.span,
+			label = "circular",
+			notes = ["storing it would change what it was worked out from",
+			         "a field that sizes or chooses a member needs no "
+			         "invariant: a builder writes it from the member"])
+
 	def _lean_on_the_whole(self, decl: ast.StructDecl, layout: StructLayout,
 			held: ast.Invariant, field: str,
 			depends: dict[str, list[str]]) -> None:
@@ -2296,20 +2338,12 @@ class Solver:
 		The derived field is not among them: `u8 body[length - 4]` is as long
 		as `length` says, so `length` measured from it holds what it held.
 		"""
-		reads = dict(layout.member_reads)
-		for let in decl.lets:
-			reads[let.name] = frozenset(ast.names_in(let.expr))
 		locals_ = {placed.path.partition(".")[2]: placed
 		           for placed in layout.placements}
-		found   = {name for name, placed in locals_.items()
-		           if "." not in name and not placed.is_fixed_size
-		           and placed.located is None}
-		fresh   = set(found)
-		while fresh:
-			read  = {one for name in fresh for one in reads.get(name, ())}
-			fresh = {one for one in read
-			         if one in locals_ or one in reads} - found
-			found |= fresh
+		found   = self._said_by(decl, layout, {
+			name for name, placed in locals_.items()
+			if "." not in name and placed.located is None
+			and (not placed.is_fixed_size or name in _later(locals_))})
 		if field in found:
 			raise error(
 				f"`{held.derived}` cannot be `size({decl.name})`: it says how "
@@ -6117,6 +6151,14 @@ def _since_of(member: ast.Field | ast.Reserved) -> int | None:
 	from situc.wellformed import _since_of as read
 
 	return read(member)
+
+
+def _later(placed: dict[str, Placement]) -> dict[str, str]:
+	"""Each member a later version brought, by the field that says which; a
+	run's `since` stands on a placement of its own under it."""
+	return {name.partition(".<since:")[0]: held.version_field
+	        for name, held in placed.items()
+	        if held.since is not None and held.version_field is not None}
 
 
 def _version_field(decl: ast.StructDecl) -> str | None:

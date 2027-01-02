@@ -168,3 +168,18 @@ def test_what_is_no_run_is_not_counted(member: str) -> None:
 		                    "invariant s.c == count(s.k);\n", path="x.situ")
 		resolve(parsed, solve(parsed))
 	assert str(refused.value).startswith("`s.k` is not a run")
+
+
+def test_a_bounded_count_is_no_promise_that_the_length_fits(tmp_path: Path,
+		monkeypatch: pytest.MonkeyPatch) -> None:
+	"""`[max]` bounds the message `validate` takes, and a recompute is of any
+	(26.2129): this one's count is past it, and the length past a byte, so it
+	stays stale. Python raised `OverflowError`, and C stored the low byte."""
+	made = built("struct s { u8 v; u16 n [max = 9]; u8 b[n]; u8 z; }\n"
+	             "invariant s.v == size(s);\n", "bounded", tmp_path,
+	             monkeypatch)
+	held    = bytearray(b"\0\x01\0" + bytes(0x101))
+	view    = made.situ_schema.s.at(made.Message(held), 0, len(held))
+	view._msg.mark_dirty(view.DIRTY_V)
+	view.recompute_v()
+	assert held[0] == 0 and view.v_is_stale()

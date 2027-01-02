@@ -12,6 +12,9 @@ of every file: regenerate when you take one.
 
 ## Since 1.27
 
+- **A field that sizes or chooses a member is not worked out from that
+  member's `size` or `count`**: storing it changed what it was worked out
+  from, and the message contradicted itself (26.2129).
 - `invariant s.entries == count(s.held)`: how many records a run has is checked
   and recomputed, whatever ends the run. C stored 0 for it (26.2128).
 - **Mended: a write through an outer struct** to what a nested struct's

@@ -8310,6 +8310,22 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2129 A field is not worked out from what it sizes
+
+Status:  settled 2027-01-02
+
+`struct s { u8 n; u8 a[n * 2]; }` with `invariant s.n == size(s.a)` was taken, and its recompute wrote a length that the
+new length contradicts: the run is as long as the field says. 26.2124 refuses that for `size(s)`; a `size` or `count` of
+one member is refused the same way now, as is the version a struct's own `[since]` members are there by, which both had
+missed. `offset` is not: what stands behind the field's run is where the field says, and a builder stores it once.
+
+With it, three the drawn schemas of 26.2126 found beside the invariants:
+
+- a `[max]` on the count that sizes a run had the recompute taken for one that always fits, so Python raised
+  `OverflowError` and C stored the low byte where the message itself was over its bound;
+- a table looked up by an unsigned getter and a number, `few[x + 1]`, did not compile in C under `-Wsign-conversion`;
+- an argument that only a call used to name was left unused in C.
+
 ### 26.2128 An invariant counts the records of a run
 
 Status:  settled 2027-01-02

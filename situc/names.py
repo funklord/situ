@@ -899,11 +899,13 @@ def c_spelling(name: str, args: list[str],
 	if name == ast.LOOKUP:
 		text, each, count = c_table(map(int, args[1:]))
 		index = unwrap_parens(args[0])
-		if re.fullmatch(r"(?:\w+(?:->|\.))*[A-Za-z_]\w*\(.*\)", index) \
+		if re.match(r"(?:\w+(?:->|\.))*[A-Za-z_]\w*\(.*\)", index) \
 				and "leaf_" not in index:
-			# A getter as the schema's type has it: a `u64` is no `int64_t`
-			# to a stricter compiler, and one past it is past the table.
-			index = wide.format(index)
+			# A getter as the schema's type has it, and what is added to one:
+			# a `u64` is no `int64_t` to a stricter compiler, and one past it
+			# is past the table.
+			whole = re.fullmatch(r"[^()]*\((?:[^()]|\([^()]*\))*\)", index)
+			index = wide.format(index if whole else f"({index})")
 		return (f"situ_lookup_i64({text}, {each}u, {count}u,"
 		        f" {index})")
 	if name in ("situ_div0", "situ_mod0"):

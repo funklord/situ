@@ -569,8 +569,11 @@ def most_it_holds(struct: "ResolvedStruct", decl: ast.Invariant,
 		return None
 	most = int(scalar.decimal_max if scalar.is_bcd else
 	           (1 << (scalar.bits - (1 if scalar.signed else 0))) - 1)
+	# One number whatever the message: a `[max]` on a count bounds the message
+	# `validate` takes, and a recompute is of any (26.2126).
 	found = _range(struct, decl.expr)
-	if found is not None and found[1] is not None and found[1] <= most:
+	if found is not None and found[0] is not None and found[0] == found[1] \
+			and found[0] <= most:
 		return None
 	return most
 
