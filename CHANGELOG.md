@@ -12,6 +12,9 @@ of every file: regenerate when you take one.
 
 ## Since 1.27
 
+- An `invariant`'s field that is placed by `at` is refused for an `offset` as
+  for a `size`: C did not compile, and C++ and Rust stored it in the wrong
+  place (26.2134).
 - **Mended: a message could say it may be sent with a tag inside it stale.** A
   struct held in another, where it has no fixed size, marked the same dirty
   bit as its holder's tag or derived field, and finalizing that cleared both.

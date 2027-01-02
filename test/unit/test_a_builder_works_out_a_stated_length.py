@@ -160,6 +160,17 @@ def test_what_has_names_or_members_is_not_worked_out(kind: str) -> None:
 	assert str(refused.value).startswith(f"`s.c` is a `{kind}`")
 
 
+@pytest.mark.parametrize("stated", ["offset(s.to)", "size(s.to)"])
+def test_one_placed_by_at_is_not_worked_out(stated: str) -> None:
+	"""`offset` was taken: C named a function nobody defined, and C++ and
+	Rust stored it behind the field that says where it is (26.2134)."""
+	with pytest.raises(SituError, match="is placed by `at`"):
+		parsed = parse_text(
+			HEAD + "struct s { u16 to; u16 held at to; }\n"
+			f"invariant s.held == {stated};\n", path="x.situ")
+		resolve(parsed, solve(parsed))
+
+
 @pytest.mark.parametrize("member", ["u8 k;", "variant k switch (c) { "
                                     "case 1: u8 x; default: u16 y; }"])
 def test_what_is_no_run_is_not_counted(member: str) -> None:

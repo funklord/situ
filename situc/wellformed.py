@@ -2523,6 +2523,16 @@ def check_invariants(schema: ast.Schema) -> None:
 				         "`u32` holds them"],
 			)
 
+		if isinstance(maintained, ast.Field) and maintained.located is not None:
+			raise error(
+				f"`{invariant.derived}` is placed by `at`, and an invariant "
+				"maintains a field of its own struct's bytes",
+				invariant.span,
+				label = "no setter reaches it, and no recompute would",
+				notes = ["put the field in a struct and place that, "
+				         "`held x at offset;`, with the invariant on the "
+				         "field there (26.2134)"],
+			)
 		if isinstance(maintained, ast.Field) \
 				and maintained.type_ref.name in named:
 			raise error(

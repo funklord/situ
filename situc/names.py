@@ -907,6 +907,8 @@ def c_spelling(name: str, args: list[str],
 			# is past the table.
 			whole = re.fullmatch(r"[^()]*\((?:[^()]|\([^()]*\))*\)", index)
 			index = wide.format(index if whole else f"({index})")
+		elif index.startswith("[&]"):		# a getter read where it is asked
+			index = wide.format(f"({index})")
 		return (f"situ_lookup_i64({text}, {each}u, {count}u,"
 		        f" {index})")
 	if name in ("situ_div0", "situ_mod0"):

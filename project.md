@@ -8310,6 +8310,22 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2134 A derived field placed by `at` is refused whatever it is worked out from
+
+Status:  settled 2027-01-02
+
+An invariant on `held` of `struct s { u16 to; u16 held at to; }` is refused for its rule, which would read
+outside the struct's frame (26.439). `== offset(s.to)` has no rule to refuse, being a number the schema knows,
+and was taken. The recompute of it called an offset nobody defines in C, which did not compile, and in C++ and
+Rust stored the value right behind `to`, over whatever is there, and said that the message may be sent. The
+field is refused itself now.
+
+And a table looked up by a member of a struct the data sizes, `few[held.at]`, handed C++ an unsigned number
+where a signed one is taken: `-Wsign-conversion` refused the header. C reads it in the one signed form already
+(26.2129).
+
+Found by 400 more of the drawn schemas of 26.2126.
+
 ### 26.2133 A struct held in another has dirty bits that are not its holder's
 
 Status:  settled 2027-01-02
