@@ -66,7 +66,7 @@ import types
 import zlib
 from collections.abc import Callable
 from typing import cast
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from situc import ast
@@ -123,6 +123,9 @@ class Outcome:
 	#: pseudo-header the vector does not carry, or it sits inside a nested
 	#: member. Like `unwalked`, it qualifies what conforming means (26.1023).
 	unchecked: tuple[str, ...] = ()
+
+	#: Which of `REFUSALS` the readers refused it by, where they did.
+	reason: str | None = None
 
 	@property
 	def ok(self) -> bool:
@@ -219,8 +222,10 @@ def check(schema: ast.Schema, resolved: ResolvedSchema, name: str,
 			found.append(Outcome(case, f"no struct `{case.struct}` in this schema"))
 			continue
 
-		found.append(_outcome(schema, module, resolved, macros,
-		                      held, struct, case, arguments or {}))
+		outcome = _outcome(schema, module, resolved, macros,
+		                   held, struct, case, arguments or {})
+		found.append(outcome if case.refused is None or outcome.broke
+		             else _as_refused(outcome, case.refused))
 
 	return found
 
@@ -232,6 +237,7 @@ def _outcome(schema: ast.Schema, module: object, resolved: ResolvedSchema,
 	unwalked = _unwalked(resolved, struct)
 	message  = getattr(module, "Message")
 	said: tuple[tuple[str, str, str], ...] = ()
+	validated = False
 
 	try:
 		# A fixed-size struct's `at` takes no length: its extent is the
@@ -282,6 +288,7 @@ def _outcome(schema: ast.Schema, module: object, resolved: ResolvedSchema,
 		# reader most wants (0051).
 		said = _said(schema, struct, view)
 		view.validate()
+		validated = True
 		# `validate` deliberately leaves a checksum alone -- its coverage
 		# can run to the end of the message, which is not the flat walk
 		# 0051 settled on -- and says to check it "where the caller has the
@@ -306,8 +313,13 @@ def _outcome(schema: ast.Schema, module: object, resolved: ResolvedSchema,
 		# result that is not about the thing it names, and the crash was the
 		# smaller half of the bug.
 		if isinstance(refused, getattr(module, "__situ_refusal__", ())):
+			# A generated suite asks no more than `validate`, so what only
+			# a member placed by `at` refuses is no reason to state.
+			by = type(refused).__name__.removesuffix("Error").lower()
 			return Outcome(case, f"{type(refused).__name__}: {refused}",
-			               unwalked=unwalked, messages=said)
+			               unwalked=unwalked, messages=said,
+			               reason=None if validated and by != "checksum"
+			               else by)
 		return Outcome(case, f"{type(refused).__name__}: {refused}",
 		               unwalked=unwalked, messages=said, broke=True)
 
@@ -326,6 +338,23 @@ def _outcome(schema: ast.Schema, module: object, resolved: ResolvedSchema,
 
 	return Outcome(case, None, unwalked=unwalked, messages=said,
 	               unchecked=unchecked)
+
+
+def _as_refused(outcome: Outcome, wanted: str) -> Outcome:
+	"""What `outcome` is for a vector that says its bytes are refused: good
+	where a reader did, and for the reason the vector gives (26.2090)."""
+	if outcome.reason is None:
+		said = "the vector is `refused`, and "
+		said += "every reader takes its bytes" if outcome.refusal is None \
+			else f"no reader's `validate` does so: {outcome.refusal}"
+	elif outcome.reason == "checksum" and not wanted:
+		said = ("only a checksum refuses it, which `validate` leaves to its "
+		        "caller: say `refused checksum`")
+	elif wanted and outcome.reason != wanted:
+		said = f"the vector is `refused {wanted}`, and {outcome.refusal}"
+	else:
+		return replace(outcome, refusal=None)
+	return replace(outcome, refusal=said)
 
 
 def _located_reached(struct: ResolvedStruct, view: object
@@ -1023,6 +1052,11 @@ def render(found: list[Outcome], schema_path: str, vectors_path: str) -> str:
 
 	broke = [one for one in failed if one.broke]
 
+	refused_ones = sum(one.case.refused is not None for one in found)
+	conform = f"{len(found)} vectors conform to {schema_path}"
+	if refused_ones:
+		conform += f", {refused_ones} of them by being refused"
+
 	if not found:
 		lines.append(f"situc: {vectors_path} holds no vectors")
 	elif broke:
@@ -1042,14 +1076,13 @@ def render(found: list[Outcome], schema_path: str, vectors_path: str) -> str:
 		# Not "N vectors conform to X", which is what this printed while
 		# an out-of-range enum sat unread inside an array -- and while a
 		# tag nothing could check sat beside the ones that were.
-		lines.append(f"situc: {len(found)} vectors conform to {schema_path}, "
-		             "except " + " and ".join(
+		lines.append(f"situc: {conform}, except " + " and ".join(
 				             what for what, held in (("inside arrays or coded "
 				                                      "regions", arrays),
 				                                     ("unchecked tags", tags))
 				             if held))
 	else:
-		lines.append(f"situc: {len(found)} vectors conform to {schema_path}")
+		lines.append(f"situc: {conform}")
 
 	if found and arrays:
 		lines.append("note: `validate` does not read these elements -- an "

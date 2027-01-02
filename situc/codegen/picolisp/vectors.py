@@ -31,7 +31,7 @@ from situc import __version__, ast
 from situc.codegen import (byte_run, comparable, enum_constants,
                            refuse_only_arguments, refuse_parameters)
 from situc.codegen.c.names import c_name
-from situc.codegen.c.vectors import (Case, _check, _symbol, element_step,
+from situc.codegen.c.vectors import (Case, _check, _symbol, asked, element_step,
                                      vector_steps, written)
 from situc.resolve import ResolvedSchema
 
@@ -53,6 +53,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, cases: list[Case],
 		seen[symbol] = case
 	for case in cases:
 		_check(resolved, case)
+	cases, left = asked(cases)
 
 	text = accessors(schema, resolved, basename, prefix).text
 	constants = enum_constants(schema, prefix)
@@ -93,8 +94,11 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, cases: list[Case],
 		checks: list[str] = []
 		validate = f"{prefix}_{case.struct}_validate"
 		if defined(validate):
+			# It answers T or NIL, and by what it refuses is not said.
 			checks.append(f"(check \"{case.name} validates\""
-			              f" ({validate} Msg))")
+			              f" ({validate} Msg))" if case.refused is None else
+			              f"(check \"{case.name} is refused\""
+			              f" (not ({validate} Msg)))")
 			validated += 1
 		for path, value in case.expectations:
 			# Through each nested struct, whose getter answers its offset,
@@ -158,6 +162,7 @@ def generate(schema: ast.Schema, resolved: ResolvedSchema, cases: list[Case],
 	]
 	for why, count in sorted(declined.items()):
 		head.append(f"#   {count} not asked -- {why}")
+	head += [f"# {one}" for one in left]
 	return "\n".join([
 		*head,
 		"",

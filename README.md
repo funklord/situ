@@ -2172,7 +2172,9 @@ it asks a question a hand-written test would have to be remembered to ask:
   member it calls unwritable says why.
 - `gen-tests` turns hex vectors into golden tests, so a corpus somebody else
   produced becomes a build failure when the schema stops describing it --
-  in C, C++, Rust, Python or PicoLisp (`--target`).
+  in C, C++, Rust, Python or PicoLisp (`--target`). A vector may also say
+  that its bytes are no message: `refused` under it, and why where you know,
+  `refused constraint`.
 - `gen-fuzz` emits a libFuzzer harness per parseable struct, for the C
   accessors and -- `--target cpp` -- for the C++ ones. `make fuzz` runs those
   and a third set over the embedded walker, all under ASan: three sets

@@ -8286,6 +8286,29 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2090 A vector may say that its bytes are refused
+
+Status:  settled 2027-01-02
+
+A vector file could state messages and what is in them, never bytes that are no message. A schema's
+constraints were tested by nobody's vectors: one loosened by mistake accepted more, and every vector
+passed. An indented line `refused` under a case says so, and `refused constraint` by what: `bounds`,
+`constraint`, `version`, `depth` or `checksum`, as every reader names it. The five suites and `situc
+verify` ask it.
+
+- **A reason is worth giving**: a case cut too short is refused for its length whatever the rule it was
+  written for says. PicoLisp's `validate` answers T or NIL, so its suite asks only that it is refused.
+- **`refused checksum` is asked by `verify` alone.** `validate` leaves a stored sum to the caller, so each
+  suite says how many it left; a bare `refused` on such bytes is an error there that says what to write.
+- A message that only a member placed by `at` refuses is taken by `validate`, and `verify` says so.
+- A refused case states no members, and `refused = 1` is still a member of that name.
+
+Rejected: a mark on the case's own line, which older readers took for hex or a name; and naming the rule
+that refuses, which the suites cannot ask of every language.
+
+The drawn vector suites have such messages now, one for each reason Python's reader gives in each struct,
+so that C, C++ and Rust are held to the same reason.
+
 ### 26.2089 An opaque arm that takes what stands behind is warned about
 
 Status:  settled 2027-01-02

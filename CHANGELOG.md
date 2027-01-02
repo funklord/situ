@@ -10,6 +10,12 @@ of each section. Why each was done is in `project.md`, under the number.
 generated file names it whole, so each numbered `situc` changes the first line
 of every file: regenerate when you take one.
 
+## Since 1.26
+
+- A vector may say that its bytes are no message, and why: `refused`, or
+  `refused constraint`, on an indented line under it. `gen-tests` asks it in
+  every language and `situc verify` too (26.2090).
+
 ## Since 1.25
 
 - `situc` warns of an `opaque` arm that leaves what stands behind its struct no

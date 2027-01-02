@@ -18,7 +18,7 @@ import pytest
 import test_every_vector_target_builds_and_runs as suites
 from situc import traverse, verify
 from situc.cli import analyse
-from situc.codegen.c.vectors import Case, _nested_of, c_number, \
+from situc.codegen.c.vectors import REFUSALS, Case, _nested_of, c_number, \
 	element_step, getter_of_element, written
 from situc.codegen.python.emit import py_name
 from situc.codegen.python.vectors import reader_of
@@ -164,7 +164,8 @@ def _value(resolved: ResolvedSchema, view: object, struct: str,
 
 
 def _stated(schema: Path, seed: int) -> list[str]:
-	"""Two whole messages of each struct, and every value read in them."""
+	"""Two whole messages of each struct, and every value read in them; and
+	one it refuses for each reason there is (26.2090)."""
 	_, resolved, _ = analyse(schema)
 	parsed = parse(analyse(schema)[0])
 	module = verify._module(parsed, resolved, schema.stem)
@@ -176,14 +177,23 @@ def _stated(schema: Path, seed: int) -> list[str]:
 				one.parameter for one in traverse.own_members(struct)):
 			continue
 		held, kept = getattr(module, py_name(name)), 0
+		reasons: set[str] = set()
 		for _ in range(60):
 			message = _message(choice)
 			for end in range(1, len(message) + 1):
 				data = message[:end]
 				case = Case(name, f"n{kept}", data, line=1)
-				if verify._outcome(parsed, module, resolved, macros, held,
-				                   struct, case, {}).refusal is None:
+				came = verify._outcome(parsed, module, resolved, macros, held,
+				                       struct, case, {})
+				if came.refusal is None:
 					break
+				if came.reason in REFUSALS and came.reason not in reasons \
+						and came.reason != "checksum" \
+						and (not struct.layout.is_fixed_size
+						     or end <= struct.layout.size_bytes):
+					reasons.add(came.reason)
+					lines += [f"{name} {came.reason} {data.hex()}",
+					          f"\trefused {came.reason}"]
 			else:
 				continue
 			whole = module.Message(bytearray(data))	# type: ignore[attr-defined]
