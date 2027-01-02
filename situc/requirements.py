@@ -585,6 +585,53 @@ def _reasons(expr: ast.Expr) -> list[str]:
 	return found
 
 
+def of_the_layout(resolved: ResolvedSchema) -> list[Diagnostic]:
+	"""A constant `at` in a struct carried elsewhere: counted from the
+	message, it reads another struct's byte (26.1599). A table in one, where
+	its elements have no room (26.1917). And an arm of one that takes what
+	follows (26.2089)."""
+	from situc import traverse
+
+	said = []
+	for place, at, holder, where in traverse.placed_from_the_message(
+			resolved.structs):
+		there = f"at {where}" if where is not None else "where the data says"
+		said.append(Diagnostic(
+			Severity.WARNING,
+			f"`{place}` is {at} byte(s) from the start of the message, and "
+			f"`{holder}` holds its struct {there}: it reads another struct's "
+			"bytes there",
+			notes=["`at` counts from the message (9.8), which is right only "
+			       "for a struct the message begins with",
+			       "`at E from s` counts from where the struct begins "
+			       "(26.1600)"]))
+	for table, holder in traverse.tables_nothing_stands_behind(
+			resolved.structs):
+		said.append(Diagnostic(
+			Severity.WARNING,
+			f"`{table}` ends its struct, and `{holder}` holds that struct with "
+			"nothing behind the table: a message whose table has an entry is "
+			"refused",
+			notes=["the elements stand behind the table, so the struct has to "
+			       "hold their bytes: `u8 heap[remaining]` after the table, or "
+			       "a length the message states",
+			       "`base = message` counts the offsets from the message, and "
+			       "reaches all of it"]))
+	for variant, case, member, behind in traverse.taken_to_the_end(
+			resolved.structs):
+		said.append(Diagnostic(
+			Severity.WARNING,
+			f"`{variant}` takes everything to the end where it is `opaque`, "
+			f"and `{behind}` stands behind `{member}`: a message with that "
+			"arm is refused",
+			notes=[f"the arm is `{case}`" if case == "default"
+			       else f"the first such arm is `case {case}`",
+			       "an arm of no bytes is a struct of none: `struct nothing "
+			       "{ }`, `case 0: nothing no_body;`",
+			       "`variant v[n] switch ...` says where the variant ends"]))
+	return said
+
+
 def warnings(outcomes: list[Outcome]) -> list[Diagnostic]:
 	"""Failed `assert`s, rendered as warnings."""
 	return [

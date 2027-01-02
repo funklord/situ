@@ -8286,6 +8286,20 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2089 An opaque arm that takes what stands behind is warned about
+
+Status:  settled 2027-01-02
+
+`default: opaque;` takes everything to the end of the frame. Beside the variant a member behind it is
+refused; through a struct nothing was said, and `chunk each[] until ...; u8 end[8];` built, with a `chunk`
+whose `opaque` arm was meant to hold no bytes. Every message with that arm is refused, by every reader, and
+nothing says why. It was met by writing QOI so; with `struct nothing { }` in the arm, the schema reads 24
+files ffmpeg wrote to their ends, each chunk counted.
+
+It is a warning: another arm leaves the member its bytes, so some messages are good. `situc` and the
+editor's server say it, the server now with the two warnings on `at` and tables (26.1599, 26.1917) it left
+out. No schema here or in hull, fuzznet, openmlx4 or diskcfgd gets it.
+
 ### 26.2088 A switch on `a || b && c` compiles with warnings as errors
 
 Status:  settled 2027-01-02

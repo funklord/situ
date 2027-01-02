@@ -12,6 +12,9 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- `situc` warns of an `opaque` arm that leaves what stands behind its struct no
+  bytes, and the editor shows the warnings on `at` and offset tables
+  (26.2089).
 - Mended: a `switch` on `a || b && c` gave C and C++ that did not compile
   under `-Wall -Werror` (26.2088).
 - `gen-checks` of a large schema takes 40% less time.

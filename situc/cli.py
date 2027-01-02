@@ -973,44 +973,9 @@ def cmd_map(args: argparse.Namespace) -> int:
 	else:
 		sys.stdout.write(capmap.render(schema, resolved, source.path))
 
-	_report(args, _from_the_message(resolved) + requirements.warnings(outcomes)
+	_report(args, requirements.of_the_layout(resolved) + requirements.warnings(outcomes)
 	        + requirements.deferrals(outcomes))
 	return 0
-
-
-def _from_the_message(resolved: ResolvedSchema) -> list[Diagnostic]:
-	"""A constant `at` in a struct carried elsewhere: counted from the
-	message, it reads another struct's byte (26.1599). And a table in one,
-	where its elements have no room (26.1917)."""
-	from situc import traverse
-	from situc.diagnostics import Severity
-
-	said = []
-	for place, at, holder, where in traverse.placed_from_the_message(
-			resolved.structs):
-		there = f"at {where}" if where is not None else "where the data says"
-		said.append(Diagnostic(
-			Severity.WARNING,
-			f"`{place}` is {at} byte(s) from the start of the message, and "
-			f"`{holder}` holds its struct {there}: it reads another struct's "
-			"bytes there",
-			notes=["`at` counts from the message (9.8), which is right only "
-			       "for a struct the message begins with",
-			       "`at E from s` counts from where the struct begins "
-			       "(26.1600)"]))
-	for table, holder in traverse.tables_nothing_stands_behind(
-			resolved.structs):
-		said.append(Diagnostic(
-			Severity.WARNING,
-			f"`{table}` ends its struct, and `{holder}` holds that struct with "
-			"nothing behind the table: a message whose table has an entry is "
-			"refused",
-			notes=["the elements stand behind the table, so the struct has to "
-			       "hold their bytes: `u8 heap[remaining]` after the table, or "
-			       "a length the message states",
-			       "`base = message` counts the offsets from the message, and "
-			       "reaches all of it"]))
-	return said
 
 
 def _check_map(args: argparse.Namespace, current: str,
@@ -1603,7 +1568,7 @@ def _cmd_build(args: argparse.Namespace) -> int:
 			         args.schema, read), encoding="utf-8")
 		print(f"situc: wrote {args.deps}", file=sys.stderr)
 
-	_report(args, warnings + _from_the_message(resolved)
+	_report(args, warnings + requirements.of_the_layout(resolved)
 	        + requirements.warnings(outcomes)
 	        + requirements.deferrals(outcomes))
 	return 0

@@ -5053,6 +5053,50 @@ def tables_nothing_stands_behind(structs: dict[str, ResolvedStruct]
 	return found
 
 
+def taken_to_the_end(structs: dict[str, ResolvedStruct]
+		) -> list[tuple[str, str, str, str]]:
+	"""Each `opaque` arm that takes what stands behind its struct: the
+	variant, its case, the member that holds the struct, and the one behind
+	it that has no bytes wherever the arm is chosen. Beside the variant such
+	a member is refused; here another arm may leave it its bytes (26.2089)."""
+	def taker(name: str, seen: tuple[str, ...] = ()
+			) -> tuple[str, str] | None:
+		held = [one for one in own_members(structs[name])
+		        if one.located is None and one.from_end is None]
+		if not held or name in seen:
+			return None
+		last = held[-1]
+		if last.kind == "variant" and not states_its_size(last):
+			for arm in last.arm_cases:
+				if arm.opaque:
+					return last.path, arm.source or "default"
+			inside = [one for _arm, one in arm_members(structs[name], last)
+			          if one is not None]
+		else:
+			inside = [last]
+		for one in inside:
+			if one.kind == "field" and one.type_name in structs:
+				found = taker(one.type_name, (*seen, name))
+				if found is not None:
+					return found
+		return None
+
+	said = []
+	for outer in structs.values():
+		members = [one for one in own_members(outer)
+		           if one.located is None and one.from_end is None
+		           and not one.peek]
+		for index, member in enumerate(members):
+			if member.kind != "field" or member.type_name not in structs:
+				continue
+			behind = next((one for one in members[index + 1:]
+			               if one.size_bits), None)
+			found  = None if behind is None else taker(member.type_name)
+			if behind is not None and found is not None:
+				said.append((*found, member.path, behind.path))
+	return said
+
+
 def unwalked_runs(structs: dict[str, ResolvedStruct]
 		) -> list[tuple[str, str]]:
 	"""Each run no `validate` looks into, and its element: a struct whose

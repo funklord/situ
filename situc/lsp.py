@@ -80,6 +80,7 @@ def analyse_text(uri: str, text: str) -> Analysis:
 
 	found = [outcome.diagnostic for outcome in outcomes
 	         if outcome.diagnostic is not None and outcome.is_error]
+	found += requirements.of_the_layout(resolved)
 	found += requirements.warnings(outcomes)
 	found += requirements.deferrals(outcomes)
 
