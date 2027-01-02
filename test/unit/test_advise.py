@@ -1947,3 +1947,17 @@ def test_an_equalization_that_cannot_be_had_is_not_offered(
 	                "equalize-variant-arms")
 	assert [item.subject for item in found if item.subject != "s.v"] == []
 	assert ("align" in variant) == bool(found)
+
+
+def test_a_text_is_not_moved_behind_its_own_end() -> None:
+	"""D-Bus's strings: a length, the text and a zero. Moving the text
+	after the zero gave a constant a fixed place, which nobody asks for, and
+	the advice said so eight times of that one schema (26.2121)."""
+	held = "struct s { u8 n [max = 9]; u8 text[n]; u8 zero [must_eq = 0]; %s }"
+	assert by_rule(held % "", "move-dynamic-to-tail") == []
+
+	# A number somebody reads is still a gain, and the constant beside it
+	# returns with it.
+	found = only(held % "u32 after;", "move-dynamic-to-tail")
+	assert found.subject == "s.text"
+	assert "2 members" in found.yields

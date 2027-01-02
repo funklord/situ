@@ -266,7 +266,9 @@ def _find_tail_reordering(resolved: ResolvedSchema) -> list[Suggestion]:
 				continue
 
 			behind, destination = _reordering_gain(resolved, struct, index)
-			if not behind:
+			# A place for a constant is nothing gained: the zero behind a
+			# string is what ends it, and nobody reads it (26.2121).
+			if all(_is_a_constant(later.placement) for later in behind):
 				continue
 
 			now    = " or ".join(sorted({later.vector.get(Axis.OFFSET).base
@@ -309,6 +311,12 @@ def _is_moved(entry: Resolved) -> bool:
 	"""Whether the data decides where a member starts: by a length, or by
 	where a delimiter was found."""
 	return entry.vector.get(Axis.OFFSET).base in ("Dynamic", "Scanned")
+
+
+def _is_a_constant(placement: Placement) -> bool:
+	return any(attr.name == "must_eq"
+	           and isinstance(attr.value, (ast.IntLiteral, ast.StringLiteral))
+	           for attr in placement.attrs)
 
 
 def _reordering_gain(resolved: ResolvedSchema, struct: ResolvedStruct,

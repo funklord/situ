@@ -8288,6 +8288,15 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2121 The advice no longer moves a text behind its own end
+
+Status:  settled 2027-01-02
+
+`situc advise` proposed, for each of D-Bus's strings, to move the text after the zero that ends it, so that the zero
+stood at a fixed place. Nobody reads that zero but `validate`, and a length-counted text with a terminator is a common
+shape. A member held to a literal by `[must_eq]` is no longer counted as gaining; where a number somebody reads stands
+behind the text too, both return and the advice stays. Over the examples 10 of 154 such proposals went.
+
 ### 26.2120 A refusal says what situ writes where another language writes this
 
 Status:  settled 2027-01-02
