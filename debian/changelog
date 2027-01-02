@@ -1,3 +1,26 @@
+situ (1.28) unstable; urgency=medium
+
+  * A message could say that it may be sent with a tag inside it stale: a
+    struct held in another, where it has no fixed size, marked the same
+    dirty bit as its holder's tag or derived field, and finalizing that one
+    cleared both. A few ..._DIRTY constants have another value for it.
+  * An invariant states a length over the whole message, size(s), and how
+    many records a run has, count(s.run); both are checked and recomputed
+    in every language. A builder works such a length out and no longer
+    takes it as an argument.
+  * A recompute cut a length too great for its field in C, C++ and Rust and
+    called the message fit to send; it stays stale now. One of a field a
+    later version brought wrote past an older message.
+  * Refused, where no language read them right: an enum's value that its
+    type cannot hold or that has two names, an invariant on a field that
+    sizes what it measures or that `at` places, and more than 32 tags and
+    derived fields in one struct.
+  * A refusal says what situ writes where another language writes this, some
+    sixty spellings of C, Rust, protobuf and Kaitai among them.
+  * The whole list is in CHANGELOG.md.
+
+ -- situ maintainers <noreply@example.invalid>  Sat, 02 Jan 2027 16:50:26 +0100
+
 situ (1.27) unstable; urgency=medium
 
   * C ran out of stack for every message where a length is read in a
