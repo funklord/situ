@@ -12,6 +12,8 @@ of every file: regenerate when you take one.
 
 ## Since 1.25
 
+- Mended: a `switch` on `a || b && c` gave C and C++ that did not compile
+  under `-Wall -Werror` (26.2088).
 - `gen-checks` of a large schema takes 40% less time.
 - Mended: Rust's `validate` of an arm taken by several values, behind a length,
   did not compile under `-D warnings` (26.2087).

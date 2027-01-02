@@ -375,6 +375,19 @@ def counts_a_truth(node: ast.Expr) -> bool:
 	return any(map(counts_a_truth, children))
 
 
+def joins_and_in_or(node: ast.Expr) -> bool:
+	"""Whether `node` writes `a || b && c`, in all of it or a part."""
+	if isinstance(node, ast.Binary):
+		sides = (node.left, node.right)
+		return node.op == "||" and any(
+			isinstance(side, ast.Binary) and side.op == "&&"
+			for side in sides) or any(map(joins_and_in_or, sides))
+	if isinstance(node, ast.Unary):
+		return joins_and_in_or(node.operand)
+	return isinstance(node, ast.Call) \
+		and any(map(joins_and_in_or, node.args))
+
+
 def compared(expr: ast.Expr, asked: bool = False) -> ast.Expr:
 	"""`expr` with each number asked as a truth -- what `&&`, `||` and `!`
 	take, and with `asked` the whole of it -- compared with zero.

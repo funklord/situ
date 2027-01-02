@@ -28,7 +28,7 @@ from situc.expr import (Env, Interval, Relations, build_env, element_key, evalua
                         relational_floor,
                         scalar_interval)
 from situc.invariant import paths_in
-from situc.names import counts_a_truth, is_truth
+from situc.names import counts_a_truth, is_truth, joins_and_in_or
 from situc.tally import is_tally
 from situc.types import (BITS_PER_DIGIT, literal_bytes, NUMERIC_BOUNDS, ScalarKind,
                          ScalarType, lookup)
@@ -3116,9 +3116,10 @@ class Solver:
 			unread        = unread,
 			arm_sizes     = tuple(arm_sizes),
 			arm_minimums  = tuple(arm_minimums),
-			# `a >= 3 != 0` is a chain to Python and no Rust (26.1966).
-			discriminant  = expr_to_source(
-				chosen, explicit=counts_a_truth(chosen)),
+			# `a >= 3 != 0` is a chain to Python and no Rust (26.1966), and
+			# `a || b && c` an error to gcc's `-Wparentheses` (26.2088).
+			discriminant  = expr_to_source(chosen, explicit=
+				counts_a_truth(chosen) or joins_and_in_or(chosen)),
 			discriminant_name = switched_to_source(variant)
 			                    if variant.named or variant.written
 			                    or elements.calls_in(chosen, ast.LOOKUP)

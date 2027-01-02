@@ -71,6 +71,10 @@ struct dated [version = v] { u8 v; u8 m[] until ";"; u16 late [since = 2]; }
 /* Two arms that select no member: C had one name for their builders. */
 struct twice  { parameter u8 k [stream]; u8 n; variant v switch (k) {
                 case 200: opaque; case 1: u8 x; default: opaque; } }
+/* gcc asks for the parentheses of `a || (b && c)` (26.2088). */
+struct mixed  { parameter u8 k [stream]; u8 j; variant v
+                switch (!k || (j + 1 > 3) && k) {
+                case 1: u8 x; case 0: u16 y; default: u32 z; } i32 m; }
 /* What is left is measured from a member of varying size. */
 struct left   { parameter u8 k [stream]; brief b; variant v switch (remaining) {
                 case 0: none x; case 2: u16 y; default: u8 z[remaining]; } }

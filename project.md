@@ -8286,6 +8286,17 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2088 A switch on `a || b && c` compiles with warnings as errors
+
+Status:  settled 2027-01-02
+
+A variant's discriminant reached the C and C++ headers as the schema spells it, and gcc's `-Wparentheses`,
+which `-Wall` has, refuses `a || b && c` under `-Werror`. It is written `a || (b && c)` there now. The wire
+signature keeps the spelling it had, as the format is the same.
+
+Found by compiling the harnesses of drawn schemas (seed 366); the readers' own sweep draws switches, and
+compiles them without that warning.
+
 ### 26.2087 Rust asks for an arm of several values without a pair too many
 
 Status:  settled 2027-01-02

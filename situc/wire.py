@@ -29,7 +29,7 @@ from dataclasses import dataclass
 import re
 from pathlib import PurePath
 
-from situc import ast, chars, traverse
+from situc import ast, chars, names, traverse
 from situc.types import pinned_shown
 from situc.layout import (
 	Arm, BITS_PER_BYTE, IndexTable, KnownTag, Placement, ValueRule)
@@ -1060,8 +1060,14 @@ def _arms(struct: ResolvedStruct, placement: Placement, env: Env,
 	# The arm's members are named in the frame of the struct declaring the
 	# variant, so its type is found by this placement's path, not by them.
 	label   = placement.path.removeprefix(f"{struct.name}.")
-	lines   = [f"  {label} switch: "
-	           f"{placement.discriminant_written or placement.discriminant}"]
+	asked   = placement.discriminant_written or placement.discriminant
+	if asked and "||" in asked and "&&" in asked:
+		# As every release has signed it: the parentheses of `a || (b && c)`
+		# are the C compiler's (26.2088).
+		tree = names.parsed(asked)
+		if names.joins_and_in_or(tree) and not names.counts_a_truth(tree):
+			asked = expr_to_source(tree)
+	lines   = [f"  {label} switch: {asked}"]
 
 	# By the value on the wire rather than by declaration order, `default`
 	# last. Reordering the `case` clauses changes nothing a peer can observe,
