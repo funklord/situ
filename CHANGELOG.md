@@ -12,6 +12,8 @@ of every file: regenerate when you take one.
 
 ## Since 1.26
 
+- Mended: C of `struct none [fills_frame] { }` did not compile under
+  `-Wextra -Werror` (26.2095).
 - Mended: `size(s.region)` of a covered region of no fixed size stopped
   Python's, C++'s and Rust's generators, and in C compared 0; and Python's
   `10 - size(s)` added what it should have taken away (26.2093).

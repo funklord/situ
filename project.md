@@ -8286,6 +8286,13 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2095 A struct of nothing that fills its frame, in C
+
+Status:  settled 2027-01-02
+
+`struct none [fills_frame] { }`, what an arm with no body is, acquired its view with `msg->size - offset < 0u`,
+which `-Wextra -Werror` refuses. The comparison is left out where the struct has no bytes. 26.2094 has the first.
+
 ### 26.2093 A rule asks how long a covered region is
 
 Status:  settled 2027-01-02

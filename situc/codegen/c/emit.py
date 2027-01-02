@@ -2768,9 +2768,12 @@ class Emitter:
 				"{",
 				# `[fills_frame]`: the frame is the rest of the message, so
 				# a byte after the struct is there to be refused (26.1063).
-				*([f"\tif (msg == NULL || offset > msg->size"
-				   f" || msg->size - offset < "
-				   f"{macro(self.prefix, name, 'SIZE_FIXED')}) {{",
+				# Of a struct with no bytes nothing is less than its size,
+				# which `-Wextra` says (26.2095).
+				*(["\tif (msg == NULL || offset > msg->size"
+				   + (" || msg->size - offset < "
+				      + macro(self.prefix, name, "SIZE_FIXED")
+				      if layout.size_bytes else "") + ") {",
 				   "\t\treturn SITU_ERR_BOUNDS;",
 				   "\t}",
 				   "\treturn situ_view_at(msg, offset, msg->size - offset,"
