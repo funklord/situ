@@ -56,8 +56,8 @@ struct supported_groups {
 	named_group  all[remaining];
 }
 
-when supported_groups.length != size(supported_groups.all)
-	refuse group_list_length "supported_groups counts other bytes than its groups";
+// What the bytes left decide, stated a second time: a builder writes it.
+invariant supported_groups.length == size(supported_groups.all);
 
 struct signature_scheme {
 	u16  id;
@@ -68,8 +68,7 @@ struct signature_algorithms {
 	signature_scheme  all[remaining];
 }
 
-when signature_algorithms.length != size(signature_algorithms.all)
-	refuse signature_list_length "signature_algorithms counts other bytes than its schemes";
+invariant signature_algorithms.length == size(signature_algorithms.all);
 
 struct extension {
 	u16  kind;

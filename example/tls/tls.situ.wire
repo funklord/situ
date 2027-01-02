@@ -138,7 +138,7 @@ struct server_record size=5..16389
 struct signature_algorithms size=2..
   @0x0000   2         u16        length  big min=2 max=65534
   @0x0002   0..       signature_scheme all  sized-by=remaining
-  signature_algorithms refuses: signature_list_length when signature_algorithms.length != size(signature_algorithms.all)
+  signature_algorithms refuses: signature_algorithms_length_contradicted when signature_algorithms.length != size(signature_algorithms.all)
 
 struct signature_scheme size=2
   @0x0000   2         u16        id  big
@@ -146,4 +146,4 @@ struct signature_scheme size=2
 struct supported_groups size=2..
   @0x0000   2         u16        length  big min=2 max=65534
   @0x0002   0..       named_group all  sized-by=remaining
-  supported_groups refuses: group_list_length when supported_groups.length != size(supported_groups.all)
+  supported_groups refuses: supported_groups_length_contradicted when supported_groups.length != size(supported_groups.all)
