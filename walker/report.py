@@ -29,6 +29,7 @@ from walker import vm
 from walker.image import (FRAME_CAP, LITTLE, NONE, PROGRAM, REMAINING, Image,
                           Tag, _string_at)
 from walker.walk import (BCD, BITS_PER_BYTE, DESCENT, Refused, TooDeep,
+                         Unreached,
                          Uncarried, Unplaceable,
                          OWS, TRIMMED, trim_span as _trim_span,
                          bcd_valid, span_bits, within_pin,
@@ -3660,6 +3661,16 @@ def _arm_lines(view: View, asked: list[tuple[int, int, int | None,
 	return lines
 
 
+def _start_of(view: View, index: int) -> int:
+	"""Where a struct of `view` starts: the frame's end where a length ahead
+	of it is past that, as the four place it. One with no least size is a view
+	of no bytes there, and `validate` refuses the message."""
+	try:
+		return view.at + offset_bits(view, index) // BITS_PER_BYTE
+	except Unreached:
+		return view.limit
+
+
 def _members(image: Image, view: View, struct_index: int,
 		prefix: bytes | None = None) -> list[str]:
 	lines = []
@@ -3702,7 +3713,7 @@ def _members(image: Image, view: View, struct_index: int,
 		local = _local(image, index)
 		try:
 			sub = View(image, view.buffer, image.placements[index].type_struct,
-			           view.at + offset_bits(view, index) // 8, view.limit,
+			           _start_of(view, index), view.limit,
 			           child_args(view, index))
 			extent = struct_extent(sub)
 			if extent < 0 or sub.at + extent > view.limit:
@@ -3934,7 +3945,7 @@ def _members(image: Image, view: View, struct_index: int,
 				and not _arm_predates(view, arm)
 			if not chosen:
 				raise Refused("not the arm the discriminant selects")
-			arm_start = view.at + offset_bits(view, arm) // 8
+			arm_start = _start_of(view, arm)
 			window = image.placements[variant].size_code
 			if window != NONE:
 				# `variant body[length]`: the arm's view is the window the

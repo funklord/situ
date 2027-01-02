@@ -56,6 +56,11 @@ class Refused(Exception):
 	"""
 
 
+class Unreached(Refused):
+	"""...a number the frame ends ahead of: a generated getter reads 0 there,
+	and `validate` is what refuses the message."""
+
+
 class Unsupplied(Exception):
 	"""An argument the schema declares and the caller did not supply (0050).
 
@@ -1631,7 +1636,7 @@ def read_scalar(view: View, index: int) -> int:
 
 	end = start + width
 	if view.at * BITS_PER_BYTE + end > frame_end(view, index) * BITS_PER_BYTE:
-		raise Refused("the frame does not reach this member")
+		raise Unreached("the frame does not reach this member")
 	return _read_at(view, index, start, width)
 
 

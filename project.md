@@ -8286,6 +8286,16 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2114 The walker found no struct behind a length past the frame, where the four have one of no bytes
+
+Status:  settled 2027-01-02
+
+A length the frame ends ahead of reads 0 in every generated getter, and what follows is placed at the frame's end. The
+Python walker refused the question there, so that a struct that may take no bytes, `struct numbers { number
+each[remaining]; }` behind `u8 a[n]; u8 m; u8 b[m];`, was `ok=0` to it and a view of nothing to them. `validate` says
+the same of the message in all: it is short. Found by openpgp's signature over random bytes, the first struct of the
+corpus with no least size behind two lengths.
+
 ### 26.2113 mypy read a long size in Python for ten minutes
 
 Status:  settled 2027-01-02
