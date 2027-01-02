@@ -8286,6 +8286,14 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2098 A member of no bytes before the newest version's
+
+Status:  settled 2027-01-02
+
+`struct s [version = v] { u8 v; none m; u8 late [since = 2]; }` held by another: the dissector took a version 1
+message for as long as a version 2 one, and read what follows a byte late. `traverse.version_steps` took `m`, which
+stands where `late` does, for a member behind it. The readers measure such a struct otherwise and were right.
+
 ### 26.2096 A length in a variant's arm, and another length behind it
 
 Status:  settled 2027-01-02

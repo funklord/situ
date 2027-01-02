@@ -7003,8 +7003,9 @@ def version_steps(struct: ResolvedStruct) \
 	if field is None:
 		return None
 	first = min(held.offset_bits or 0 for held in versioned)
-	if any(not held.since and (held.offset_bits or 0) >= first
-	       for held in members):
+	# One of no bytes may stand where the tail begins (26.2098).
+	if any(not held.since and held.size_bits
+	       and (held.offset_bits or 0) >= first for held in members):
 		return None
 
 	def end(held: Placement) -> int:
