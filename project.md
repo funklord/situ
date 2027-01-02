@@ -8288,6 +8288,16 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2122 An enum's value is one its type holds, with one name
+
+Status:  settled 2027-01-02
+
+`enum e : u8 { a = 300 }` was accepted. C++ and Rust did not compile, and C put 44 in the message. `a = 1, b = 1` was
+accepted too, and compiled in none of the three: a `switch` over the values has the case twice. `situc` refuses both,
+and says to write the second name as a constant, `const b = e.a;`. The `.proto` importer did so already, as a comment;
+the SVD importer leaves the second name out and says so. None of the examples' enums has either, nor any of the 439
+schemas of the trees here that use situ.
+
 ### 26.2121 The advice no longer moves a text behind its own end
 
 Status:  settled 2027-01-02

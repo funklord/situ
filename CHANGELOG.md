@@ -12,6 +12,8 @@ of every file: regenerate when you take one.
 
 ## Since 1.27
 
+- An enum's value that its type cannot hold is refused, and so is a second name
+  for one value: neither compiled in C++ and Rust (26.2122).
 - `advise` no longer proposes moving a text behind the zero that ends it
   (26.2121).
 - A refusal says what situ writes where another language writes this:

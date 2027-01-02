@@ -1291,7 +1291,9 @@ def build_env(schema: ast.Schema) -> Env:
 				continue
 			members: dict[str, int] = {}
 			for member in decl.members:
-				members[member.name] = evaluate(member.value, env)
+				value = evaluate(member.value, env)
+				_hold_an_enum_value(decl, member, value, members)
+				members[member.name] = value
 			env.enums[decl.name] = members
 		elif isinstance(decl, ast.TokensDecl):
 			# No `evaluate`: a token is bytes and has no numeric value, and
@@ -1306,6 +1308,36 @@ def build_env(schema: ast.Schema) -> Env:
 			nodes[decl.name] = _grammar(decl, nodes, env)
 
 	return env
+
+
+def _hold_an_enum_value(decl: ast.EnumDecl, member: ast.EnumMember,
+		value: int, before: dict[str, int]) -> None:
+	"""Each value one its type holds, and with one name (26.2122). 300 in a
+	`u8` was C++ and Rust that did not compile and a byte cut short in C; a
+	second name for one value compiled in none of the three."""
+	from situc.types import ScalarKind
+
+	scalar = decl.backing.scalar
+	if scalar is not None and scalar.kind in (ScalarKind.UINT, ScalarKind.SINT):
+		room = 1 << scalar.bits
+		low, high = (-(room >> 1), (room >> 1) - 1) if scalar.signed \
+			else (0, room - 1)
+		if not low <= value <= high:
+			raise error(
+				f"`{decl.name}.{member.name}` is {value}, which no "
+				f"`{decl.backing.name}` holds", member.value.span,
+				label = f"`{decl.backing.name}` holds {low} to {high}",
+				notes = ["no message says it: widen the enum's type, or "
+				         "mend the value"])
+	same = next((name for name, held in before.items() if held == value), None)
+	if same is not None:
+		raise error(
+			f"`{decl.name}.{member.name}` and `{decl.name}.{same}` are both "
+			f"{value}", member.value.span,
+			label = f"already named `{same}`",
+			notes = ["a value read from a message has one name to print; a "
+			         "second one is a constant, `const "
+			         f"{member.name} = {decl.name}.{same};`"])
 
 
 def _grammar(decl: ast.GrammarDecl, nodes: "dict[str, GrammarNode]",

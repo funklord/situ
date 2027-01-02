@@ -245,7 +245,8 @@ def _field(node: ElementTree.Element, where: str, access: str,
 				continue
 			number = _number(text)
 			label  = _name(label)
-			if number is None or number >= (1 << width) or label in seen:
+			if number is None or number >= (1 << width) or label in seen \
+					or any(number == held_at for _, held_at in values):
 				lossy.append(f"{where}.{name}.{label}: left out of the enum")
 				continue
 			seen.add(label)

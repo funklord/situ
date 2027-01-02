@@ -133,13 +133,13 @@ def test_a_bound_over_fields_some_value_reaches_is_accepted() -> None:
 	solve(parse_text(HEAD + "struct s { u8 a; u8 b [must_eq = a + 200]; }\n"))
 
 
-KINDS = ('enum kind : u8 { a = 1, b = 1, c = 2 }\n'
+KINDS = ('enum kind : u8 { a = 1, c = 2 }\n'
          'enum mark : u8[2] { ab = "ab", cd = "cd" }\nconst one = 1;\n')
 
 
 @pytest.mark.parametrize("read, cases", [
 	("u8 k;", ("1", "1")), ("u8 k;", ("1", "0x01")), ("u8 k;", ("1", "one")),
-	("kind k;", ("kind.a", "kind.b")),
+	("kind k;", ("kind.a", "1")), ("kind k;", ("kind.a", "one")),
 	("mark k;", ("mark.ab", '"ab"')),
 ])
 def test_two_cases_for_one_value_are_refused(read: str,

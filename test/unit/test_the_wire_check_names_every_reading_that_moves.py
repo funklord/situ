@@ -88,8 +88,10 @@ def test_what_an_arm_holds_is_stated(old: str, new: str, kind: str,
 
 
 def test_an_enum_made_signed_reads_other_numbers() -> None:
-	(found,) = _compared(_example("coap"), "enum message_kind : u2",
-	                     "enum message_kind : i2")
+	text = ("target buffer;\nendian big;\nbit_order msb_first;\n"
+	        "enum turn : u2 { stay = 0, on = 1 }\n"
+	        "struct r { turn t; u6 by; }\n")
+	(found,) = _compared(text, "enum turn : u2", "enum turn : i2")
 	assert found.is_break and "u2 -> i2" in found.detail
 
 
