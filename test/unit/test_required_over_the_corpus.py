@@ -558,6 +558,9 @@ READS_LATE: dict[tuple[str, str], str] = {
 	# The same of an anchor of four: three bytes that are not "_SM" are
 	# the 64-bit entry's, which owes 24.
 	("smbios.situ", "situ_dump_required"): "arm settled by a partial discriminant",
+	# One of two bytes, of which an old header's first says all: what the
+	# second is, is multiplied by nothing.
+	("openpgp.situ", "situ_packet_required"): "arm settled by a partial discriminant",
 	# A version of two bytes, 1 or more once its first is not 0.
 	("opentype.situ", "situ_gsub_table_required"): "version settled by a part of it",
 	("opentype.situ", "situ_gpos_table_required"): "version settled by a part of it",

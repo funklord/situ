@@ -8375,6 +8375,25 @@ precedence does not need, left those out. A schema with one came back from `dump
 need not be written by anybody: a size that reads a named value, `body[size.value]`, is held as what the value says,
 where `first >= 192 && first < 255` is a number. `example/openpgp` has one.
 
+### 26.2104 OpenPGP, and gpg beside it
+
+Status:  settled 2027-01-02
+
+Keys and signatures had X.509 and SSH for examples and not the format Debian signs its archive with. `example/openpgp`
+reads packets in both their forms: the kind and the length are each one named value, `modern * tag + !modern *
+(tag >> 2)`, which 26.2100 let a `bit` into, and a body is held to that length. A version 4 key and signature are read
+through, subpackets included, which are bytes that hold a struct.
+
+gpg is the witness: every vector that holds is given to `gpg --list-packets`, and each packet's place, kind and length,
+a key's algorithm, time and numbers, and all a signature says are compared. It agreed at the first run. The six readers
+agree on 400 messages drawn from what it wrote. Writing it found 26.2102 and 26.2100.
+
+Refused: a length in parts, and one of unknown size, which a stream uses. A body in parts is no run of bytes, and would
+be a list of pieces to join, as HTTP's chunks are. Secret keys, and what is encrypted or compressed, are bytes.
+
+A named value does not read one of a struct in an arm, `size.long.value`, so a packet's length is not `length` with
+the old form beside it, but said again. The refusal says so; it is the one place the schema repeats itself.
+
 ### 26.2103 A version may be 0, and a member behind `[since = 1]` is refused
 
 Status:  settled 2027-01-02

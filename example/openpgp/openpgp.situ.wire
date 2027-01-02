@@ -1,0 +1,259 @@
+# situ wire signature v4
+# schema: openpgp.situ
+#
+# What the bytes mean, and nothing about what they cost. Committed and
+# checked so that a change here is a change somebody reviews.
+#
+# One line per member: where it starts, how wide it is, and every
+# constraint a sender has to satisfy or a receiver may rely on.
+# Positions are byte offsets, or byte:bit off a boundary; `~` marks one
+# the data decides rather than the schema.
+#
+# A construct whose contract is a list rather than an extent -- a
+# variant's arms, a tlv region's grammar, an indexed region's offset
+# table, the bytes a tag covers -- states it on `name what: value`
+# lines below the members, one line per entry so that a diff names the
+# entry that moved.
+
+bit_order msb_first
+endian big
+target buffer
+
+enum packet_kind : u8 unknown=pass
+  session_key=1 signature=2 passphrase_key=3 one_pass=4 secret_key=5 public_key=6 secret_subkey=7 compressed=8 encrypted=9 marker=10 literal=11 trust=12 user_id=13 public_subkey=14 user_attribute=17 sealed=18
+
+enum algorithm : u8 unknown=pass
+  rsa=1 rsa_encrypt=2 rsa_sign=3 elgamal=16 dsa=17 ecdh=18 ecdsa=19 eddsa=22 x25519=25 x448=26 ed25519=27 ed448=28
+
+enum hash : u8 unknown=pass
+  md5=1 sha1=2 ripemd160=3 sha256=8 sha384=9 sha512=10 sha224=11 sha3_256=12 sha3_512=14
+
+enum purpose : u8 unknown=pass
+  document=0 text=1 certification=16 persona=17 casual=18 positive=19 subkey_binding=24 primary_key_binding=25 key=31 key_revocation=32 subkey_revocation=40 revocation=48 timestamp=64
+
+enum detail_kind : u8 unknown=pass
+  created=2 expires=3 exportable=4 trust=5 key_expires=9 ciphers=11 issuer=16 notation=20 hashes=21 compressions=22 server_preferences=23 primary=25 policy=26 key_flags=27 signer=28 revoked_for=29 features=30 embedded=32 issuer_fingerprint=33
+
+struct curve size=2..255
+  @0x0000   1         u8         size  min=1 max=254
+  @0x0001   1..254    u8         oid  sized-by=size
+
+struct curve_key size=4..8449
+  @0x0000   2..255    curve      on  big
+  ~         2..8194   number     point  big
+
+struct detail size=1..4294967300
+  @0x0000   1..5      length     size
+  ~         0..4294967295 u8         body  sized-by=(size.first<192)*size.first+((size.first>=192)&(size.first<255))*((size.first-192)*256+192)+size.more.low+size.more.long&4294967295 holds=said
+  size.more switch: (first >= 192) + (first == 255)
+  size.more case 0: one nothing -
+  size.more case 1: low u8 1
+  size.more case default: long u32 4  big
+
+struct details size=0..
+  @0x0000   0..       detail     each  sized-by=remaining
+  each[].size.more switch: (first >= 192) + (first == 255)
+  each[].size.more case 0: one nothing -
+  each[].size.more case 1: low u8 1
+  each[].size.more case default: long u32 4  big
+
+struct dsa_key size=8..32776
+  @0x0000   2..8194   number     p  big
+  ~         2..8194   number     q  big
+  ~         2..8194   number     g  big
+  ~         2..8194   number     y  big
+
+struct ecdh_key size=5..8705
+  @0x0000   2..255    curve      on  big
+  ~         2..8194   number     point  big
+  ~         1         u8         size
+  ~         0..255    u8         derivation  sized-by=size
+
+struct elgamal_key size=6..24582
+  @0x0000   2..8194   number     p  big
+  ~         2..8194   number     g  big
+  ~         2..8194   number     y  big
+
+struct fingerprint size=1..
+  @0x0000   1         u8         version
+  @0x0001   0..       u8         bytes  sized-by=remaining
+
+struct key size=1..
+  @0x0000   1         u8         version
+  @0x0001   0..       variant    of
+  of switch: version
+  of case 4: four key_4 -
+  of case default: opaque
+  of.four.material switch: by
+  of.four.material case 1,2,3: rsa rsa_key -
+  of.four.material case 16: elgamal elgamal_key -
+  of.four.material case 17: dsa dsa_key -
+  of.four.material case 18: agreeing ecdh_key -
+  of.four.material case 19,22: signing curve_key -
+  of.four.material case default: opaque
+
+struct key_4 size=5..
+  @0x0000   4         u32        created  big
+  @0x0004   1         algorithm  by
+  @0x0005   0..       variant    material
+  material switch: by
+  material case 1,2,3: rsa rsa_key -
+  material case 16: elgamal elgamal_key -
+  material case 17: dsa dsa_key -
+  material case 18: agreeing ecdh_key -
+  material case 19,22: signing curve_key -
+  material case default: opaque
+
+struct kind_of_detail size=1
+  @0x0000   1bit      bit        critical  msb_first
+  @0x0000:1 7bit      u7         kind  msb_first
+
+struct length size=1..5
+  @0x0000   1         u8         first
+  @0x0001   0..4      variant    more
+  more switch: (first >= 192) + (first == 255)
+  more case 0: one nothing -
+  more case 1: low u8 1
+  more case default: long u32 4  big
+
+struct literal size=6..
+  @0x0000   1         u8         format
+  @0x0001   1         u8         name_size
+  @0x0002   0..255    u8         name  sized-by=name_size
+  ~         4         u32        written  big
+  ~         0..       opaque     data  sized-by=remaining
+
+struct marker size=3
+  @0x0000   3         u8         says  big must_eq="PGP"
+
+struct message size=0..
+  @0x0000   0..       packet     each  sized-by=remaining
+  each[].more switch: (modern * (((first >= 192) + (first >= 224)) + (first == 255))) + (((!modern) * (tag & 3)) * 4)
+  each[].more case 0: one nothing -
+  each[].more case 1: low u8 1
+  each[].more case 3: long u32 4  big
+  each[].more case 4: second u8 1
+  each[].more case 8: last u24 3  big
+  each[].more case default: error
+  each[].body switch: modern * tag + (modern == 0) * (tag >> 2)
+  each[].body case 2: signed signature -
+  each[].body case 4: to_come one_pass -
+  each[].body case 6,14: public key -
+  each[].body case 10: mark marker -
+  each[].body case 11: text literal -
+  each[].body case 13: who user_id -
+  each[].body case default: opaque
+  each[].body.signed.of switch: version
+  each[].body.signed.of case 4: four signature_4 -
+  each[].body.signed.of case default: opaque
+  each[].body.signed.of.four.value switch: by
+  each[].body.signed.of.four.value case 1,3,17,19,22: each numbers -
+  each[].body.signed.of.four.value case default: opaque
+  each[].body.public.of switch: version
+  each[].body.public.of case 4: four key_4 -
+  each[].body.public.of case default: opaque
+  each[].body.public.of.four.material switch: by
+  each[].body.public.of.four.material case 1,2,3: rsa rsa_key -
+  each[].body.public.of.four.material case 16: elgamal elgamal_key -
+  each[].body.public.of.four.material case 17: dsa dsa_key -
+  each[].body.public.of.four.material case 18: agreeing ecdh_key -
+  each[].body.public.of.four.material case 19,22: signing curve_key -
+  each[].body.public.of.four.material case default: opaque
+
+struct nothing size=0
+
+struct number size=2..8194
+  @0x0000   2         u16        bits  big
+  @0x0002   0..8192   u8         octets  sized-by=(bits+7)/8
+
+struct numbers size=0..
+  @0x0000   0..       number     each  sized-by=remaining
+
+struct one_pass size=13
+  @0x0000   1         u8         version  must_eq=3
+  @0x0001   1         purpose    of
+  @0x0002   1         hash       digest
+  @0x0003   1         algorithm  by
+  @0x0004   8         u8         issuer  big
+  @0x000c   1         u8         last
+
+struct packet size=2..4294967301
+  @0x0000   1bit      bit        marked  msb_first must_eq=1
+  @0x0000:1 1bit      bit        modern  msb_first
+  @0x0000:2 6bit      u6         tag  msb_first
+  @0x0001   1         u8         first
+  @0x0002   0..4      variant    more
+  ~         0..4294967295 variant    body  sized-by=modern*((first<192)*first+((first>=192)&(first<224))*((first-192)*256+192)+more.low+more.long)+(modern==0)*(((tag&3)==0)*first+((tag&3)==1)*(first*256+more.second)+((tag&3)==2)*(first*16777216+more.last))&4294967295
+  more switch: (modern * (((first >= 192) + (first >= 224)) + (first == 255))) + (((!modern) * (tag & 3)) * 4)
+  more case 0: one nothing -
+  more case 1: low u8 1
+  more case 3: long u32 4  big
+  more case 4: second u8 1
+  more case 8: last u24 3  big
+  more case default: error
+  body switch: modern * tag + (modern == 0) * (tag >> 2)
+  body case 2: signed signature -
+  body case 4: to_come one_pass -
+  body case 6,14: public key -
+  body case 10: mark marker -
+  body case 11: text literal -
+  body case 13: who user_id -
+  body case default: opaque
+  body.signed.of switch: version
+  body.signed.of case 4: four signature_4 -
+  body.signed.of case default: opaque
+  body.signed.of.four.value switch: by
+  body.signed.of.four.value case 1,3,17,19,22: each numbers -
+  body.signed.of.four.value case default: opaque
+  body.public.of switch: version
+  body.public.of case 4: four key_4 -
+  body.public.of case default: opaque
+  body.public.of.four.material switch: by
+  body.public.of.four.material case 1,2,3: rsa rsa_key -
+  body.public.of.four.material case 16: elgamal elgamal_key -
+  body.public.of.four.material case 17: dsa dsa_key -
+  body.public.of.four.material case 18: agreeing ecdh_key -
+  body.public.of.four.material case 19,22: signing curve_key -
+  body.public.of.four.material case default: opaque
+
+struct rsa_key size=4..16388
+  @0x0000   2..8194   number     modulus  big
+  ~         2..8194   number     exponent  big
+
+struct said size=1..
+  @0x0000   1         kind_of_detail is
+  @0x0001   0..       variant    value
+  value switch: is.kind
+  value case 2: created u32 4  big
+  value case 3: after u32 4  big
+  value case 9: key_after u32 4  big
+  value case 16: issuer u8 8  big
+  value case 33: by fingerprint -
+  value case default: opaque
+
+struct signature size=1..
+  @0x0000   1         u8         version
+  @0x0001   0..       variant    of
+  of switch: version
+  of case 4: four signature_4 -
+  of case default: opaque
+  of.four.value switch: by
+  of.four.value case 1,3,17,19,22: each numbers -
+  of.four.value case default: opaque
+
+struct signature_4 size=9..
+  @0x0000   1         purpose    of
+  @0x0001   1         algorithm  by
+  @0x0002   1         hash       digest
+  @0x0003   2         u16        signed_size  big
+  @0x0005   0..65535  u8         signed_details  sized-by=signed_size holds=details
+  ~         2         u16        unsigned_size  big
+  ~         0..65535  u8         unsigned_details  sized-by=unsigned_size holds=details
+  ~         2         u8         digest_begins  big
+  ~         0..       variant    value
+  value switch: by
+  value case 1,3,17,19,22: each numbers -
+  value case default: opaque
+
+struct user_id size=0..
+  @0x0000   0..       u8         text  sized-by=remaining

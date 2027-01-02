@@ -216,6 +216,9 @@ RUST_CENSUS = {
 	"gettext.situ": 11,
 	"opentype.situ": 53,
 	"tzif.situ": 7,
+	# Read 2027-01-02: 25 times `len() - at` behind `len() < at`, and once
+	# of an `at` held to `len()`, the literal's text.
+	"openpgp.situ": 26,
 	# Read 2026-12-31 (26.1979): `len() - at` behind `len() < at`, an arm of a pair or a handle each.
 	"classfile.situ": 7,
 	# And (26.1984): the four INDEXes `cff` holds, each asked twice.

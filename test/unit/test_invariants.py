@@ -319,10 +319,12 @@ def test_an_opaque_arm_is_declined_by_all_four() -> None:
 #: a structure of each kind holds.
 #: And 283, 358 and 385 with `example/postgres` (26.2094): a salt and a
 #: transaction's state; what is NULL or has no body; and the bodies.
+#: And 293, 362 and 398 with `example/openpgp` (26.2104): a length's bytes
+#: and a detail's number; no more of a length, and RSA's key; and the packets.
 ARM_SHAPES = {
-	("scalar", "not-struct", ""):                283,
-	("no-scalar", "struct", "fixed"):            358,
-	("no-scalar", "struct", "unmeasurable"):     385,
+	("scalar", "not-struct", ""):                293,
+	("no-scalar", "struct", "fixed"):            362,
+	("no-scalar", "struct", "unmeasurable"):     398,
 	("no-scalar", "not-struct", ""):              3,
 }
 

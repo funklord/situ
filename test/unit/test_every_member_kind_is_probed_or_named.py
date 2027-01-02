@@ -130,7 +130,7 @@ def test_no_exemption_outlives_its_reason() -> None:
 def test_a_kind_with_no_corpus_population_is_not_claimed_either_way() -> None:
 	"""What this test cannot say, said out loud.
 
-	`NOTHING`, `OPAQUE` and `UNPLACED` have no members in the corpus, so
+	`NOTHING` and `UNPLACED` have no members in the corpus, so
 	the partition above is silent about them: a kind nothing produces is
 	neither probed nor a hole. Asserted so that the day a corpus schema
 	grows one, this says so by failing -- which is how the figure gets
@@ -139,6 +139,6 @@ def test_a_kind_with_no_corpus_population_is_not_claimed_either_way() -> None:
 	seen, _ = _coverage()
 	absent = {kind for kind in Member if not seen.get(kind)}
 
-	assert absent == {Member.NOTHING, Member.OPAQUE, Member.UNPLACED}, (
+	assert absent == {Member.NOTHING, Member.UNPLACED}, (
 		"the kinds with no corpus population have changed, so the "
 		f"partition's silence covers something new: {sorted(str(k) for k in absent)}")
