@@ -8286,6 +8286,15 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2105 The source printer wrote `a >= b & c`, which situ refuses
+
+Status:  settled 2027-01-02
+
+26.1501 refuses a comparison beside `&`, `^` or `|` that has no parentheses, and the printer, which leaves out what
+precedence does not need, left those out. A schema with one came back from `dump-ast --format source` unreadable. They
+need not be written by anybody: a size that reads a named value, `body[size.value]`, is held as what the value says,
+where `first >= 192 && first < 255` is a number. `example/openpgp` has one.
+
 ### 26.2103 A version may be 0, and a member behind `[since = 1]` is refused
 
 Status:  settled 2027-01-02

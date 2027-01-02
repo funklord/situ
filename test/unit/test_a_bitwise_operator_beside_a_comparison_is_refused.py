@@ -19,6 +19,7 @@ sys.path.insert(0, str(ROOT))
 
 from situc.diagnostics import SituError				# noqa: E402
 from situc.parser import parse_text				# noqa: E402
+from situc.unparse import unparse					# noqa: E402
 
 
 def _schema(rule: str) -> str:
@@ -54,6 +55,17 @@ def test_a_bare_comparison_beside_a_bitwise_operator_is_refused(
 ])
 def test_either_reading_in_parentheses_is_accepted(rule: str) -> None:
 	parse_text(_schema(rule))
+
+
+@pytest.mark.parametrize("rule", [
+	"s.a & (8 == 0)", "(s.a == s.b) & s.c", "(s.a < 1) | (s.b > 2)",
+])
+def test_the_parentheses_are_written_back(rule: str) -> None:
+	"""`dump-ast --format source` left them out, and situ refused what it had
+	written (26.2105)."""
+	said = unparse(parse_text(_schema(rule)))
+	assert f"when {rule} refuse" in said
+	parse_text(said)
 
 
 def test_no_schema_in_the_tree_was_written_so() -> None:

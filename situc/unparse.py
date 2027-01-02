@@ -31,6 +31,8 @@ _BINDING = {
 _UNARY_BINDING = 10
 _ATOM_BINDING  = 99
 
+_COMPARISONS   = ("==", "!=", "<", ">", "<=", ">=")
+
 
 def step_to_source(step: ast.SequenceStep) -> str:
 	"""One step of a `sequence`, as written and without its `;`."""
@@ -871,10 +873,18 @@ def _expr(expr: ast.Expr, parent_binding: int, explicit: bool = False,
 		# twice as long for each (26.2083).
 		chained  = expr.op in ("&&", "||") \
 			and isinstance(expr.left, ast.Binary) and expr.left.op == expr.op
-		left     = _expr(expr.left, binding, explicit, wrap=not chained)
+		# A comparison beside `&`, `^` or `|` is read only in parentheses,
+		# and what reads a truth by name stands here written out.
+		def beside(operand: ast.Expr, bound: int) -> int:
+			return _ATOM_BINDING if expr.op in ("&", "^", "|") \
+				and isinstance(operand, ast.Binary) \
+				and operand.op in _COMPARISONS else bound
+
+		left     = _expr(expr.left, beside(expr.left, binding), explicit,
+		                 wrap=not chained)
 		# The right operand of a left-associative operator needs a parenthesis
 		# at equal binding, or `a - (b - c)` would reparse as `(a - b) - c`.
-		right    = _expr(expr.right, binding + 1, explicit)
+		right    = _expr(expr.right, beside(expr.right, binding + 1), explicit)
 		rendered = f"{left} {expr.op} {right}"
 		if explicit:
 			# Not the outermost pair. Every *nested* operator is grouped, so
