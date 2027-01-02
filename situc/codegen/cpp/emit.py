@@ -15643,25 +15643,8 @@ class Emitter:
 	def _rule_parts(self, struct: ResolvedStruct,
 			rule: "traverse.RunRule") -> tuple[list[str], list[str]]:
 		"""C's: a rule's lines before the walk, and those for each element."""
-		# Rendered as the element's own class reads it, then pointed at the
-		# element: its accessors through `element`, and a member at a static
-		# offset -- which this backend loads from the view directly,
-		# `situ_base(raw_)` -- through `sub`, the element's view. Swapping
-		# only `this->` read every element's first byte from the ENCLOSING
-		# struct. Nor does a read stop there: one behind a run asks the
-		# element's own `m_span()`, and one in a struct it holds opens that
-		# in the frame, `view::raw()` (26.2012).
-		own = "|".join(sorted({re.escape(bare_name(local_name(
-			rule.element, one.placement)))
-			for one in rule.element.entries}, key = len, reverse = True)) \
-			or "(?!)"
-
 		def pointed(text: str) -> str:
-			text = text.replace("::situ::rt::view::raw()", "sub")
-			text = re.sub(r"\braw_\b", "sub", text).replace(
-				"this->", "element.")
-			return re.sub(rf"(?<![\w.>:])((?:{own})(?:_\w+)?\()",
-			              r"element.\1", text)
+			return self._pointed(rule.element, text, "sub", "element")
 
 		over  = functools.partial(self._over_fields, rule.element,
 		                          extra = traverse.outer_names(rule))
@@ -15826,10 +15809,28 @@ class Emitter:
 	def _read_through(self, found: "traverse.Positional", view: str) -> str:
 		"""A member as a rule reads one of its own struct, over `view`: an
 		enum's is its bytes, which `raw_` are of this struct (26.2012)."""
-		read = self._over_fields(found.holder, found.member.name).replace(
-			"::situ::rt::view::raw()", f"{view}.raw()")
-		return re.sub(r"\braw_\b", f"{view}.raw()", read).replace(
-			"this->", f"{view}.")
+		return self._pointed(found.holder, self._over_fields(
+			found.holder, found.member.name), f"{view}.raw()", view)
+
+	@staticmethod
+	def _pointed(struct: ResolvedStruct, text: str, raw: str,
+			view: str) -> str:
+		"""`text`, which `struct`'s own class would say of itself, said of
+		`view`: its accessors, and a member at a static offset -- which this
+		backend loads from the view directly, `situ_base(raw_)` -- through
+		`raw`. Swapping only `this->` read every element's first byte from
+		the ENCLOSING struct. Nor does a read stop there: one behind a run
+		asks the struct's own `m_span()`, and one in a struct it holds opens
+		that in the frame, `view::raw()` (26.2012). And what the struct was
+		handed, which bare is the enclosing one's argument of that name, or
+		nobody's (26.2099)."""
+		own = "|".join(sorted({re.escape(bare_name(local_name(
+			struct, one.placement))) for one in struct.entries},
+			key = len, reverse = True)) or "(?!)"
+		text = text.replace("::situ::rt::view::raw()", raw)
+		text = re.sub(r"\braw_\b", raw, text).replace("this->", f"{view}.")
+		return re.sub(rf"(?<![\w.>:])((?:{own})(?:_\w+)?\(|arg_\w+\b)",
+		              rf"{view}.\1", text)
 
 	def _read_type(self, member: Placement) -> str:
 		"""C's: a varint's is its value's."""

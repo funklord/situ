@@ -31,6 +31,22 @@ RUN = "struct s { u8 n; u8 t[n]; u8 x; e r[] until \";\"; }\n"
 VARINT = ("varint_type uvar { encoding = leb128; max_bits = 32;"
           " transform = zigzag; }\n")
 FOUND = {
+	# C++ asked the holder how long what an arm's struct holds is (26.2099).
+	"behind a length in an arm's struct":
+		"struct g { u8 n; u8 d[n & 3]; }\n"
+		"struct a { u8 v; g m; u8 e[v & 1]; i16 w; }\n"
+		"struct b { u8 t; g m; variant x switch (t & 1)"
+		" { case 1: a y; default: g z; } u8 q; }\n"
+		'when b.x.y.w > 1 || b.x.z.n == 2 note r1 "x";',
+	# C++ named the element's argument as the holder's, or nobody's (26.2099).
+	"a struct of an element, behind what its argument chose":
+		"struct g { u8 g; }\nstruct e { parameter u8 k [stream]; u8 n;"
+		" variant v switch (n > 1 && k > 1) { case 1: u8 a; default: u16 b; }"
+		" u8 m; g z; }\n"
+		"struct s { parameter u8 k [stream]; u8 c; e(k = 1) r[c & 3];"
+		" e(k = k) q[2]; }\nstruct t { s(k = 2) a; u8 z; }\n"
+		'when !all(h, i in s.r: h.m <= i.z.g) note r1 "x";\n'
+		'when any(i in s.q: i.z.g == s.c) note r2 "x";',
 	"a struct behind a counted run":
 		Q + 'struct s { u8 v; q one; }\nwhen s.one.b < 3 refuse r "x";',
 	"the same, of each element":
@@ -119,7 +135,7 @@ REFUSED = {
 def _taken(text: str) -> bool:
 	try:
 		parsed = parse_text(drawn.HEAD + text)
-		resolve(parsed, solve(parsed))
+		described(parsed, resolve(parsed, solve(parsed)))
 	except SituError:
 		return False
 	return True
@@ -240,7 +256,7 @@ def test_a_rule_once_found_is_judged_alike(name: str, tmp_path: Path) -> None:
 	choose = random.Random(name)
 	assert drawn._read_alike(
 		FOUND[name] + "\n", [drawn._message(choose) for _ in range(24)],
-		tmp_path) > 0
+		tmp_path, through="parameter" in FOUND[name]) > 0
 
 
 @pytest.mark.parametrize("name", REFUSED)

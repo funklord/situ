@@ -12,6 +12,9 @@ of every file: regenerate when you take one.
 
 ## Since 1.26
 
+- **Mended: a rule in C++** that reads a member of an arm's struct behind a
+  length, or of an element behind what its argument chose, did not compile, or
+  asked the struct that holds it (26.2099).
 - Mended: Wireshark read what follows a struct of an older version a few bytes
   late where a member of no bytes stands before its `[since]` ones
   (26.2098).

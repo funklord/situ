@@ -8286,6 +8286,15 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2099 C++ says of an element what its own class says of itself
+
+Status:  settled 2027-01-02
+
+A rule reads an element, or a struct in an arm, by its class's own expression, pointed at the view in hand. Two names
+in it were left bare. A length behind which the member stands, `m_extent()`, of a struct in an arm; and the argument
+the struct was handed, `arg_k`. Where the struct holding the rule has neither, the header did not compile; where it has
+one of that name the rule read that one, and nothing said so. `_pointed` does it in one place for both.
+
 ### 26.2098 A member of no bytes before the newest version's
 
 Status:  settled 2027-01-02
