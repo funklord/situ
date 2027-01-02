@@ -588,9 +588,8 @@ struct gpos_table size=10..14 access=Sequential mutate=Shifting address=Unstable
   gpos_table.scripts_place               offset=AbsoluteStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
   gpos_table.features_place              offset=AbsoluteStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
   gpos_table.lookups_place               offset=AbsoluteStatic(0x08) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
-  gpos_table.variations_place            offset=AbsoluteStatic(0x0A) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic stage=ParseTime
-  gpos_table.script_part                 offset=AbsoluteStatic(0x0E) size=Fixed(0) align=Aligned(2) repr=ValueConverted atomic=NonAtomic address=Unstable canonical=NonCanonical
-  gpos_table.script_part.no_scripts      offset=AbsoluteStatic(0x0E) size=Fixed(0) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic
+  gpos_table.script_part                 offset=AbsoluteStatic(0x0A) size=Fixed(0) align=Aligned(2) repr=ValueConverted atomic=NonAtomic address=Unstable canonical=NonCanonical
+  gpos_table.script_part.no_scripts      offset=AbsoluteStatic(0x0A) size=Fixed(0) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic
   gpos_table.script_part.scripts         offset=DataPlaced size=Bounded(2, 393212) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical
   gpos_table.script_part.scripts.count   offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
   gpos_table.script_part.scripts.scripts offset=FrameStatic(0x02) size=Bounded(0, 393210) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical
@@ -618,8 +617,8 @@ struct gpos_table size=10..14 access=Sequential mutate=Shifting address=Unstable
   gpos_table.script_part.scripts.scripts[].table.default_system.system.required_feature offset=FrameStatic(0x02) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord address=FrameStable
   gpos_table.script_part.scripts.scripts[].table.default_system.system.feature_count offset=FrameStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=FrameStable
   gpos_table.script_part.scripts.scripts[].table.default_system.system.features offset=FrameStatic(0x06) size=Bounded(0, 131070) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
-  gpos_table.feature_part                offset=AbsoluteStatic(0x0E) size=Fixed(0) align=Aligned(2) repr=ValueConverted atomic=NonAtomic address=Unstable canonical=NonCanonical
-  gpos_table.feature_part.no_features    offset=AbsoluteStatic(0x0E) size=Fixed(0) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic
+  gpos_table.feature_part                offset=AbsoluteStatic(0x0A) size=Fixed(0) align=Aligned(2) repr=ValueConverted atomic=NonAtomic address=Unstable canonical=NonCanonical
+  gpos_table.feature_part.no_features    offset=AbsoluteStatic(0x0A) size=Fixed(0) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic
   gpos_table.feature_part.features       offset=DataPlaced size=Bounded(2, 393212) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical
   gpos_table.feature_part.features.count offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
   gpos_table.feature_part.features.features offset=FrameStatic(0x02) size=Bounded(0, 393210) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical
@@ -631,8 +630,8 @@ struct gpos_table size=10..14 access=Sequential mutate=Shifting address=Unstable
   gpos_table.feature_part.features.features[].table.params_place offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
   gpos_table.feature_part.features.features[].table.lookup_count offset=FrameStatic(0x02) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord address=FrameStable
   gpos_table.feature_part.features.features[].table.lookups offset=FrameStatic(0x04) size=Bounded(0, 131070) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
-  gpos_table.lookup_part                 offset=AbsoluteStatic(0x0E) size=Fixed(0) align=Aligned(2) repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable canonical=NonCanonical
-  gpos_table.lookup_part.no_lookups      offset=AbsoluteStatic(0x0E) size=Fixed(0) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic
+  gpos_table.lookup_part                 offset=AbsoluteStatic(0x0A) size=Fixed(0) align=Aligned(2) repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable canonical=NonCanonical
+  gpos_table.lookup_part.no_lookups      offset=AbsoluteStatic(0x0A) size=Fixed(0) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic
   gpos_table.lookup_part.lookups         offset=DataPlaced size=Bounded(2, 131072) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
   gpos_table.lookup_part.lookups.count   offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
   gpos_table.lookup_part.lookups.lookups offset=FrameStatic(0x02) size=Bounded(0, 131070) align=Aligned(2) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
@@ -785,6 +784,7 @@ struct gpos_table size=10..14 access=Sequential mutate=Shifting address=Unstable
   gpos_table.lookup_part.lookups.lookups[].table.mark_filter offset=Dynamic size=Bounded(0, 2) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
   gpos_table.lookup_part.lookups.lookups[].table.mark_filter.no_filter offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
   gpos_table.lookup_part.lookups.lookups[].table.mark_filter.mark_filtering_set offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  gpos_table.variations_place            offset=AbsoluteStatic(0x0A) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic stage=ParseTime
 
 struct gsub_bytes size=0..4294967295 mutate=Shifting repr=ValueConverted atomic=NonAtomic
   gsub_bytes.length                      parameter
@@ -796,9 +796,8 @@ struct gsub_table size=10..14 mutate=Shifting address=Unstable repr=ValueConvert
   gsub_table.scripts_place               offset=AbsoluteStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
   gsub_table.features_place              offset=AbsoluteStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
   gsub_table.lookups_place               offset=AbsoluteStatic(0x08) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
-  gsub_table.variations_place            offset=AbsoluteStatic(0x0A) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic stage=ParseTime
-  gsub_table.script_part                 offset=AbsoluteStatic(0x0E) size=Fixed(0) align=Aligned(2) repr=ValueConverted atomic=NonAtomic address=Unstable canonical=NonCanonical
-  gsub_table.script_part.no_scripts      offset=AbsoluteStatic(0x0E) size=Fixed(0) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic
+  gsub_table.script_part                 offset=AbsoluteStatic(0x0A) size=Fixed(0) align=Aligned(2) repr=ValueConverted atomic=NonAtomic address=Unstable canonical=NonCanonical
+  gsub_table.script_part.no_scripts      offset=AbsoluteStatic(0x0A) size=Fixed(0) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic
   gsub_table.script_part.scripts         offset=DataPlaced size=Bounded(2, 393212) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical
   gsub_table.script_part.scripts.count   offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
   gsub_table.script_part.scripts.scripts offset=FrameStatic(0x02) size=Bounded(0, 393210) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical
@@ -826,8 +825,8 @@ struct gsub_table size=10..14 mutate=Shifting address=Unstable repr=ValueConvert
   gsub_table.script_part.scripts.scripts[].table.default_system.system.required_feature offset=FrameStatic(0x02) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord address=FrameStable
   gsub_table.script_part.scripts.scripts[].table.default_system.system.feature_count offset=FrameStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ValueConverted atomic=AtomicWord address=FrameStable
   gsub_table.script_part.scripts.scripts[].table.default_system.system.features offset=FrameStatic(0x06) size=Bounded(0, 131070) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
-  gsub_table.feature_part                offset=AbsoluteStatic(0x0E) size=Fixed(0) align=Aligned(2) repr=ValueConverted atomic=NonAtomic address=Unstable canonical=NonCanonical
-  gsub_table.feature_part.no_features    offset=AbsoluteStatic(0x0E) size=Fixed(0) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic
+  gsub_table.feature_part                offset=AbsoluteStatic(0x0A) size=Fixed(0) align=Aligned(2) repr=ValueConverted atomic=NonAtomic address=Unstable canonical=NonCanonical
+  gsub_table.feature_part.no_features    offset=AbsoluteStatic(0x0A) size=Fixed(0) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic
   gsub_table.feature_part.features       offset=DataPlaced size=Bounded(2, 393212) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical
   gsub_table.feature_part.features.count offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
   gsub_table.feature_part.features.features offset=FrameStatic(0x02) size=Bounded(0, 393210) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical
@@ -839,8 +838,8 @@ struct gsub_table size=10..14 mutate=Shifting address=Unstable repr=ValueConvert
   gsub_table.feature_part.features.features[].table.params_place offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
   gsub_table.feature_part.features.features[].table.lookup_count offset=FrameStatic(0x02) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord address=FrameStable
   gsub_table.feature_part.features.features[].table.lookups offset=FrameStatic(0x04) size=Bounded(0, 131070) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
-  gsub_table.lookup_part                 offset=AbsoluteStatic(0x0E) size=Fixed(0) align=Aligned(2) repr=ValueConverted atomic=NonAtomic address=Unstable canonical=NonCanonical
-  gsub_table.lookup_part.no_lookups      offset=AbsoluteStatic(0x0E) size=Fixed(0) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic
+  gsub_table.lookup_part                 offset=AbsoluteStatic(0x0A) size=Fixed(0) align=Aligned(2) repr=ValueConverted atomic=NonAtomic address=Unstable canonical=NonCanonical
+  gsub_table.lookup_part.no_lookups      offset=AbsoluteStatic(0x0A) size=Fixed(0) align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic
   gsub_table.lookup_part.lookups         offset=DataPlaced size=Bounded(2, 131072) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical
   gsub_table.lookup_part.lookups.count   offset=FrameStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
   gsub_table.lookup_part.lookups.lookups offset=FrameStatic(0x02) size=Bounded(0, 131070) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable canonical=NonCanonical
@@ -975,6 +974,7 @@ struct gsub_table size=10..14 mutate=Shifting address=Unstable repr=ValueConvert
   gsub_table.lookup_part.lookups.lookups[].table.mark_filter offset=Dynamic size=Bounded(0, 2) align=Unaligned repr=ValueConverted atomic=NonAtomic mutate=Shifting address=Unstable
   gsub_table.lookup_part.lookups.lookups[].table.mark_filter.no_filter offset=Dynamic size=Fixed(0) align=Unaligned repr=MemoryIdentical atomic=NonAtomic address=Unstable
   gsub_table.lookup_part.lookups.lookups[].table.mark_filter.mark_filtering_set offset=Dynamic size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic address=Unstable
+  gsub_table.variations_place            offset=AbsoluteStatic(0x0A) size=Fixed(4) align=Aligned(2) repr=ValueConverted atomic=NonAtomic stage=ParseTime
 
 struct head_bytes size=0..4294967295 mutate=Shifting repr=ValueConverted atomic=NonAtomic
   head_bytes.length                      parameter

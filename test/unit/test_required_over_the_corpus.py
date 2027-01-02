@@ -558,6 +558,9 @@ READS_LATE: dict[tuple[str, str], str] = {
 	# The same of an anchor of four: three bytes that are not "_SM" are
 	# the 64-bit entry's, which owes 24.
 	("smbios.situ", "situ_dump_required"): "arm settled by a partial discriminant",
+	# A version of two bytes, 1 or more once its first is not 0.
+	("opentype.situ", "situ_gsub_table_required"): "version settled by a part of it",
+	("opentype.situ", "situ_gpos_table_required"): "version settled by a part of it",
 	# A count of four bytes: three of 0xFF are past any frame already.
 	("postgres.situ", "situ_negotiation_required"): "count settled by a part of it",
 	# A variant whose arm the data sizes, framed by `_variant_framing`,

@@ -8286,6 +8286,17 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2103 A version may be 0, and a member behind `[since = 1]` is refused
+
+Status:  settled 2027-01-02
+
+"The versions across a struct's members never decrease" took a member with no `[since]` for version 1's, so one behind
+`[since = 1]` passed. OpenType counts its minor versions from 0. `example/opentype` had GSUB's and GPOS's three tables,
+which take no bytes, behind `variations_place [since = 1]`: a table of version 1.0 had to reach past the member it does
+not have, and one with nothing in it, ten bytes, was refused by every reader. Such a member is in every version and is
+refused behind any `[since]`, which says so; the three stand before it. Seen because 26.2098 moved that struct's
+`required`.
+
 ### 26.2102 Rust compares a number that negates with an enum's value, not its name
 
 Status:  settled 2027-01-02

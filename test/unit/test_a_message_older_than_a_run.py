@@ -350,11 +350,14 @@ REFUSED = {
 	"leb d [since = 2]; u8 e[d] [since = 2];":
 		"`e` is measured by `d`, of a member that is not in every version",
 	"u8 d[n] [since = 2]; u8 z;":
-		"`z` arrives in version 1, after a member that arrives in 2",
+		"`z` is in every version, after a member that arrives in 2",
+	# A version may be 0, and its message had to reach `z` (26.2103).
+	"u8 m [since = 1]; u8 z;":
+		"`z` is in every version, after a member that arrives in 1",
 	"reserved u8[n] [since = 2];":
 		"a reserved run the message measures",
 	"u8 d[n] [since = 2]; reserved u8[n];":
-		"`a reserved member` arrives in version 1, after a member that",
+		"`a reserved member` is in every version, after a member that",
 	"u8 m [since = 3]; u8 d[m] [since = 2];":
 		"`d` arrives in version 2, after a member that arrives in 3",
 }

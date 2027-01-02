@@ -283,10 +283,10 @@ struct gpos_table size=10..14 version=minor_version
   @0x0004   2         u16        scripts_place  big
   @0x0006   2         u16        features_place  big
   @0x0008   2         u16        lookups_place  big
+  @0x000a   0         variant    script_part
+  @0x000a   0         variant    feature_part
+  @0x000a   0         variant    lookup_part
   @0x000a   4         u32        variations_place  big since=1
-  @0x000e   0         variant    script_part
-  @0x000e   0         variant    feature_part
-  @0x000e   0         variant    lookup_part
   script_part switch: scripts_place
   script_part case 0: no_scripts nothing -
   script_part case default: scripts script_list -  at=scripts_place at_from=struct
@@ -342,10 +342,10 @@ struct gsub_table size=10..14 version=minor_version
   @0x0004   2         u16        scripts_place  big
   @0x0006   2         u16        features_place  big
   @0x0008   2         u16        lookups_place  big
+  @0x000a   0         variant    script_part
+  @0x000a   0         variant    feature_part
+  @0x000a   0         variant    lookup_part
   @0x000a   4         u32        variations_place  big since=1
-  @0x000e   0         variant    script_part
-  @0x000e   0         variant    feature_part
-  @0x000e   0         variant    lookup_part
   script_part switch: scripts_place
   script_part case 0: no_scripts nothing -
   script_part case default: scripts script_list -  at=scripts_place at_from=struct

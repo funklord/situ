@@ -279,7 +279,7 @@ REFUSED = {
 		"has no member that every version has",
 	"struct s [version = rev] { parameter u8 rev; u8 n; "
 	"u8 d [since = 2]; u8 e; }":
-		"`e` arrives in version 1, after a member that arrives in 2",
+		"`e` is in every version, after a member that arrives in 2",
 	"struct s [version = rev] { parameter u8 rev[2]; u8 d [since = 2]; }":
 		"is not a single scalar",
 }

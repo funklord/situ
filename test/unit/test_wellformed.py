@@ -615,7 +615,7 @@ def test_a_member_may_not_arrive_before_one_declared_earlier() -> None:
 	"this arrived in v2" is making a compatibility claim that has to be true."""
 	message = rendered("struct s [version = v] { u8 v; u32 b [since = 2]; u16 a; }")
 
-	assert "arrives in version 1, after a member that arrives in 2" in message
+	assert "is in every version, after a member that arrives in 2" in message
 	assert "append-only" in message
 
 
@@ -629,7 +629,7 @@ def test_a_tag_may_not_follow_a_versioned_member_either() -> None:
 		" authenticated part { u8 a; u16 b [since = 2]; }"
 		" tag u8 mac[4] covers(part); }")
 
-	assert "`mac` arrives in version 1, after a member that arrives in 2" \
+	assert "`mac` is in every version, after a member that arrives in 2" \
 		in message
 
 

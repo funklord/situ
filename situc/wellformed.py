@@ -2181,18 +2181,24 @@ def _check_version_field(struct: ast.StructDecl, version: str) -> None:
 
 def _check_append_only(struct: ast.StructDecl,
 		tagged: Sequence[tuple[ast.Member, int | None]]) -> None:
-	"""Versions never decrease, so nothing is ever inserted before anything."""
+	"""Versions never decrease, so nothing is ever inserted before anything.
+
+	One with no version is in all of them, and the first may be 0, as OpenType
+	counts: taken for version 1's it stood behind a `[since = 1]` member, where
+	a message of version 0 had to reach it and was refused (26.2103)."""
 	highest = 0
 	for member, since in tagged:
-		version = 1 if since is None else since
+		version = since or 0
 
 		if version < highest:
 			name = getattr(member, "name", "a reserved member")
 			raise error(
-				f"`{name}` arrives in version {version}, after a member that "
-				f"arrives in {highest}",
+				(f"`{name}` arrives in version {version}" if since else
+				 f"`{name}` is in every version") +
+				f", after a member that arrives in {highest}",
 				member.span,
-				label = f"`since = {version}` here",
+				label = f"`since = {version}` here" if since
+					else "no `since` here",
 				notes = [
 					"situ has no field numbers: position carries identity "
 					"(section 4), so a member added before an existing one "

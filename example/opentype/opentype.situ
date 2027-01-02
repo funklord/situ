@@ -769,7 +769,6 @@ struct gsub_table [version = minor_version] {
 	u16  scripts_place;
 	u16  features_place;
 	u16  lookups_place;
-	u32  variations_place [since = 1];
 	variant script_part switch (scripts_place) {
 		case 0:  nothing      no_scripts;
 		default: script_list  scripts  at scripts_place from gsub_table;
@@ -782,6 +781,7 @@ struct gsub_table [version = minor_version] {
 		case 0:  nothing  no_lookups;
 		default: substitution_lookups  lookups  at lookups_place from gsub_table;
 	}
+	u32  variations_place [since = 1];
 }
 
 struct gpos_table [version = minor_version] {
@@ -790,7 +790,6 @@ struct gpos_table [version = minor_version] {
 	u16  scripts_place;
 	u16  features_place;
 	u16  lookups_place;
-	u32  variations_place [since = 1];
 	variant script_part switch (scripts_place) {
 		case 0:  nothing      no_scripts;
 		default: script_list  scripts  at scripts_place from gpos_table;
@@ -803,6 +802,7 @@ struct gpos_table [version = minor_version] {
 		case 0:  nothing  no_lookups;
 		default: positioning_lookups  lookups  at lookups_place from gpos_table;
 	}
+	u32  variations_place [since = 1];
 }
 
 // ---- the directory --------------------------------------------------------
