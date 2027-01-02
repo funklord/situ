@@ -2270,7 +2270,9 @@ class Solver:
 			derived[field] = name
 			for path in paths_in(held.expr):
 				read = path.partition(".")[2]
-				if read:
+				if path == decl.name:
+					self._lean_on_the_whole(decl, layout, held, field, depends)
+				elif read:
 					depends.setdefault(read, []).append(name)
 
 		for index, placed in enumerate(layout.placements):
@@ -2284,6 +2286,55 @@ class Solver:
 					placed,
 					covered_by=tuple(sorted(set(placed.covered_by)
 					                        | set(depends[local]))))
+
+	def _lean_on_the_whole(self, decl: ast.StructDecl, layout: StructLayout,
+			held: ast.Invariant, field: str,
+			depends: dict[str, list[str]]) -> None:
+		"""`size(s)`: what may change how long the struct is (26.2124), its
+		members of no fixed size and what those are sized or chosen by.
+
+		The derived field is not among them: `u8 body[length - 4]` is as long
+		as `length` says, so `length` measured from it holds what it held.
+		"""
+		reads = dict(layout.member_reads)
+		for let in decl.lets:
+			reads[let.name] = frozenset(ast.names_in(let.expr))
+		locals_ = {placed.path.partition(".")[2]: placed
+		           for placed in layout.placements}
+		found   = {name for name, placed in locals_.items()
+		           if "." not in name and not placed.is_fixed_size
+		           and placed.located is None}
+		fresh   = set(found)
+		while fresh:
+			read  = {one for name in fresh for one in reads.get(name, ())}
+			fresh = {one for one in read
+			         if one in locals_ or one in reads} - found
+			found |= fresh
+		if field in found:
+			raise error(
+				f"`{held.derived}` cannot be `size({decl.name})`: it says how "
+				f"long `{decl.name}` is", held.span,
+				label = "circular",
+				notes = ["a member is sized by it, so the struct is as long as "
+				         "it says already, and a builder writes it from that "
+				         "member's length",
+				         "where the frame says the length and this field "
+				         "repeats it, size the member by `remaining`"])
+
+		def may_change_it(name: str) -> bool:
+			"""A member inside one that varies, `inner.n`, by its own struct's
+			terms; an arm's fixed one, whatever it says, does not."""
+			parts = name.split(".")
+			above = [locals_.get(".".join(parts[:at]))
+			         for at in range(1, len(parts))]
+			return "[" not in name and parts[0] in found and all(
+				one is not None and not one.is_fixed_size for one in above) \
+				and not (above and above[-1] is not None
+				         and above[-1].kind == "variant"
+				         and locals_[name].is_fixed_size)
+
+		for name in filter(may_change_it, locals_):
+			depends.setdefault(name, []).append(f"invariant {field}")
 
 	def resolve_coverage(self, decl: ast.StructDecl, layout: StructLayout) -> None:
 		"""Join tags to the bytes they cover, once the whole struct is placed.

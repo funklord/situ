@@ -104,9 +104,10 @@ def test_the_four_refuse_a_contradicted_length(tmp_path: Path, text: str) -> Non
 
 @pytest.mark.parametrize("statement, said", [
 	('when s != 0 refuse bad "no";', "a `when` reads its members"),
-	("invariant s.len == size(s);", "an invariant derives from its fields"),
+	("invariant s.len == offset(s);", "an invariant derives from its fields"),
 	("invariant s.len == s;", "an invariant derives from its fields"),
-], ids=["when-bare", "invariant-size", "invariant-bare"])
+	("invariant s.len == size(s) + s;", "an invariant derives from its fields"),
+], ids=["when-bare", "invariant-offset", "invariant-bare", "invariant-both"])
 def test_a_struct_s_own_name_is_refused_where_a_member_is_read(
 		statement: str, said: str) -> None:
 	"""A path with no member stepped through nothing: `s` in a `when`
@@ -117,3 +118,81 @@ def test_a_struct_s_own_name_is_refused_where_a_member_is_read(
 	with pytest.raises(SituError) as caught:
 		parse_text(text, path="s.situ")
 	assert said in caught.value.diagnostic.render()
+
+
+#: A length over the whole message, with the message in which it is right.
+WHOLE = {
+	"fixed": ("struct s { u16 len; u32 b; u8 t; }", bytes(7)),
+	"run and the rest": (
+		"struct s { u8 k; u16 len; u8 n; u8 opts[n]; u8 rest[remaining]; }",
+		bytes([1, 0, 0, 2]) + b"abrest"),
+	"variant": (
+		"struct s { u16 len; u8 k; variant v switch (k) "
+		"{ case 1: u8 a; case 2: u32 b; default: u8 c[remaining]; } }",
+		bytes([0, 0, 2, 9, 9, 9, 9])),
+	"delimited": ('struct s { u16 len; u8 name[] until "\0"; }',
+	              b"\0\0abc\0"),
+	"nested": ("struct r { u8 k; u8 v[k]; }\nstruct s { u16 len; r a; r b; }",
+	           bytes([0, 0, 1, 7, 2, 8, 8])),
+}
+
+
+@pytest.mark.skipif(not fourway.COMPLETE, reason="needs all four toolchains")
+@pytest.mark.parametrize("shape", WHOLE)
+def test_a_length_may_count_the_whole_struct(
+		tmp_path: Path, shape: str) -> None:
+	"""`size(s)`, as IPv4's and UDP's lengths are (26.2124): checked and
+	recomputed alike by the four."""
+	struct, packet = WHOLE[shape]
+	at = struct.index("struct s")
+	at = 1 if struct[at:].startswith("struct s { u8") else 0
+	source = tmp_path / "unit.situ"
+	source.write_text("target buffer;\nendian big;\n" + struct
+	                  + "\ninvariant s.len == size(s);\n", encoding="ascii")
+	command = fourway.build(tmp_path, source)
+	assert len(command) == 4
+	right = packet[:at] + len(packet).to_bytes(2, "big") + packet[at + 2:]
+	for given, holds in ((right, True), (packet, False)):
+		said = {name: fourway.answers(argv, given, tmp_path)
+		        for name, argv in command.items()}
+		assert len(set(said.values())) == 1, said
+		assert ("validate 0" in said["c"].split("-- s", 1)[1]) is holds
+
+
+def test_what_a_whole_length_recomputes(
+		monkeypatch: pytest.MonkeyPatch) -> None:
+	"""The generated Python, run: what was wrong is right afterwards."""
+	from situc.codegen.python import emit
+
+	struct, packet = WHOLE["run and the rest"]
+	text = f"target buffer;\nendian big;\n{struct}\ninvariant s.len == size(s);\n"
+	schema = parse_text(text, path="unit.situ")
+	generated = emit.generate(schema, resolve(schema, solve(schema)), "unit")
+	held: dict[str, object] = {"__name__": "unit"}
+	monkeypatch.syspath_prepend(
+		str(Path(__file__).resolve().parents[2] / "runtime" / "python"))
+	exec(compile(generated.module, "unit.py", "exec"), held)
+	buffer = bytearray(packet)
+	view = held["s"].at(held["Message"](buffer), 0, len(buffer))	# type: ignore[attr-defined, operator]
+	view.recompute_len()
+	view.validate()
+	assert view.len == len(packet)
+
+
+def test_only_what_changes_the_length_is_covered_by_it() -> None:
+	"""Writing `k` cannot change how long this is, and writing `n` can."""
+	struct, _ = WHOLE["run and the rest"]
+	schema = parse_text(f"target buffer;\nendian big;\n{struct}\n"
+	                    "invariant s.len == size(s);\n", path="unit.situ")
+	held = {entry.placement.name: entry.placement.covered_by
+	        for entry in resolve(schema, solve(schema)).structs["s"].entries}
+	assert held["k"] == ()
+	assert held["n"] == held["opts"] == held["rest"] == ("invariant len",)
+
+
+def test_a_length_that_sizes_the_struct_is_not_its_size() -> None:
+	text = ("target buffer;\nendian big;\nstruct s { u16 len [min = 2]; u8 body[len - 2]; }\n"
+	        "invariant s.len == size(s);\n")
+	with pytest.raises(SituError) as caught:
+		solve(parse_text(text, path="unit.situ"))
+	assert "it says how long `s` is" in caught.value.diagnostic.render()

@@ -12,6 +12,8 @@ of every file: regenerate when you take one.
 
 ## Since 1.27
 
+- `invariant s.length == size(s)`: a length that counts the whole message is
+  checked and recomputed (26.2124).
 - A codec in a namespace is named from outside it, `link::cobs`, and a pipeline
   in a namespace finds its stages (26.2123).
 - An enum's value that its type cannot hold is refused, and so is a second name

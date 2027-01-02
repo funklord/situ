@@ -931,7 +931,8 @@ class Emitter:
 				])
 				continue
 
-			value = invariant_expression(struct, decl.expr, self)
+			value = invariant_expression(struct, decl.expr, self,
+			                             self.resolved.structs)
 			if value is None:
 				lines.extend([
 					"",

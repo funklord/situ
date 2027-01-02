@@ -417,8 +417,34 @@ def member(struct: "ResolvedStruct", expr: ast.Expr) -> "Placement | None":
 	             if entry.placement.path == f"{struct.name}.{field}"), None)
 
 
-def expression(struct: "ResolvedStruct", expr: ast.Expr,
+def measures_itself(struct: "ResolvedStruct", expr: ast.Call) -> bool:
+	"""`size(s)` of the struct the invariant stands on: a length that counts
+	the whole message, IPv4's and UDP's (26.2124)."""
+	return expr.name == "size" and len(expr.args) == 1 \
+		and isinstance(expr.args[0], ast.NameRef) \
+		and expr.args[0].name == struct.name
+
+
+def _whole(structs: "dict[str, ResolvedStruct]", struct: "ResolvedStruct",
 		terms: Terms) -> str | None:
+	"""`size(s)`: the fixed bytes and each variable member's, as a rule that
+	asks it adds them (`traverse.measured_extent`)."""
+	from situc.traverse import measured_extent
+
+	held = measured_extent(structs, struct)
+	if held is None:
+		return None
+	total = terms.literal(held[0])
+	for one in held[1]:
+		part = terms.size(struct, one)
+		if part is None:
+			return None
+		total = terms.binary("+", total, part)
+	return total
+
+
+def expression(struct: "ResolvedStruct", expr: ast.Expr, terms: Terms,
+		structs: "dict[str, ResolvedStruct] | None" = None) -> str | None:
 	"""The right-hand side, in the backend's language, or None if it cannot be.
 
 	Every backend gets the same answer about *which* expressions are evaluable,
@@ -430,8 +456,8 @@ def expression(struct: "ResolvedStruct", expr: ast.Expr,
 	if isinstance(expr, ast.Binary):
 		if expr.op not in OPERATORS:
 			return None
-		left  = expression(struct, expr.left, terms)
-		right = expression(struct, expr.right, terms)
+		left  = expression(struct, expr.left, terms, structs)
+		right = expression(struct, expr.right, terms, structs)
 		if left is None or right is None:
 			return None
 		return terms.binary(expr.op, left, right)
@@ -439,6 +465,8 @@ def expression(struct: "ResolvedStruct", expr: ast.Expr,
 	if isinstance(expr, ast.Call):
 		if expr.name not in BUILTINS or len(expr.args) != 1:
 			return None
+		if structs is not None and measures_itself(struct, expr):
+			return _whole(structs, struct, terms)
 		placement = member(struct, expr.args[0])
 		if placement is None:
 			return None
@@ -508,6 +536,9 @@ def _range(struct: "ResolvedStruct",
 
 		if expr.name not in BUILTINS or len(expr.args) != 1:
 			return None
+		if measures_itself(struct, expr):
+			least = struct.layout.size_bytes
+			return least, least if struct.layout.is_fixed_size else None
 		placement = member(struct, expr.args[0])
 		if placement is None:
 			return None

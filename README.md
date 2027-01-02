@@ -1282,6 +1282,9 @@ require absolute_static(arp_packet);   // fails the build if it does not hold
 invariant derived.total == size(derived.a) + size(derived.b);
 ```
 
+An `invariant`'s right side reads `size`, `count` and `offset` of members, or
+`size(s)` of the struct itself for a length that counts the whole message.
+
 **What a message means, beyond what it holds.** `when` states a predicate
 over one message, a severity, an identity and a default sentence:
 

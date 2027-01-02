@@ -14651,7 +14651,8 @@ class Emitter:
 				continue
 
 			base  = c_name(field)
-			value = invariant_expression(struct, decl.expr, self)
+			value = invariant_expression(struct, decl.expr, self,
+			                             self.resolved.structs)
 			# A field the data places has no offset the store can name, and
 			# the recompute stores at one: all four raised `offset is dynamic`
 			# out of the generator (26.982). 16.1's answer for what a build

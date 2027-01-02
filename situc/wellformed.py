@@ -2510,13 +2510,16 @@ def check_invariants(schema: ast.Schema) -> None:
 			# The struct's own name has no value: `s.len == s` was taken
 			# and maintained nothing, and `size(s)` crashed four backends.
 			if not name:
+				if _names_itself_only_to_measure(invariant.expr, struct_name):
+					continue
 				raise error(
 					f"`{struct_name}` is a struct, and an invariant derives "
 					"from its fields",
 					invariant.span,
 					label = "not a field of the struct",
-					notes = ["name a field, `s.m`, or measure one, "
-					         "`size(s.m)`"],
+					notes = ["name a field, `s.m`, measure one, "
+					         "`size(s.m)`, or measure the struct, "
+					         f"`size({struct_name})`"],
 				)
 			if _find_member(struct, name) is None:
 				raise error(
@@ -2538,6 +2541,21 @@ def check_invariants(schema: ast.Schema) -> None:
 
 		_check_invariant_calls(invariant)
 		_check_invariant_reads(invariant, invariant.expr)
+
+
+def _names_itself_only_to_measure(expr: ast.Expr, name: str) -> bool:
+	"""Whether `s` stands in the expression only as `size(s)` (26.2124)."""
+	if isinstance(expr, ast.Call):
+		return expr.name == "size" and len(expr.args) == 1 \
+			and isinstance(expr.args[0], (ast.NameRef, ast.Access)) \
+			or name not in [path for arg in expr.args
+			                for path in paths_in(arg)]
+	if isinstance(expr, ast.Binary):
+		return _names_itself_only_to_measure(expr.left, name) \
+			and _names_itself_only_to_measure(expr.right, name)
+	if isinstance(expr, ast.Unary):
+		return _names_itself_only_to_measure(expr.operand, name)
+	return not (isinstance(expr, ast.NameRef) and expr.name == name)
 
 
 def _check_invariant_reads(invariant: ast.Invariant, expr: ast.Expr) -> None:

@@ -5242,6 +5242,13 @@ cannot resolve one, and misleading about a question that does not exist
 anywhere. A value that has to be computed from the bytes is a codec or a tag,
 which have their own machinery and their own bits.
 
+`size(s)` of the struct itself is the whole message, as IPv4's and UDP's
+lengths count it (26.2124). What can change how long the struct is becomes
+covered -- its members of no fixed size, and the counts and choices those read
+-- and a member that cannot, such as a port, stays free to write. It is refused
+where a member is sized by the same field, since the struct is then as long as
+the field says.
+
 Where a backend genuinely cannot evaluate an admissible expression, it emits no
 recompute and says so. The refusal to write the field directly still stands, so
 the invariant cannot be broken, only left unsatisfiable. That is the honest
@@ -8287,6 +8294,16 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 ### 26.199 Two claims the falsifier never attacked, and never said so
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
+
+### 26.2124 A length may be stated as the whole message's
+
+Status:  settled 2027-01-02
+
+`invariant s.length == size(s)` was refused, though a `when` has measured the struct since 26.981 and a length over the
+whole message is what IPv4, UDP and RADIUS carry. A schema wrote the rule as a `when` and got no recompute for it. The
+four recompute it now, from the sum the `when` compares against, and refuse a message that contradicts it. What may
+change the struct's length is covered by it: members of no fixed size, and what those are counted or chosen by. Refused
+where a member is sized by the field itself, which is circular.
 
 ### 26.2123 A codec is named from outside its namespace, and a pipeline inside one
 
