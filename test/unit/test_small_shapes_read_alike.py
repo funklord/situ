@@ -28,6 +28,19 @@ HEAD = "target buffer;\nendian big;\nbit_order msb_first;\n"
 
 #: Each schema; what it once split; and what must be said of one message.
 SHAPES: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
+	# None of the four built it, for the same (26.2110).
+	"an arm to a delimiter at a stated place, and two lengths": (
+		"struct s { u8 t; variant m switch (t & 1) { case 1: u8 a[] until "
+		"\";\"; default: decimal u8 b until \",\"; } u8 n; u8 d[n & 3]; "
+		"u8 k; u8 e[k & 3]; u8 z; }",
+		"s", "01" "41423b" "01" "07" "02" "0505" "09",
+		("d len=1 first=7", "e len=2 first=5", "z 9")),
+	# C++ and Rust called a measure of it that is not there (26.2110).
+	"an arm to a delimiter beside one that is a struct": (
+		"struct i { u8 n; u8 d[n]; u8 e[] until \",\"; } struct s { i m; "
+		"variant v switch (m.n & 1) { case 1: decimal u16 a until \";\"; "
+		"default: i b; } i r[2]; u8 z; }",
+		"s", "01002c" "31323b" "002c" "002c" "09", ("z 9",)),
 	# What an arm's struct names was a member it does not have (26.2109).
 	"a named value of an arm": (
 		"struct g { u8 k; u8 l; let u8 w = l + 1; } struct s { u8 t; variant v"

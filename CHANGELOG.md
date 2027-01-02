@@ -22,6 +22,10 @@ of every file: regenerate when you take one.
   field that sizes nothing else (26.2112).
 - **Mended: `advise` proposed moving a member behind a variant** whose arm is
   the rest of the frame, which `situc` then refuses (26.2111).
+- **Mended: a struct did not build** in any of C, C++, Rust and Python where a
+  variant at a stated offset has an arm that runs to a delimiter and two
+  lengths are behind it; nor in C++ and Rust where the arm is beside one that
+  is a struct (26.2110).
 - **Mended: a rule in C++** that reads a member of an arm's struct behind a
   length, or of an element behind what its argument chose, did not compile, or
   asked the struct that holds it (26.2099).

@@ -7183,8 +7183,11 @@ class Emitter:
 				# span accessor here all along. Measured on `edges`: one
 				# declined member, and the differential driver named it and
 				# did not compile.
+				# At an offset the schema states no form is handed one
+				# (26.2110).
 				length = (f"{bare_name(local_name(struct, member))}_span()"
-				          if running is None else
+				          if running is None
+				          or placement.offset_bits is not None else
 				          f"{bare_name(local_name(struct, member))}"
 				          f"_span_from({running})")
 			else:

@@ -12249,7 +12249,11 @@ class Emitter:
 				# The depth travels into the arm too, or a tagged tree
 				# restarts the counter at every level of itself. Unbounded
 				# where `required` asks (26.651, 26.1685).
-				rendered = self._length_expression(struct, member, running,
+				# One to a delimiter has a form handed its start only where
+				# the start is asked for (26.2110).
+				begun    = None if member.delimiters \
+					and placement.offset_bits is not None else running
+				rendered = self._length_expression(struct, member, begun,
 				                                   depth=depth,
 				                                   leaf_bounded=leaf_bounded)
 				if rendered is None:

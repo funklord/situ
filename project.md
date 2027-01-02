@@ -8335,6 +8335,18 @@ The move of a variable-length member to the tail stops before what ends with the
 stated size ends with it where an arm is `opaque`, `remaining` or a struct that is either. Of openpgp's `signature_4` it
 said to put `signed_details` after such a variant, which the compiler refuses.
 
+### 26.2110 A struct whose lengths are behind a line did not build where the line is a variant's arm
+
+Status:  settled 2027-01-02
+
+`u8 t; variant m switch (t & 1) { case 1: u8 a[] until ";"; default: u8 b; } u8 n; u8 d[n & 3]; u8 k; u8 e[k & 3];`:
+the walk that finds `n` and `k` measures the arms from its cursor, and an arm to a delimiter has a function handed its
+start only where that start is a walk's to find. Here the schema states it, so C, C++ and Rust did not compile, and
+Python raised `AttributeError` at the first field read. Each asks the arm for its span there now, which starts where
+the cursor stands. The check in one pass (26.1210) had the same of an arm beside one that is a struct, in C++ and Rust:
+it is refused there as C refuses it, and `validate` judges member by member. Found once the drawn schemas had such an
+arm (26.2107). Released 1.26 has both.
+
 ### 26.2109 A size reads what an arm's struct, an element's and a nested one's names
 
 Status:  settled 2027-01-02

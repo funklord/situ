@@ -13094,7 +13094,10 @@ class Emitter:
 				# backend and in C++, C having named the span accessor here
 				# all along.
 				length = (f"self.{_ident(c_name(local_name(struct, member)))}"
-				          "_span()" if running is None else
+				          "_span()" if running is None
+				          # At an offset the schema states no form is handed
+				          # one (26.2110).
+				          or placement.offset_bits is not None else
 				          f"self.{_ident(c_name(local_name(struct, member)))}"
 				          f"_span_from({running})")
 			else:

@@ -491,6 +491,14 @@ class OnePass:
 			raise Refused(f"{member.path} has no length")
 		owner = class_name(struct)
 		chosen[name] = {}
+		# One that runs to a delimiter has a form handed its base only where
+		# the cursor's pass wants it: called all the same, neither language
+		# compiled (26.2110). C's refuses it as what finds its own base.
+		for arm in arms:
+			if arm.delimiters and arm.type_name not in self.structs \
+					and _method(self.module, class_name(struct),
+					            bare_name(traverse.local_name(struct, arm)) + "_span_from") is None:
+				raise Refused(f"{arm.path} has no form handed its base")
 		for index, arm in enumerate(arms):
 			held = self.structs.get(arm.type_name or "")
 			if held is not None and held.name not in self.cycle:

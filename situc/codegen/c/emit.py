@@ -14600,8 +14600,12 @@ class Emitter:
 				# Unbounded where `required` asks, as the variant's own
 				# size is (26.651, 26.1355): an arm `u8 b[n]` held its `n`
 				# to 2^31 - 1 there, a need a caller can meet (26.1685).
+				# One to a delimiter has a form handed its start only where
+				# the start is asked for (26.2110).
+				begun  = None if member.delimiters \
+					and placement.offset_bits is not None else running
 				length = (
-					f"({self._length_expression(struct, member, held, running=running, depth=depth, leaf_bounded=leaf_bounded)})")
+					f"({self._length_expression(struct, member, held, running=begun, depth=depth, leaf_bounded=leaf_bounded)})")
 
 			# An arm the message's version predates is ABSENT, and frames
 			# as no bytes: the holder's answer to the versioned arm
