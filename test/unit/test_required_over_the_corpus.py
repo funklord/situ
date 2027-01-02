@@ -558,6 +558,8 @@ READS_LATE: dict[tuple[str, str], str] = {
 	# The same of an anchor of four: three bytes that are not "_SM" are
 	# the 64-bit entry's, which owes 24.
 	("smbios.situ", "situ_dump_required"): "arm settled by a partial discriminant",
+	# A count of four bytes: three of 0xFF are past any frame already.
+	("postgres.situ", "situ_negotiation_required"): "count settled by a part of it",
 	# A variant whose arm the data sizes, framed by `_variant_framing`,
 	# which reads early once every field measuring it has arrived
 	# (`discriminant_readable_from`); these still learn something late.

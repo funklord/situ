@@ -69,6 +69,7 @@ identifier -- a property of flattening a path, not of how either name is spelled
 | [websocket](websocket/) | RFC 6455's frame: a seven-bit length that shares its byte with the mask flag and escapes to 16 and 64 bits, read as a `websocket` marked integer. Frames the Python `websockets` library serialized, and the 64-bit form oracled against its parser. |
 | [message](message/) | Islands of staticness inside a dynamic frame, and the views that reach them. project.md example 5.2. |
 | [protobuf](protobuf/) | The language's hardest conformance test: the worst case on every axis, and five independent causes of non-canonicity. project.md section 9.7. |
+| [postgres](postgres/) | PostgreSQL's protocol 3, both directions: a length that counts itself and not the letter before it, letters that mean one thing from each side, and NULL as a length of -1, told from an empty string by `switch (length < 0)`. libpq reads the server's side and writes the client's. |
 | [sqlite](sqlite/) | An offset table: pointers in key order, cells filling the page backwards, and the two things a real one asked for that situ has not got. Also the file header, whose sixteen-byte magic is the longest pinned byte run here. project.md section 9.3. |
 | [packet](packet/) | The security position: the doom principle as a stage gate, and tag coverage against in-place mutation. project.md example 5.3. |
 | [registers](register/) | The MMIO target, where a missing setter is the deliverable: `access_width` plus `no_rmw` makes setting one bit a compile error. project.md example 15.2. |

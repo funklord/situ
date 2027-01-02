@@ -106,6 +106,7 @@ SCHEMAS		:= test/schema/header.situ test/schema/edges.situ \
 		   example/packet/packet.situ example/pes/pes.situ example/pickle/pickle.situ \
 		   example/radiotap/radiotap.situ \
 		   example/png/png.situ \
+		   example/postgres/postgres.situ \
 		   example/protobuf/protobuf.situ \
 		   example/register/register.situ example/rtc/rtc.situ example/rtp/rtp.situ \
 		   example/smtp/smtp.situ \

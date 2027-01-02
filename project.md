@@ -8293,6 +8293,28 @@ Status:  settled 2027-01-02
 `struct none [fills_frame] { }`, what an arm with no body is, acquired its view with `msg->size - offset < 0u`,
 which `-Wextra -Werror` refuses. The comparison is left out where the struct has no bytes. 26.2094 has the first.
 
+### 26.2094 PostgreSQL's protocol, and libpq beside it
+
+Status:  settled 2027-01-02
+
+The corpus had no database's protocol, and nothing in it chose an arm by a sign, which 26.2091 had just taken.
+`example/postgres` is version 3 as both sides speak it: the letter, the length that counts itself, and a body
+chosen by the letter within that length, which every body but an `opaque` has to fill (`[fills_frame]`, a
+struct of nothing among them: a byte behind *NoData* is refused). The opening messages,
+which have no letter, are a struct of their own, as are the two directions, since `S` is *sync* from one
+and a parameter's status from the other.
+
+libpq is the witness, on both sides at once. The test is a server that answers it with the vectors' bytes:
+what it makes of the rows, of NULL beside an empty string, of an error's fields and of the key to cancel by is
+compared with what the schema reads, and what it sends, a parameter that is NULL among it, is read by the
+schema. No server was needed, and none is installed here.
+
+Six vectors are refused ones (26.2090), each with its reason where there is one. The six readers agree on 627
+messages drawn from the vectors.
+
+Left as `opaque`: a password or a step of SASL, which only the exchange before it tells apart, and COPY's rows,
+whose form is the query's to say.
+
 ### 26.2093 A rule asks how long a covered region is
 
 Status:  settled 2027-01-02

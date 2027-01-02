@@ -1,0 +1,244 @@
+// PostgreSQL's frontend/backend protocol, version 3: what a client and a
+// server say to each other. Each message is a letter and a length that counts
+// itself and not the letter; the letters mean one thing from the client and
+// another from the server, so each has its own struct. The first thing a
+// client says has no letter.
+//
+// A column or a parameter that is NULL has the length -1 and no bytes, and an
+// empty one has the length 0: `switch (length < 0)` is what tells them apart.
+//
+// From the protocol's documentation, and read as libpq reads it
+// (test_postgres_is_read_as_libpq_reads_it.py).
+
+target buffer;
+endian big;
+
+const most = 0x3FFFFFFF;
+
+struct nothing { }
+struct no_body [fills_frame] { }
+
+struct name [fills_frame] { u8 text[] until "\0"; }
+
+struct bytes_of {
+	parameter u32 size [stream];
+	u8 data[size];
+}
+
+// NULL, or as many bytes as it says.
+struct cell {
+	i32 length [min = -1, max = 0x3FFFFFFF];
+	variant v switch (length < 0) {
+		case 1:  nothing null;
+		default: bytes_of(size = max(length, 0)) value;
+	}
+}
+
+// Text or binary, of a column or of all of them.
+enum format : u16 { text = 0, binary = 1, default = error }
+
+// What the client says first, and instead of it to ask for encryption or to
+// cancel what another connection runs.
+
+enum opening : u32 {
+	protocol_3_0 = 196608,
+	protocol_3_2 = 196610,
+	cancel       = 80877102,
+	ssl          = 80877103,
+	gss          = 80877104,
+	default      = error
+}
+
+struct option [fills_frame] { u8 key[] until "\0"; u8 value[] until "\0"; }
+
+struct options [fills_frame] { option each[] until "\0"; }
+
+struct key_data {
+	u32 process;
+	u8  secret[remaining] max 256;
+}
+
+struct startup {
+	u32     length [min = 8, max = 10000];
+	opening code;
+	variant v[length - 8] switch (code) {
+		case opening.protocol_3_0, opening.protocol_3_2: options asked;
+		case opening.cancel:                             key_data cancelled;
+		default:                                         no_body none;
+	}
+}
+
+// What the client says after it.
+
+enum client_says : u8 {
+	query     = 'Q',
+	parse     = 'P',
+	bind      = 'B',
+	describe  = 'D',
+	execute   = 'E',
+	close     = 'C',
+	sync      = 'S',
+	flush     = 'H',
+	terminate = 'X',
+	answer    = 'p',	// a password, or a step of SASL
+	copy_data = 'd',
+	copy_done = 'c',
+	copy_fail = 'f',
+	default   = error
+}
+
+struct parse [fills_frame] {
+	u8  statement[] until "\0";
+	u8  query[] until "\0";
+	u16 count;
+	u32 types[count];
+}
+
+struct bind [fills_frame] {
+	u8     portal[] until "\0";
+	u8     statement[] until "\0";
+	u16    format_count;
+	format formats[format_count];
+	u16    parameter_count;
+	cell   parameters[parameter_count];
+	u16    result_count;
+	format results[result_count];
+}
+
+enum kind_of : u8 { statement = 'S', portal = 'P', default = error }
+
+struct named [fills_frame] {
+	kind_of kind;
+	u8      text[] until "\0";
+}
+
+struct execute [fills_frame] {
+	u8  portal[] until "\0";
+	u32 most_rows;
+}
+
+struct client_message {
+	client_says says;
+	u32         length [min = 4, max = most];
+	variant body[length - 4] switch (says) {
+		case client_says.query, client_says.copy_fail:    name      text;
+		case client_says.parse:                           parse     prepared;
+		case client_says.bind:                            bind      bound;
+		case client_says.describe, client_says.close:     named     what;
+		case client_says.execute:                         execute   run;
+		case client_says.answer, client_says.copy_data:   opaque;
+		default:                                          no_body   none;
+	}
+}
+
+// What the server says.
+
+enum server_says : u8 {
+	authentication      = 'R',
+	key                 = 'K',
+	parameter_status    = 'S',
+	ready               = 'Z',
+	row_description     = 'T',
+	row                 = 'D',
+	complete            = 'C',
+	empty_query         = 'I',
+	failure             = 'E',
+	notice              = 'N',
+	notification        = 'A',
+	parsed              = '1',
+	bound               = '2',
+	closed              = '3',
+	no_data             = 'n',
+	suspended           = 's',
+	parameters          = 't',
+	copy_in             = 'G',
+	copy_out            = 'H',
+	copy_both           = 'W',
+	copy_data           = 'd',
+	copy_done           = 'c',
+	function_result     = 'V',
+	negotiate           = 'v',
+	default             = error
+}
+
+struct mechanisms { name each[] until "\0"; }
+
+struct authentication {
+	u32 method;
+	variant v switch (method) {
+		case 0, 2, 3, 7, 9: nothing   none;
+		case 5:             u8        salt[4];
+		case 10:            mechanisms sasl;
+		default:            opaque;
+	}
+}
+
+struct column {
+	u8     name[] until "\0";
+	u32    table;
+	u16    number;
+	u32    type;
+	i16    type_size;	// -1: of any length
+	i32    modifier;
+	format shown;
+}
+
+struct row_description [fills_frame] { u16 count; column each[count]; }
+
+struct row [fills_frame] { u16 count; cell each[count]; }
+
+struct types [fills_frame] { u16 count; u32 each[count]; }
+
+struct copy [fills_frame] { u8 binary [max = 1]; u16 count; format each[count]; }
+
+// What went wrong, by letter: 'S' how bad, 'C' the SQLSTATE, 'M' in words.
+struct detail { u8 code [min = 1]; u8 text[] until "\0"; }
+
+struct failure [fills_frame] { detail each[] until "\0"; }
+
+struct notification [fills_frame] {
+	u32 process;
+	u8  channel[] until "\0";
+	u8  payload[] until "\0";
+}
+
+// The options of a startup the server does not know, which is 10000 bytes at
+// the most and so names no more than that.
+struct negotiation [fills_frame] {
+	u32  minor;
+	u32  count [max = 10000];
+	name unknown[count];
+}
+
+enum transaction : u8 { idle = 'I', open = 'T', failed = 'E', default = error }
+
+struct server_message {
+	server_says says;
+	u32         length [min = 4, max = most];
+	variant body[length - 4] switch (says) {
+		case server_says.authentication:                       authentication login;
+		case server_says.key:                                  key_data       cancel_by;
+		case server_says.parameter_status:                     option         set;
+		case server_says.ready:                                transaction    state;
+		case server_says.row_description:                      row_description columns;
+		case server_says.row:                                  row            values;
+		case server_says.complete:                             name           tag;
+		case server_says.failure, server_says.notice:          failure        why;
+		case server_says.notification:                         notification   told;
+		case server_says.parameters:                           types          taken;
+		case server_says.copy_in, server_says.copy_out, server_says.copy_both:
+		                                                       copy           shape;
+		case server_says.copy_data:                            opaque;
+		case server_says.function_result:                      cell           result;
+		case server_says.negotiate:                            negotiation    newest;
+		default:                                               no_body        none;
+	}
+}
+
+// A direction of a connection, whole messages of it.
+struct from_client { client_message each[remaining]; }
+struct from_server { server_message each[remaining]; }
+
+// How much is read to learn how long the rest is.
+require offset(client_message.length) == 1;
+require offset(server_message.length) == 1;

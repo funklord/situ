@@ -317,10 +317,12 @@ def test_an_opaque_arm_is_declined_by_all_four() -> None:
 #: u-blox receiver.
 #: And 281, 353 and 364 with `example/smbios` (26.2071): what
 #: a structure of each kind holds.
+#: And 283, 358 and 385 with `example/postgres` (26.2094): a salt and a
+#: transaction's state; what is NULL or has no body; and the bodies.
 ARM_SHAPES = {
-	("scalar", "not-struct", ""):                281,
-	("no-scalar", "struct", "fixed"):            353,
-	("no-scalar", "struct", "unmeasurable"):     364,
+	("scalar", "not-struct", ""):                283,
+	("no-scalar", "struct", "fixed"):            358,
+	("no-scalar", "struct", "unmeasurable"):     385,
 	("no-scalar", "not-struct", ""):              3,
 }
 

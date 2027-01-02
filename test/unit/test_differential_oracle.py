@@ -1384,6 +1384,8 @@ UNORACLED = {
 	"smbios":    "dmidecode decodes what test_smbios_reads_as_dmidecode_does "
 	             "draws",
 	"ubx":       "tshark decodes what test_ubx_reads_as_tshark_does draws",
+	"postgres":  "libpq reads the server's side and writes the client's in "
+	             "test_postgres_is_read_as_libpq_reads_it",
 	"mpa":       "ffmpeg writes and ffprobe reads what "
 	             "test_mpa_reads_frames_where_ffprobe_does reads",
 	"msgpack":   "the msgpack library writes and reads what "

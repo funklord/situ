@@ -1,0 +1,390 @@
+# situ capability map v1
+# schema: postgres.situ
+# core:   offset size align repr atomic
+#
+# Core axes are always shown. Any other axis appears only where it has
+# been weakened below its strongest value.
+#
+# Offsets are byte values, or byte:bit where a field does not start on
+# a byte boundary. Sizes are bytes unless suffixed with `bit`.
+#
+# A struct's size is a bare number where it is fixed, `min..max` where
+# it is bounded, and `min..` where nothing bounds it.
+
+struct authentication size=4.. access=Sequential mutate=Shifting repr=ValueConverted atomic=NonAtomic effect=EffectOnRead
+  authentication.method                  offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  authentication.v                       offset=AbsoluteStatic(0x04) size=Unbounded align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnRead
+  authentication.v.none                  offset=AbsoluteStatic(0x04) size=Fixed(0) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic
+  authentication.v.salt                  offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic
+  authentication.v.sasl                  offset=AbsoluteStatic(0x04) size=Unbounded align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnRead
+  authentication.v.sasl.each             offset=AbsoluteStatic(0x04) size=Unbounded align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnRead
+  authentication.v.sasl.each[]           offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnRead
+  authentication.v.sasl.each[].text      offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+
+struct bind size=8.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic effect=EffectOnRead
+  bind.portal                            offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+  bind.statement                         offset=Scanned size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
+  bind.format_count                      offset=Scanned size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  bind.formats                           offset=Scanned size=Bounded(0, 131070) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  bind.parameter_count                   offset=Scanned size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  bind.parameters                        offset=Scanned size=Bounded(0, 281470681939965) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  bind.parameters[]                      offset=FrameStatic(0x00) size=Bounded(4, 4294967299) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
+  bind.parameters[].length               offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  bind.parameters[].v                    offset=FrameStatic(0x04) size=Bounded(0, 4294967295) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
+  bind.parameters[].v.null               offset=FrameStatic(0x04) size=Fixed(0) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic address=FrameStable
+  bind.parameters[].v.value              offset=FrameStatic(0x04) size=Bounded(0, 4294967295) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
+  bind.parameters[].v.value.size         parameter
+  bind.parameters[].v.value.data         offset=FrameStatic(0x04) size=Bounded(0, 4294967295) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
+  bind.result_count                      offset=Scanned size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  bind.results                           offset=Scanned size=Bounded(0, 131070) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+
+struct bytes_of size=0..4294967295 mutate=Shifting repr=ValueConverted atomic=NonAtomic
+  bytes_of.size                          parameter
+  bytes_of.data                          offset=AbsoluteStatic(0x00) size=Bounded(0, 4294967295) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+
+struct cell size=4..4294967299 mutate=Shifting repr=ValueConverted atomic=NonAtomic
+  cell.length                            offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  cell.v                                 offset=AbsoluteStatic(0x04) size=Bounded(0, 4294967295) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  cell.v.null                            offset=AbsoluteStatic(0x04) size=Fixed(0) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic
+  cell.v.value                           offset=AbsoluteStatic(0x04) size=Bounded(0, 4294967295) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  cell.v.value.size                      parameter
+  cell.v.value.data                      offset=AbsoluteStatic(0x04) size=Bounded(0, 4294967295) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+
+struct client_message size=5..1073741824 access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical effect=EffectOnRead
+  client_message.says                    offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  client_message.length                  offset=AbsoluteStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  client_message.body                    offset=AbsoluteStatic(0x05) size=Bounded(0, 1073741819) align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnRead
+  client_message.body.text               offset=AbsoluteStatic(0x05) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+  client_message.body.text.text          offset=AbsoluteStatic(0x05) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+  client_message.body.prepared           offset=AbsoluteStatic(0x05) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
+  client_message.body.prepared.statement offset=AbsoluteStatic(0x05) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+  client_message.body.prepared.query     offset=Scanned size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
+  client_message.body.prepared.count     offset=Scanned size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  client_message.body.prepared.types     offset=Scanned size=Bounded(0, 262140) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  client_message.body.bound              offset=AbsoluteStatic(0x05) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
+  client_message.body.bound.portal       offset=AbsoluteStatic(0x05) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+  client_message.body.bound.statement    offset=Scanned size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
+  client_message.body.bound.format_count offset=Scanned size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  client_message.body.bound.formats      offset=Scanned size=Bounded(0, 131070) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  client_message.body.bound.parameter_count offset=Scanned size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  client_message.body.bound.parameters   offset=Scanned size=Bounded(0, 281470681939965) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  client_message.body.bound.parameters[] offset=FrameStatic(0x00) size=Bounded(4, 4294967299) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
+  client_message.body.bound.parameters[].length offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  client_message.body.bound.parameters[].v offset=FrameStatic(0x04) size=Bounded(0, 4294967295) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
+  client_message.body.bound.parameters[].v.null offset=FrameStatic(0x04) size=Fixed(0) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic address=FrameStable
+  client_message.body.bound.parameters[].v.value offset=FrameStatic(0x04) size=Bounded(0, 4294967295) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
+  client_message.body.bound.parameters[].v.value.size parameter
+  client_message.body.bound.parameters[].v.value.data offset=FrameStatic(0x04) size=Bounded(0, 4294967295) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
+  client_message.body.bound.result_count offset=Scanned size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  client_message.body.bound.results      offset=Scanned size=Bounded(0, 131070) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  client_message.body.what               offset=AbsoluteStatic(0x05) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+  client_message.body.what.kind          offset=AbsoluteStatic(0x05) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  client_message.body.what.text          offset=AbsoluteStatic(0x06) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+  client_message.body.run                offset=AbsoluteStatic(0x05) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
+  client_message.body.run.portal         offset=AbsoluteStatic(0x05) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+  client_message.body.run.most_rows      offset=Scanned size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  client_message.body.none               offset=AbsoluteStatic(0x05) size=Fixed(0) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic
+
+struct column size=19.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic effect=EffectOnRead
+  column.name                            offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+  column.table                           offset=Scanned size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  column.number                          offset=Scanned size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  column.type                            offset=Scanned size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  column.type_size                       offset=Scanned size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  column.modifier                        offset=Scanned size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  column.shown                           offset=Scanned size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+
+struct copy size=3..131073 mutate=Shifting repr=ValueConverted atomic=NonAtomic
+  copy.binary                            offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  copy.count                             offset=AbsoluteStatic(0x01) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  copy.each                              offset=AbsoluteStatic(0x03) size=Bounded(0, 131070) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+
+struct detail size=2.. mutate=Shifting atomic=NonAtomic effect=EffectOnRead
+  detail.code                            offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  detail.text                            offset=AbsoluteStatic(0x01) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+
+struct execute size=5.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic effect=EffectOnRead
+  execute.portal                         offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+  execute.most_rows                      offset=Scanned size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+
+struct failure size=1.. access=Sequential mutate=Shifting atomic=NonAtomic effect=EffectOnRead
+  failure.each                           offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnRead
+  failure.each[]                         offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnRead
+  failure.each[].code                    offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  failure.each[].text                    offset=FrameStatic(0x01) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+
+struct from_client size=0.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical effect=EffectOnRead
+  from_client.each                       offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnRead
+  from_client.each[]                     offset=FrameStatic(0x00) size=Bounded(5, 1073741824) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnRead
+  from_client.each[].says                offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  from_client.each[].length              offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  from_client.each[].body                offset=FrameStatic(0x05) size=Bounded(0, 1073741819) align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnRead
+  from_client.each[].body.text           offset=FrameStatic(0x05) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+  from_client.each[].body.text.text      offset=FrameStatic(0x05) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+  from_client.each[].body.prepared       offset=FrameStatic(0x05) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
+  from_client.each[].body.prepared.statement offset=FrameStatic(0x05) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+  from_client.each[].body.prepared.query offset=Scanned size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
+  from_client.each[].body.prepared.count offset=Scanned size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  from_client.each[].body.prepared.types offset=Scanned size=Bounded(0, 262140) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  from_client.each[].body.bound          offset=FrameStatic(0x05) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
+  from_client.each[].body.bound.portal   offset=FrameStatic(0x05) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+  from_client.each[].body.bound.statement offset=Scanned size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
+  from_client.each[].body.bound.format_count offset=Scanned size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  from_client.each[].body.bound.formats  offset=Scanned size=Bounded(0, 131070) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  from_client.each[].body.bound.parameter_count offset=Scanned size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  from_client.each[].body.bound.parameters offset=Scanned size=Bounded(0, 281470681939965) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  from_client.each[].body.bound.parameters[] offset=FrameStatic(0x00) size=Bounded(4, 4294967299) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=FrameStable
+  from_client.each[].body.bound.parameters[].length offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord address=FrameStable
+  from_client.each[].body.bound.parameters[].v offset=FrameStatic(0x04) size=Bounded(0, 4294967295) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
+  from_client.each[].body.bound.parameters[].v.null offset=FrameStatic(0x04) size=Fixed(0) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic address=FrameStable
+  from_client.each[].body.bound.parameters[].v.value offset=FrameStatic(0x04) size=Bounded(0, 4294967295) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting address=FrameStable
+  from_client.each[].body.bound.parameters[].v.value.size parameter
+  from_client.each[].body.bound.parameters[].v.value.data offset=FrameStatic(0x04) size=Bounded(0, 4294967295) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=FrameStable
+  from_client.each[].body.bound.result_count offset=Scanned size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  from_client.each[].body.bound.results  offset=Scanned size=Bounded(0, 131070) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+  from_client.each[].body.what           offset=FrameStatic(0x05) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+  from_client.each[].body.what.kind      offset=FrameStatic(0x05) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  from_client.each[].body.what.text      offset=FrameStatic(0x06) size=Unbounded align=Aligned(2) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+  from_client.each[].body.run            offset=FrameStatic(0x05) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
+  from_client.each[].body.run.portal     offset=FrameStatic(0x05) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+  from_client.each[].body.run.most_rows  offset=Scanned size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  from_client.each[].body.none           offset=FrameStatic(0x05) size=Fixed(0) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic
+
+struct from_server size=0.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical effect=EffectOnRead
+  from_server.each                       offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnRead
+  from_server.each[]                     offset=FrameStatic(0x00) size=Bounded(5, 1073741824) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnRead
+  from_server.each[].says                offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  from_server.each[].length              offset=FrameStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  from_server.each[].body                offset=FrameStatic(0x05) size=Bounded(0, 1073741819) align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnRead
+  from_server.each[].body.login          offset=FrameStatic(0x05) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnRead
+  from_server.each[].body.login.method   offset=FrameStatic(0x05) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  from_server.each[].body.login.v        offset=FrameStatic(0x09) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnRead
+  from_server.each[].body.login.v.none   offset=FrameStatic(0x09) size=Fixed(0) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic
+  from_server.each[].body.login.v.salt   offset=FrameStatic(0x09) size=Fixed(4) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic
+  from_server.each[].body.login.v.sasl   offset=FrameStatic(0x09) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnRead
+  from_server.each[].body.login.v.sasl.each offset=FrameStatic(0x09) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnRead
+  from_server.each[].body.login.v.sasl.each[] offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnRead
+  from_server.each[].body.login.v.sasl.each[].text offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+  from_server.each[].body.cancel_by      offset=FrameStatic(0x05) size=Bounded(4, 260) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  from_server.each[].body.cancel_by.process offset=FrameStatic(0x05) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  from_server.each[].body.cancel_by.secret offset=FrameStatic(0x09) size=Bounded(0, 256) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  from_server.each[].body.set            offset=FrameStatic(0x05) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
+  from_server.each[].body.set.key        offset=FrameStatic(0x05) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+  from_server.each[].body.set.value      offset=Scanned size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
+  from_server.each[].body.state          offset=FrameStatic(0x05) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  from_server.each[].body.columns        offset=FrameStatic(0x05) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
+  from_server.each[].body.columns.count  offset=FrameStatic(0x05) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  from_server.each[].body.columns.each   offset=FrameStatic(0x07) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
+  from_server.each[].body.columns.each[] offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
+  from_server.each[].body.columns.each[].name offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+  from_server.each[].body.columns.each[].table offset=Scanned size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  from_server.each[].body.columns.each[].number offset=Scanned size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  from_server.each[].body.columns.each[].type offset=Scanned size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  from_server.each[].body.columns.each[].type_size offset=Scanned size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  from_server.each[].body.columns.each[].modifier offset=Scanned size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  from_server.each[].body.columns.each[].shown offset=Scanned size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  from_server.each[].body.values         offset=FrameStatic(0x05) size=Bounded(2, 281470681939967) align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting
+  from_server.each[].body.values.count   offset=FrameStatic(0x05) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  from_server.each[].body.values.each    offset=FrameStatic(0x07) size=Bounded(0, 281470681939965) align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting
+  from_server.each[].body.values.each[]  offset=FrameStatic(0x00) size=Bounded(4, 4294967299) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting
+  from_server.each[].body.values.each[].length offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  from_server.each[].body.values.each[].v offset=FrameStatic(0x04) size=Bounded(0, 4294967295) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  from_server.each[].body.values.each[].v.null offset=FrameStatic(0x04) size=Fixed(0) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic
+  from_server.each[].body.values.each[].v.value offset=FrameStatic(0x04) size=Bounded(0, 4294967295) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  from_server.each[].body.values.each[].v.value.size parameter
+  from_server.each[].body.values.each[].v.value.data offset=FrameStatic(0x04) size=Bounded(0, 4294967295) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  from_server.each[].body.tag            offset=FrameStatic(0x05) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+  from_server.each[].body.tag.text       offset=FrameStatic(0x05) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+  from_server.each[].body.why            offset=FrameStatic(0x05) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnRead
+  from_server.each[].body.why.each       offset=FrameStatic(0x05) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnRead
+  from_server.each[].body.why.each[]     offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnRead
+  from_server.each[].body.why.each[].code offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  from_server.each[].body.why.each[].text offset=FrameStatic(0x01) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+  from_server.each[].body.told           offset=FrameStatic(0x05) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
+  from_server.each[].body.told.process   offset=FrameStatic(0x05) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  from_server.each[].body.told.channel   offset=FrameStatic(0x09) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+  from_server.each[].body.told.payload   offset=Scanned size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
+  from_server.each[].body.taken          offset=FrameStatic(0x05) size=Bounded(2, 262142) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  from_server.each[].body.taken.count    offset=FrameStatic(0x05) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  from_server.each[].body.taken.each     offset=FrameStatic(0x07) size=Bounded(0, 262140) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  from_server.each[].body.shape          offset=FrameStatic(0x05) size=Bounded(3, 131073) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  from_server.each[].body.shape.binary   offset=FrameStatic(0x05) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  from_server.each[].body.shape.count    offset=FrameStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
+  from_server.each[].body.shape.each     offset=FrameStatic(0x08) size=Bounded(0, 131070) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  from_server.each[].body.result         offset=FrameStatic(0x05) size=Bounded(4, 4294967299) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  from_server.each[].body.result.length  offset=FrameStatic(0x05) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  from_server.each[].body.result.v       offset=FrameStatic(0x09) size=Bounded(0, 4294967295) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  from_server.each[].body.result.v.null  offset=FrameStatic(0x09) size=Fixed(0) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic
+  from_server.each[].body.result.v.value offset=FrameStatic(0x09) size=Bounded(0, 4294967295) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  from_server.each[].body.result.v.value.size parameter
+  from_server.each[].body.result.v.value.data offset=FrameStatic(0x09) size=Bounded(0, 4294967295) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  from_server.each[].body.newest         offset=FrameStatic(0x05) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnRead
+  from_server.each[].body.newest.minor   offset=FrameStatic(0x05) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  from_server.each[].body.newest.count   offset=FrameStatic(0x09) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  from_server.each[].body.newest.unknown offset=FrameStatic(0x0D) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnRead
+  from_server.each[].body.newest.unknown[] offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnRead
+  from_server.each[].body.newest.unknown[].text offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+  from_server.each[].body.none           offset=FrameStatic(0x05) size=Fixed(0) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic
+
+struct key_data size=4..260 mutate=Shifting repr=ValueConverted atomic=NonAtomic
+  key_data.process                       offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  key_data.secret                        offset=AbsoluteStatic(0x04) size=Bounded(0, 256) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+
+struct mechanisms size=1.. access=Sequential mutate=Shifting atomic=NonAtomic effect=EffectOnRead
+  mechanisms.each                        offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnRead
+  mechanisms.each[]                      offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnRead
+  mechanisms.each[].text                 offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+
+struct name size=1.. mutate=Shifting atomic=NonAtomic effect=EffectOnRead
+  name.text                              offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+
+struct named size=2.. mutate=Shifting atomic=NonAtomic effect=EffectOnRead
+  named.kind                             offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  named.text                             offset=AbsoluteStatic(0x01) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+
+struct negotiation size=8.. access=Sequential mutate=Shifting repr=ValueConverted atomic=NonAtomic effect=EffectOnRead
+  negotiation.minor                      offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  negotiation.count                      offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  negotiation.unknown                    offset=AbsoluteStatic(0x08) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnRead
+  negotiation.unknown[]                  offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnRead
+  negotiation.unknown[].text             offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+
+struct no_body size=0
+
+struct nothing size=0
+
+struct notification size=6.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic effect=EffectOnRead
+  notification.process                   offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  notification.channel                   offset=AbsoluteStatic(0x04) size=Unbounded align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+  notification.payload                   offset=Scanned size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
+
+struct option size=2.. access=Sequential mutate=Shifting address=Unstable atomic=NonAtomic effect=EffectOnRead
+  option.key                             offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+  option.value                           offset=Scanned size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
+
+struct options size=1.. access=Sequential mutate=Shifting address=Unstable atomic=NonAtomic effect=EffectOnRead
+  options.each                           offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
+  options.each[]                         offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
+  options.each[].key                     offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+  options.each[].value                   offset=Scanned size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
+
+struct parse size=4.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic effect=EffectOnRead
+  parse.statement                        offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+  parse.query                            offset=Scanned size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
+  parse.count                            offset=Scanned size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  parse.types                            offset=Scanned size=Bounded(0, 262140) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable
+
+struct row size=2..281470681939967 access=Sequential mutate=Shifting repr=ValueConverted atomic=NonAtomic
+  row.count                              offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  row.each                               offset=AbsoluteStatic(0x02) size=Bounded(0, 281470681939965) align=Aligned(2) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting
+  row.each[]                             offset=FrameStatic(0x00) size=Bounded(4, 4294967299) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting
+  row.each[].length                      offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  row.each[].v                           offset=FrameStatic(0x04) size=Bounded(0, 4294967295) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  row.each[].v.null                      offset=FrameStatic(0x04) size=Fixed(0) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic
+  row.each[].v.value                     offset=FrameStatic(0x04) size=Bounded(0, 4294967295) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  row.each[].v.value.size                parameter
+  row.each[].v.value.data                offset=FrameStatic(0x04) size=Bounded(0, 4294967295) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+
+struct row_description size=2.. access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic effect=EffectOnRead
+  row_description.count                  offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  row_description.each                   offset=AbsoluteStatic(0x02) size=Unbounded align=Aligned(2) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
+  row_description.each[]                 offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
+  row_description.each[].name            offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+  row_description.each[].table           offset=Scanned size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  row_description.each[].number          offset=Scanned size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  row_description.each[].type            offset=Scanned size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  row_description.each[].type_size       offset=Scanned size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  row_description.each[].modifier        offset=Scanned size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  row_description.each[].shown           offset=Scanned size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+
+struct server_message size=5..1073741824 access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical effect=EffectOnRead
+  server_message.says                    offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  server_message.length                  offset=AbsoluteStatic(0x01) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  server_message.body                    offset=AbsoluteStatic(0x05) size=Bounded(0, 1073741819) align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnRead
+  server_message.body.login              offset=AbsoluteStatic(0x05) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnRead
+  server_message.body.login.method       offset=AbsoluteStatic(0x05) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  server_message.body.login.v            offset=AbsoluteStatic(0x09) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnRead
+  server_message.body.login.v.none       offset=AbsoluteStatic(0x09) size=Fixed(0) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic
+  server_message.body.login.v.salt       offset=AbsoluteStatic(0x09) size=Fixed(4) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic
+  server_message.body.login.v.sasl       offset=AbsoluteStatic(0x09) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnRead
+  server_message.body.login.v.sasl.each  offset=AbsoluteStatic(0x09) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnRead
+  server_message.body.login.v.sasl.each[] offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnRead
+  server_message.body.login.v.sasl.each[].text offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+  server_message.body.cancel_by          offset=AbsoluteStatic(0x05) size=Bounded(4, 260) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  server_message.body.cancel_by.process  offset=AbsoluteStatic(0x05) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  server_message.body.cancel_by.secret   offset=AbsoluteStatic(0x09) size=Bounded(0, 256) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  server_message.body.set                offset=AbsoluteStatic(0x05) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
+  server_message.body.set.key            offset=AbsoluteStatic(0x05) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+  server_message.body.set.value          offset=Scanned size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
+  server_message.body.state              offset=AbsoluteStatic(0x05) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  server_message.body.columns            offset=AbsoluteStatic(0x05) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
+  server_message.body.columns.count      offset=AbsoluteStatic(0x05) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  server_message.body.columns.each       offset=AbsoluteStatic(0x07) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
+  server_message.body.columns.each[]     offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
+  server_message.body.columns.each[].name offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+  server_message.body.columns.each[].table offset=Scanned size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  server_message.body.columns.each[].number offset=Scanned size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  server_message.body.columns.each[].type offset=Scanned size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  server_message.body.columns.each[].type_size offset=Scanned size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  server_message.body.columns.each[].modifier offset=Scanned size=Fixed(4) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  server_message.body.columns.each[].shown offset=Scanned size=Fixed(2) align=Unaligned repr=ValueConverted atomic=NonAtomic access=Sequential address=Unstable
+  server_message.body.values             offset=AbsoluteStatic(0x05) size=Bounded(2, 281470681939967) align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting
+  server_message.body.values.count       offset=AbsoluteStatic(0x05) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  server_message.body.values.each        offset=AbsoluteStatic(0x07) size=Bounded(0, 281470681939965) align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting
+  server_message.body.values.each[]      offset=FrameStatic(0x00) size=Bounded(4, 4294967299) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting
+  server_message.body.values.each[].length offset=FrameStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  server_message.body.values.each[].v    offset=FrameStatic(0x04) size=Bounded(0, 4294967295) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  server_message.body.values.each[].v.null offset=FrameStatic(0x04) size=Fixed(0) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic
+  server_message.body.values.each[].v.value offset=FrameStatic(0x04) size=Bounded(0, 4294967295) align=Aligned(4) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  server_message.body.values.each[].v.value.size parameter
+  server_message.body.values.each[].v.value.data offset=FrameStatic(0x04) size=Bounded(0, 4294967295) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  server_message.body.tag                offset=AbsoluteStatic(0x05) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+  server_message.body.tag.text           offset=AbsoluteStatic(0x05) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+  server_message.body.why                offset=AbsoluteStatic(0x05) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnRead
+  server_message.body.why.each           offset=AbsoluteStatic(0x05) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnRead
+  server_message.body.why.each[]         offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnRead
+  server_message.body.why.each[].code    offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  server_message.body.why.each[].text    offset=FrameStatic(0x01) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+  server_message.body.told               offset=AbsoluteStatic(0x05) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
+  server_message.body.told.process       offset=AbsoluteStatic(0x05) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  server_message.body.told.channel       offset=AbsoluteStatic(0x09) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+  server_message.body.told.payload       offset=Scanned size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
+  server_message.body.taken              offset=AbsoluteStatic(0x05) size=Bounded(2, 262142) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  server_message.body.taken.count        offset=AbsoluteStatic(0x05) size=Fixed(2) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  server_message.body.taken.each         offset=AbsoluteStatic(0x07) size=Bounded(0, 262140) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  server_message.body.shape              offset=AbsoluteStatic(0x05) size=Bounded(3, 131073) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  server_message.body.shape.binary       offset=AbsoluteStatic(0x05) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  server_message.body.shape.count        offset=AbsoluteStatic(0x06) size=Fixed(2) align=Aligned(2) repr=ValueConverted atomic=AtomicWord
+  server_message.body.shape.each         offset=AbsoluteStatic(0x08) size=Bounded(0, 131070) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  server_message.body.result             offset=AbsoluteStatic(0x05) size=Bounded(4, 4294967299) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  server_message.body.result.length      offset=AbsoluteStatic(0x05) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  server_message.body.result.v           offset=AbsoluteStatic(0x09) size=Bounded(0, 4294967295) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  server_message.body.result.v.null      offset=AbsoluteStatic(0x09) size=Fixed(0) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic
+  server_message.body.result.v.value     offset=AbsoluteStatic(0x09) size=Bounded(0, 4294967295) align=Aligned(1) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  server_message.body.result.v.value.size parameter
+  server_message.body.result.v.value.data offset=AbsoluteStatic(0x09) size=Bounded(0, 4294967295) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  server_message.body.newest             offset=AbsoluteStatic(0x05) size=Unbounded align=Aligned(1) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnRead
+  server_message.body.newest.minor       offset=AbsoluteStatic(0x05) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  server_message.body.newest.count       offset=AbsoluteStatic(0x09) size=Fixed(4) align=Aligned(1) repr=ValueConverted atomic=NonAtomic
+  server_message.body.newest.unknown     offset=AbsoluteStatic(0x0D) size=Unbounded align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnRead
+  server_message.body.newest.unknown[]   offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting effect=EffectOnRead
+  server_message.body.newest.unknown[].text offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+  server_message.body.none               offset=AbsoluteStatic(0x05) size=Fixed(0) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic
+
+struct startup size=8..10000 access=Sequential mutate=Shifting address=Unstable repr=ValueConverted atomic=NonAtomic canonical=NonCanonical effect=EffectOnRead
+  startup.length                         offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  startup.code                           offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ValueConverted atomic=AtomicWord
+  startup.v                              offset=AbsoluteStatic(0x08) size=Bounded(0, 9992) align=Aligned(8) repr=ValueConverted atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical effect=EffectOnRead
+  startup.v.asked                        offset=AbsoluteStatic(0x08) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
+  startup.v.asked.each                   offset=AbsoluteStatic(0x08) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
+  startup.v.asked.each[]                 offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
+  startup.v.asked.each[].key             offset=FrameStatic(0x00) size=Unbounded align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting effect=EffectOnRead
+  startup.v.asked.each[].value           offset=Scanned size=Unbounded align=Unaligned repr=MemoryIdentical atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable effect=EffectOnRead
+  startup.v.cancelled                    offset=AbsoluteStatic(0x08) size=Bounded(4, 260) align=Aligned(8) repr=ValueConverted atomic=NonAtomic mutate=Shifting
+  startup.v.cancelled.process            offset=AbsoluteStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  startup.v.cancelled.secret             offset=AbsoluteStatic(0x0C) size=Bounded(0, 256) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  startup.v.none                         offset=AbsoluteStatic(0x08) size=Fixed(0) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
+
+struct types size=2..262142 mutate=Shifting repr=ValueConverted atomic=NonAtomic
+  types.count                            offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ValueConverted atomic=AtomicWord
+  types.each                             offset=AbsoluteStatic(0x02) size=Bounded(0, 262140) align=Aligned(2) repr=ValueConverted atomic=NonAtomic mutate=Shifting
