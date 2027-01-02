@@ -18,6 +18,9 @@ of every file: regenerate when you take one.
 - Mended: Wireshark read what follows a struct of an older version a few bytes
   late where a member of no bytes stands before its `[since]` ones
   (26.2098).
+- **Mended: `size(s)` of a struct that ends in a `tlv` region** took the region
+  for no bytes in C, and stopped C++'s, Rust's and Python's generators; it
+  has the rest of the frame (26.2097).
 - **Mended: C ran out of stack for every message** where a length is read in a
   variant's arm or a struct of a run, behind a member of varying size, and
   another length follows: `u8 c[v.o.y]; u8 q; u8 d[q];` (26.2096).

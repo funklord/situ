@@ -23,6 +23,7 @@ from situc.diagnostics import SituError
 from situc.layout import solve
 from situc.parser import parse_text
 from situc.resolve import resolve
+from situc.versions import described
 
 #: What holds of some messages and not of others, and has to be said alike.
 Q = "struct q { u8 n; u8 m[n]; u8 b; }\n"
@@ -47,6 +48,14 @@ FOUND = {
 		" e(k = k) q[2]; }\nstruct t { s(k = 2) a; u8 z; }\n"
 		'when !all(h, i in s.r: h.m <= i.z.g) note r1 "x";\n'
 		'when any(i in s.q: i.z.g == s.c) note r2 "x";',
+	# C said the region had no bytes, and three generators stopped (26.2097).
+	"the size of what ends in items":
+		"struct o { u8 n; u8 d[n & 3]; tlv m (tag_type = u8, tag_decode ="
+		" { kind = tag & 7, more = tag >> 3 }, tag_identity = kind,"
+		" value_size = switch (kind) { case 1: 1, default: prefixed(u8) },"
+		" ); }\nstruct p { u8 n; o i; }\n"
+		'when 9 - size(o) < o.n warn r "x";\n'
+		'when p.n > size(p) warn q "x";',
 	"a struct behind a counted run":
 		Q + 'struct s { u8 v; q one; }\nwhen s.one.b < 3 refuse r "x";',
 	"the same, of each element":
@@ -190,6 +199,14 @@ def _rules(text: str, choose: random.Random, most: int = 6) -> str:
 			         f" {choose.choice([0, 1, 2, 3, 9])}")
 		return f"!({said})" if choose.random() < .1 else said
 
+	def worked(call: str) -> str:
+		"""`call`, or arithmetic around it, which has to take it whole: of
+		`10 - size(s)` Python took part (26.2093)."""
+		return call if choose.random() < .5 else choose.choice([
+			f"({choose.choice([3, 9, 60])} - {call})", f"({call} * 2)",
+			f"({call} + 1)", f"({call} % 3)", f"({call} & 3)",
+			f"(1 - {call} * 3)"])
+
 	def over(run: str, each: list[str], own: list[str]) -> str:
 		body  = compared(each, own if choose.random() < .5 else [])
 		held  = choose.choice(each)
@@ -198,14 +215,14 @@ def _rules(text: str, choose: random.Random, most: int = 6) -> str:
 		return choose.choice([
 			f"any(i in {run}: {body})",
 			f"all(i in {run}: {body})",
-			f"count(i in {run}: {body}) > {choose.randrange(3)}",
-			f"sum(i in {run}: {held}) > {other}",
+			f"{worked(f'count(i in {run}: {body})')} > {choose.randrange(3)}",
+			f"{worked(f'sum(i in {run}: {held})')} > {other}",
 			f"!unique(i in {run}: {held})",
 			f"{run}[{choose.choice([0, 0, 1])}].{last}"
 			f" {choose.choice(['==', '>', '!='])} {other}",
 			f"!all(h, i in {run}: h.{last} <= {choose.choice(each)})",
 			f"after(i in {run}: {body}, {compared(each, [])})",
-			f"count({run}) {choose.choice(['>', '=='])} {other}"])
+			f"{worked(f'count({run})')} {choose.choice(['>', '=='])} {other}"])
 
 	said: list[str] = []
 	for at in range(60):
@@ -216,6 +233,9 @@ def _rules(text: str, choose: random.Random, most: int = 6) -> str:
 		arrays  = [one for one in declared[struct].members
 		           if isinstance(one, ast.Field) and one.array is not None]
 		rule    = ""
+		sized   = [f"size({struct})", *(
+			f"size({struct}.{name})" for one in declared[struct].members
+			if (name := getattr(one, "name", None)))]
 		if arrays and choose.random() < .7:
 			held = choose.choice(arrays)
 			run  = f"{struct}.{held.name}"
@@ -225,15 +245,16 @@ def _rules(text: str, choose: random.Random, most: int = 6) -> str:
 				rule = over(run, each, own) if each else ""
 			else:
 				rule = choose.choice([
-					f"sum({run}) > {choose.choice([3, 50, *own])}",
-					f"size({run}) > {choose.choice([0, 1, 2, *own])}",
+					f"{worked(f'sum({run})')} > {choose.choice([3, 50, *own])}",
+					f"{worked(f'size({run})')} > {choose.choice([0, 1, 2, *own])}",
 					f"{run} == {struct}.{choose.choice(arrays).name}",
 					f"count({run}) > 1", f"{run}[0] == 1"])
 		elif own:
-			rule = compared(own, [f"size({struct})"]
-			                if choose.random() < .2 else [])
+			rule = compared(own, [worked(choose.choice(sized))]
+			                if choose.random() < .4 else [])
 			if choose.random() < .1:
-				rule = f"offset({struct}) > {choose.randrange(4)} && {rule}"
+				rule = (f"{worked(f'offset({struct})')} >"
+				        f" {choose.randrange(4)} && {rule}")
 		line = (f"when {rule}\n"
 		        f'\t{choose.choice(["refuse", "warn", "note"])} r{at} "x";\n')
 		if rule and _taken("".join([text, *said, line])):
@@ -274,7 +295,8 @@ def test_a_drawn_rule_is_judged_alike(seed: int, tmp_path: Path) -> None:
 	choose = random.Random(f"rules {seed}")
 	text, rules = _ruled(choose)
 	drawn._read_alike(text + rules,
-	                  [drawn._message(choose) for _ in range(12)], tmp_path)
+	                  [drawn._message(choose) for _ in range(12)], tmp_path,
+	                  through="parameter" in text)
 
 
 def test_enough_rules_are_drawn() -> None:

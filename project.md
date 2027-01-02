@@ -8303,6 +8303,18 @@ Status:  settled 2027-01-02
 message for as long as a version 2 one, and read what follows a byte late. `traverse.version_steps` took `m`, which
 stands where `late` does, for a member behind it. The readers measure such a struct otherwise and were right.
 
+### 26.2097 Rules are drawn with arithmetic around a size, and what that found
+
+Status:  settled 2027-01-02
+
+A drawn rule compared `size(x)`, `sum(x)`, `count(x)` and `offset(s)` bare, so 26.2093's `10 - size(s)` was never
+asked. Half of them stand in arithmetic now, and `size` is asked of any member. 26.2096, 26.2098, 26.2099 and
+26.2101 came of it, and this:
+
+`size(s)` where `s` ends in a `tlv` region. C took the region for 0 bytes, so `length == size(message)` of a message
+with options refused the right ones; C++, Rust and Python stopped with a traceback. It has what is left of the
+frame, as the walkers and PicoLisp had it.
+
 ### 26.2096 A length in a variant's arm, and another length behind it
 
 Status:  settled 2027-01-02

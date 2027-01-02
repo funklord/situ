@@ -8134,10 +8134,12 @@ class Emitter:
 
 		A variant is measured as the struct's own extent measures it, with a
 		run in an arm walked: `[fills_frame]` over one stopped the compiler
-		(26.1869)."""
+		(26.1869). A `tlv` region has the rest of the frame: C said it had no
+		bytes, and the others stopped (26.2097)."""
 		return traverse.size_term(
 			self.resolved, struct, path,
-			lambda one, held: self._length_expression(one, held)
+			lambda one, held: f"max(0, self._len - ({self._offset_expression(one, held)}))"
+			if held.kind == "tlv" else self._length_expression(one, held)
 			if held.kind == "variant" else self.size(one, held))
 
 	def _tally_goal(self, struct: ResolvedStruct, goal: str,
