@@ -325,10 +325,12 @@ def test_an_opaque_arm_is_declined_by_all_four() -> None:
 #: the two that are somebody's own, by country and by UUID.
 #: And 300, 368 and 406 with `example/lz4` (26.2118): bytes as they are and a
 #: header's numbers; what a flag says is not there; and the sequences.
+#: And 301, 373 and 418 with `example/dbus` (26.2119): a byte; the numbers;
+#: and names, strings and the list they stand in.
 ARM_SHAPES = {
-	("scalar", "not-struct", ""):                300,
-	("no-scalar", "struct", "fixed"):            368,
-	("no-scalar", "struct", "unmeasurable"):     406,
+	("scalar", "not-struct", ""):                301,
+	("no-scalar", "struct", "fixed"):            373,
+	("no-scalar", "struct", "unmeasurable"):     418,
 	("no-scalar", "not-struct", ""):              3,
 }
 

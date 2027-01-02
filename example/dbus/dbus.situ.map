@@ -1,0 +1,344 @@
+# situ capability map v1
+# schema: dbus.situ
+# core:   offset size align repr atomic
+#
+# Core axes are always shown. Any other axis appears only where it has
+# been weakened below its strongest value.
+#
+# Offsets are byte values, or byte:bit where a field does not start on
+# a byte boundary. Sizes are bytes unless suffixed with `bit`.
+#
+# A struct's size is a bare number where it is fixed, `min..max` where
+# it is bounded, and `min..` where nothing bounds it.
+
+struct connection size=5..260 mutate=Shifting address=Unstable repr=ConditionallyConverted(order) atomic=NonAtomic canonical=CanonicalGiven(order)
+  connection.order                       parameter
+  connection.length                      offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  connection.value                       offset=AbsoluteStatic(0x04) size=Bounded(0, 255) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  connection.terminator                  offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+
+struct header_field size=5..67108880 mutate=Shifting address=Unstable repr=ConditionallyConverted(order) atomic=NonAtomic canonical=NonCanonical
+  header_field.order                     parameter
+  header_field.code                      offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord canonical=NonCanonical
+  header_field.signature_length          offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  header_field.type                      offset=AbsoluteStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  header_field.terminator                offset=AbsoluteStatic(0x03) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  header_field.value                     offset=AbsoluteStatic(0x04) size=Bounded(1, 67108869) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=CanonicalGiven(order)
+  header_field.value.path                offset=AbsoluteStatic(0x04) size=Bounded(5, 67108869) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=CanonicalGiven(order)
+  header_field.value.path.order          parameter
+  header_field.value.path.length         offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  header_field.value.path.value          offset=AbsoluteStatic(0x08) size=Bounded(0, 67108864) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  header_field.value.path.terminator     offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  header_field.value.interface           offset=AbsoluteStatic(0x04) size=Bounded(5, 260) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=CanonicalGiven(order)
+  header_field.value.interface.order     parameter
+  header_field.value.interface.length    offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  header_field.value.interface.value     offset=AbsoluteStatic(0x08) size=Bounded(0, 255) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  header_field.value.interface.terminator offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  header_field.value.member              offset=AbsoluteStatic(0x04) size=Bounded(5, 260) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=CanonicalGiven(order)
+  header_field.value.member.order        parameter
+  header_field.value.member.length       offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  header_field.value.member.value        offset=AbsoluteStatic(0x08) size=Bounded(0, 255) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  header_field.value.member.terminator   offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  header_field.value.error_name          offset=AbsoluteStatic(0x04) size=Bounded(5, 260) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=CanonicalGiven(order)
+  header_field.value.error_name.order    parameter
+  header_field.value.error_name.length   offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  header_field.value.error_name.value    offset=AbsoluteStatic(0x08) size=Bounded(0, 255) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  header_field.value.error_name.terminator offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  header_field.value.reply_serial        offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic canonical=CanonicalGiven(order)
+  header_field.value.reply_serial.order  parameter
+  header_field.value.reply_serial.value  offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  header_field.value.destination         offset=AbsoluteStatic(0x04) size=Bounded(5, 260) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=CanonicalGiven(order)
+  header_field.value.destination.order   parameter
+  header_field.value.destination.length  offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  header_field.value.destination.value   offset=AbsoluteStatic(0x08) size=Bounded(0, 255) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  header_field.value.destination.terminator offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  header_field.value.sender              offset=AbsoluteStatic(0x04) size=Bounded(5, 260) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=CanonicalGiven(order)
+  header_field.value.sender.order        parameter
+  header_field.value.sender.length       offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  header_field.value.sender.value        offset=AbsoluteStatic(0x08) size=Bounded(0, 255) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  header_field.value.sender.terminator   offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  header_field.value.signature           offset=AbsoluteStatic(0x04) size=Bounded(2, 257) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  header_field.value.signature.length    offset=AbsoluteStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord
+  header_field.value.signature.types     offset=AbsoluteStatic(0x05) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  header_field.value.signature.terminator offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  header_field.value.unix_fds            offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic canonical=CanonicalGiven(order)
+  header_field.value.unix_fds.order      parameter
+  header_field.value.unix_fds.value      offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  header_field.value.other               offset=AbsoluteStatic(0x04) size=Bounded(1, 67108869) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=CanonicalGiven(order)
+  header_field.value.other.order         parameter
+  header_field.value.other.type          parameter
+  header_field.value.other.value         offset=AbsoluteStatic(0x04) size=Bounded(1, 67108869) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=CanonicalGiven(order)
+  header_field.value.other.value.string  offset=AbsoluteStatic(0x04) size=Bounded(5, 67108869) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=CanonicalGiven(order)
+  header_field.value.other.value.string.order parameter
+  header_field.value.other.value.string.length offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  header_field.value.other.value.string.value offset=AbsoluteStatic(0x08) size=Bounded(0, 67108864) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  header_field.value.other.value.string.terminator offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  header_field.value.other.value.path    offset=AbsoluteStatic(0x04) size=Bounded(5, 67108869) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=CanonicalGiven(order)
+  header_field.value.other.value.path.order parameter
+  header_field.value.other.value.path.length offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  header_field.value.other.value.path.value offset=AbsoluteStatic(0x08) size=Bounded(0, 67108864) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  header_field.value.other.value.path.terminator offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  header_field.value.other.value.types   offset=AbsoluteStatic(0x04) size=Bounded(2, 257) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  header_field.value.other.value.types.length offset=AbsoluteStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord
+  header_field.value.other.value.types.types offset=AbsoluteStatic(0x05) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  header_field.value.other.value.types.terminator offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  header_field.value.other.value.word    offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic canonical=CanonicalGiven(order)
+  header_field.value.other.value.word.order parameter
+  header_field.value.other.value.word.value offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  header_field.value.other.value.half    offset=AbsoluteStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic canonical=CanonicalGiven(order)
+  header_field.value.other.value.half.order parameter
+  header_field.value.other.value.half.value offset=AbsoluteStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  header_field.value.other.value.double  offset=AbsoluteStatic(0x04) size=Fixed(12) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic canonical=CanonicalGiven(order)
+  header_field.value.other.value.double.order parameter
+  header_field.value.other.value.double.<reserved0> offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic
+  header_field.value.other.value.double.value offset=AbsoluteStatic(0x08) size=Fixed(8) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  header_field.value.other.value.byte    offset=AbsoluteStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord
+  header_field.<pad>                     offset=Dynamic size=Bounded(0, 7) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+
+struct header_fields size=0.. access=Sequential mutate=Shifting address=Unstable repr=ConditionallyConverted(order) atomic=NonAtomic canonical=NonCanonical
+  header_fields.order                    parameter
+  header_fields.kind                     parameter
+  header_fields.body_length              parameter
+  header_fields.each                     offset=AbsoluteStatic(0x00) size=Unbounded align=Aligned(8) repr=ConditionallyConverted(order) atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
+  header_fields.each[]                   offset=FrameStatic(0x00) size=Bounded(5, 67108880) align=Aligned(8) repr=ConditionallyConverted(order) atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
+  header_fields.each[].order             parameter
+  header_fields.each[].code              offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord canonical=NonCanonical
+  header_fields.each[].signature_length  offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  header_fields.each[].type              offset=FrameStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  header_fields.each[].terminator        offset=FrameStatic(0x03) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  header_fields.each[].value             offset=FrameStatic(0x04) size=Bounded(1, 67108869) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=CanonicalGiven(order)
+  header_fields.each[].value.path        offset=FrameStatic(0x04) size=Bounded(5, 67108869) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=CanonicalGiven(order)
+  header_fields.each[].value.path.order  parameter
+  header_fields.each[].value.path.length offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  header_fields.each[].value.path.value  offset=FrameStatic(0x08) size=Bounded(0, 67108864) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  header_fields.each[].value.path.terminator offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  header_fields.each[].value.interface   offset=FrameStatic(0x04) size=Bounded(5, 260) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=CanonicalGiven(order)
+  header_fields.each[].value.interface.order parameter
+  header_fields.each[].value.interface.length offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  header_fields.each[].value.interface.value offset=FrameStatic(0x08) size=Bounded(0, 255) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  header_fields.each[].value.interface.terminator offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  header_fields.each[].value.member      offset=FrameStatic(0x04) size=Bounded(5, 260) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=CanonicalGiven(order)
+  header_fields.each[].value.member.order parameter
+  header_fields.each[].value.member.length offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  header_fields.each[].value.member.value offset=FrameStatic(0x08) size=Bounded(0, 255) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  header_fields.each[].value.member.terminator offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  header_fields.each[].value.error_name  offset=FrameStatic(0x04) size=Bounded(5, 260) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=CanonicalGiven(order)
+  header_fields.each[].value.error_name.order parameter
+  header_fields.each[].value.error_name.length offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  header_fields.each[].value.error_name.value offset=FrameStatic(0x08) size=Bounded(0, 255) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  header_fields.each[].value.error_name.terminator offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  header_fields.each[].value.reply_serial offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic canonical=CanonicalGiven(order)
+  header_fields.each[].value.reply_serial.order parameter
+  header_fields.each[].value.reply_serial.value offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  header_fields.each[].value.destination offset=FrameStatic(0x04) size=Bounded(5, 260) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=CanonicalGiven(order)
+  header_fields.each[].value.destination.order parameter
+  header_fields.each[].value.destination.length offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  header_fields.each[].value.destination.value offset=FrameStatic(0x08) size=Bounded(0, 255) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  header_fields.each[].value.destination.terminator offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  header_fields.each[].value.sender      offset=FrameStatic(0x04) size=Bounded(5, 260) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=CanonicalGiven(order)
+  header_fields.each[].value.sender.order parameter
+  header_fields.each[].value.sender.length offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  header_fields.each[].value.sender.value offset=FrameStatic(0x08) size=Bounded(0, 255) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  header_fields.each[].value.sender.terminator offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  header_fields.each[].value.signature   offset=FrameStatic(0x04) size=Bounded(2, 257) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  header_fields.each[].value.signature.length offset=FrameStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord
+  header_fields.each[].value.signature.types offset=FrameStatic(0x05) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  header_fields.each[].value.signature.terminator offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  header_fields.each[].value.unix_fds    offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic canonical=CanonicalGiven(order)
+  header_fields.each[].value.unix_fds.order parameter
+  header_fields.each[].value.unix_fds.value offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  header_fields.each[].value.other       offset=FrameStatic(0x04) size=Bounded(1, 67108869) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=CanonicalGiven(order)
+  header_fields.each[].value.other.order parameter
+  header_fields.each[].value.other.type  parameter
+  header_fields.each[].value.other.value offset=FrameStatic(0x04) size=Bounded(1, 67108869) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=CanonicalGiven(order)
+  header_fields.each[].value.other.value.string offset=FrameStatic(0x04) size=Bounded(5, 67108869) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=CanonicalGiven(order)
+  header_fields.each[].value.other.value.string.order parameter
+  header_fields.each[].value.other.value.string.length offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  header_fields.each[].value.other.value.string.value offset=FrameStatic(0x08) size=Bounded(0, 67108864) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  header_fields.each[].value.other.value.string.terminator offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  header_fields.each[].value.other.value.path offset=FrameStatic(0x04) size=Bounded(5, 67108869) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=CanonicalGiven(order)
+  header_fields.each[].value.other.value.path.order parameter
+  header_fields.each[].value.other.value.path.length offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  header_fields.each[].value.other.value.path.value offset=FrameStatic(0x08) size=Bounded(0, 67108864) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  header_fields.each[].value.other.value.path.terminator offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  header_fields.each[].value.other.value.types offset=FrameStatic(0x04) size=Bounded(2, 257) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  header_fields.each[].value.other.value.types.length offset=FrameStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord
+  header_fields.each[].value.other.value.types.types offset=FrameStatic(0x05) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  header_fields.each[].value.other.value.types.terminator offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  header_fields.each[].value.other.value.word offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic canonical=CanonicalGiven(order)
+  header_fields.each[].value.other.value.word.order parameter
+  header_fields.each[].value.other.value.word.value offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  header_fields.each[].value.other.value.half offset=FrameStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic canonical=CanonicalGiven(order)
+  header_fields.each[].value.other.value.half.order parameter
+  header_fields.each[].value.other.value.half.value offset=FrameStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  header_fields.each[].value.other.value.double offset=FrameStatic(0x04) size=Fixed(12) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic canonical=CanonicalGiven(order)
+  header_fields.each[].value.other.value.double.order parameter
+  header_fields.each[].value.other.value.double.<reserved0> offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic
+  header_fields.each[].value.other.value.double.value offset=FrameStatic(0x08) size=Fixed(8) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  header_fields.each[].value.other.value.byte offset=FrameStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord
+  header_fields.each[].<pad>             offset=Dynamic size=Bounded(0, 7) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+
+struct interface size=5..260 mutate=Shifting address=Unstable repr=ConditionallyConverted(order) atomic=NonAtomic canonical=CanonicalGiven(order)
+  interface.order                        parameter
+  interface.length                       offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  interface.value                        offset=AbsoluteStatic(0x04) size=Bounded(0, 255) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  interface.terminator                   offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+
+struct long_number size=12 repr=ConditionallyConverted(order) atomic=NonAtomic canonical=CanonicalGiven(order)
+  long_number.order                      parameter
+  long_number.<reserved0>                offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
+  long_number.value                      offset=AbsoluteStatic(0x04) size=Fixed(8) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic canonical=CanonicalGiven(order)
+
+struct member size=5..260 mutate=Shifting address=Unstable repr=ConditionallyConverted(order) atomic=NonAtomic canonical=CanonicalGiven(order)
+  member.order                           parameter
+  member.length                          offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  member.value                           offset=AbsoluteStatic(0x04) size=Bounded(0, 255) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  member.terminator                      offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+
+struct message size=16..201326608 access=Sequential mutate=Shifting address=Unstable repr=ConditionallyConverted(byte_order) atomic=NonAtomic canonical=NonCanonical
+  message.byte_order                     offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  message.kind                           offset=AbsoluteStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord canonical=NonCanonical
+  message.flags                          offset=AbsoluteStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  message.version                        offset=AbsoluteStatic(0x03) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  message.body_length                    offset=AbsoluteStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(byte_order) atomic=AtomicWord canonical=CanonicalGiven(byte_order)
+  message.serial                         offset=AbsoluteStatic(0x08) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(byte_order) atomic=AtomicWord canonical=CanonicalGiven(byte_order)
+  message.fields_length                  offset=AbsoluteStatic(0x0C) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(byte_order) atomic=AtomicWord canonical=CanonicalGiven(byte_order)
+  message.fields                         offset=AbsoluteStatic(0x10) size=Bounded(0, 67108864) align=Aligned(8) repr=ConditionallyConverted(order) atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
+  message.fields.listed                  offset=AbsoluteStatic(0x10) size=Unbounded align=Aligned(8) repr=ConditionallyConverted(order) atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
+  message.fields.listed.order            parameter
+  message.fields.listed.kind             parameter
+  message.fields.listed.body_length      parameter
+  message.fields.listed.each             offset=AbsoluteStatic(0x10) size=Unbounded align=Aligned(8) repr=ConditionallyConverted(order) atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
+  message.fields.listed.each[]           offset=FrameStatic(0x00) size=Bounded(5, 67108880) align=Aligned(8) repr=ConditionallyConverted(order) atomic=NonAtomic access=Sequential mutate=Shifting address=Unstable canonical=NonCanonical
+  message.fields.listed.each[].order     parameter
+  message.fields.listed.each[].code      offset=FrameStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord canonical=NonCanonical
+  message.fields.listed.each[].signature_length offset=FrameStatic(0x01) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  message.fields.listed.each[].type      offset=FrameStatic(0x02) size=Fixed(1) align=Aligned(2) repr=MemoryIdentical atomic=AtomicWord
+  message.fields.listed.each[].terminator offset=FrameStatic(0x03) size=Fixed(1) align=Aligned(1) repr=MemoryIdentical atomic=AtomicWord
+  message.fields.listed.each[].value     offset=FrameStatic(0x04) size=Bounded(1, 67108869) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=CanonicalGiven(order)
+  message.fields.listed.each[].value.path offset=FrameStatic(0x04) size=Bounded(5, 67108869) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=CanonicalGiven(order)
+  message.fields.listed.each[].value.path.order parameter
+  message.fields.listed.each[].value.path.length offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  message.fields.listed.each[].value.path.value offset=FrameStatic(0x08) size=Bounded(0, 67108864) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  message.fields.listed.each[].value.path.terminator offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  message.fields.listed.each[].value.interface offset=FrameStatic(0x04) size=Bounded(5, 260) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=CanonicalGiven(order)
+  message.fields.listed.each[].value.interface.order parameter
+  message.fields.listed.each[].value.interface.length offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  message.fields.listed.each[].value.interface.value offset=FrameStatic(0x08) size=Bounded(0, 255) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  message.fields.listed.each[].value.interface.terminator offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  message.fields.listed.each[].value.member offset=FrameStatic(0x04) size=Bounded(5, 260) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=CanonicalGiven(order)
+  message.fields.listed.each[].value.member.order parameter
+  message.fields.listed.each[].value.member.length offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  message.fields.listed.each[].value.member.value offset=FrameStatic(0x08) size=Bounded(0, 255) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  message.fields.listed.each[].value.member.terminator offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  message.fields.listed.each[].value.error_name offset=FrameStatic(0x04) size=Bounded(5, 260) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=CanonicalGiven(order)
+  message.fields.listed.each[].value.error_name.order parameter
+  message.fields.listed.each[].value.error_name.length offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  message.fields.listed.each[].value.error_name.value offset=FrameStatic(0x08) size=Bounded(0, 255) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  message.fields.listed.each[].value.error_name.terminator offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  message.fields.listed.each[].value.reply_serial offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic canonical=CanonicalGiven(order)
+  message.fields.listed.each[].value.reply_serial.order parameter
+  message.fields.listed.each[].value.reply_serial.value offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  message.fields.listed.each[].value.destination offset=FrameStatic(0x04) size=Bounded(5, 260) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=CanonicalGiven(order)
+  message.fields.listed.each[].value.destination.order parameter
+  message.fields.listed.each[].value.destination.length offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  message.fields.listed.each[].value.destination.value offset=FrameStatic(0x08) size=Bounded(0, 255) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  message.fields.listed.each[].value.destination.terminator offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  message.fields.listed.each[].value.sender offset=FrameStatic(0x04) size=Bounded(5, 260) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=CanonicalGiven(order)
+  message.fields.listed.each[].value.sender.order parameter
+  message.fields.listed.each[].value.sender.length offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  message.fields.listed.each[].value.sender.value offset=FrameStatic(0x08) size=Bounded(0, 255) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  message.fields.listed.each[].value.sender.terminator offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  message.fields.listed.each[].value.signature offset=FrameStatic(0x04) size=Bounded(2, 257) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  message.fields.listed.each[].value.signature.length offset=FrameStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord
+  message.fields.listed.each[].value.signature.types offset=FrameStatic(0x05) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  message.fields.listed.each[].value.signature.terminator offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  message.fields.listed.each[].value.unix_fds offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic canonical=CanonicalGiven(order)
+  message.fields.listed.each[].value.unix_fds.order parameter
+  message.fields.listed.each[].value.unix_fds.value offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  message.fields.listed.each[].value.other offset=FrameStatic(0x04) size=Bounded(1, 67108869) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=CanonicalGiven(order)
+  message.fields.listed.each[].value.other.order parameter
+  message.fields.listed.each[].value.other.type parameter
+  message.fields.listed.each[].value.other.value offset=FrameStatic(0x04) size=Bounded(1, 67108869) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=CanonicalGiven(order)
+  message.fields.listed.each[].value.other.value.string offset=FrameStatic(0x04) size=Bounded(5, 67108869) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=CanonicalGiven(order)
+  message.fields.listed.each[].value.other.value.string.order parameter
+  message.fields.listed.each[].value.other.value.string.length offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  message.fields.listed.each[].value.other.value.string.value offset=FrameStatic(0x08) size=Bounded(0, 67108864) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  message.fields.listed.each[].value.other.value.string.terminator offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  message.fields.listed.each[].value.other.value.path offset=FrameStatic(0x04) size=Bounded(5, 67108869) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=CanonicalGiven(order)
+  message.fields.listed.each[].value.other.value.path.order parameter
+  message.fields.listed.each[].value.other.value.path.length offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  message.fields.listed.each[].value.other.value.path.value offset=FrameStatic(0x08) size=Bounded(0, 67108864) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  message.fields.listed.each[].value.other.value.path.terminator offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  message.fields.listed.each[].value.other.value.types offset=FrameStatic(0x04) size=Bounded(2, 257) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  message.fields.listed.each[].value.other.value.types.length offset=FrameStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord
+  message.fields.listed.each[].value.other.value.types.types offset=FrameStatic(0x05) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  message.fields.listed.each[].value.other.value.types.terminator offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  message.fields.listed.each[].value.other.value.word offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic canonical=CanonicalGiven(order)
+  message.fields.listed.each[].value.other.value.word.order parameter
+  message.fields.listed.each[].value.other.value.word.value offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  message.fields.listed.each[].value.other.value.half offset=FrameStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic canonical=CanonicalGiven(order)
+  message.fields.listed.each[].value.other.value.half.order parameter
+  message.fields.listed.each[].value.other.value.half.value offset=FrameStatic(0x04) size=Fixed(2) align=Aligned(4) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  message.fields.listed.each[].value.other.value.double offset=FrameStatic(0x04) size=Fixed(12) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic canonical=CanonicalGiven(order)
+  message.fields.listed.each[].value.other.value.double.order parameter
+  message.fields.listed.each[].value.other.value.double.<reserved0> offset=FrameStatic(0x04) size=Fixed(4) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic
+  message.fields.listed.each[].value.other.value.double.value offset=FrameStatic(0x08) size=Fixed(8) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  message.fields.listed.each[].value.other.value.byte offset=FrameStatic(0x04) size=Fixed(1) align=Aligned(4) repr=MemoryIdentical atomic=AtomicWord
+  message.fields.listed.each[].<pad>     offset=Dynamic size=Bounded(0, 7) align=Unaligned repr=MemoryIdentical atomic=AtomicWord mutate=Shifting address=Unstable
+  message.body                           offset=Dynamic size=Bounded(0, 134217728) align=Unaligned repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+
+struct number size=4 repr=ConditionallyConverted(order) canonical=CanonicalGiven(order)
+  number.order                           parameter
+  number.value                           offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+
+struct object_path size=5..67108869 mutate=Shifting address=Unstable repr=ConditionallyConverted(order) atomic=NonAtomic canonical=CanonicalGiven(order)
+  object_path.order                      parameter
+  object_path.length                     offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  object_path.value                      offset=AbsoluteStatic(0x04) size=Bounded(0, 67108864) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  object_path.terminator                 offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+
+struct other_value size=1..67108869 mutate=Shifting address=Unstable repr=ConditionallyConverted(order) atomic=NonAtomic canonical=CanonicalGiven(order)
+  other_value.order                      parameter
+  other_value.type                       parameter
+  other_value.value                      offset=AbsoluteStatic(0x00) size=Bounded(1, 67108869) align=Aligned(8) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=CanonicalGiven(order)
+  other_value.value.string               offset=AbsoluteStatic(0x00) size=Bounded(5, 67108869) align=Aligned(8) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=CanonicalGiven(order)
+  other_value.value.string.order         parameter
+  other_value.value.string.length        offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  other_value.value.string.value         offset=AbsoluteStatic(0x04) size=Bounded(0, 67108864) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  other_value.value.string.terminator    offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  other_value.value.path                 offset=AbsoluteStatic(0x00) size=Bounded(5, 67108869) align=Aligned(8) repr=ConditionallyConverted(order) atomic=NonAtomic mutate=Shifting address=Unstable canonical=CanonicalGiven(order)
+  other_value.value.path.order           parameter
+  other_value.value.path.length          offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  other_value.value.path.value           offset=AbsoluteStatic(0x04) size=Bounded(0, 67108864) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  other_value.value.path.terminator      offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  other_value.value.types                offset=AbsoluteStatic(0x00) size=Bounded(2, 257) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting address=Unstable
+  other_value.value.types.length         offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  other_value.value.types.types          offset=AbsoluteStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  other_value.value.types.terminator     offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+  other_value.value.word                 offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=NonAtomic canonical=CanonicalGiven(order)
+  other_value.value.word.order           parameter
+  other_value.value.word.value           offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  other_value.value.half                 offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ConditionallyConverted(order) atomic=NonAtomic canonical=CanonicalGiven(order)
+  other_value.value.half.order           parameter
+  other_value.value.half.value           offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  other_value.value.double               offset=AbsoluteStatic(0x00) size=Fixed(12) align=Aligned(8) repr=ConditionallyConverted(order) atomic=NonAtomic canonical=CanonicalGiven(order)
+  other_value.value.double.order         parameter
+  other_value.value.double.<reserved0>   offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=MemoryIdentical atomic=NonAtomic
+  other_value.value.double.value         offset=AbsoluteStatic(0x04) size=Fixed(8) align=Aligned(4) repr=ConditionallyConverted(order) atomic=NonAtomic canonical=CanonicalGiven(order)
+  other_value.value.byte                 offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+
+struct short_number size=2 repr=ConditionallyConverted(order) canonical=CanonicalGiven(order)
+  short_number.order                     parameter
+  short_number.value                     offset=AbsoluteStatic(0x00) size=Fixed(2) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+
+struct signature size=2..257 mutate=Shifting address=Unstable atomic=NonAtomic
+  signature.length                       offset=AbsoluteStatic(0x00) size=Fixed(1) align=Aligned(8) repr=MemoryIdentical atomic=AtomicWord
+  signature.types                        offset=AbsoluteStatic(0x01) size=Bounded(0, 255) align=Aligned(1) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  signature.terminator                   offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable
+
+struct text size=5..67108869 mutate=Shifting address=Unstable repr=ConditionallyConverted(order) atomic=NonAtomic canonical=CanonicalGiven(order)
+  text.order                             parameter
+  text.length                            offset=AbsoluteStatic(0x00) size=Fixed(4) align=Aligned(8) repr=ConditionallyConverted(order) atomic=AtomicWord canonical=CanonicalGiven(order)
+  text.value                             offset=AbsoluteStatic(0x04) size=Bounded(0, 67108864) align=Aligned(4) repr=MemoryIdentical atomic=NonAtomic mutate=Shifting
+  text.terminator                        offset=Dynamic size=Fixed(1) align=Unaligned repr=MemoryIdentical atomic=AtomicWord address=Unstable

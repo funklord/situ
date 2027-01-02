@@ -8286,6 +8286,26 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2119 example/dbus is read as GLib reads it, and refused as libdbus refuses
+
+Status:  settled 2027-01-02
+
+D-Bus's message in either byte order: a header whose fields are a code, a one-letter signature and a value, each at a
+multiple of eight; names held to the specification's grammars (`matches`); and rules over the list -- each code's one
+type, a path and a member for a call, a serial for an answer, a signature where there is a body. Each field's value is
+an arm by its code, so it is `value_member`, and one of a code not named here an arm by its signature.
+
+GLib's 200 messages read as GLib reads them, and of 4000 with one byte of the header changed each that the schema
+refuses libdbus refuses too, but for a connection's name with no dot in it, which the specification forbids. Without the
+grammars it had passed 4145 of 18000 that libdbus does not; with them 70, all of them the body's or the signature's
+nesting, or one of two the schema names: a code said twice, and a last field that ends in its own padding.
+
+A rule could not walk a run through an arm, `message.fields.listed.each`, so the rules stand on the list itself, which
+is handed the message's kind.
+
+The fields take the message's kind, an enum, as a `u8` parameter, and clang under `-Wconversion` refused the C: an enum
+is an `int` or wider there whatever it is on the wire. gcc passes it. C now casts what it hands on.
+
 ### 26.2118 example/lz4 makes liblz4's text again
 
 Status:  settled 2027-01-02

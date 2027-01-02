@@ -21776,6 +21776,12 @@ class Emitter:
 			if re.search(r"\boffset\(", source) and parameter.scalar \
 					is not None and not parameter.scalar.signed:
 				return f"({self._ctype(parameter.scalar)})({value})"
+			# An enum is an `int`'s width or wider in C whatever it is on
+			# the wire, and clang will not narrow one unasked (26.2119).
+			if parameter.scalar is not None and any(
+					one.name == source and one.type_name in self.enums
+					for one in own_members(struct)):
+				return f"({self._ctype(parameter.scalar)}){value}"
 			return value
 		assert parameter.scalar is not None
 		value = said(self._over_fields(

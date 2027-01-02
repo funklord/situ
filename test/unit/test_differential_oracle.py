@@ -1387,6 +1387,8 @@ UNORACLED = {
 	"ubx":       "tshark decodes what test_ubx_reads_as_tshark_does draws",
 	"postgres":  "libpq reads the server's side and writes the client's in "
 	             "test_postgres_is_read_as_libpq_reads_it",
+	"dbus":      "GLib writes and reads, and libdbus refuses, what "
+	             "test_dbus_is_read_as_glib_reads_it reads",
 	"h264":      "x264 writes and ffmpeg's trace_headers reads what "
 	             "test_h264_is_read_as_ffmpeg_reads_it reads",
 	"lz4":       "liblz4 writes what test_lz4_is_read_as_liblz4_reads_it puts "

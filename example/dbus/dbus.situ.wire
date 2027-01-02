@@ -1,0 +1,196 @@
+# situ wire signature v4
+# schema: dbus.situ
+#
+# What the bytes mean, and nothing about what they cost. Committed and
+# checked so that a change here is a change somebody reviews.
+#
+# One line per member: where it starts, how wide it is, and every
+# constraint a sender has to satisfy or a receiver may rely on.
+# Positions are byte offsets, or byte:bit off a boundary; `~` marks one
+# the data decides rather than the schema.
+#
+# A construct whose contract is a list rather than an extent -- a
+# variant's arms, a tlv region's grammar, an indexed region's offset
+# table, the bytes a tag covers -- states it on `name what: value`
+# lines below the members, one line per entry so that a diff names the
+# entry that moved.
+
+endian little
+target buffer
+
+enum message_type : u8 unknown=pass
+  method_call=1 method_return=2 error=3 signal=4
+
+enum field_code : u8 unknown=pass
+  path=1 interface=2 member=3 error_name=4 reply_serial=5 destination=6 sender=7 signature=8 unix_fds=9
+
+grammar path_name
+  "/|(/[A-Za-z0-9_]+)+"
+
+grammar member_name
+  "[A-Za-z_][A-Za-z0-9_]*"
+
+grammar interface_name
+  "<member_name>(\.<member_name>)+"
+
+grammar bus_name
+  ":[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)+|[A-Za-z_-][A-Za-z0-9_-]*(\.[A-Za-z_-][A-Za-z0-9_-]*)+"
+
+struct connection size=5..260
+  parameter -         byte_order order [stream]
+  @0x0000   4         u32        length  endian-from=order max=255
+  @0x0004   0..255    u8         value  endian-from=order sized-by=length matches=bus_name
+  ~         1         u8         terminator  endian-from=order must_eq=0
+
+struct header_field size=5..67108880
+  parameter -         byte_order order [stream]
+  @0x0000   1         field_code code
+  @0x0001   1         u8         signature_length  must_eq=1
+  @0x0002   1         u8         type
+  @0x0003   1         u8         terminator  must_eq=0
+  @0x0004   1..67108869 variant    value
+  ~         0..7      u8         <pad>  pad-to=8 must_be_zero
+  value switch: code
+  value case 1: path object_path -  args order=order
+  value case 2: interface interface -  args order=order
+  value case 3: member member -  args order=order
+  value case 4: error_name interface -  args order=order
+  value case 5: reply_serial number -  args order=order
+  value case 6: destination connection -  args order=order
+  value case 7: sender connection -  args order=order
+  value case 8: signature signature -
+  value case 9: unix_fds number -  args order=order
+  value case default: other other_value -  args order=order args type=type
+  value.other.value switch: type
+  value.other.value case 98,104,105,117: word number -  args order=order
+  value.other.value case 100,116,120: double long_number -  args order=order
+  value.other.value case 103: types signature -
+  value.other.value case 110,113: half short_number -  args order=order
+  value.other.value case 111: path object_path -  args order=order
+  value.other.value case 115: string text -  args order=order
+  value.other.value case 121: byte u8 1
+  value.other.value case default: error
+  header_field refuses: field_of_another_type when header_field.code >= 1 && header_field.code <= 9 && header_field.type != lookup(header_field.code, 0, 111, 115, 115, 115, 117, 115, 115, 103, 117)
+  header_field refuses: no_such_field when header_field.code == 0
+
+struct header_fields size=0..
+  parameter -         byte_order order [stream]
+  parameter -         u8         kind [stream]
+  parameter -         u32        body_length [stream]
+  @0x0000   0..       header_field each  args order=order sized-by=remaining
+  each[].value switch: code
+  each[].value case 1: path object_path -  args order=order
+  each[].value case 2: interface interface -  args order=order
+  each[].value case 3: member member -  args order=order
+  each[].value case 4: error_name interface -  args order=order
+  each[].value case 5: reply_serial number -  args order=order
+  each[].value case 6: destination connection -  args order=order
+  each[].value case 7: sender connection -  args order=order
+  each[].value case 8: signature signature -
+  each[].value case 9: unix_fds number -  args order=order
+  each[].value case default: other other_value -  args order=order args type=type
+  each[].value.other.value switch: type
+  each[].value.other.value case 98,104,105,117: word number -  args order=order
+  each[].value.other.value case 100,116,120: double long_number -  args order=order
+  each[].value.other.value case 103: types signature -
+  each[].value.other.value case 110,113: half short_number -  args order=order
+  each[].value.other.value case 111: path object_path -  args order=order
+  each[].value.other.value case 115: string text -  args order=order
+  each[].value.other.value case 121: byte u8 1
+  each[].value.other.value case default: error
+  header_fields refuses: answer_to_nothing when (header_fields.kind == message_type.method_return || header_fields.kind == message_type.error) && !any(f in header_fields.each: f.code == field_code.reply_serial)
+  header_fields refuses: nowhere_to_go when (header_fields.kind == message_type.method_call || header_fields.kind == message_type.signal) && !(any(f in header_fields.each: f.code == field_code.path) && any(f in header_fields.each: f.code == field_code.member))
+  header_fields refuses: signal_of_nothing when header_fields.kind == message_type.signal && !any(f in header_fields.each: f.code == field_code.interface)
+  header_fields refuses: unnamed_error when header_fields.kind == message_type.error && !any(f in header_fields.each: f.code == field_code.error_name)
+  header_fields refuses: unsigned_body when header_fields.body_length > 0 && !any(f in header_fields.each: f.code == field_code.signature)
+
+struct interface size=5..260
+  parameter -         byte_order order [stream]
+  @0x0000   4         u32        length  endian-from=order max=255
+  @0x0004   0..255    u8         value  endian-from=order sized-by=length matches=interface_name
+  ~         1         u8         terminator  endian-from=order must_eq=0
+
+struct long_number size=12
+  parameter -         byte_order order [stream]
+  @0x0000   4         u8         <reserved0>  endian-from=order must_be_zero
+  @0x0004   8         u64        value  endian-from=order
+
+struct member size=5..260
+  parameter -         byte_order order [stream]
+  @0x0000   4         u32        length  endian-from=order max=255
+  @0x0004   0..255    u8         value  endian-from=order sized-by=length matches=member_name
+  ~         1         u8         terminator  endian-from=order must_eq=0
+
+struct message size=16..201326608
+  @0x0000   1         byte_order byte_order  little=0x6c big=0x42
+  @0x0001   1         message_type kind  endian-from=byte_order
+  @0x0002   1         u8         flags  endian-from=byte_order
+  @0x0003   1         u8         version  endian-from=byte_order must_eq=1
+  @0x0004   4         u32        body_length  endian-from=byte_order max=134217728
+  @0x0008   4         u32        serial  endian-from=byte_order min=1
+  @0x000c   4         u32        fields_length  endian-from=byte_order max=67108864
+  @0x0010   0..67108864 variant    fields  sized-by=(fields_length+7)/8*8
+  ~         0..134217728 u8         body  endian-from=byte_order sized-by=body_length
+  fields switch: version
+  fields case 1: listed header_fields -  args order=byte_order args kind=kind args body_length=body_length endian-from=byte_order
+  fields case default: error
+  fields.listed.each[].value switch: code
+  fields.listed.each[].value case 1: path object_path -  args order=order
+  fields.listed.each[].value case 2: interface interface -  args order=order
+  fields.listed.each[].value case 3: member member -  args order=order
+  fields.listed.each[].value case 4: error_name interface -  args order=order
+  fields.listed.each[].value case 5: reply_serial number -  args order=order
+  fields.listed.each[].value case 6: destination connection -  args order=order
+  fields.listed.each[].value case 7: sender connection -  args order=order
+  fields.listed.each[].value case 8: signature signature -
+  fields.listed.each[].value case 9: unix_fds number -  args order=order
+  fields.listed.each[].value case default: other other_value -  args order=order args type=type
+  fields.listed.each[].value.other.value switch: type
+  fields.listed.each[].value.other.value case 98,104,105,117: word number -  args order=order
+  fields.listed.each[].value.other.value case 100,116,120: double long_number -  args order=order
+  fields.listed.each[].value.other.value case 103: types signature -
+  fields.listed.each[].value.other.value case 110,113: half short_number -  args order=order
+  fields.listed.each[].value.other.value case 111: path object_path -  args order=order
+  fields.listed.each[].value.other.value case 115: string text -  args order=order
+  fields.listed.each[].value.other.value case 121: byte u8 1
+  fields.listed.each[].value.other.value case default: error
+  message refuses: no_such_message when message.kind == 0
+
+struct number size=4
+  parameter -         byte_order order [stream]
+  @0x0000   4         u32        value  endian-from=order
+
+struct object_path size=5..67108869
+  parameter -         byte_order order [stream]
+  @0x0000   4         u32        length  endian-from=order max=67108864
+  @0x0004   0..67108864 u8         value  endian-from=order sized-by=length matches=path_name
+  ~         1         u8         terminator  endian-from=order must_eq=0
+
+struct other_value size=1..67108869
+  parameter -         byte_order order [stream]
+  parameter -         u8         type [stream]
+  @0x0000   1..67108869 variant    value
+  value switch: type
+  value case 98,104,105,117: word number -  args order=order
+  value case 100,116,120: double long_number -  args order=order
+  value case 103: types signature -
+  value case 110,113: half short_number -  args order=order
+  value case 111: path object_path -  args order=order
+  value case 115: string text -  args order=order
+  value case 121: byte u8 1
+  value case default: error
+
+struct short_number size=2
+  parameter -         byte_order order [stream]
+  @0x0000   2         u16        value  endian-from=order
+
+struct signature size=2..257
+  @0x0000   1         u8         length
+  @0x0001   0..255    u8         types  sized-by=length chars="()abdg-inoqs-vxy{}"
+  ~         1         u8         terminator  must_eq=0
+
+struct text size=5..67108869
+  parameter -         byte_order order [stream]
+  @0x0000   4         u32        length  endian-from=order max=67108864
+  @0x0004   0..67108864 u8         value  endian-from=order sized-by=length encoding=utf8 chars="\x01-\xFF"
+  ~         1         u8         terminator  endian-from=order must_eq=0

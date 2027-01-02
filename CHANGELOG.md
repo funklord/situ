@@ -12,6 +12,8 @@ of every file: regenerate when you take one.
 
 ## Since 1.26
 
+- New example: D-Bus's message and its header's fields, read as GLib reads them
+  and refused where libdbus refuses them (26.2119).
 - New example: LZ4's frame and the sequences in its blocks, held to liblz4
   (26.2118).
 - New example: H.264's byte stream and the messages in it, read as ffmpeg reads
