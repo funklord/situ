@@ -68,8 +68,8 @@ def _value(rng: random.Random, struct: object, name: str,
 	values = (markers or {}).get(held.type_name or "")
 	if values and rng.random() < 0.85:
 		return rng.choice(values)
-	if held.scalar is not None and held.element_bits == 8 \
-			and (held.sized_by is not None):
+	if held.kind == "opaque" or held.scalar is not None \
+			and held.element_bits == 8 and held.sized_by is not None:
 		size = rng.choice([0, 1, 5, 17, 300])
 		return bytes(rng.randrange(256) for _ in range(size))
 	# A tlv region is its items' bytes: CoAP's and protobuf's, whole and not.

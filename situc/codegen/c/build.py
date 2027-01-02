@@ -1992,7 +1992,9 @@ def plan(struct: ResolvedStruct, shape: Shape | None = None,
 	if refusals:
 		return [], refusals[0]
 
-	members = traverse.own_members(struct)
+	# An `opaque` region is written as the run of bytes it is read as.
+	members = [traverse.opaque_as_bytes(held)
+	           for held in traverse.own_members(struct)]
 	if not members:
 		return [], "has no members to write"
 	# Said of the run, and not of the bit field beside it, whose group it

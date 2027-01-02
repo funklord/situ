@@ -54,6 +54,19 @@ def test_a_usb_token_s_five_bits_are_computed(tmp_path: Path) -> None:
 		assert out[:usb.build_token(out, pid, address, endpoint)].hex() == wire
 
 
+def test_an_opaque_member_is_written_as_its_bytes(tmp_path: Path) -> None:
+	"""By no language until 26.2108: one a field counts, one of a stated
+	length, and one to the end."""
+	schema = tmp_path / "held.situ"
+	schema.write_text("target buffer;\nendian big;\nstruct s { u8 n; "
+	                  "opaque a[n]; opaque b[2]; opaque c[remaining]; }\n",
+	                  encoding="ascii")
+	held = _builders(schema, tmp_path)
+	out  = bytearray(16)
+	size = held.build_s(out, b"xyz", b"\1\2", b"end")
+	assert out[:size] == b"\3xyz\1\2end"
+
+
 def test_a_run_of_varints_is_as_wide_as_its_values(tmp_path: Path) -> None:
 	"""RFC 9000's own examples (A.1), and LEB128's 624485 from the WASM
 	specification's neighbourhood, behind the count the run gives."""

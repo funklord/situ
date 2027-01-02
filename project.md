@@ -8286,6 +8286,15 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2108 A builder writes an `opaque` member
+
+Status:  settled 2027-01-02
+
+`opaque data[remaining]` was the corpus's first outside an arm (`example/openpgp`), and no builder wrote it: "is a opaque,
+which this writer has no case for". It is read as a run of bytes in every language, and a builder takes it as one, its
+length counted into the field that states it. An owned copy still leaves it out: what situ does not describe it does not
+claim to hold.
+
 ### 26.2107 `required` called a message whole while its arm was still arriving
 
 Status:  settled 2027-01-02

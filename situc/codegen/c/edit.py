@@ -200,7 +200,9 @@ def refusals(resolved: ResolvedSchema) -> list[tuple[str, str]]:
 			                    "way to be without it"))
 			continue
 		if blocked:
-			found.append((name, f"`{blocked[0].name}` is a {blocked[0].kind}, "
+			kind = ("an opaque region" if blocked[0].kind == "opaque"
+			        else f"a {blocked[0].kind}")
+			found.append((name, f"`{blocked[0].name}` is {kind}, "
 			                    f"which is a shape the data decides rather "
 			                    f"than a length; backing does not make an "
 			                    f"honest owned form of it"))
