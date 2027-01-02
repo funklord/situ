@@ -8288,6 +8288,18 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2123 A codec is named from outside its namespace, and a pipeline inside one
+
+Status:  settled 2027-01-02
+
+`coded c(link::cobs)` was refused at the `::`, where a struct is named so. And `codec line = crc |> framing;` in a
+namespace was refused always: its stages were looked for outside the block that declares them. Both are read now.
+`dump-ast --format source` put each `impl` outside its block and so began another behind it, in which a pipeline's
+stages were not declared; it stays in the block.
+
+`std::crc32` is told that `std` is no namespace: `import std "std/kernels.situ";` says where the file is, and its names
+need no prefix.
+
 ### 26.2122 An enum's value is one its type holds, with one name
 
 Status:  settled 2027-01-02

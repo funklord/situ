@@ -171,9 +171,13 @@ def rewrite(decl: ast.Decl, name_of: Callable[[str], str],
 			for one in decl.members))
 
 	if isinstance(decl, (ast.TokensDecl, ast.VarintDecl,
-	                     ast.EndianMarkerDecl,
-	                     ast.CodecDecl)):
+	                     ast.EndianMarkerDecl)):
 		return replace(decl, name = name_of(decl.name))
+
+	if isinstance(decl, ast.CodecDecl):
+		# `codec line = crc32 |> framing` names the block's own (26.2123).
+		return replace(decl, name = name_of(decl.name), pipeline = tuple(
+			name_of(stage) for stage in decl.pipeline))
 
 	if isinstance(decl, ast.ImplDecl):
 		return replace(decl, codec = name_of(decl.codec))

@@ -1960,11 +1960,11 @@ class Parser:
 		codec declared below it, and requiring otherwise would make the order
 		of a file carry meaning it does not have.
 		"""
-		stages = [self.expect_ident("a codec name").text]
+		stages = [self.expect_codec().text]
 		self._skip_stage_arguments()
 
 		while self.accept_symbol("|>") is not None:
-			stages.append(self.expect_ident("a codec name").text)
+			stages.append(self.expect_codec().text)
 			self._skip_stage_arguments()
 
 		self.expect_symbol(";", "after the pipeline")
@@ -2206,7 +2206,7 @@ class Parser:
 	def parse_impl(self) -> ast.ImplDecl:
 		"""`impl crc32 derived;` or `impl crc32 extern "my_fast_crc32";`"""
 		start = self.advance()
-		codec = self.expect_ident("a codec name")
+		codec = self.expect_codec()
 		kind  = self.expect_ident("`derived` or `extern`")
 
 		if kind.text == "derived":
@@ -2803,7 +2803,7 @@ class Parser:
 		start = self.advance()
 		name  = self.expect_ident("a region name")
 		self.expect_symbol("(", "before the codec name")
-		codec = self.expect_ident("a codec name")
+		codec = self.expect_codec()
 
 		args: list[ast.Attr] = []
 		while self.accept_symbol(",") is not None:
@@ -2851,7 +2851,7 @@ class Parser:
 		start = self.advance()
 		name  = self.optional_region_name("sealed")
 		self.expect_symbol("(", "before the codec name")
-		codec = self.expect_ident("a codec name")
+		codec = self.expect_codec()
 
 		args: list[ast.Attr] = []
 		while self.accept_symbol(",") is not None:
@@ -2983,7 +2983,7 @@ class Parser:
 			return None
 
 		span = self.advance().span
-		name = self.expect_ident("a codec name")
+		name = self.expect_codec()
 		if keyword != "checksum":
 			raise error(
 				"a `tag` does not name the codec that computes it",
@@ -4264,6 +4264,20 @@ class Parser:
 				notes = ["one level is supported: `outer::Header`"])
 
 		return f"{head.text}::{tail.text}"
+
+	def expect_codec(self) -> Token:
+		"""A codec named where it is used, one of a namespace by both names,
+		`link::cobs` (26.2123). What `import std` reads has none."""
+		token = self.expect_ident("a codec name")
+		if not self.current.is_symbol("::"):
+			return token
+		if token.text == "std":
+			raise error("`std` is no namespace", token.span,
+			            label = "what `import std` reads needs no prefix",
+			            notes = ["a codec of `std/kernels.situ` is named as it "
+			                     "stands there: `crc32`"])
+		name = self.parse_qualification(token)
+		return Token(token.kind, name, self.span_from(token))
 
 	def parse_type_ref(self) -> ast.TypeRef:
 		token = self.expect_ident("a type name", [

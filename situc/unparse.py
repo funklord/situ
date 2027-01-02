@@ -145,6 +145,12 @@ def _by_namespace(decls: list[ast.Decl]) -> list[tuple[str, list[ast.Decl]]]:
 
 	for decl in decls:
 		namespace = namespaces.namespace_of(getattr(decl, "name", ""))
+		# An `impl` stands behind its codec, and one that parted the block
+		# left a pipeline's stages in another (26.2123). By itself it is no
+		# block, which has to declare something.
+		if isinstance(decl, ast.ImplDecl) and grouped and grouped[-1][0] \
+				== namespaces.namespace_of(decl.codec):
+			namespace = grouped[-1][0]
 		if grouped and grouped[-1][0] == namespace:
 			grouped[-1][1].append(decl)
 		else:

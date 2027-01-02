@@ -542,3 +542,51 @@ def test_a_relation_reads_a_constant_of_its_block() -> None:
 	assert "if not (v_0 == (v_1 + 3)):" in plain
 	assert module(head + "namespace zz {\n" + body + "\n}\n") \
 		.replace("zz_", "").replace("zz::", "") == plain
+
+
+CODECS = r"""
+codec framing { kernel = stuffing(worst_case = 255, per = 254, unit = stream,
+                                  code = cobs); }
+impl framing derived;
+codec crc { kernel = polynomial(width = 32, poly = 0x04C11DB7,
+            init = 0xFFFFFFFF, xorout = 0xFFFFFFFF, reflect); }
+impl crc derived;
+codec line = framing |> framing;
+"""
+
+USER = r"""
+struct s {
+	authenticated body { u8 kept[4]; }
+	checksum u8 sum[4] covers(body) is %scrc;
+	coded first(%sframing) until "\0" { u8 a[remaining]; }
+	coded second(%sline) until "\0" { u8 b[remaining]; }
+}
+"""
+
+
+def test_a_codec_is_named_from_outside_its_namespace() -> None:
+	"""`link::framing` was refused at the `::`, and a pipeline's stages were
+	looked for outside the block that declares them, so that no namespace
+	could hold one (26.2123). Either way the struct is what it is without."""
+	def placed(text: str) -> list[object]:
+		schema = parse_text("target buffer;\n" + PREAMBLE + text)
+		struct = resolve(schema, solve(schema)).structs["s"]
+		return [(one.placement.path, one.placement.offset_bits,
+		         one.placement.size_bits, str(one.vector))
+		        for one in struct.entries]
+
+	block = f"namespace link {{ {CODECS} struct own {{ coded c(line) until " \
+		'"\\0" { u8 a[remaining]; } } }'
+	named = USER.replace("%s", "link::")
+	assert placed(block + named) == placed(CODECS + USER.replace("%s", ""))
+
+	# And as the compiler writes it out again.
+	again = unparse(parse_text("target buffer;\n" + PREAMBLE + block + named))
+	assert "link::framing" in again and "framing |> framing" in again
+	assert placed(again.split("endian big;", 1)[1]) == placed(block + named)
+
+
+def test_what_import_std_reads_has_no_prefix() -> None:
+	with pytest.raises(SituError) as refused:
+		parse_text(PREAMBLE + USER.replace("%s", "std::"))
+	assert "`std` is no namespace" in str(refused.value)
