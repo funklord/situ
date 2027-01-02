@@ -8286,6 +8286,18 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2118 example/lz4 makes liblz4's text again
+
+Status:  settled 2027-01-02
+
+The frame, and the sequences its blocks are made of, which the `lz77` codec decodes and no schema had described: the
+four bits of a length that run on into `lacing`, the literals in the same arm as the length that counts them, the
+match's four bits handed past them as an argument, and a last sequence with no copy, `switch (remaining)`.
+
+The test puts a frame's text together from literals, distances and lengths as read, 65 frames over every option the
+library has, and it is the text that went in. Six readers agree on 208 frames, most of them spoiled. A distance of 0 is
+refused, which the format forbids and liblz4 lets pass.
+
 ### 26.2117 example/h264 is read as ffmpeg reads it
 
 Status:  settled 2027-01-02

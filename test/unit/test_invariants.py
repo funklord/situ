@@ -323,10 +323,12 @@ def test_an_opaque_arm_is_declined_by_all_four() -> None:
 #: and a detail's number; no more of a length, and RSA's key; and the packets.
 #: And 294, 362 and 400 with `example/h264` (26.2117): a payload as it is, and
 #: the two that are somebody's own, by country and by UUID.
+#: And 300, 368 and 406 with `example/lz4` (26.2118): bytes as they are and a
+#: header's numbers; what a flag says is not there; and the sequences.
 ARM_SHAPES = {
-	("scalar", "not-struct", ""):                294,
-	("no-scalar", "struct", "fixed"):            362,
-	("no-scalar", "struct", "unmeasurable"):     400,
+	("scalar", "not-struct", ""):                300,
+	("no-scalar", "struct", "fixed"):            368,
+	("no-scalar", "struct", "unmeasurable"):     406,
 	("no-scalar", "not-struct", ""):              3,
 }
 

@@ -1,0 +1,144 @@
+// LZ4: the frame format, down to the sequences a block is made of.
+//
+// SOURCE. lz4's own two documents, version 1.10.0:
+//
+//   lz4_Frame_format.md   the frame, its descriptor, blocks, skippable frames
+//   lz4_Block_format.md   a block's sequences
+//
+// The vectors are frames liblz4 1.10.0 wrote, and the test puts each block's
+// text together from what this schema reads, over frames it has the library
+// write, and holds it to what went in.
+//
+// WHY THIS ONE. It is in the kernel, squashfs, ZFS and most databases, and a
+// block has no header at all: how many bytes a sequence takes is four bits of
+// its first byte or, where those are 15, as many more bytes as it takes to add
+// the rest up (`encoding = lacing`). A length, the bytes it counts, and then
+// another length whose four bits were read before them; and the last sequence
+// stops after its literals, which nothing says but the block's end.
+//
+// WHICH SUBSET. What a sequence copies from is as far back as the text goes,
+// which is the decoder's to know (`codec lz4_block` in std/kernels.situ is
+// one). So are the checksums, XXH32 of the descriptor, of each block and of
+// the whole text. The legacy frame, another magic, is not here.
+
+target file;
+endian little;
+bit_order lsb_first;
+
+varint_type added_up {
+	encoding = lacing;
+	max_bits = 32;
+}
+
+// What a flag says is not there.
+struct nothing {
+}
+
+// Literals of 15 bytes or more.
+struct long_literals {
+	added_up more;
+	u8       text[15 + more];
+}
+
+struct long_match {
+	added_up more;
+}
+
+// Bytes to take again from `back` bytes ago: 4 more than the token says, and
+// where it says 15 as many again as `more`.
+struct copy {
+	parameter u8 length [stream];
+	u16 back [min = 1];
+	variant length_more switch (length) {
+		case 15: long_match further;
+		default: nothing    complete;
+	}
+}
+
+struct sequence {
+	u4 match_length;
+	u4 literal_length;
+	variant literals switch (literal_length) {
+		case 15: long_literals long;
+		default: u8            short[literal_length];
+	}
+	variant then switch (remaining) {
+		case 0:  nothing                     ends;
+		default: copy(length = match_length) copies;
+	}
+}
+
+struct sequences {
+	sequence all[remaining];
+}
+
+struct block [allow_straddle] {
+	parameter u32 most [stream];
+	parameter u8  checked [stream];
+	u31 size [min = 1, max = most];
+	u1  stored;
+	variant content[size] switch (stored) {
+		case 0:  sequences compressed;
+		default: u8        raw[remaining];
+	}
+	variant checksum switch (checked) {
+		case 0:  nothing unchecked;
+		default: u32     xxh32;
+	}
+}
+
+// Blocks end at a size of zero, which no block has.
+struct frame {
+	u32 magic [must_eq = 0x184D2204];
+	u1  dictionary_flag;
+	reserved u1 [must_be_zero];
+	u1  content_checksum_flag;
+	u1  content_size_flag;
+	u1  block_checksum_flag;
+	u1  independent;
+	u2  version [must_eq = 1];
+	reserved u4 [must_be_zero];
+	u3  largest [min = 4];
+	reserved u1 [must_be_zero];
+	variant content_size switch (content_size_flag) {
+		case 0:  nothing unsized;
+		default: u64     stated;
+	}
+	variant dictionary switch (dictionary_flag) {
+		case 0:  nothing undictionaried;
+		default: u32     id;
+	}
+	u8 header_checksum;
+	block(most = 1 << (8 + 2 * largest), checked = block_checksum_flag)
+	    blocks[] before "\x00\x00\x00\x00";
+	u32 end [must_eq = 0];
+	variant checksum switch (content_checksum_flag) {
+		case 0:  nothing unchecked;
+		default: u32     xxh32;
+	}
+}
+
+// Anybody's data, under sixteen magic numbers.
+struct skippable_frame {
+	u32 magic [min = 0x184D2A50, max = 0x184D2A5F];
+	u32 size;
+	u8  data[size];
+}
+
+// Which of the two is next.
+struct any_frame {
+	peek u32 magic;
+	variant frame switch (magic) {
+		case 0x184D2204: frame           lz4;
+		default:         skippable_frame skippable;
+	}
+}
+
+// A `.lz4` file: frames, one after another.
+struct frames {
+	any_frame all[remaining];
+}
+
+require offset(frame.content_size) == 6;
+require offset(block.content) == 4;
+require offset(skippable_frame.data) == 8;

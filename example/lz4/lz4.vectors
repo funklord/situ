@@ -1,0 +1,30 @@
+# Golden vectors for the LZ4 example: frames liblz4 1.10.0 wrote, through
+# Python's `lz4`. test_lz4_is_read_as_liblz4_reads_it puts the text of such
+# frames together from what the schema reads.
+
+# Nine times "hello ": six literals, a copy of 43 bytes and five to end.
+frames repeated 04 22 4D 18 60 40 82 10 00 00 00 6F 68 65 6C 6C 6F 20 06 00 18 50 65 6C 6C 6F 20 00 00 00 00
+
+# Twenty literals, and a copy of 355: 15 and four more bytes say so.
+frames long_forms 04 22 4D 18 7C 40 7C 01 00 00 00 00 00 00 3C 26 00 00 00 FF 0B 38 B4 E6 52 E4 4D A7 F2 37 0D 9E 26 0E 27 13 65 50 A4 A3 A6 68 65 6C 6C 6F 20 06 00 FF 4B 50 65 6C 6C 6F 20 39 85 79 D2 00 00 00 00 DC BD B2 DF
+
+# Text no copy shortens is stored as it is.
+frames stored 04 22 4D 18 68 40 0A 00 00 00 00 00 00 00 47 0A 00 00 80 30 31 32 33 34 35 36 37 38 39 00 00 00 00
+
+# No text at all: no block either.
+frames empty 04 22 4D 18 60 40 82 00 00 00 00
+
+# A frame of somebody's own ahead of one.
+frames skippable_first 51 2A 4D 18 03 00 00 00 61 62 63 04 22 4D 18 60 40 82 10 00 00 00 6F 68 65 6C 6C 6F 20 06 00 18 50 65 6C 6C 6F 20 00 00 00 00
+
+# The same with its first sequence said to have more literals than there are.
+frames literals_past_the_block 04 22 4D 18 60 40 82 10 00 00 00 F2 68 65 6C 6C 6F 20 06 00 18 50 65 6C 6C 6F 20 00 00 00 00
+	refused bounds
+
+# A copy from nowhere back, which the format forbids and liblz4 lets pass.
+frames distance_of_zero 04 22 4D 18 60 40 82 10 00 00 00 6F 68 65 6C 6C 6F 20 00 00 18 50 65 6C 6C 6F 20 00 00 00 00
+	refused constraint
+
+# A flag nobody has given a meaning.
+frames reserved_flag 04 22 4D 18 62 40 82 10 00 00 00 6F 68 65 6C 6C 6F 20 06 00 18 50 65 6C 6C 6F 20 00 00 00 00
+	refused constraint

@@ -107,6 +107,7 @@ SCHEMAS		:= test/schema/header.situ test/schema/edges.situ \
 		   example/radiotap/radiotap.situ \
 		   example/png/png.situ \
 		   example/h264/h264.situ \
+		   example/lz4/lz4.situ \
 		   example/openpgp/openpgp.situ \
 		   example/postgres/postgres.situ \
 		   example/protobuf/protobuf.situ \

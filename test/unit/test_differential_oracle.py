@@ -1389,6 +1389,8 @@ UNORACLED = {
 	             "test_postgres_is_read_as_libpq_reads_it",
 	"h264":      "x264 writes and ffmpeg's trace_headers reads what "
 	             "test_h264_is_read_as_ffmpeg_reads_it reads",
+	"lz4":       "liblz4 writes what test_lz4_is_read_as_liblz4_reads_it puts "
+	             "together again",
 	"openpgp":   "gpg writes, and lists what "
 	             "test_openpgp_is_read_as_gpg_reads_it reads",
 	"mpa":       "ffmpeg writes and ffprobe reads what "

@@ -1,0 +1,198 @@
+# situ wire signature v4
+# schema: lz4.situ
+#
+# What the bytes mean, and nothing about what they cost. Committed and
+# checked so that a change here is a change somebody reviews.
+#
+# One line per member: where it starts, how wide it is, and every
+# constraint a sender has to satisfy or a receiver may rely on.
+# Positions are byte offsets, or byte:bit off a boundary; `~` marks one
+# the data decides rather than the schema.
+#
+# A construct whose contract is a list rather than an extent -- a
+# variant's arms, a tlv region's grammar, an indexed region's offset
+# table, the bytes a tag covers -- states it on `name what: value`
+# lines below the members, one line per entry so that a diff names the
+# entry that moved.
+
+bit_order lsb_first
+endian little
+target file
+
+varint added_up : lacing bits=32 bytes=16843010
+
+struct any_frame size=8..
+  @0x0000   4         u32        magic  little peek
+  @0x0000   8..       variant    frame
+  frame switch: magic
+  frame case 407708164: lz4 frame -
+  frame case default: skippable skippable_frame -
+  frame.lz4.content_size switch: content_size_flag
+  frame.lz4.content_size case 0: unsized nothing -
+  frame.lz4.content_size case default: stated u64 8  little
+  frame.lz4.dictionary switch: dictionary_flag
+  frame.lz4.dictionary case 0: undictionaried nothing -
+  frame.lz4.dictionary case default: id u32 4  little
+  frame.lz4.blocks[].content switch: stored
+  frame.lz4.blocks[].content case 0: compressed sequences -
+  frame.lz4.blocks[].content case default: raw u8 0..  sized-by=remaining
+  frame.lz4.blocks[].content.compressed.all[].literals switch: literal_length
+  frame.lz4.blocks[].content.compressed.all[].literals case 15: long long_literals -
+  frame.lz4.blocks[].content.compressed.all[].literals case default: short u8 0..15  sized-by=literal_length
+  frame.lz4.blocks[].content.compressed.all[].then switch: remaining
+  frame.lz4.blocks[].content.compressed.all[].then case 0: ends nothing -
+  frame.lz4.blocks[].content.compressed.all[].then case default: copies copy -  args length=match_length
+  frame.lz4.blocks[].content.compressed.all[].then.copies.length_more switch: length
+  frame.lz4.blocks[].content.compressed.all[].then.copies.length_more case 15: further long_match -
+  frame.lz4.blocks[].content.compressed.all[].then.copies.length_more case default: complete nothing -
+  frame.lz4.blocks[].checksum switch: checked
+  frame.lz4.blocks[].checksum case 0: unchecked nothing -
+  frame.lz4.blocks[].checksum case default: xxh32 u32 4  little
+  frame.lz4.checksum switch: content_checksum_flag
+  frame.lz4.checksum case 0: unchecked nothing -
+  frame.lz4.checksum case default: xxh32 u32 4  little
+
+struct block size=5..2147483655
+  parameter -         u32        most [stream]
+  parameter -         u8         checked [stream]
+  @0x0000   31bit     u31        size  little lsb_first min=1 max=most
+  @0x0003:7 1bit      u1         stored  lsb_first
+  @0x0004   1..2147483647 variant    content  sized-by=size
+  ~         0..4      variant    checksum
+  content switch: stored
+  content case 0: compressed sequences -
+  content case default: raw u8 0..  sized-by=remaining
+  content.compressed.all[].literals switch: literal_length
+  content.compressed.all[].literals case 15: long long_literals -
+  content.compressed.all[].literals case default: short u8 0..15  sized-by=literal_length
+  content.compressed.all[].then switch: remaining
+  content.compressed.all[].then case 0: ends nothing -
+  content.compressed.all[].then case default: copies copy -  args length=match_length
+  content.compressed.all[].then.copies.length_more switch: length
+  content.compressed.all[].then.copies.length_more case 15: further long_match -
+  content.compressed.all[].then.copies.length_more case default: complete nothing -
+  checksum switch: checked
+  checksum case 0: unchecked nothing -
+  checksum case default: xxh32 u32 4  little
+
+struct copy size=2..16843012
+  parameter -         u8         length [stream]
+  @0x0000   2         u16        back  little min=1
+  @0x0002   0..16843010 variant    length_more
+  length_more switch: length
+  length_more case 15: further long_match -
+  length_more case default: complete nothing -
+
+struct frame size=11..
+  @0x0000   4         u32        magic  little must_eq=407708164
+  @0x0004   1bit      u1         dictionary_flag  lsb_first
+  @0x0004:1 1bit      u1         <reserved0>  lsb_first must_be_zero
+  @0x0004:2 1bit      u1         content_checksum_flag  lsb_first
+  @0x0004:3 1bit      u1         content_size_flag  lsb_first
+  @0x0004:4 1bit      u1         block_checksum_flag  lsb_first
+  @0x0004:5 1bit      u1         independent  lsb_first
+  @0x0004:6 2bit      u2         version  lsb_first must_eq=1
+  @0x0005   4bit      u4         <reserved1>  lsb_first must_be_zero
+  @0x0005:4 3bit      u3         largest  lsb_first min=4
+  @0x0005:7 1bit      u1         <reserved2>  lsb_first must_be_zero
+  @0x0006   0..8      variant    content_size
+  ~         0..4      variant    dictionary
+  ~         1         u8         header_checksum
+  ~         before:00000000 block      blocks  args most=1<<8+2*largest args checked=block_checksum_flag
+  ~         4         u32        end  little must_eq=0
+  ~         0..4      variant    checksum
+  content_size switch: content_size_flag
+  content_size case 0: unsized nothing -
+  content_size case default: stated u64 8  little
+  dictionary switch: dictionary_flag
+  dictionary case 0: undictionaried nothing -
+  dictionary case default: id u32 4  little
+  blocks[].content switch: stored
+  blocks[].content case 0: compressed sequences -
+  blocks[].content case default: raw u8 0..  sized-by=remaining
+  blocks[].content.compressed.all[].literals switch: literal_length
+  blocks[].content.compressed.all[].literals case 15: long long_literals -
+  blocks[].content.compressed.all[].literals case default: short u8 0..15  sized-by=literal_length
+  blocks[].content.compressed.all[].then switch: remaining
+  blocks[].content.compressed.all[].then case 0: ends nothing -
+  blocks[].content.compressed.all[].then case default: copies copy -  args length=match_length
+  blocks[].content.compressed.all[].then.copies.length_more switch: length
+  blocks[].content.compressed.all[].then.copies.length_more case 15: further long_match -
+  blocks[].content.compressed.all[].then.copies.length_more case default: complete nothing -
+  blocks[].checksum switch: checked
+  blocks[].checksum case 0: unchecked nothing -
+  blocks[].checksum case default: xxh32 u32 4  little
+  checksum switch: content_checksum_flag
+  checksum case 0: unchecked nothing -
+  checksum case default: xxh32 u32 4  little
+
+struct frames size=0..
+  @0x0000   0..       any_frame  all  sized-by=remaining
+  all[].frame switch: magic
+  all[].frame case 407708164: lz4 frame -
+  all[].frame case default: skippable skippable_frame -
+  all[].frame.lz4.content_size switch: content_size_flag
+  all[].frame.lz4.content_size case 0: unsized nothing -
+  all[].frame.lz4.content_size case default: stated u64 8  little
+  all[].frame.lz4.dictionary switch: dictionary_flag
+  all[].frame.lz4.dictionary case 0: undictionaried nothing -
+  all[].frame.lz4.dictionary case default: id u32 4  little
+  all[].frame.lz4.blocks[].content switch: stored
+  all[].frame.lz4.blocks[].content case 0: compressed sequences -
+  all[].frame.lz4.blocks[].content case default: raw u8 0..  sized-by=remaining
+  all[].frame.lz4.blocks[].content.compressed.all[].literals switch: literal_length
+  all[].frame.lz4.blocks[].content.compressed.all[].literals case 15: long long_literals -
+  all[].frame.lz4.blocks[].content.compressed.all[].literals case default: short u8 0..15  sized-by=literal_length
+  all[].frame.lz4.blocks[].content.compressed.all[].then switch: remaining
+  all[].frame.lz4.blocks[].content.compressed.all[].then case 0: ends nothing -
+  all[].frame.lz4.blocks[].content.compressed.all[].then case default: copies copy -  args length=match_length
+  all[].frame.lz4.blocks[].content.compressed.all[].then.copies.length_more switch: length
+  all[].frame.lz4.blocks[].content.compressed.all[].then.copies.length_more case 15: further long_match -
+  all[].frame.lz4.blocks[].content.compressed.all[].then.copies.length_more case default: complete nothing -
+  all[].frame.lz4.blocks[].checksum switch: checked
+  all[].frame.lz4.blocks[].checksum case 0: unchecked nothing -
+  all[].frame.lz4.blocks[].checksum case default: xxh32 u32 4  little
+  all[].frame.lz4.checksum switch: content_checksum_flag
+  all[].frame.lz4.checksum case 0: unchecked nothing -
+  all[].frame.lz4.checksum case default: xxh32 u32 4  little
+
+struct long_literals size=16..4311810320
+  @0x0000   1..16843010 added_up   more  varint=added_up
+  ~         15..4294967310 u8         text  little sized-by=15+more
+
+struct long_match size=1..16843010
+  @0x0000   1..16843010 added_up   more  varint=added_up
+
+struct nothing size=0
+
+struct sequence size=1..4328653333
+  @0x0000   4bit      u4         match_length  lsb_first
+  @0x0000:4 4bit      u4         literal_length  lsb_first
+  @0x0001   0..4311810320 variant    literals
+  ~         0..16843012 variant    then
+  literals switch: literal_length
+  literals case 15: long long_literals -
+  literals case default: short u8 0..15  sized-by=literal_length
+  then switch: remaining
+  then case 0: ends nothing -
+  then case default: copies copy -  args length=match_length
+  then.copies.length_more switch: length
+  then.copies.length_more case 15: further long_match -
+  then.copies.length_more case default: complete nothing -
+
+struct sequences size=0..
+  @0x0000   0..       sequence   all  sized-by=remaining
+  all[].literals switch: literal_length
+  all[].literals case 15: long long_literals -
+  all[].literals case default: short u8 0..15  sized-by=literal_length
+  all[].then switch: remaining
+  all[].then case 0: ends nothing -
+  all[].then case default: copies copy -  args length=match_length
+  all[].then.copies.length_more switch: length
+  all[].then.copies.length_more case 15: further long_match -
+  all[].then.copies.length_more case default: complete nothing -
+
+struct skippable_frame size=8..4294967303
+  @0x0000   4         u32        magic  little min=407710288 max=407710303
+  @0x0004   4         u32        size  little
+  @0x0008   0..4294967295 u8         data  sized-by=size
