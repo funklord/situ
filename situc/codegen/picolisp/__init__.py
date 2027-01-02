@@ -4238,6 +4238,18 @@ def _rule(prefix: str, schema: ast.Schema, rule: ast.When,
 				and placement.size_max_bits == placement.size_bits:
 			known.setdefault(f"size({placement.path})",
 			                 str(placement.size_bits // BITS_PER_BYTE))
+	# And of a covered region, which is its members (26.2093).
+	for placement in struct.layout.placements:
+		if placement.kind != "authenticated":
+			continue
+		parts = (placement.size_bits // BITS_PER_BYTE, []) \
+			if placement.is_fixed_size else \
+			traverse.region_extent_parts(structs, struct, placement)
+		taken = None if parts is None else [
+			known.get(f"size({one.path})") for one in parts[1]]
+		if parts is not None and taken is not None and all(taken):
+			known.setdefault(f"size({placement.path})",
+			                 f"(+ {' '.join([str(parts[0]), *map(str, taken)])})")
 	# `sum(run)` of a run of bytes this file hands out, its bytes added
 	# (26.1632): fuzznet's records refuse a first record naming a
 	# predecessor by `sum(prev) != 0`, and had no `validate` here.

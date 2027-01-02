@@ -5344,10 +5344,16 @@ def extent_parts(structs: dict[str, ResolvedStruct],
 	if not has_computable_extent(structs, struct):
 		return None
 
+	return _summed(struct, own_members(struct))
+
+
+def _summed(struct: ResolvedStruct, members: Iterable[Placement]
+		) -> tuple[int, list[Placement]] | None:
+	"""What `members` of `struct` take together, as `extent_parts` says it."""
 	constant_bits = 0
 	variable: list[Placement] = []
 
-	for placement in own_members(struct):
+	for placement in members:
 		# A located member sits where a field says, measured from the start
 		# of the message, so none of its bytes are this instance's: the
 		# layout's minimum already leaves it out, and summing it here made
@@ -5402,6 +5408,19 @@ def measured_extent(structs: dict[str, ResolvedStruct],
 	return extent_parts(structs, struct)
 
 
+def region_extent_parts(structs: dict[str, ResolvedStruct],
+		struct: ResolvedStruct, region: Placement
+		) -> tuple[int, list[Placement]] | None:
+	"""`size(s.r)` of a covered region: the members that stand in it, which
+	no length of its own says (26.2093). None where `extent_parts` is."""
+	if not struct.layout.is_byte_sized \
+			or not has_computable_extent(structs, struct):
+		return None
+	return _summed(struct, (one for one in own_members(struct)
+	                        if region.name in one.regions
+	                        and one.path != region.path))
+
+
 #: What `offset(s)` of a `when`'s own struct becomes before a backend renders
 #: the rest, which it then binds like `remaining`: a name no schema can
 #: spell, since every one starts `situ_` here only.
@@ -5432,15 +5451,24 @@ def size_term(resolved: ResolvedSchema, struct: ResolvedStruct, path: str,
 	them -- a constant and the variable members' sizes, in a syntax all four
 	share.
 	"""
-	if path == struct.name:
-		held = measured_extent(resolved.structs, struct)
+	region = resolved.find(
+		f"{struct.name}.{path.removeprefix(struct.name + '.')}")
+	if path == struct.name or region is not None \
+			and region.placement.kind == "authenticated" \
+			and not region.placement.is_fixed_size:
+		held = measured_extent(resolved.structs, struct) \
+			if path == struct.name or region is None else \
+			region_extent_parts(resolved.structs, struct, region.placement)
 		if held is None:
 			return None
 		constant, variable = held
 		parts = [size(struct, one) for one in variable]
 		if any(part is None for part in parts):
 			return None
-		return " + ".join([str(constant), *(f"({part})" for part in parts)])
+		whole = " + ".join([str(constant), *(f"({part})" for part in parts)])
+		# In brackets: `10 - size(s)` was 10 less the constant, and then the
+		# rest added (26.2093).
+		return f"({whole})" if parts else whole
 	# Another struct, as the solver reads `size(X)` (`layout.lookup` takes
 	# the head as a struct's name first): its one size, a constant. C raised
 	# on it, uncaught, and the other three left the member that named it

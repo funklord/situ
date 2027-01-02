@@ -1701,12 +1701,19 @@ def _measured(expr: ast.Expr, struct: ResolvedStruct,
 				and isinstance(expr.args[0], ast.NameRef) \
 				and expr.args[0].name == struct.name:
 			return ast.Call(expr.span, traverse.HERE, ())
-		if expr.name == "size" and len(expr.args) == 1 \
-				and isinstance(expr.args[0], ast.NameRef) \
-				and expr.args[0].name == struct.name:
-			held = traverse.measured_extent(resolved.structs, struct)
+		asked = _path_of(expr.args[0]) \
+			if expr.name == "size" and len(expr.args) == 1 else None
+		found = None if asked is None else resolved.find(
+			f"{struct.name}.{asked.removeprefix(struct.name + '.')}")
+		region = None if found is None or asked == struct.name \
+			or found.placement.kind != "authenticated" \
+			or found.placement.is_fixed_size else found.placement
+		if asked == struct.name or region is not None:
+			held = traverse.measured_extent(resolved.structs, struct) \
+				if region is None else traverse.region_extent_parts(
+					resolved.structs, struct, region)
 			if held is None:
-				raise PackError(f"`size({struct.name})` cannot be measured")
+				raise PackError(f"`size({asked})` cannot be measured")
 			constant, variable = held
 			whole: ast.Expr = ast.IntLiteral(expr.span, constant, str(constant))
 			for one in variable:

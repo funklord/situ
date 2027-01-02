@@ -8286,6 +8286,27 @@ Moved to `doc/decision/26.198-five-rows-checked-one-not-and-the-sixth-is-the-one
 
 Moved to `doc/decision/26.199-two-claims-the-falsifier-never-attacked-and-never-said-so.md`.
 
+### 26.2093 A rule asks how long a covered region is
+
+Status:  settled 2027-01-02
+
+`when size(e.m) > 3`, `m` an `authenticated` region whose length the message decides, stopped Python's, C++'s
+and Rust's generators with a traceback. C's compared `0u > 3` and so asked nothing, and said nothing.
+`size(s.member)` is asked of a member's own length, and such a region has none: its members stand in the
+struct and say it. They are summed now, as the struct's own extent is, in one place for the four generators
+and the packer.
+
+- **`10 - size(s)` was wrong in Python**: `size` of a struct with a part the message decides was written without
+  brackets, so what varies was added instead of taken away, and `size(s) * 2` doubled the last part only. Found
+  by writing the test for the above with arithmetic around it. C, C++ and Rust cast the sum, which held it
+  together.
+- A region whose length stands behind its own seal is refused by name, as an unmeasurable struct already was.
+- PicoLisp, which declined such a rule by name and the struct's `validate` with it, adds the sizes it has.
+- `u8 pad[9 - size(m)]` said that `m`, declared before it, was *not a declared struct or field*. `size` takes a
+  struct there, and the message says that and what to write.
+
+The drawn rules had asked `size()` of a region once in some 3,000 schemas; that one was the traceback.
+
 ### 26.2092 PicoLisp handed out an arm cut to its variant's size
 
 Status:  settled 2027-01-02

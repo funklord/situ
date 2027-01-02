@@ -11,11 +11,13 @@ the lattice: a new construct contributes context, and the table gains a row.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 
 from dataclasses import dataclass, field, replace
 from typing import Any
 
 from situc import ast
+from situc.expr import path_text
 from situc.invariant import negative_value
 from situc.capability import Axis, Value, Vector, meet_all
 from situc.diagnostics import SituError, error
@@ -1616,41 +1618,66 @@ def _check_when_extents(schema: ast.Schema, result: ResolvedSchema) -> None:
 	`wellformed` lets the struct's own name through as `size`'s argument and
 	cannot say more without the layout: a struct whose length is not a whole
 	number of bytes, or one with a member nothing measures, has no extent a
-	backend could render, and it would reach the generator as a name.
+	backend could render, and it would reach the generator as a name. So
+	would a region whose own members say how long it is, behind a seal
+	(26.2093).
 	"""
-	from situc.traverse import measured_extent, messages
+	from situc.traverse import measured_extent, messages, region_extent, \
+		region_extent_parts
 
+	codecs = {decl.name: decl for decl in schema.codecs()}
 	for name, struct in result.structs.items():
 		for when in messages(schema, name):
-			if not _measures_itself(when.expr, name):
-				continue
-			if measured_extent(result.structs, struct) is not None:
-				continue
-			raise error(
-				f"`size({name})` cannot be measured",
-				when.span,
-				label = "no reader can say how long this struct is",
-				notes = ["a struct is measured from its members, and one of "
-				         "these has no length a reader computes, or the "
-				         "whole is not a whole number of bytes",
-				         "`size(s.m)` measures one member"],
-			)
+			for member in _measured(when.expr, name):
+				if member is None:
+					if measured_extent(result.structs, struct) is not None:
+						continue
+					raise error(
+						f"`size({struct.name})` cannot be measured",
+						when.span,
+						label = "no reader can say how long this struct is",
+						notes = ["a struct is measured from its members, and "
+						         "one of these has no length a reader "
+						         "computes, or the whole is not a whole "
+						         "number of bytes",
+						         "`size(s.m)` measures one member"],
+					)
+				region = next((one for one in struct.layout.placements
+				               if one.name == member and one.kind in (
+					               "authenticated", "coded", "sealed")), None)
+				if region is None or region.is_fixed_size:
+					continue
+				held = region_extent_parts(result.structs, struct, region) \
+					if region.kind == "authenticated" else region_extent(
+						struct, region, codecs.get(region.type_name or ""),
+						result.structs)
+				if held is None:
+					raise error(
+						f"`size({struct.name}.{member})` cannot be measured",
+						when.span,
+						label = "no reader can say how long this region is",
+						notes = ["its bytes are a transform's, or a length in "
+						         "it is read only once it is opened"])
 
 
-def _measures_itself(expr: ast.Expr, name: str) -> bool:
-	"""Whether `expr` holds `size(name)` with the struct itself as argument."""
+def _measured(expr: ast.Expr, name: str) -> Iterator[str | None]:
+	"""The member of each `size(name.member)` in `expr`, None for `size(name)`.
+	What an element of a run is asked needs no such check: a run of what
+	nobody measures is walked by no rule."""
 	if isinstance(expr, ast.Call):
-		if expr.name == "size" and len(expr.args) == 1 \
-				and isinstance(expr.args[0], ast.NameRef) \
-				and expr.args[0].name == name:
-			return True
-		return any(_measures_itself(arg, name) for arg in expr.args)
-	if isinstance(expr, ast.Binary):
-		return _measures_itself(expr.left, name) \
-			or _measures_itself(expr.right, name)
-	if isinstance(expr, ast.Unary):
-		return _measures_itself(expr.operand, name)
-	return False
+		path = path_text(expr.args[0]) \
+			if expr.name == "size" and len(expr.args) == 1 else None
+		if path == name:
+			yield None
+		elif path is not None and path.startswith(name + "."):
+			yield path[len(name) + 1:]
+		for arg in expr.args:
+			yield from _measured(arg, name)
+	elif isinstance(expr, ast.Binary):
+		yield from _measured(expr.left, name)
+		yield from _measured(expr.right, name)
+	elif isinstance(expr, ast.Unary):
+		yield from _measured(expr.operand, name)
 
 
 def _arithmetic_in(expr: ast.Expr) -> list[ast.Expr]:
@@ -1688,7 +1715,7 @@ def _calls_named(node: ast.Expr, result: ResolvedSchema, layout: SchemaLayout,
 	"""`node` with a name for each thing it asks of the message, and what
 	each can be: a count, a size and an offset are none of them negative, a
 	sum is where a term is, and one element's member is its struct's."""
-	from situc.expr import Interval, interval_of, path_text, scalar_interval
+	from situc.expr import Interval, interval_of, scalar_interval
 	from situc.invariant import paths_in
 
 	ranges: dict[str, Interval] = {}

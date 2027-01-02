@@ -1188,7 +1188,15 @@ def _layout_call(expr: ast.Call, env: Env) -> int:
 		message, label = (
 			env.explain(expr.name, path) if env.explain is not None
 			else (f"unknown path `{path}`", "not a declared struct or field"))
-		raise error(message, expr.args[0].span, label = label)
+		# Inside a struct the name is likely one of its members, which was
+		# then said not to be declared (26.2093).
+		notes = []
+		if "." not in path and env.fields:
+			label = "not the name of a struct"
+			notes = [f"`{expr.name}` takes a struct here, or a member as "
+			         "`s.m`. What a member of this struct takes is what its "
+			         "length says: `n` for `u8 m[n]`"]
+		raise error(message, expr.args[0].span, label = label, notes = notes)
 	return value
 
 

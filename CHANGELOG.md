@@ -12,6 +12,9 @@ of every file: regenerate when you take one.
 
 ## Since 1.26
 
+- Mended: `size(s.region)` of a covered region of no fixed size stopped
+  Python's, C++'s and Rust's generators, and in C compared 0; and Python's
+  `10 - size(s)` added what it should have taken away (26.2093).
 - Mended: PicoLisp handed out a run of bytes in an arm cut short, where the
   arm is longer than the size its variant states (26.2092).
 - A variant may switch on a comparison of a signed field with a number:
